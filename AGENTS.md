@@ -33,7 +33,8 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Output: `build/Release/mod/DirtTownVR.dll`. `cmake --install build --config Release --prefix dist/DirtTownVR` gives the
+Output: `build/Release/mod/DirtTownVR.dll` with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by
+its hash). `cmake --install build --config Release --prefix dist/DirtTownVR` gives the
 release layout, defined once by the install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get
 theirs from the release workflow. The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow
 -Wconversion`) with warnings as errors.
@@ -65,6 +66,9 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 ## Testing limits: say what was not tested
 
+`python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
+`python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
+
 CI cannot run the game or a headset. When a change touches what players see or feel, say plainly that it was not tested
 in a headset, list what the product owner should test, and never claim behaviour is unchanged on the strength of a
 build.
@@ -74,6 +78,7 @@ build.
 | Folder | What |
 | --- | --- |
 | `src/mod` | the mod DLL |
+| `src/common` | pure code shared by the mod, the tests and later the launcher: headers, no platform calls |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
 | `docs` | the product (`docs/product.md`) and the architecture (`docs/architecture.md`) |
@@ -131,10 +136,11 @@ Continuous integration and delivery:
 - Each increment is developed on its own branch and reaches `main` through a pull request. Nothing is pushed to `main`
   directly.
 - CI runs on every push to the branch. The product owner reviews the pull request and merges it once CI passes.
-- **Merging is releasing.** `.github/workflows/release.yml` runs every check again, builds with the new version, tags
-  the merge commit `vX.Y.Z` and publishes a GitHub release with the zip. `tools/release_plan.py` picks the version: the
-  last release plus a minor bump, or as the pull request's label says: `release:patch`, `release:major`, or
-  `release:skip` for a merge that should not be released.
+- **Merging is releasing**, once the product owner switches releases on (the repository variable `DTVR_RELEASES` set
+  to `on`; it stays off until the mod is playable in VR). `.github/workflows/release.yml` runs every check again,
+  builds with the new version, tags the merge commit `vX.Y.Z` and publishes a GitHub release with the zip.
+  `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
+  `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
 - **The pull request's title and description are the release notes**, so they are written for players: what changed
   for them, in plain words. The GitHub releases page is the changelog.
 - Squash merge, so `main` has one commit per increment.

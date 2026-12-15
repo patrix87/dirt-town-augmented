@@ -23,4 +23,4 @@ Developers: see `AGENTS.md` for the build, the tests and the lint.
 
 ## Licence
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`. The mod ships SDL 3 (zlib licence, in the release's `licenses` folder).

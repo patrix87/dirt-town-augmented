@@ -33,6 +33,9 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Smoke test (the mod's entry point, called as the game calls it)
+        run: python tools/smoke_test.py build/Release/mod
+
       - name: Release layout
         run: cmake --install build --config Release --prefix dist/DirtTownVR
 

@@ -4,6 +4,9 @@ name: Release
 # the last release tag plus a minor bump, or as the pull request's label says (release:major, release:patch,
 # release:skip). The release notes are the pull request's title and description. See "Branches and releases" in
 # AGENTS.md.
+#
+# Releases are switched on by the repository variable DTVR_RELEASES = on (Settings > Secrets and variables > Actions >
+# Variables). Until the mod is playable in VR it is unset, and merges are not released.
 on:
   push:
     branches: [main]
@@ -18,6 +21,7 @@ concurrency:
 
 jobs:
   plan:
+    if: vars.DTVR_RELEASES == 'on'
     runs-on: ubuntu-latest
     permissions:
       contents: read
