@@ -1,0 +1,119 @@
+"""Repository checks the compiler and clang-tidy cannot do: CMake source lists, file headers, documentation drift
+and text hygiene. Run from anywhere: python tools/check_repo.py. Exit code 1 when a check fails.
+"""
+
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SOURCE_SUFFIXES = {".cpp", ".h"}
+TEXT_SUFFIXES = SOURCE_SUFFIXES | {".py", ".yml", ".json", ".md", ".toml"}
+TEXT_NAMES = {
+    "CMakeLists.txt",
+    ".clang-format",
+    ".clang-tidy",
+    ".gitignore",
+    ".gitattributes",
+    ".editorconfig",
+    "LICENSE",
+    "pre-commit",
+}
+DOCS_WITH_PATHS = ("AGENTS.md", "README.md", "docs/architecture.md", "docs/product.md")
+REPO_PATH = re.compile(r"^(src|tools|tests|docs|\.github)/")  # an inline code span that names a repository path
+
+errors = []
+
+
+def fail(path, msg):
+    errors.append(f"{path}: {msg}")
+
+
+def repo_files():
+    command = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
+    out = subprocess.check_output(command, cwd=ROOT, text=True)
+    return sorted({ROOT / f for f in out.splitlines() if f and (ROOT / f).is_file()})
+
+
+def rel(path):
+    return path.relative_to(ROOT).as_posix()
+
+
+def is_source(path):
+    return path.suffix in SOURCE_SUFFIXES and rel(path).startswith("src/")
+
+
+def check_text(files):
+    """UTF-8, LF line endings, no tabs, no trailing spaces (except Markdown line breaks), a final newline."""
+    for path in files:
+        if path.suffix not in TEXT_SUFFIXES and path.name not in TEXT_NAMES:
+            continue
+        data = path.read_bytes()
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            fail(rel(path), "not UTF-8")
+            continue
+        if b"\r" in data:
+            fail(rel(path), "CRLF line endings (use LF)")
+        if data and not data.endswith(b"\n"):
+            fail(rel(path), "no newline at the end of the file")
+        for number, line in enumerate(data.split(b"\n"), 1):
+            if b"\t" in line:
+                fail(f"{rel(path)}:{number}", "tab character (indent with spaces)")
+            if path.suffix != ".md" and line != line.rstrip():
+                fail(f"{rel(path)}:{number}", "trailing whitespace")
+
+
+def check_headers(files):
+    """Every source file in src starts with '// <file name> - <what it is>.'"""
+    for path in filter(is_source, files):
+        first = path.read_text(encoding="utf-8").split("\n", 1)[0]
+        if not first.startswith(f"// {path.name} - "):
+            fail(rel(path), f"first line should be '// {path.name} - <what this file is>.'")
+
+
+def check_cmake_lists(files):
+    """Every source file in src is listed in CMakeLists.txt (tests are globbed)."""
+    cmake = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
+    for path in filter(is_source, files):
+        if '"${SRC}/' + rel(path)[len("src/") :] + '"' not in cmake:
+            fail(rel(path), "not listed in CMakeLists.txt")
+
+
+def inline_code(text):
+    """The `inline code` spans of a Markdown text, outside fenced code blocks."""
+    return re.findall(r"`([^`]+)`", re.sub(r"```.*?```", "", text, flags=re.S))
+
+
+def check_docs(files):
+    """Documentation drift: every source file is described in docs/architecture.md, and every repository path the
+    documents name in backticks exists."""
+    quoted = " ".join(inline_code((ROOT / "docs/architecture.md").read_text(encoding="utf-8")))
+    for path in filter(is_source, files):
+        if not re.search(rf"(?<![\w]){re.escape(path.name)}(?![\w])", quoted):
+            fail(rel(path), "not described in docs/architecture.md (add it to the source map)")
+    for doc in DOCS_WITH_PATHS:
+        for ref in inline_code((ROOT / doc).read_text(encoding="utf-8")):
+            if " " in ref or any(c in ref for c in "*<>{}$%") or not REPO_PATH.match(ref):
+                continue
+            if not (ROOT / ref.rstrip("/")).exists():
+                fail(doc, f"names {ref}, which does not exist")
+
+
+def main():
+    errors.clear()
+    files = repo_files()
+    check_text(files)
+    check_headers(files)
+    check_cmake_lists(files)
+    check_docs(files)
+    for error in errors:
+        print(error)
+    print(f"check_repo: {len(errors)} problem(s)" if errors else "check_repo: ok")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

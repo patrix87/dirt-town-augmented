@@ -1,0 +1,146 @@
+# AGENTS.md
+
+How to work on this repository, for AI coding agents and for people. `docs/product.md` says what we build and in which
+order, `docs/architecture.md` how it works; this file sets the rules for changing it.
+
+## How we work
+
+- The product owner sets the Product Goal and orders the Product Backlog in `docs/product.md`.
+- A session is a sprint: it has one sprint goal and ends with one increment that meets the Definition of Done in
+  `docs/product.md`. Start a session by reading that file.
+- Two earlier mods are references: Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR) and ecke101's
+  [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod). Learn from them how something can be done, then
+  implement it cleanly to the rules below. Never copy their code as-is.
+
+## Set up once
+
+```text
+python -m pip install -r tools/requirements-lint.txt   # the pinned lint tools (C++, Markdown, Python, CI)
+git config core.hooksPath tools/hooks                  # pre-commit hook: formatting, Markdown, repository checks
+```
+
+Editors format on save: VS Code through `.vscode/settings.json` (C++ with clang-format, Python with ruff; it also shows
+clang-tidy and Pylance findings), every editor through `.editorconfig` and `.clang-format`. Claude Code formats every C++
+and Python file it edits through the hook in `.claude/settings.json`.
+
+## Build and test
+
+Windows: Visual Studio 2022 or newer (MSVC) and CMake 3.25 or newer. The unit tests also build on Linux with GCC.
+
+```text
+cmake -S . -B build -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Output: `build/Release/mod/DirtTownVR.dll`. `cmake --install build --config Release --prefix dist/DirtTownVR` gives the
+release layout, defined once by the install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get
+theirs from the release workflow. The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow
+-Wconversion`) with warnings as errors.
+
+## Lint and validate
+
+```text
+python tools/lint.py         # everything; must pass before every commit
+python tools/lint.py --fix   # formats every C++ and Python file first
+```
+
+- **Formatting**: every C++ file with clang-format (`.clang-format`), every Python file with ruff, whole files.
+- **Markdown** (`.pymarkdown.json`): every `.md` file; prose wrapped at 120 columns, a language on every code block.
+- **Repository checks** (`tools/check_repo.py`): every file in `src` starts with `// <name> - <what it is>.`, is listed
+  in `CMakeLists.txt` and is described in `docs/architecture.md`; every path the documents name exists; UTF-8, LF line
+  endings, no tabs or trailing spaces.
+- **Python** (`pyproject.toml`): ruff for lint rules, likely bugs and unused code; pyright (the engine of Pylance)
+  for types.
+- **CI workflows**: actionlint on `.github/workflows`.
+- **clang-tidy** (`.clang-tidy`): bug-finding checks, the Core Guidelines and readability rules, and the compiler's
+  unused and unreachable code warnings. The first run configures a Ninja build in `build-lint/`.
+
+All our code is checked by a tool where one exists; unit tests are added where they pay off, not for coverage. The
+repository has no lint debt and keeps none: any finding fails. Never turn a check off to get a change through. A
+false positive is silenced on its own line, with the reason: `// NOLINTNEXTLINE(check-name): why it is wrong here`.
+
+CI (`.github/workflows/build.yml`) builds with warnings as errors on Windows, builds and runs the unit tests on Linux,
+and runs the lint, on every push to a branch. Nothing is done until CI passes.
+
+## Testing limits: say what was not tested
+
+CI cannot run the game or a headset. When a change touches what players see or feel, say plainly that it was not tested
+in a headset, list what the product owner should test, and never claim behaviour is unchanged on the strength of a
+build.
+
+## Source layout
+
+| Folder | What |
+| --- | --- |
+| `src/mod` | the mod DLL |
+| `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
+| `tools` | the lint, the repository checks, the hooks |
+| `docs` | the product (`docs/product.md`) and the architecture (`docs/architecture.md`) |
+
+Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
+each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of
+headers.
+
+## Documentation
+
+Documentation is part of the change, in the same commit: `docs/architecture.md` for a new, moved or deleted source file
+and for how a part works, `README.md` for everything a player can see, this file when a rule or a tool changes. Drift is
+fixed when it is found, even outside the task, and said so.
+
+## Dead code
+
+Code that is no longer used or reachable is deleted, not commented out (git keeps the history). When a feature or setting
+is removed, all of it goes: code, settings, menu rows, launcher options, documentation.
+
+## Coding practices
+
+C++20, MSVC, Win32. The mod runs inside someone else's game, on its render thread, every frame: robustness and
+predictability matter more than cleverness.
+
+- **One responsibility per file and per function.** Functions stay under 80 lines and a cognitive complexity of 25
+  (enforced). Files have no size limit, but a long file usually mixes concerns: split it by concern.
+- **Narrow interfaces, no mutable globals.** A module keeps its state private and exposes functions.
+- **Pure logic apart from side effects.** Maths, parsing and decisions go in functions without I/O, logging or graphics
+  calls, with unit tests that need no game or headset.
+- **Units and frames are stated** for every vector or matrix that crosses a function boundary: space, direction,
+  storage order, units.
+- **Named constants** with their unit and where the value came from. No assumed frame rate: headsets run at 72 to
+  144 Hz.
+- **Types say what they mean:** `const` wherever possible, named casts, explicit comparisons, every variable initialised,
+  one declaration per line, `std::size_t` for sizes.
+- **Checked input:** numbers from files, the network or the user are parsed with checks, never `atoi` or `sscanf`.
+- **RAII:** no raw `new` or `delete`; COM objects, handles and SDL objects are released on every path.
+- **Never take the game down:** check every SDL, D3D12, OpenXR and Win32 result; on failure log once and turn the
+  feature off. No exceptions, no asserts that fire in release builds.
+- **Per-frame code stays cheap** (no allocation, file I/O or unbounded logging), and logging is rate-limited.
+- **Threads:** a comment says which thread a function runs on; never block the game thread; shared data through a lock
+  or `std::atomic`.
+
+## Code style
+
+- Formatting is `.clang-format`, applied automatically.
+- Names: `k` prefix for constants, `camelCase` functions and variables, `PascalCase` types. Single letters only for
+  loop counters and maths coordinates (`i`, `j`, `k`, `n`, `x`, `y`, `z`, `w`).
+- Comments say why, in plain English, with the measurements behind a choice.
+
+## Branches and releases
+
+Continuous integration and delivery:
+
+- Each increment is developed on its own branch and reaches `main` through a pull request. Nothing is pushed to `main`
+  directly.
+- CI runs on every push to the branch. The product owner reviews the pull request and merges it once CI passes.
+- **Merging is releasing.** `.github/workflows/release.yml` runs every check again, builds with the new version, tags
+  the merge commit `vX.Y.Z` and publishes a GitHub release with the zip. `tools/release_plan.py` picks the version: the
+  last release plus a minor bump, or as the pull request's label says: `release:patch`, `release:major`, or
+  `release:skip` for a merge that should not be released.
+- **The pull request's title and description are the release notes**, so they are written for players: what changed
+  for them, in plain words. The GitHub releases page is the changelog.
+- Squash merge, so `main` has one commit per increment.
+
+On the branch:
+
+- One concern per commit, with a message that says what changed and why; refactors apart from behaviour changes.
+- No AI attribution anywhere: no `Co-Authored-By` trailers or "generated with" lines in commits, pull requests or files.
+- Do not push, open pull requests or merge unless the product owner asks.

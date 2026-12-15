@@ -1,0 +1,6 @@
+# clang-tidy for the unit tests: the project's checks, minus one.
+#   bugprone-throwing-static-initialization  TEST registers each test in a list at static initialisation; running out of
+#                                            memory there ends the test run, which is the right outcome
+InheritParentConfig: true
+Checks: >
+  -bugprone-throwing-static-initialization

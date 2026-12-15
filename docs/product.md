@@ -1,0 +1,87 @@
+# Dirt Town VR: product
+
+## Product Goal
+
+Anyone with a PC VR headset can install Dirt Town VR in one step and play the whole game comfortably in VR: on foot,
+in every machine and in the menus. When a game update breaks it, the fix ships in one session.
+
+## Scope
+
+### Essential (first release)
+
+- Launcher: finds the game, installs and updates the mod, checks the OpenXR runtime, launches, collects logs.
+- OpenXR only, on the game's D3D12 device. This covers SteamVR, Meta Quest Link, Virtual Desktop, Pimax and WMR.
+- Per-eye resolution follows the runtime's recommended size, so the runtime's own render scale (SteamVR's resolution
+  setting and the like) is the one control, as in ecke101's mod.
+- Stereo rendering, with the game culling for what the headset sees (no missing edges, no world vanishing on turns).
+- Head tracking and recenter.
+- Vehicles: view fixed to the cab, no seat bounce, horizon lock as a comfort option.
+- On foot: comfortable with gamepad or keyboard and mouse; no fake input sent to the game.
+- Menus, dialogs and the game HUD readable in VR.
+- Desktop mirror: one eye, cheap, good enough to stream.
+- Update resilience: game hooks are found at runtime, and a failure names what was not found in the log.
+
+### Nice to have (later releases)
+
+- VR motion controllers.
+- Linux through Proton. The mod stays a Windows DLL there; keep the launcher portable when it costs little.
+- Foveated rendering.
+- Flat mode switch: a key that switches between VR and the normal flat game, with the flat game still shown in the
+  headset (on a virtual screen) as well as on the monitor.
+- Hide the driver in the cockpit.
+- Right stick controls the machine by default (the game's alternate control layer), not the camera.
+- SimHub motion and force feedback, probably as a separate mod.
+
+### Out
+
+Music player, the demo, the OpenVR backend, performance overlay, image dump, the flat edition (Laffer's separate
+no-VR launcher for SimHub players).
+
+## How we work
+
+- The product owner is Patrick; Claude is the development team.
+- A session is a sprint: one sprint goal, one done increment, on its own branch.
+- Continuous delivery: merging an increment's pull request into `main` releases it, with a new version and the pull
+  request's description as release notes (see "Branches and releases" in `AGENTS.md`).
+- Test platform: Windows 11 with a Valve Index on SteamVR. Other headsets and runtimes are supported through OpenXR
+  but not tested by us; player reports and logs cover them.
+- Laffer's DirtTownVR and ecke101's dirttown-vr-mod (both MIT) are references for how things can be done. Learn from
+  them, then implement it cleanly; never copy code as-is. Both are credited in the licence notices.
+
+## Definition of Done
+
+- Builds with warnings as errors, unit tests pass, CI is green.
+- All our code is checked by a tool where one exists (C++, Python, Markdown, CI workflows, repository checks) and the
+  lint is clean. The repository starts with no lint debt and keeps none.
+- Unit tests where they pay off, mainly pure logic; no coverage target. A change players can see is tested in the
+  headset by the product owner.
+- Functions stay under 80 lines and complexity 25; files are split by concern.
+- Docs change in the same commit: `README.md` for players, `docs/architecture.md` for developers. No dead code.
+- One topic per commit, and no AI attribution anywhere.
+- A pull request whose description tells players what changed, merged into `main` by the product owner, which releases
+  it.
+
+## Product Backlog
+
+In order. Each item is refined when it comes up, not before.
+
+1. **The mod loads in the game.** The SDL3 dynamic-API shim forwards to the real SDL and writes a log. Done: the game
+   runs unchanged with the mod, and the log shows it loaded.
+2. **Launcher MVP.** Finds the game through Steam's libraries, installs and updates the mod files, launches with the
+   shim. The UI toolkit is chosen so a Linux port stays possible.
+3. **OpenXR session.** Instance and session on the game's D3D12 device, per-eye resolution from the headset, recenter.
+4. **Stereo view.** Each eye rendered with its headset pose and field of view and submitted to the headset; one eye
+   mirrored on the desktop.
+5. **Culling follows the headset.** The game's renderer is found at runtime and gets a camera that covers each eye.
+6. **Menus, dialogs and HUD in VR.**
+7. **Vehicles.** View fixed to the cab, seat travel off, horizon lock.
+8. **On foot comfort.**
+9. **Launcher: runtime check and log collection.**
+
+Done:
+
+- **Foundation** (sprint 0): repository skeleton, quality gates for all our code, CI on every branch, and continuous
+  delivery (a merged pull request is a release). The launcher's build arrives with the launcher item.
+
+Later: VR controllers, Linux, foveated rendering, the flat mode switch shown in the headset, hiding the driver in the
+cockpit, right stick on the machine by default, the SimHub and force feedback mod.

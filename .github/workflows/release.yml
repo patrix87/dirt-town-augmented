@@ -1,0 +1,85 @@
+name: Release
+
+# Continuous delivery: every pull request merged into main is an increment, and its merge is released. The version is
+# the last release tag plus a minor bump, or as the pull request's label says (release:major, release:patch,
+# release:skip). The release notes are the pull request's title and description. See "Branches and releases" in
+# AGENTS.md.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One release at a time, in merge order.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # every release tag, for the next version
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Find the merged pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" > pulls.json
+
+      - name: Plan the release
+        id: plan
+        run: python tools/release_plan.py --pulls pulls.json --notes notes.md >> "$GITHUB_OUTPUT"
+
+      - if: steps.plan.outputs.release == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: notes.md
+
+  # Every check of a normal CI run, built with the release's version; nothing is released unless all of them pass.
+  build:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  release:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: DirtTownVR-${{ needs.plan.outputs.version }}-${{ github.sha }}
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - name: Package
+        run: cd dist && zip -r "../DirtTownVR-v$VERSION.zip" DirtTownVR
+
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "DirtTownVR-v$VERSION.zip" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Dirt Town VR v$VERSION" --notes-file notes.md

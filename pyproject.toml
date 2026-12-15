@@ -1,0 +1,16 @@
+# Settings for the Python checkers of tools/lint.py (the project's Python is the tooling in tools/).
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+include = ["tools/**/*.py"]
+
+[tool.ruff.lint]
+# pycodestyle errors and warnings, pyflakes (unused names, undefined names), bugbear (likely bugs), import order,
+# pyupgrade, simplifications, and the rule that flags unused noqa comments.
+select = ["E", "W", "F", "B", "I", "UP", "SIM", "RUF100"]
+
+[tool.pyright]
+include = ["tools"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"

@@ -1,0 +1,76 @@
+name: Build
+
+# CI: every push to a branch. main is not built here: a push to main is a merged increment, and the release workflow
+# (release.yml) runs this same workflow with the release's version before publishing it.
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Release version (X.Y.Z) to build with
+        type: string
+        default: "0.0.0"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON "-DDTVR_VERSION=$env:VERSION"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Unit tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Release layout
+        run: cmake --install build --config Release --prefix dist/DirtTownVR
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: DirtTownVR-${{ env.VERSION }}-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+
+  # The mod is Windows only; this keeps the pure code (everything the unit tests cover) building with GCC on Linux.
+  linux-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDTVR_WARNINGS_AS_ERRORS=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+
+  lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/requirements-lint.txt
+
+      - name: Install lint tools
+        run: python -m pip install -r tools/requirements-lint.txt
+
+      - name: Lint (repository checks, formatting, Markdown, Python, CI workflows, clang-tidy)
+        run: python tools/lint.py
