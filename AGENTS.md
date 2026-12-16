@@ -12,6 +12,9 @@ order, `docs/architecture.md` how it works; this file sets the rules for changin
 - Two earlier mods are references: Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR) and ecke101's
   [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod). Learn from them how something can be done, then
   implement it cleanly to the rules below. Never copy their code as-is.
+- Both are still developed. At the start of each session, look at what is new in them and note it in `docs/upstream.md`
+  (how is written there). Before starting a backlog item, read its notes and both mods' current solution, and judge
+  them: theirs is not always better than ours, and ours is not always better than theirs.
 
 ## Set up once
 
@@ -68,6 +71,7 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 ## Testing limits: say what was not tested
 
+`ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, without a headset.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
 
@@ -80,11 +84,12 @@ build.
 | Folder | What |
 | --- | --- |
 | `src/mod` | the mod DLL |
+| `src/xr` | the headset: the OpenXR session and its frames |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
-| `docs` | the product (`docs/product.md`) and the architecture (`docs/architecture.md`) |
+| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
 each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of

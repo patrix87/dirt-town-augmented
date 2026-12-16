@@ -20,7 +20,7 @@ TEXT_NAMES = {
     "LICENSE",
     "pre-commit",
 }
-DOCS_WITH_PATHS = ("AGENTS.md", "README.md", "docs/architecture.md", "docs/product.md")
+DOCS_WITH_PATHS = ("AGENTS.md", "README.md", "docs/architecture.md", "docs/product.md", "docs/upstream.md")
 REPO_PATH = re.compile(r"^(src|tools|tests|docs|\.github)/")  # an inline code span that names a repository path
 
 errors = []

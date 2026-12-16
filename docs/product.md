@@ -67,33 +67,31 @@ no-VR launcher for SimHub players).
 
 ## Current sprint
 
-Kept up to date during the sprint, so work can resume after an interruption. Branch: `sprint-2-launcher`.
+Kept up to date during the sprint, so work can resume after an interruption. Branch: `sprint-3-openxr`.
 
-**Goal:** a player unzips the mod, opens the launcher and starts Dirt Town with the mod, without any manual setup.
+**Goal:** starting the game connects the headset, and the log shows the headset, its resolution and the head moving.
+The headset stays black: drawing is the next item.
 
 Decisions:
 
-- **Nothing is installed in the game folder.** The launcher starts the game with `SDL3_DYNAMIC_API` naming the mod in
-  the launcher's own folder. Installing is unzipping; updating is replacing the folder; removing is deleting it.
-- The launcher's logic (finding the game, planning the start) is portable and unit tested; only the registry, process
-  start and window are platform code.
-- The window is Dear ImGui on SDL 3, kept simple: the game found or not, Steam running or not, and a start button.
+- SDL is not patched. The mod reads the Direct3D 12 queue at two measured offsets in the SDL build it ships.
+- The OpenXR loader is linked into the mod; the game's process would not find a DLL beside the mod.
+- A fake game (`tests/fake_game/fake_game.cpp`) runs the whole mod without the game or a headset.
+- Recenter moves to the stereo view item: it cannot be judged without a picture.
 
-Steps: [x] find the game through Steam's libraries, [x] start the game (the code; not yet used by a window), [x] the
-window, [ ] product owner's test.
+Steps: [x] the game's queue, [x] the OpenXR session and empty frames, [ ] product owner's test with the headset.
 
 ## Product Backlog
 
 In order. Each item is refined when it comes up, not before. The current sprint's item is in "Current sprint".
 
-1. **OpenXR session.** Instance and session on the game's D3D12 device, per-eye resolution from the headset, recenter.
-2. **Stereo view.** Each eye rendered with its headset pose and field of view and submitted to the headset; one eye
-   mirrored on the desktop.
-3. **Culling follows the headset.** The game's renderer is found at runtime and gets a camera that covers each eye.
-4. **Menus, dialogs and HUD in VR**, with a visible mouse cursor.
-5. **Vehicles.** View fixed to the cab, seat travel off, horizon lock.
-6. **On foot comfort.**
-7. **Launcher: runtime check and log collection.**
+1. **Stereo view.** Each eye rendered with its headset pose and field of view and submitted to the headset; one eye
+   mirrored on the desktop. Recenter.
+2. **Culling follows the headset.** The game's renderer is found at runtime and gets a camera that covers each eye.
+3. **Menus, dialogs and HUD in VR**, with a visible mouse cursor.
+4. **Vehicles.** View fixed to the cab, seat travel off, horizon lock.
+5. **On foot comfort.**
+6. **Launcher: runtime check and log collection.**
 
 Done:
 
@@ -101,6 +99,8 @@ Done:
   delivery (a merged pull request is a release). The launcher's build arrives with the launcher item.
 - **The mod loads in the game** (sprint 1): through SDL's dynamic API, with SDL 3.4.0 (the game's version; a newer
   one crashed it) and `DirtTownVR.log`. Tested in game: the game plays unchanged.
+- **Launcher MVP** (sprint 2): finds the game in Steam's libraries, shows what is missing and starts the game with the
+  mod, without writing to the game's folder. Tested by the product owner.
 
 Later: VR controllers, Linux, foveated rendering, the flat mode switch shown in the headset, hiding the driver in the
 cockpit, right stick on the machine by default, the SimHub and force feedback mod.

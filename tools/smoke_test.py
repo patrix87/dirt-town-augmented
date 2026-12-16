@@ -13,7 +13,7 @@ import pathlib
 import sys
 
 SDL_DYNAPI_VERSION = 2  # SDL_dynapi.c: the dynamic API version of SDL 3
-TABLE_SLOTS = 16  # a short function table: SDL fills the first slots of the game's table
+TABLE_SLOTS = 1270  # the SDL functions in the game's table (SDL 3.4)
 
 
 def call_entry(dll: ctypes.CDLL, api_version: int) -> tuple[int, bool]:

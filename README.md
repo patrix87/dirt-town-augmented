@@ -31,5 +31,5 @@ Developers: see `AGENTS.md` for the build, the tests and the lint.
 
 ## Licence
 
-MIT, see `LICENSE`. The mod ships SDL 3 (zlib licence) and Dear ImGui (MIT); their
+MIT, see `LICENSE`. The mod ships SDL 3 (zlib licence), Dear ImGui (MIT) and the OpenXR loader (Apache 2.0); their
 licences are in the release's `licenses` folder.

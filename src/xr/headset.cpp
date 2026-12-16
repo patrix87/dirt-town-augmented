@@ -1,0 +1,201 @@
+// headset.cpp - starting and ending the OpenXR session, and following its state.
+#include "xr/headset.h"
+#include <array>
+#include <vector>
+#include <wrl/client.h>
+#include "mod/log.h"
+
+namespace dtvr::xr {
+
+bool Headset::check(XrResult result, const char *call) const {
+    if (XR_SUCCEEDED(result)) {
+        return true;
+    }
+    std::array<char, XR_MAX_RESULT_STRING_SIZE> name{};
+    if (!instance_ || XR_FAILED(xrResultToString(instance_.get(), result, name.data()))) {
+        log::info("headset: {} failed (result {})", call, static_cast<int>(result));
+    } else {
+        log::info("headset: {} failed ({})", call, name.data());
+    }
+    return false;
+}
+
+bool Headset::start(ID3D12CommandQueue *queue) {
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(queue->GetDevice(IID_PPV_ARGS(&device)))) {
+        log::write("headset: the game's queue has no device; the game stays flat");
+        return false;
+    }
+    if (createInstance() && findSystem() && checkGraphicsCard(device.Get()) && createSession(device.Get(), queue) &&
+        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && createSpace(XR_REFERENCE_SPACE_TYPE_VIEW, head_)) {
+        logResolution();
+        return true;
+    }
+    stop();
+    log::write("headset: not connected; the game stays flat");
+    return false;
+}
+
+void Headset::stop() {
+    running_ = false;
+    head_.reset();
+    room_.reset();
+    session_.reset();
+    instance_.reset();
+    system_ = XR_NULL_SYSTEM_ID;
+}
+
+bool Headset::createInstance() {
+    const char *const extension = XR_KHR_D3D12_ENABLE_EXTENSION_NAME;
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): inside OpenXR's version macro
+    constexpr XrVersion kOpenXr10 = XR_API_VERSION_1_0;  // every runtime has 1.0
+    XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO};
+    info.applicationInfo = {.applicationName = "Dirt Town VR",
+                            .applicationVersion = 1,
+                            .engineName = "Dirt Town",
+                            .engineVersion = 1,
+                            .apiVersion = kOpenXr10};
+    info.enabledExtensionCount = 1;
+    info.enabledExtensionNames = &extension;
+    XrInstance instance = XR_NULL_HANDLE;
+    if (!check(xrCreateInstance(&info, &instance), "xrCreateInstance (is SteamVR or another OpenXR runtime set up?)")) {
+        return false;
+    }
+    instance_.reset(instance);
+    XrInstanceProperties runtime{XR_TYPE_INSTANCE_PROPERTIES};
+    if (check(xrGetInstanceProperties(instance, &runtime), "xrGetInstanceProperties")) {
+        log::info("headset: OpenXR runtime {} {}.{}.{}", runtime.runtimeName, XR_VERSION_MAJOR(runtime.runtimeVersion),
+                  XR_VERSION_MINOR(runtime.runtimeVersion), XR_VERSION_PATCH(runtime.runtimeVersion));
+    }
+    return true;
+}
+
+bool Headset::findSystem() {
+    const XrSystemGetInfo info{
+        .type = XR_TYPE_SYSTEM_GET_INFO, .next = nullptr, .formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY};
+    if (!check(xrGetSystem(instance_.get(), &info, &system_), "xrGetSystem (is the headset connected?)")) {
+        return false;
+    }
+    XrSystemProperties properties{XR_TYPE_SYSTEM_PROPERTIES};
+    if (check(xrGetSystemProperties(instance_.get(), system_, &properties), "xrGetSystemProperties")) {
+        log::info("headset: {}", properties.systemName);
+    }
+    return true;
+}
+
+// The runtime shows images from one graphics card only; asking for its requirements is also required before a session.
+bool Headset::checkGraphicsCard(ID3D12Device *device) {
+    PFN_xrGetD3D12GraphicsRequirementsKHR getRequirements = nullptr;
+    if (!check(xrGetInstanceProcAddr(instance_.get(), "xrGetD3D12GraphicsRequirementsKHR",
+                                     reinterpret_cast<PFN_xrVoidFunction *>(&getRequirements)),
+               "xrGetInstanceProcAddr")) {
+        return false;
+    }
+    XrGraphicsRequirementsD3D12KHR requirements{.type = XR_TYPE_GRAPHICS_REQUIREMENTS_D3D12_KHR,
+                                                .next = nullptr,
+                                                .adapterLuid = {},
+                                                .minFeatureLevel = D3D_FEATURE_LEVEL_11_0};
+    if (!check(getRequirements(instance_.get(), system_, &requirements), "xrGetD3D12GraphicsRequirementsKHR")) {
+        return false;
+    }
+    const LUID game = device->GetAdapterLuid();
+    const LUID wanted = requirements.adapterLuid;
+    if (wanted.LowPart == 0 && wanted.HighPart == 0) {
+        // SteamVR can leave it zero (found by ecke101 with SteamVR/OpenXR 2.18.4): xrCreateSession decides then.
+        log::write("headset: the runtime does not say which graphics card it uses");
+        return true;
+    }
+    if (game.LowPart != wanted.LowPart || game.HighPart != wanted.HighPart) {
+        log::write("headset: it is connected to another graphics card than the one the game draws with");
+        return false;
+    }
+    return true;
+}
+
+void Headset::logResolution() {
+    constexpr XrViewConfigurationType kStereo = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+    std::uint32_t count = 0;
+    if (!check(xrEnumerateViewConfigurationViews(instance_.get(), system_, kStereo, 0, &count, nullptr),
+               "xrEnumerateViewConfigurationViews")) {
+        return;
+    }
+    std::vector<XrViewConfigurationView> views(count, {XR_TYPE_VIEW_CONFIGURATION_VIEW});
+    if (check(xrEnumerateViewConfigurationViews(instance_.get(), system_, kStereo, count, &count, views.data()),
+              "xrEnumerateViewConfigurationViews")) {
+        for (const XrViewConfigurationView &view : views) {
+            log::info("headset: {} x {} pixels per eye", view.recommendedImageRectWidth,
+                      view.recommendedImageRectHeight);
+        }
+    }
+}
+
+bool Headset::createSession(ID3D12Device *device, ID3D12CommandQueue *queue) {
+    XrGraphicsBindingD3D12KHR graphics{XR_TYPE_GRAPHICS_BINDING_D3D12_KHR};
+    graphics.device = device;
+    graphics.queue = queue;
+    XrSessionCreateInfo info{XR_TYPE_SESSION_CREATE_INFO};
+    info.next = &graphics;
+    info.systemId = system_;
+    XrSession session = XR_NULL_HANDLE;
+    if (!check(xrCreateSession(instance_.get(), &info, &session), "xrCreateSession")) {
+        return false;
+    }
+    session_.reset(session);
+    return true;
+}
+
+bool Headset::createSpace(XrReferenceSpaceType type, SpaceHandle &space) {
+    const XrReferenceSpaceCreateInfo info{
+        .type = XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
+        .next = nullptr,
+        .referenceSpaceType = type,
+        .poseInReferenceSpace = {.orientation = {0.0f, 0.0f, 0.0f, 1.0f}, .position = {}}};
+    XrSpace created = XR_NULL_HANDLE;
+    if (!check(xrCreateReferenceSpace(session_.get(), &info, &created), "xrCreateReferenceSpace")) {
+        return false;
+    }
+    space.reset(created);
+    return true;
+}
+
+void Headset::handleEvents() {
+    XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
+    while (instance_ && xrPollEvent(instance_.get(), &event) == XR_SUCCESS) {
+        if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
+            handleState(reinterpret_cast<const XrEventDataSessionStateChanged *>(&event)->state);
+        } else if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) {
+            log::write("headset: the OpenXR runtime is closing; the game goes on, flat");
+            stop();
+        }
+        event = {XR_TYPE_EVENT_DATA_BUFFER};
+    }
+}
+
+void Headset::handleState(XrSessionState sessionState) {
+    switch (sessionState) {
+        case XR_SESSION_STATE_READY: {
+            const XrSessionBeginInfo info{.type = XR_TYPE_SESSION_BEGIN_INFO,
+                                          .next = nullptr,
+                                          .primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO};
+            running_ = check(xrBeginSession(session_.get(), &info), "xrBeginSession");
+            if (running_) {
+                log::write("headset: showing the game");
+            }
+            break;
+        }
+        case XR_SESSION_STATE_STOPPING:
+            running_ = false;
+            static_cast<void>(check(xrEndSession(session_.get()), "xrEndSession"));
+            log::write("headset: paused");
+            break;
+        case XR_SESSION_STATE_EXITING:
+        case XR_SESSION_STATE_LOSS_PENDING:
+            log::write("headset: closed; the game goes on, flat");
+            stop();
+            break;
+        default:
+            break;
+    }
+}
+
+}  // namespace dtvr::xr

@@ -28,6 +28,7 @@ endfunction()
 
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
+    "${SRC}/common/head_angles.h"
     "${SRC}/common/log_line.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/utf8.h")
@@ -69,7 +70,20 @@ if(WIN32)
         URL "https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.zip"
         URL_HASH SHA256=46995be2b3185c6132491673635945b0b18b22a4d28f31ef0e6f331ac165a267
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-    FetchContent_MakeAvailable(sdl3 imgui)
+    # The order of the functions in the game's SDL table, from the same SDL release (not in its Windows package).
+    FetchContent_Declare(sdl3_dynapi
+        URL "https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.0/src/dynapi/SDL_dynapi_procs.h"
+        URL_HASH SHA256=d58530f2ac4e6de1537e10ff1be55c3fbb62d97ee1c10f8c0fa989a799f331dc
+        DOWNLOAD_NO_EXTRACT TRUE)
+    # The OpenXR loader, linked into the mod: a DLL beside the mod would not be found by the game's process.
+    FetchContent_Declare(openxr
+        URL "https://github.com/KhronosGroup/OpenXR-SDK/archive/refs/tags/release-1.1.65.zip"
+        URL_HASH SHA256=6271009b5295563eaf290a09e7deefe1a31d04357154e36e4e8ee067be263b45
+        SOURCE_SUBDIR none  # added below, to keep its install rules out of the release
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_MakeAvailable(sdl3 sdl3_dynapi imgui openxr)
+    set(DYNAMIC_LOADER OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${openxr_SOURCE_DIR}" "${openxr_BINARY_DIR}" EXCLUDE_FROM_ALL)
     set(SDL3_DLL "${sdl3_SOURCE_DIR}/lib/x64/SDL3.dll")
 
     add_library(sdl3_dll SHARED IMPORTED)
@@ -98,12 +112,23 @@ if(WIN32)
         "${SRC}/mod/log.h"
         "${SRC}/mod/log.cpp"
         "${SRC}/mod/module_paths.h"
-        "${SRC}/mod/module_paths.cpp")
+        "${SRC}/mod/module_paths.cpp"
+        "${SRC}/mod/sdl_table.h"
+        "${SRC}/mod/sdl_hooks.h"
+        "${SRC}/mod/sdl_hooks.cpp"
+        "${SRC}/mod/game_gpu.h"
+        "${SRC}/mod/game_gpu.cpp"
+        "${SRC}/xr/openxr_d3d12.h"
+        "${SRC}/xr/headset.h"
+        "${SRC}/xr/headset.cpp"
+        "${SRC}/xr/headset_frame.cpp")
     set_target_properties(dtvr_mod PROPERTIES
         OUTPUT_NAME "DirtTownVR"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/mod")
     target_compile_definitions(dtvr_mod PRIVATE DTVR_VERSION_TEXT="${PROJECT_VERSION}")
-    target_link_libraries(dtvr_mod PRIVATE dtvr_common)
+    # SDL's headers only: the mod calls SDL through the game's table and the real SDL it loads, never links it.
+    target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}")
+    target_link_libraries(dtvr_mod PRIVATE dtvr_common openxr_loader)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
@@ -138,6 +163,7 @@ if(WIN32)
     install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" DESTINATION mod)
     install(FILES "${sdl3_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
     install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
+    install(FILES "${openxr_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME OpenXR-LICENSE.txt)
 endif()
 install(FILES README.md LICENSE DESTINATION .)
 
@@ -162,5 +188,17 @@ if(DTVR_BUILD_TESTS)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
         add_test(NAME dtvr_launcher_preview COMMAND dtvr_launcher_preview
                  WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
+
+        # A stand-in for the game that loads the mod as the game does. Without an OpenXR runtime, so the test neither
+        # needs a headset nor starts SteamVR.
+        add_executable(dtvr_fake_game "${CMAKE_SOURCE_DIR}/tests/fake_game/fake_game.cpp")
+        set_target_properties(dtvr_fake_game PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+        target_link_libraries(dtvr_fake_game PRIVATE sdl3_dll)
+        dtvr_defaults(dtvr_fake_game)
+        add_dependencies(dtvr_fake_game dtvr_mod dtvr_launcher_preview)  # the preview copies SDL3.dll there
+        add_test(NAME dtvr_fake_game COMMAND dtvr_fake_game "$<TARGET_FILE_DIR:dtvr_mod>/DirtTownVR.log")
+        set_tests_properties(dtvr_fake_game PROPERTIES
+            SKIP_RETURN_CODE 77
+            ENVIRONMENT "SDL3_DYNAMIC_API=$<TARGET_FILE:dtvr_mod>;XR_RUNTIME_JSON=${CMAKE_BINARY_DIR}/no_runtime.json")
     endif()
 endif()

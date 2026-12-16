@@ -11,6 +11,8 @@
 #include "mod/log.h"
 #include "mod/module_paths.h"
 #include "mod/real_sdl.h"
+#include "mod/sdl_hooks.h"
+#include "mod/sdl_table.h"
 
 namespace {
 
@@ -37,6 +39,11 @@ std::int32_t start(std::uint32_t apiVersion, void *table, std::uint32_t tableSiz
         return result;
     }
     dtvr::log::info("SDL {} handles the game's SDL calls", version);
+    if (tableSize == dtvr::kSdlTableBytes) {
+        dtvr::installSdlHooks(table, sdl->version);
+    } else {
+        dtvr::log::info("the game's SDL has other functions than expected ({} bytes); no VR", dtvr::kSdlTableBytes);
+    }
     return result;
 }
 

@@ -14,7 +14,11 @@ each part is built:
   writes `DirtTownVR.log`. If anything fails, the entry says so and SDL falls back to the copy inside the game: the game
   runs without the mod. The game files are never changed. Later items replace some table entries to see and change
   what the game does.
-- **Headset:** OpenXR on the game's Direct3D 12 device; per-eye resolution from the runtime.
+- **Headset** (connected, not drawn yet): when the game creates its SDL GPU device, the mod takes the Direct3D 12 queue
+  out of it and starts an OpenXR session on it. SDL has no public way to the queue; the mod ships one SDL build, pinned
+  by its hash, so two offsets into its private structures are safe (`src/mod/game_gpu.cpp`). Each time the game asks
+  for its next window image, the headset gets a frame, in the headset's rhythm. Without a runtime, a headset or after
+  an error, the log says so and the game goes on, flat. Resolution comes from the runtime.
 - **Rendering and game state:** hooks into the game's own functions, found at runtime by what they do rather than by
   fixed addresses, so a game update does not silently break them.
 - **Launcher:** finds the game in Steam's libraries and starts it with `SDL3_DYNAMIC_API` naming the mod in the
@@ -30,6 +34,13 @@ each part is built:
 | `src/mod/real_sdl.h`, `src/mod/real_sdl.cpp` | loading the real SDL and its two functions the mod needs |
 | `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownVR.log`: timestamped, flushed per line, any thread |
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
+| `src/mod/sdl_table.h` | the game's table of SDL functions, and replacing functions in it |
+| `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces: the headset starts, draws and stops with the game |
+| `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 queue inside the game's SDL GPU device |
+| `src/xr/openxr_d3d12.h` | OpenXR's headers for Direct3D 12, and owning handles for its objects |
+| `src/xr/headset.h`, `src/xr/headset.cpp` | the OpenXR session on the game's queue: connecting, following its state, ending |
+| `src/xr/headset_frame.cpp` | the headset's frames, and the head's pose in the log |
+| `src/common/head_angles.h` | where a head looks, as yaw, pitch and roll in degrees (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
 | `src/common/utf8.h` | file paths to and from UTF-8 text |
@@ -48,6 +59,7 @@ each part is built:
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |
 | `tools/check_repo.py` | repository checks: CMake lists, file headers, documentation drift, text hygiene |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game that loads the mod as the game does; run by ctest without a headset |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
