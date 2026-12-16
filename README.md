@@ -6,6 +6,14 @@ menus, with any PC VR headset that has an OpenXR runtime (SteamVR, Meta Quest Li
 **Status: in development, not playable yet.** The plan and the order of the work are in `docs/product.md`. Releases,
 with what changed in each, are on the [releases page](https://github.com/patrix87/dirt-town-vr/releases).
 
+## Using it
+
+1. Unzip the whole mod anywhere, for example in your documents. Nothing goes into the game's folder.
+2. With Steam running, open `Dirt Town VR.exe`. It finds Dirt Town by itself and says if anything is missing.
+3. Press **Start Dirt Town**.
+
+To update, replace the folder; to remove the mod, delete it. Started from Steam, the game runs without the mod.
+
 ## Acknowledgements
 
 This mod builds on two earlier Dirt Town VR mods. They showed what works and how; their ideas are reimplemented here,
@@ -23,4 +31,5 @@ Developers: see `AGENTS.md` for the build, the tests and the lint.
 
 ## Licence
 
-MIT, see `LICENSE`. The mod ships SDL 3 (zlib licence, in the release's `licenses` folder).
+MIT, see `LICENSE`. The mod ships SDL 3 (zlib licence) and Dear ImGui (MIT); their
+licences are in the release's `licenses` folder.

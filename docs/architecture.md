@@ -17,7 +17,9 @@ each part is built:
 - **Headset:** OpenXR on the game's Direct3D 12 device; per-eye resolution from the runtime.
 - **Rendering and game state:** hooks into the game's own functions, found at runtime by what they do rather than by
   fixed addresses, so a game update does not silently break them.
-- **Launcher:** finds the game, installs the mod and starts the game with the environment set.
+- **Launcher:** finds the game in Steam's libraries and starts it with `SDL3_DYNAMIC_API` naming the mod in the
+  launcher's own folder. Nothing is written to the game folder. Its logic is portable and unit tested; the registry,
+  the process start and the window are platform code.
 
 ## Source map
 
@@ -30,7 +32,18 @@ each part is built:
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
+| `src/common/utf8.h` | file paths to and from UTF-8 text |
+| `src/launcher/key_values.h`, `src/launcher/key_values.cpp` | parser of Valve's KeyValues format, Steam's file format |
+| `src/launcher/steam_library.h`, `src/launcher/steam_library.cpp` | finding a game in Steam's libraries |
+| `src/launcher/game_start.h`, `src/launcher/game_start.cpp` | how the game is started with the mod: executable, folder, environment |
+| `src/launcher/windows_steam.h`, `src/launcher/windows_steam.cpp` | Windows: Steam's registry keys, starting the game's process |
+| `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
+| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title, checklist, error text and start button, with Dear ImGui |
+| `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3 |
+| `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current and starts the game with the mod |
 | `tests/common_test.cpp` | the unit tests of `src/common` |
+| `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, to look at it and as a test |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |

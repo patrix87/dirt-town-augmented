@@ -7,6 +7,7 @@
 #include <exception>
 #include <windows.h>
 #include "common/sdl_version.h"
+#include "common/utf8.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
 #include "mod/real_sdl.h"

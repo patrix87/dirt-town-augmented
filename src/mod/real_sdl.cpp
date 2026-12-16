@@ -1,8 +1,8 @@
 // real_sdl.cpp - loading SDL's own SDL3.dll and finding the two functions the mod needs from it.
 #include "mod/real_sdl.h"
 #include <windows.h>
+#include "common/utf8.h"
 #include "mod/log.h"
-#include "mod/module_paths.h"
 
 namespace dtvr {
 namespace {

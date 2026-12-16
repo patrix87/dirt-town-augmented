@@ -29,20 +29,65 @@ endfunction()
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
     "${SRC}/common/log_line.h"
-    "${SRC}/common/sdl_version.h")
+    "${SRC}/common/sdl_version.h"
+    "${SRC}/common/utf8.h")
 target_include_directories(dtvr_common INTERFACE "${SRC}")
 
+# The launcher's logic (src/launcher): finding the game and planning its start. Portable, so the tests run it on Linux
+# too; the registry and process start are Windows code.
+add_library(dtvr_launcher_core STATIC
+    "${SRC}/launcher/key_values.h"
+    "${SRC}/launcher/key_values.cpp"
+    "${SRC}/launcher/steam_library.h"
+    "${SRC}/launcher/steam_library.cpp"
+    "${SRC}/launcher/game_start.h"
+    "${SRC}/launcher/game_start.cpp"
+    "${SRC}/launcher/launcher_status.h"
+    "${SRC}/launcher/launcher_status.cpp")
 if(WIN32)
-    # The real SDL, which the mod hands the game's SDL calls to: SDL's official Windows build, checked by its hash. It
-    # must match the game's SDL (3.4.x, by its function table), not just be newer: with 3.4.22 the game crashed at
-    # start-up where it looks up its graphics adapter (2026-12-14), most likely because it reads SDL's internal GPU
-    # structures, whose layout can change between patch releases. 3.4.0 is the version Laffer's mod runs with.
+    target_sources(dtvr_launcher_core PRIVATE
+        "${SRC}/launcher/windows_steam.h"
+        "${SRC}/launcher/windows_steam.cpp")
+    target_link_libraries(dtvr_launcher_core PRIVATE advapi32)
+endif()
+target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
+dtvr_defaults(dtvr_launcher_core)
+
+if(WIN32)
+    # SDL's official Windows build, checked by its hash. The mod hands the game's SDL calls to it, and the launcher's
+    # window uses it. It must match the game's SDL (3.4.x, by its function table), not just be newer: with 3.4.22 the
+    # game crashed at start-up where it looks up its graphics adapter (2026-12-14), most likely because it reads SDL's
+    # internal GPU structures, whose layout can change between patch releases. 3.4.0 is the version Laffer's mod runs
+    # with.
     include(FetchContent)
-    FetchContent_Declare(sdl3_runtime
-        URL "https://github.com/libsdl-org/SDL/releases/download/release-3.4.0/SDL3-3.4.0-win32-x64.zip"
-        URL_HASH SHA256=fdb00563e2a17e7125681da0e8b06afcc7e0ef7ab73b7edcd8f2f7bd0ae73d3e
+    FetchContent_Declare(sdl3
+        URL "https://github.com/libsdl-org/SDL/releases/download/release-3.4.0/SDL3-devel-3.4.0-VC.zip"
+        URL_HASH SHA256=4489ba0070b8ce047b8717e4b71fa7e35ac71362e7a6bb2a90a7a27f624b3d5d
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-    FetchContent_MakeAvailable(sdl3_runtime)
+    # Dear ImGui draws what is in the launcher's window.
+    FetchContent_Declare(imgui
+        URL "https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.zip"
+        URL_HASH SHA256=46995be2b3185c6132491673635945b0b18b22a4d28f31ef0e6f331ac165a267
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_MakeAvailable(sdl3 imgui)
+    set(SDL3_DLL "${sdl3_SOURCE_DIR}/lib/x64/SDL3.dll")
+
+    add_library(sdl3_dll SHARED IMPORTED)
+    set_target_properties(sdl3_dll PROPERTIES
+        IMPORTED_LOCATION "${SDL3_DLL}"
+        IMPORTED_IMPLIB "${sdl3_SOURCE_DIR}/lib/x64/SDL3.lib"
+        INTERFACE_INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
+
+    # Not our code: built without our warning level, and its headers count as system headers.
+    add_library(imgui STATIC
+        "${imgui_SOURCE_DIR}/imgui.cpp"
+        "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+        "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+        "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+        "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
+        "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
+    target_include_directories(imgui SYSTEM PUBLIC "${imgui_SOURCE_DIR}")
+    target_link_libraries(imgui PUBLIC sdl3_dll)
 
     # The mod (src/mod): DirtTownVR.dll, with SDL3.dll beside it, in build/<config>/mod/.
     add_library(dtvr_mod SHARED
@@ -61,15 +106,38 @@ if(WIN32)
     target_link_libraries(dtvr_mod PRIVATE dtvr_common)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sdl3_runtime_SOURCE_DIR}/SDL3.dll"
-                "$<TARGET_FILE_DIR:dtvr_mod>")
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
+
+    # What the launcher's window shows, apart from the window, so the preview can draw it too.
+    add_library(dtvr_launcher_view STATIC
+        "${SRC}/launcher/launcher_view.h"
+        "${SRC}/launcher/launcher_view.cpp")
+    target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core imgui)
+    dtvr_defaults(dtvr_launcher_view)
+
+    # The launcher: "Dirt Town VR.exe", with its own SDL3.dll beside it and the mod in mod/, in build/<config>/.
+    add_executable(dtvr_launcher WIN32
+        "${SRC}/launcher/main.cpp"
+        "${SRC}/launcher/launcher_window.h"
+        "${SRC}/launcher/launcher_window.cpp")
+    set_target_properties(dtvr_launcher PROPERTIES
+        OUTPUT_NAME "Dirt Town VR"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
+    target_compile_definitions(dtvr_launcher PRIVATE DTVR_VERSION_TEXT="${PROJECT_VERSION}")
+    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view)
+    dtvr_defaults(dtvr_launcher)
+    add_dependencies(dtvr_launcher dtvr_mod)
+    add_custom_command(TARGET dtvr_launcher POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher>")
 endif()
 
 # The release layout, the one place it is defined: cmake --install build --config Release --prefix dist/DirtTownVR
 # gives the folder that CI uploads and a release zips.
 if(WIN32)
-    install(FILES "$<TARGET_FILE:dtvr_mod>" "${sdl3_runtime_SOURCE_DIR}/SDL3.dll" DESTINATION mod)
-    install(FILES "${sdl3_runtime_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
+    install(FILES "$<TARGET_FILE:dtvr_launcher>" "${SDL3_DLL}" DESTINATION .)
+    install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" DESTINATION mod)
+    install(FILES "${sdl3_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
+    install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
 endif()
 install(FILES README.md LICENSE DESTINATION .)
 
@@ -78,8 +146,21 @@ if(DTVR_BUILD_TESTS)
     enable_testing()
     file(GLOB DTVR_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
     add_executable(dtvr_tests ${DTVR_TEST_SOURCES})
-    target_link_libraries(dtvr_tests PRIVATE dtvr_common)
+    target_link_libraries(dtvr_tests PRIVATE dtvr_common dtvr_launcher_core)
     set_target_properties(dtvr_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     dtvr_defaults(dtvr_tests)
     add_test(NAME dtvr_tests COMMAND dtvr_tests)
+
+    # Draws the launcher's view into PNG files, without a window.
+    if(WIN32)
+        add_executable(dtvr_launcher_preview "${CMAKE_SOURCE_DIR}/tests/launcher_preview/launcher_preview.cpp")
+        set_target_properties(dtvr_launcher_preview PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+        target_link_libraries(dtvr_launcher_preview PRIVATE dtvr_launcher_view)
+        dtvr_defaults(dtvr_launcher_preview)
+        add_custom_command(TARGET dtvr_launcher_preview POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
+        add_test(NAME dtvr_launcher_preview COMMAND dtvr_launcher_preview
+                 WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
+    endif()
 endif()

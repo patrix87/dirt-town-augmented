@@ -7,7 +7,8 @@ order, `docs/architecture.md` how it works; this file sets the rules for changin
 
 - The product owner sets the Product Goal and orders the Product Backlog in `docs/product.md`.
 - A session is a sprint: it has one sprint goal and ends with one increment that meets the Definition of Done in
-  `docs/product.md`. Start a session by reading that file.
+  `docs/product.md`. Start, or resume after an interruption, by reading that file: its "Current sprint" section says
+  the goal, the decisions and what is done. Update it with every step.
 - Two earlier mods are references: Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR) and ecke101's
   [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod). Learn from them how something can be done, then
   implement it cleanly to the rules below. Never copy their code as-is.
@@ -33,11 +34,12 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Output: `build/Release/mod/DirtTownVR.dll` with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by
-its hash). `cmake --install build --config Release --prefix dist/DirtTownVR` gives the
-release layout, defined once by the install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get
-theirs from the release workflow. The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow
--Wconversion`) with warnings as errors.
+Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with
+SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash). The launcher's window is also drawn into
+`build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it.
+`cmake --install build --config Release --prefix dist/DirtTownVR` gives the release layout, defined once by the install
+rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
+code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
 
@@ -78,7 +80,8 @@ build.
 | Folder | What |
 | --- | --- |
 | `src/mod` | the mod DLL |
-| `src/common` | pure code shared by the mod, the tests and later the launcher: headers, no platform calls |
+| `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
+| `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
 | `docs` | the product (`docs/product.md`) and the architecture (`docs/architecture.md`) |
@@ -133,8 +136,8 @@ predictability matter more than cleverness.
 
 Continuous integration and delivery:
 
-- Each increment is developed on its own branch and reaches `main` through a pull request. Nothing is pushed to `main`
-  directly.
+- Each increment is developed on its own branch and reaches `main` as one squashed commit, through a pull request or,
+  when the product owner asks, merged by the development team once CI has passed on the branch.
 - CI runs on every push to the branch. The product owner reviews the pull request and merges it once CI passes.
 - **Merging is releasing**, once the product owner switches releases on (the repository variable `DTVR_RELEASES` set
   to `on`; it stays off until the mod is playable in VR). `.github/workflows/release.yml` runs every check again,
@@ -149,4 +152,5 @@ On the branch:
 
 - One concern per commit, with a message that says what changed and why; refactors apart from behaviour changes.
 - No AI attribution anywhere: no `Co-Authored-By` trailers or "generated with" lines in commits, pull requests or files.
-- Do not push, open pull requests or merge unless the product owner asks.
+- Push sprint branches freely, so CI runs on them. Open pull requests, merge or push to `main` only when the product
+  owner asks.

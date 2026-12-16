@@ -36,9 +36,4 @@ std::filesystem::path gameExecutable() {
     return moduleFile(nullptr);
 }
 
-std::string utf8(const std::filesystem::path &path) {
-    const std::u8string text = path.u8string();
-    return {text.begin(), text.end()};
-}
-
 }  // namespace dtvr

@@ -1,0 +1,36 @@
+// launcher_window.h - the launcher's window: SDL 3 for the window and input, Dear ImGui for what is in it.
+#pragma once
+#include <functional>
+#include <memory>
+
+struct SDL_Window;
+struct SDL_Renderer;
+
+namespace dtvr::launcher {
+
+class LauncherWindow {
+  public:
+    LauncherWindow() = default;
+    LauncherWindow(const LauncherWindow &) = delete;
+    LauncherWindow &operator=(const LauncherWindow &) = delete;
+    ~LauncherWindow();
+
+    // Opens the window; false when SDL cannot (SDL_GetError says why).
+    bool open(const char *title);
+
+    // Waits for input, or a short while without any, then draws one frame with draw(). False once the player has
+    // closed the window.
+    bool frame(const std::function<void()> &draw);
+
+  private:
+    struct Closer {
+        void operator()(SDL_Window *window) const;
+        void operator()(SDL_Renderer *renderer) const;
+    };
+
+    std::unique_ptr<SDL_Window, Closer> window_;
+    std::unique_ptr<SDL_Renderer, Closer> renderer_;
+    bool imguiReady_ = false;
+};
+
+}  // namespace dtvr::launcher

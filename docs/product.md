@@ -17,7 +17,8 @@ in every machine and in the menus. When a game update breaks it, the fix ships i
 - Head tracking and recenter.
 - Vehicles: view fixed to the cab, no seat bounce, horizon lock as a comfort option.
 - On foot: comfortable with gamepad or keyboard and mouse; no fake input sent to the game.
-- Menus, dialogs and the game HUD readable in VR.
+- Menus, dialogs and the game HUD readable in VR, with a large mouse cursor visible in the headset. Laffer's mod is the
+  reference for both; in ecke101's mod the cursor cannot be seen.
 - Desktop mirror: one eye, cheap, good enough to stream.
 - Update resilience: game hooks are found at runtime, and a failure names what was not found in the log.
 
@@ -64,20 +65,35 @@ no-VR launcher for SimHub players).
 - A pull request whose description tells players what changed, merged into `main` by the product owner, which releases
   it.
 
+## Current sprint
+
+Kept up to date during the sprint, so work can resume after an interruption. Branch: `sprint-2-launcher`.
+
+**Goal:** a player unzips the mod, opens the launcher and starts Dirt Town with the mod, without any manual setup.
+
+Decisions:
+
+- **Nothing is installed in the game folder.** The launcher starts the game with `SDL3_DYNAMIC_API` naming the mod in
+  the launcher's own folder. Installing is unzipping; updating is replacing the folder; removing is deleting it.
+- The launcher's logic (finding the game, planning the start) is portable and unit tested; only the registry, process
+  start and window are platform code.
+- The window is Dear ImGui on SDL 3, kept simple: the game found or not, Steam running or not, and a start button.
+
+Steps: [x] find the game through Steam's libraries, [x] start the game (the code; not yet used by a window), [x] the
+window, [ ] product owner's test.
+
 ## Product Backlog
 
-In order. Each item is refined when it comes up, not before.
+In order. Each item is refined when it comes up, not before. The current sprint's item is in "Current sprint".
 
-1. **Launcher MVP.** Finds the game through Steam's libraries, installs and updates the mod files, launches with the
-   shim. The UI toolkit is chosen so a Linux port stays possible.
-2. **OpenXR session.** Instance and session on the game's D3D12 device, per-eye resolution from the headset, recenter.
-3. **Stereo view.** Each eye rendered with its headset pose and field of view and submitted to the headset; one eye
+1. **OpenXR session.** Instance and session on the game's D3D12 device, per-eye resolution from the headset, recenter.
+2. **Stereo view.** Each eye rendered with its headset pose and field of view and submitted to the headset; one eye
    mirrored on the desktop.
-4. **Culling follows the headset.** The game's renderer is found at runtime and gets a camera that covers each eye.
-5. **Menus, dialogs and HUD in VR.**
-6. **Vehicles.** View fixed to the cab, seat travel off, horizon lock.
-7. **On foot comfort.**
-8. **Launcher: runtime check and log collection.**
+3. **Culling follows the headset.** The game's renderer is found at runtime and gets a camera that covers each eye.
+4. **Menus, dialogs and HUD in VR**, with a visible mouse cursor.
+5. **Vehicles.** View fixed to the cab, seat travel off, horizon lock.
+6. **On foot comfort.**
+7. **Launcher: runtime check and log collection.**
 
 Done:
 
