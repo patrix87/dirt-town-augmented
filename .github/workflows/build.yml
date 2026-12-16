@@ -31,7 +31,16 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Unit tests
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure --exclude-regex fake_game_vr
+
+      # The runner works as administrator, where the OpenXR loader ignores XR_RUNTIME_JSON and takes the runtime from
+      # the registry only.
+      - name: Stereo view with the fake headset
+        run: |
+          $key = "HKLM:\SOFTWARE\Khronos\OpenXR\1"
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name ActiveRuntime -Value "$PWD\build\tests\fake_headset_Release.json"
+          ctest --test-dir build -C Release --output-on-failure --tests-regex fake_game_vr
 
       - name: Smoke test (the mod's entry point, called as the game calls it)
         run: python tools/smoke_test.py build/Release/mod

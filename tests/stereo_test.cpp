@@ -1,0 +1,176 @@
+// stereo_test.cpp - the maths of the stereo view: an eye's camera and matrices, and replacing the game's matrices.
+#include "test.h"
+#include <algorithm>
+#include <array>
+#include <iterator>
+#include <numbers>
+#include <vector>
+#include "stereo/eye_camera.h"
+#include "stereo/game_camera.h"
+
+using dtvr::EyeView;
+using dtvr::Matrix4;
+using dtvr::Vector3;
+using dtvr::stereo::GameCamera;
+
+namespace {
+
+constexpr double kTolerance = 1e-4;
+constexpr double kQuarterTurn = std::numbers::pi * 0.5;
+constexpr float kFiller = 7.0f;  // what is in a block of constants besides the view
+constexpr std::size_t kInverseAt = 16;
+constexpr std::size_t kViewAt = 48;
+
+constexpr GameCamera kCamera{.position = {100.0, 20.0, -300.0, 0.0},
+                             .yaw = 0.0f,
+                             .pitch = -0.4f,
+                             .fovDegrees = 55.0f,
+                             .unused = 0.0f,
+                             .nearM = 0.5f,
+                             .farM = 1000.0f,
+                             .padding = {}};
+constexpr EyeView kEye{.position = {}, .orientation = {}, .left = -1.2, .right = 0.9, .up = 1.1, .down = -1.0};
+
+GameCamera gameCamera(float yaw) {
+    GameCamera camera = kCamera;
+    camera.yaw = yaw;
+    return camera;
+}
+
+EyeView eyeAt(Vector3 position, const dtvr::Rotation &orientation) {
+    EyeView eye = kEye;
+    eye.position = position;
+    eye.orientation = orientation;
+    return eye;
+}
+
+// What the game makes of its camera.
+constexpr dtvr::stereo::DepthRange kDepth{.scale = 0.5 / 999.5, .offset = 500.0 / 999.5};
+
+dtvr::stereo::ViewMatrices matricesOf(const dtvr::stereo::EyeCamera &eye) {
+    return dtvr::stereo::eyeMatrices(eye, kDepth);
+}
+
+// A point relative to the camera, through a matrix and the division by w.
+std::array<double, 4> project(const Matrix4 &matrix, const std::array<double, 4> &point) {
+    std::array<double, 4> result{};
+    for (std::size_t row = 0; row < 4; row++) {
+        for (std::size_t column = 0; column < 4; column++) {
+            result.at(row) += static_cast<double>(matrix.at(column * 4 + row)) * point.at(column);
+        }
+    }
+    const double w = result[3];
+    for (double &value : result) {
+        value /= w;
+    }
+    return result;
+}
+
+}  // namespace
+
+TEST(eye_looks_with_the_game_and_stands_beside_it) {
+    // The game looks along +x (a quarter turn to the right); the head is level and 3 cm to the right of the origin.
+    const auto eye =
+        dtvr::stereo::eyeCamera(gameCamera(static_cast<float>(kQuarterTurn)), {}, eyeAt({0.03, 0.0, 0.0}, {}), 1.5);
+    CHECK_NEAR(eye.camera.yaw, kQuarterTurn, kTolerance);
+    CHECK_NEAR(eye.camera.pitch, kCamera.pitch, kTolerance);  // the room tilts with the game's camera
+    CHECK_NEAR(eye.camera.position[0], 100.0, kTolerance);
+    CHECK_NEAR(eye.camera.position[2], -299.97, kTolerance);  // right of +x is +z
+}
+
+TEST(recenter_makes_the_head_the_game_camera) {
+    const auto turned = dtvr::aboutUp(0.7) * dtvr::aboutRight(0.2);
+    const EyeView left = eyeAt({1.0, 1.5, 2.0}, turned);
+    const auto origin = dtvr::stereo::originAt(left, left);
+    const auto eye = dtvr::stereo::eyeCamera(gameCamera(0.3f), origin, left, 1.5);
+    CHECK_NEAR(eye.camera.yaw, 0.3, kTolerance);
+    CHECK_NEAR(eye.camera.pitch, kCamera.pitch + 0.2, kTolerance);
+    CHECK_NEAR(eye.camera.position[1], 20.0, kTolerance);
+}
+
+TEST(eye_edges_and_depth_fall_on_the_edges_of_the_image) {
+    const auto eye = dtvr::stereo::eyeCamera(gameCamera(0.0f), {}, eyeAt({}, {}), 1.5);
+    const auto tilt = dtvr::aboutRight(kCamera.pitch);
+    const Vector3 corner = dtvr::rotate(tilt, {-1.2 * 0.5, 1.1 * 0.5, -0.5});
+    const auto nearCorner = project(matricesOf(eye).viewProjection, {corner.x, corner.y, corner.z, 1.0});
+    CHECK_NEAR(nearCorner[0], -1.0, kTolerance);
+    CHECK_NEAR(nearCorner[1], 1.0, kTolerance);
+    CHECK_NEAR(nearCorner[2], 1.0, kTolerance);  // reversed depth: 1 at the near plane
+    const Vector3 ahead = dtvr::rotate(tilt, {0.0, 0.0, -1000.0});
+    const auto farPoint = project(matricesOf(eye).viewProjection, {ahead.x, ahead.y, ahead.z, 1.0});
+    CHECK_NEAR(farPoint[2], 0.0, kTolerance);
+}
+
+TEST(eye_inverse_undoes_its_view) {
+    const auto eye =
+        dtvr::stereo::eyeCamera(gameCamera(1.0f), {}, eyeAt({}, dtvr::aboutUp(0.5) * dtvr::aboutRight(0.3)), 1.5);
+    const auto ahead = dtvr::rotate(dtvr::aboutUp(-1.0) * dtvr::aboutUp(0.5) * dtvr::aboutRight(0.3), {1.0, 2.0, -9.0});
+    const auto image = project(matricesOf(eye).viewProjection, {ahead.x, ahead.y, ahead.z, 1.0});
+    const auto back = project(matricesOf(eye).inverse, image);
+    constexpr double kLoose = 1e-2;
+    CHECK_NEAR(back[0], ahead.x, kLoose);
+    CHECK_NEAR(back[1], ahead.y, kLoose);
+    CHECK_NEAR(back[2], ahead.z, kLoose);
+}
+
+TEST(eye_culling_covers_the_whole_view_whatever_the_heading) {
+    for (const float yaw : {-3.0f, -1.0f, 0.0f, 1.0f, 3.0f}) {
+        const auto level = dtvr::stereo::eyeCamera(gameCamera(yaw), {}, eyeAt({}, {}), 1.5);
+        constexpr double kEyeDegrees = 95.5;  // 1.1 up, and as much down
+        constexpr double kMostMargin = 5.0;
+        CHECK_NEAR(level.camera.fovDegrees, kEyeDegrees + kMostMargin * 0.5, kMostMargin * 0.5);
+    }
+}
+
+TEST(view_block_is_recognised_and_replaced) {
+    const auto eye = dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5);
+    const auto otherEye = dtvr::stereo::eyeCamera(gameCamera(2.0f), {}, eyeAt({}, {}), 1.5);
+    const auto mine = matricesOf(eye);
+    const auto other = matricesOf(otherEye);
+    std::vector<float> block(dtvr::stereo::kViewBlockFloats, kFiller);
+    std::ranges::copy(mine.viewProjection, block.begin());
+    std::ranges::copy(mine.inverse, block.begin() + kInverseAt);
+    std::ranges::copy(mine.view, block.begin() + kViewAt);
+
+    const auto read = dtvr::stereo::readViewBlock(block);
+    CHECK(read && dtvr::stereo::isViewOf(*read, eye.camera));
+    CHECK(read && !dtvr::stereo::isViewOf(*read, otherEye.camera));
+    const auto rolled = dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {0.0, 0.0, 0.1, 0.995}), 1.5);
+    CHECK(dtvr::stereo::isViewOf(matricesOf(rolled), eye.camera));
+    CHECK_NEAR(dtvr::stereo::depthRange(mine).scale, kDepth.scale, kTolerance);
+    CHECK_NEAR(dtvr::stereo::depthRange(mine).offset, kDepth.offset, kTolerance);
+
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(block) == 2);
+    const auto replaced = dtvr::stereo::readViewBlock(block);
+    CHECK(replaced && replaced->inverse == other.inverse && replaced->view == other.view);
+    CHECK(block[kInverseAt * 2] == kFiller && block.back() == kFiller);  // the rest of the block is untouched
+}
+
+TEST(object_matrices_move_to_the_other_view) {
+    const auto mine = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5));
+    const auto other = matricesOf(dtvr::stereo::eyeCamera(
+        gameCamera(0.6f), {}, eyeAt({}, dtvr::aboutRight(0.2) * dtvr::Rotation{0.0, 0.0, 0.1, 0.995}), 1.5));
+    Matrix4 object = dtvr::rotationMatrix(dtvr::aboutUp(1.0) * dtvr::aboutRight(0.5));
+    constexpr std::array<float, 3> kPlace{12.0f, -3.0f, -40.0f};
+    std::ranges::copy(kPlace, object.end() - 4);
+    const Matrix4 wanted = dtvr::multiply(other.viewProjection, object);
+
+    // As the game gives it: the product, then the object's own matrix.
+    std::vector<float> block;
+    std::ranges::copy(dtvr::multiply(mine.viewProjection, object), std::back_inserter(block));
+    std::ranges::copy(object, std::back_inserter(block));
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(block) == 1);
+    for (std::size_t i = 0; i < wanted.size(); i++) {
+        constexpr double kLoose = 1e-3;
+        CHECK_NEAR(block[i], wanted.at(i), kLoose);
+        CHECK(block[i + wanted.size()] == object.at(i));
+    }
+}
+
+TEST(camera_is_told_from_other_memory) {
+    CHECK(dtvr::stereo::plausible(gameCamera(0.0f)));
+    CHECK(!dtvr::stereo::plausible(GameCamera{}));
+    GameCamera odd = gameCamera(0.0f);
+    odd.pitch = 2.0f;
+    CHECK(!dtvr::stereo::plausible(odd));
+}

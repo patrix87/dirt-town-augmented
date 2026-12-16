@@ -1,0 +1,74 @@
+// game_camera.h - the camera the game's scene renderer takes, and the matrices it makes of it.
+#pragma once
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <span>
+#include "common/geometry.h"
+
+namespace dtvr::stereo {
+
+// The renderer reads it through a pointer and loads the position with 32-byte instructions, hence the alignment.
+// Layout found by dirttown-vr-mod; checked in builds up to 27366926.
+struct alignas(32) GameCamera {
+    std::array<double, 4> position{};  // world, metres; the fourth is unused
+    float yaw = 0.0f;                  // radians, positive to the right; 0 looks along -z
+    float pitch = 0.0f;                // radians, positive upwards
+    float fovDegrees = 0.0f;           // vertical
+    float unused = 0.0f;
+    float nearM = 0.0f;
+    float farM = 0.0f;
+    std::array<float, 2> padding{};  // not the game's: fills the size up to the alignment
+};
+
+constexpr std::size_t kGameCameraBytes = 56;  // what the game has of it
+
+// Whether the values make sense for a camera: what the memory behind a pointer is checked with.
+bool plausible(const GameCamera &camera);
+
+// The game's view of one camera, as it gives it to its shaders. World positions are relative to the camera there, so
+// the view is a rotation only. Depth is reversed: 1 at the near plane, 0 at the far one.
+struct ViewMatrices {
+    Matrix4 viewProjection{};
+    Matrix4 inverse{};
+    Matrix4 view{};
+};
+
+// The size of the game's view block: 2128 bytes in the full game.
+constexpr std::size_t kViewBlockFloats = 532;
+
+// The matrices in a block of shader constants, when it is the game's view block.
+std::optional<ViewMatrices> readViewBlock(std::span<const float> block);
+
+// Whether this is the view of the camera itself, not of a mirror or of another camera: whether it looks the same way.
+// The game can add a roll the camera does not have (in a cab).
+bool isViewOf(const ViewMatrices &matrices, const GameCamera &camera);
+
+// How depth comes out of a view-projection: a point at distance d ahead has the depth offset / d - scale.
+struct DepthRange {
+    double scale = 0.0;
+    double offset = 0.0;  // metres; the near plane's distance, or a little more
+};
+
+DepthRange depthRange(const ViewMatrices &matrices);
+
+// Puts one view in the place of another in shader constants.
+class ViewReplacement {
+  public:
+    ViewReplacement(const ViewMatrices &from, const ViewMatrices &with);
+
+    // Replaces the view's matrices wherever the block has them, and with them the matrices the game has made of its
+    // view-projection and an object's place: it draws single objects (poles, wheels, the figure) with those. How many
+    // it replaced.
+    std::size_t apply(std::span<float> block) const;
+
+  private:
+    bool isDerived(std::span<const float> matrix) const;
+
+    ViewMatrices from_;
+    ViewMatrices with_;
+    Matrix4 correction_;  // from's image of a point to with's
+    DepthRange depth_;    // of from
+};
+
+}  // namespace dtvr::stereo

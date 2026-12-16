@@ -15,12 +15,29 @@ in every machine and in the menus. When a game update breaks it, the fix ships i
   setting and the like) is the one control, as in ecke101's mod.
 - Stereo rendering, with the game culling for what the headset sees (no missing edges, no world vanishing on turns).
 - Head tracking and recenter.
-- Vehicles: view fixed to the cab, no seat bounce, horizon lock as a comfort option.
+- Camera modes the player can choose from, and a still seat (see "Camera modes").
 - On foot: comfortable with gamepad or keyboard and mouse; no fake input sent to the game.
 - Menus, dialogs and the game HUD readable in VR, with a large mouse cursor visible in the headset. Laffer's mod is the
   reference for both; in ecke101's mod the cursor cannot be seen.
 - Desktop mirror: one eye, cheap, good enough to stream.
 - Update resilience: game hooks are found at runtime, and a failure names what was not found in the log.
+
+#### Camera modes
+
+How the view moves with the game's camera; the head always moves freely on top of it. Tilting forward and back is pitch,
+left and right is roll.
+
+| Mode | Third person | First person (in the cab) |
+| --- | --- | --- |
+| Native | as in the flat game | as in the flat game |
+| Horizon locked | as in the flat game, but no roll | no pitch and no roll |
+| Cab locked | as in the flat game | fixed to the cab |
+
+Separate options, for every mode:
+
+- **Seat travel:** on (the driver's seat bounces, as in the game) or off.
+- **Third person camera follows:** the machine or its bucket. The game's camera usually follows the bucket, which can be
+  nauseating. To be confirmed in VR by the product owner before it is built.
 
 ### Nice to have (later releases)
 
@@ -67,31 +84,35 @@ no-VR launcher for SimHub players).
 
 ## Current sprint
 
-Kept up to date during the sprint, so work can resume after an interruption. Branch: `sprint-3-openxr`.
+Kept up to date during the sprint, so work can resume after an interruption. Branch: `sprint-4-stereo`.
 
-**Goal:** starting the game connects the headset, and the log shows the headset, its resolution and the head moving.
-The headset stays black: drawing is the next item.
+**Goal:** the player sees the game's 3D world in the headset, with depth, and can look around and recenter (F7).
 
 Decisions:
 
-- SDL is not patched. The mod reads the Direct3D 12 queue at two measured offsets in the SDL build it ships.
-- The OpenXR loader is linked into the mod; the game's process would not find a DLL beside the mod.
-- A fake game (`tests/fake_game/fake_game.cpp`) runs the whole mod without the game or a headset.
-- Recenter moves to the stereo view item: it cannot be judged without a picture.
+- The game's own renderer is called once for each eye, as ecke101's mod does. This also makes the culling follow the
+  headset, which was an item of its own.
+- The renderer is found while the game runs, as in our DirtTownVR fork; it is the only game function the mod hooks.
+- The eyes have the window's resolution for now; the headset's own is the next item.
+- The view tilts with the game's camera, as in ecke101's mod. A level horizon was tried first: looking up or down then
+  only moved the player up and down around the subject. It comes back as an option (vehicles item).
+- A fake headset (`tests/fake_headset/fake_headset.cpp`) runs the whole path in tests, without the game or a headset.
 
-Steps: [x] the game's queue, [x] the OpenXR session and empty frames, [ ] product owner's test with the headset.
+Not yet: menus, dialogs and the HUD are on the monitor only; in a cab the view moves with the seat.
+
+Steps: [x] find the renderer, [x] each eye's camera and picture, [x] recenter, [ ] product owner's test.
 
 ## Product Backlog
 
 In order. Each item is refined when it comes up, not before. The current sprint's item is in "Current sprint".
 
-1. **Stereo view.** Each eye rendered with its headset pose and field of view and submitted to the headset; one eye
-   mirrored on the desktop. Recenter.
-2. **Culling follows the headset.** The game's renderer is found at runtime and gets a camera that covers each eye.
-3. **Menus, dialogs and HUD in VR**, with a visible mouse cursor.
-4. **Vehicles.** View fixed to the cab, seat travel off, horizon lock.
-5. **On foot comfort.**
-6. **Launcher: runtime check and log collection.**
+1. **The headset's own resolution.** Each eye drawn at the size the runtime asks for, not the window's; the window keeps
+   its own picture and mouse.
+2. **Menus, dialogs and HUD in VR**, with a visible mouse cursor.
+3. **Camera modes**: Native, Horizon locked and Cab locked, with seat travel on or off. The game rolls the view in a cab;
+   the mod leaves that out so far, which Native needs.
+4. **On foot comfort.**
+5. **Launcher: runtime check and log collection.**
 
 Done:
 
@@ -101,6 +122,8 @@ Done:
   one crashed it) and `DirtTownVR.log`. Tested in game: the game plays unchanged.
 - **Launcher MVP** (sprint 2): finds the game in Steam's libraries, shows what is missing and starts the game with the
   mod, without writing to the game's folder. Tested by the product owner.
+- **OpenXR session** (sprint 3): the headset connects with the game, or the log says why not. Tested with a Valve Index.
 
-Later: VR controllers, Linux, foveated rendering, the flat mode switch shown in the headset, hiding the driver in the
-cockpit, right stick on the machine by default, the SimHub and force feedback mod.
+Later: mirrors up close (their angle is right, their field of view is not), VR controllers, Linux, foveated rendering,
+the flat mode switch shown in the headset, hiding the driver in the cockpit, right stick on the machine by default,
+the SimHub and force feedback mod.

@@ -17,8 +17,8 @@ function(dtvr_defaults target)
     target_compile_features(${target} PRIVATE cxx_std_20)
     set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus
-                               $<$<BOOL:${DTVR_WARNINGS_AS_ERRORS}>:/WX>)
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/permissive-;/utf-8;/Zc:__cplusplus>"
+                               "$<$<AND:$<COMPILE_LANGUAGE:CXX>,$<BOOL:${DTVR_WARNINGS_AS_ERRORS}>>:/WX>")
         target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
@@ -28,11 +28,21 @@ endfunction()
 
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
-    "${SRC}/common/head_angles.h"
+    "${SRC}/common/eye_view.h"
+    "${SRC}/common/geometry.h"
     "${SRC}/common/log_line.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/utf8.h")
 target_include_directories(dtvr_common INTERFACE "${SRC}")
+
+# The maths of the stereo view (src/stereo): portable, so the tests run it on Linux too.
+add_library(dtvr_stereo_math STATIC
+    "${SRC}/stereo/game_camera.h"
+    "${SRC}/stereo/game_camera.cpp"
+    "${SRC}/stereo/eye_camera.h"
+    "${SRC}/stereo/eye_camera.cpp")
+target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
+dtvr_defaults(dtvr_stereo_math)
 
 # The launcher's logic (src/launcher): finding the game and planning its start. Portable, so the tests run it on Linux
 # too; the registry and process start are Windows code.
@@ -81,7 +91,20 @@ if(WIN32)
         URL_HASH SHA256=6271009b5295563eaf290a09e7deefe1a31d04357154e36e4e8ee067be263b45
         SOURCE_SUBDIR none  # added below, to keep its install rules out of the release
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-    FetchContent_MakeAvailable(sdl3 sdl3_dynapi imgui openxr)
+    # MinHook hooks the game's renderer. Built here from its sources, not with its own CMake project.
+    FetchContent_Declare(minhook
+        URL "https://github.com/TsudaKageyu/minhook/archive/refs/tags/v1.3.4.zip"
+        URL_HASH SHA256=172708123daa0c98d20d3a980b16a50be14af243dc95dee6f79c24193ad010e4
+        SOURCE_SUBDIR none
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_MakeAvailable(sdl3 sdl3_dynapi imgui openxr minhook)
+    enable_language(C ASM_MASM)
+    add_library(minhook STATIC
+        "${minhook_SOURCE_DIR}/src/buffer.c"
+        "${minhook_SOURCE_DIR}/src/hook.c"
+        "${minhook_SOURCE_DIR}/src/trampoline.c"
+        "${minhook_SOURCE_DIR}/src/hde/hde64.c")
+    target_include_directories(minhook SYSTEM PUBLIC "${minhook_SOURCE_DIR}/include")
     set(DYNAMIC_LOADER OFF CACHE BOOL "" FORCE)
     add_subdirectory("${openxr_SOURCE_DIR}" "${openxr_BINARY_DIR}" EXCLUDE_FROM_ALL)
     set(SDL3_DLL "${sdl3_SOURCE_DIR}/lib/x64/SDL3.dll")
@@ -121,14 +144,27 @@ if(WIN32)
         "${SRC}/xr/openxr_d3d12.h"
         "${SRC}/xr/headset.h"
         "${SRC}/xr/headset.cpp"
-        "${SRC}/xr/headset_frame.cpp")
+        "${SRC}/xr/headset_frame.cpp"
+        "${SRC}/xr/eye_swapchain.h"
+        "${SRC}/xr/eye_swapchain.cpp"
+        "${SRC}/xr/image_copier.h"
+        "${SRC}/xr/image_copier.cpp"
+        "${SRC}/stereo/stereo_view.h"
+        "${SRC}/stereo/stereo_view.cpp"
+        "${SRC}/stereo/render_hook.h"
+        "${SRC}/stereo/render_hook.cpp"
+        "${SRC}/stereo/renderer_finder.h"
+        "${SRC}/stereo/renderer_finder.cpp"
+        "${SRC}/stereo/call_inspector.h"
+        "${SRC}/stereo/call_inspector.cpp"
+        "${SRC}/stereo/call_thunks.asm")
     set_target_properties(dtvr_mod PROPERTIES
         OUTPUT_NAME "DirtTownVR"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/mod")
     target_compile_definitions(dtvr_mod PRIVATE DTVR_VERSION_TEXT="${PROJECT_VERSION}")
     # SDL's headers only: the mod calls SDL through the game's table and the real SDL it loads, never links it.
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}")
-    target_link_libraries(dtvr_mod PRIVATE dtvr_common openxr_loader)
+    target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math openxr_loader minhook)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
@@ -164,6 +200,7 @@ if(WIN32)
     install(FILES "${sdl3_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
     install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
     install(FILES "${openxr_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME OpenXR-LICENSE.txt)
+    install(FILES "${minhook_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME MinHook-LICENSE.txt)
 endif()
 install(FILES README.md LICENSE DESTINATION .)
 
@@ -172,7 +209,7 @@ if(DTVR_BUILD_TESTS)
     enable_testing()
     file(GLOB DTVR_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
     add_executable(dtvr_tests ${DTVR_TEST_SOURCES})
-    target_link_libraries(dtvr_tests PRIVATE dtvr_common dtvr_launcher_core)
+    target_link_libraries(dtvr_tests PRIVATE dtvr_common dtvr_launcher_core dtvr_stereo_math)
     set_target_properties(dtvr_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     dtvr_defaults(dtvr_tests)
     add_test(NAME dtvr_tests COMMAND dtvr_tests)
@@ -189,16 +226,33 @@ if(DTVR_BUILD_TESTS)
         add_test(NAME dtvr_launcher_preview COMMAND dtvr_launcher_preview
                  WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
 
-        # A stand-in for the game that loads the mod as the game does. Without an OpenXR runtime, so the test neither
-        # needs a headset nor starts SteamVR.
+        # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime, once with a
+        # fake headset. Neither needs a headset nor starts SteamVR.
+        add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
+        set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+        target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
+        target_link_libraries(dtvr_fake_headset PRIVATE OpenXR::headers)
+        dtvr_defaults(dtvr_fake_headset)
+        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/tests/fake_headset_$<CONFIG>.json" CONTENT
+             "{\"file_format_version\": \"1.0.0\", \"runtime\": {\"library_path\": \"$<TARGET_FILE:dtvr_fake_headset>\"}}\n")
+
         add_executable(dtvr_fake_game "${CMAKE_SOURCE_DIR}/tests/fake_game/fake_game.cpp")
         set_target_properties(dtvr_fake_game PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
-        target_link_libraries(dtvr_fake_game PRIVATE sdl3_dll)
+        target_include_directories(dtvr_fake_game PRIVATE "${CMAKE_SOURCE_DIR}/tests")
+        target_link_libraries(dtvr_fake_game PRIVATE dtvr_stereo_math sdl3_dll)
         dtvr_defaults(dtvr_fake_game)
-        add_dependencies(dtvr_fake_game dtvr_mod dtvr_launcher_preview)  # the preview copies SDL3.dll there
-        add_test(NAME dtvr_fake_game COMMAND dtvr_fake_game "$<TARGET_FILE_DIR:dtvr_mod>/DirtTownVR.log")
-        set_tests_properties(dtvr_fake_game PROPERTIES
-            SKIP_RETURN_CODE 77
-            ENVIRONMENT "SDL3_DYNAMIC_API=$<TARGET_FILE:dtvr_mod>;XR_RUNTIME_JSON=${CMAKE_BINARY_DIR}/no_runtime.json")
+        # The preview copies SDL3.dll to where the fake game finds it.
+        add_dependencies(dtvr_fake_game dtvr_mod dtvr_fake_headset dtvr_launcher_preview)
+        set(DTVR_RUNTIME_flat "${CMAKE_BINARY_DIR}/no_runtime.json")
+        set(DTVR_RUNTIME_vr "${CMAKE_BINARY_DIR}/tests/fake_headset_$<CONFIG>.json")
+        foreach(mode IN ITEMS flat vr)
+            add_test(NAME dtvr_fake_game_${mode}
+                     COMMAND dtvr_fake_game ${mode} "$<TARGET_FILE_DIR:dtvr_mod>/DirtTownVR.log")
+            set_tests_properties(dtvr_fake_game_${mode} PROPERTIES
+                SKIP_RETURN_CODE 77
+                RESOURCE_LOCK mod_log
+                TIMEOUT 60
+                ENVIRONMENT "SDL3_DYNAMIC_API=$<TARGET_FILE:dtvr_mod>;XR_RUNTIME_JSON=${DTVR_RUNTIME_${mode}}")
+        endforeach()
     endif()
 endif()

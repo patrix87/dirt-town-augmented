@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCE_SUFFIXES = {".cpp", ".h"}
+SOURCE_SUFFIXES = {".cpp", ".h", ".asm"}
 TEXT_SUFFIXES = SOURCE_SUFFIXES | {".py", ".yml", ".json", ".md", ".toml"}
 TEXT_NAMES = {
     "CMakeLists.txt",
@@ -67,11 +67,12 @@ def check_text(files):
 
 
 def check_headers(files):
-    """Every source file in src starts with '// <file name> - <what it is>.'"""
+    """Every source file in src starts with '// <file name> - <what it is>.' (assembly with ';' for '//')."""
     for path in filter(is_source, files):
         first = path.read_text(encoding="utf-8").split("\n", 1)[0]
-        if not first.startswith(f"// {path.name} - "):
-            fail(rel(path), f"first line should be '// {path.name} - <what this file is>.'")
+        comment = ";" if path.suffix == ".asm" else "//"
+        if not first.startswith(f"{comment} {path.name} - "):
+            fail(rel(path), f"first line should be '{comment} {path.name} - <what this file is>.'")
 
 
 def check_cmake_lists(files):

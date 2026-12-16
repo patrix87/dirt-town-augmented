@@ -1,0 +1,149 @@
+// game_camera.cpp - recognising the game's camera and its view block, and replacing its matrices.
+#include "stereo/game_camera.h"
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace dtvr::stereo {
+namespace {
+
+constexpr std::size_t kMatrixFloats = 16;
+constexpr std::size_t kRowFloats = 4;  // shader constants are laid out in rows of four floats
+
+// Places in the game's view block. Found by dirttown-vr-mod and our DirtTownVR fork.
+constexpr std::size_t kInverseAt = 16;
+constexpr std::size_t kViewAt = 48;
+
+constexpr float kTolerance = 2e-3f;  // of a direction's components
+
+bool near(float lhs, float rhs) {
+    return std::fabs(lhs - rhs) <= kTolerance;
+}
+
+Matrix4 matrixAt(std::span<const float> block, std::size_t place) {
+    Matrix4 matrix{};
+    std::ranges::copy(block.subspan(place, kMatrixFloats), matrix.begin());
+    return matrix;
+}
+
+// A rotation's columns and rows have length 1 and no translation.
+bool isRotation(const Matrix4 &matrix) {
+    for (std::size_t column = 0; column < kRowFloats - 1; column++) {
+        const std::span<const float, kRowFloats> axis(&matrix.at(column * kRowFloats), kRowFloats);
+        const float length = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+        if (!near(length, 1.0f) || !near(axis[3], 0.0f)) {
+            return false;
+        }
+    }
+    return near(matrix.back(), 1.0f);
+}
+
+}  // namespace
+
+bool plausible(const GameCamera &camera) {
+    constexpr float kSteepest = std::numbers::pi_v<float> * 0.5f + 0.01f;
+    constexpr float kWidestDegrees = 179.0f;
+    constexpr float kFarthestNearM = 10.0f;
+    constexpr double kWorldM = 1e6;
+    const auto inWorld = [](double value) {
+        return std::fabs(value) < kWorldM;
+    };
+    return inWorld(camera.position[0]) && inWorld(camera.position[1]) && inWorld(camera.position[2]) &&
+           std::isfinite(camera.yaw) && std::fabs(camera.pitch) <= kSteepest && camera.fovDegrees > 1.0f &&
+           camera.fovDegrees < kWidestDegrees && camera.nearM > 0.0f && camera.nearM < kFarthestNearM &&
+           camera.farM > camera.nearM;
+}
+
+std::optional<ViewMatrices> readViewBlock(std::span<const float> block) {
+    if (block.size() != kViewBlockFloats) {
+        return std::nullopt;
+    }
+    const ViewMatrices matrices{
+        .viewProjection = matrixAt(block, 0), .inverse = matrixAt(block, kInverseAt), .view = matrixAt(block, kViewAt)};
+    if (!isRotation(matrices.view)) {
+        return std::nullopt;
+    }
+    // The last row of a view-projection is the direction the camera looks in: minus the view's third row.
+    for (std::size_t column = 0; column < kRowFloats - 1; column++) {
+        if (!near(matrices.viewProjection.at(column * kRowFloats + 3), -matrices.view.at(column * kRowFloats + 2))) {
+            return std::nullopt;
+        }
+    }
+    return matrices;
+}
+
+bool isViewOf(const ViewMatrices &matrices, const GameCamera &camera) {
+    const Vector3 ahead = rotate(aboutUp(-static_cast<double>(camera.yaw)) * aboutRight(camera.pitch), kForward);
+    const auto back = [&matrices](std::size_t column) {
+        return matrices.view.at(column * kRowFloats + 2);
+    };
+    return near(-back(0), static_cast<float>(ahead.x)) && near(-back(1), static_cast<float>(ahead.y)) &&
+           near(-back(2), static_cast<float>(ahead.z));
+}
+
+DepthRange depthRange(const ViewMatrices &matrices) {
+    // With the view's third row b (backwards), the third row of the product is scale * b plus the offset in its last
+    // column, and the fourth is -b.
+    const Matrix4 &product = matrices.viewProjection;
+    double scale = 0.0;
+    for (std::size_t column = 0; column < kRowFloats - 1; column++) {
+        scale += static_cast<double>(product.at(column * kRowFloats + 2)) *
+                 static_cast<double>(matrices.view.at(column * kRowFloats + 2));
+    }
+    return {.scale = scale, .offset = product.at((kRowFloats - 1) * kRowFloats + 2)};
+}
+
+ViewReplacement::ViewReplacement(const ViewMatrices &from, const ViewMatrices &with)
+    : from_(from), with_(with), correction_(multiply(with.viewProjection, from.inverse)), depth_(depthRange(from)) {}
+
+// Whether the matrix is the view-projection times an object's place and turn. Such a product keeps the relation between
+// depth and distance that the projection has, whatever the object: third row + scale * fourth row = (0, 0, 0, offset).
+bool ViewReplacement::isDerived(std::span<const float> matrix) const {
+    constexpr double kRelative = 1e-3;
+    constexpr double kRounding = 1e-6;  // of the game's floats
+    const auto row = [matrix](std::size_t column, std::size_t place) {
+        return static_cast<double>(matrix[column * kRowFloats + place]);
+    };
+    double direction = 0.0;  // how much the distance depends on the place: nothing in a matrix without perspective
+    for (std::size_t column = 0; column < kRowFloats - 1; column++) {
+        const double ahead = std::fabs(row(column, 3));
+        direction += ahead;
+        if (std::fabs(row(column, 2) + depth_.scale * row(column, 3)) > kRelative * depth_.offset * ahead + kRounding) {
+            return false;
+        }
+    }
+    const double offset = row(kRowFloats - 1, 2) + depth_.scale * row(kRowFloats - 1, 3);
+    return direction > kRelative && std::fabs(offset - depth_.offset) <= kRelative * depth_.offset;
+}
+
+std::size_t ViewReplacement::apply(std::span<float> block) const {
+    const auto holds = [block](std::size_t place, const Matrix4 &matrix) {
+        return place + kMatrixFloats <= block.size() && std::ranges::equal(block.subspan(place, kMatrixFloats), matrix);
+    };
+    const auto put = [block](std::size_t place, const Matrix4 &matrix) {
+        std::ranges::copy(matrix, block.subspan(place).begin());
+    };
+    std::size_t replaced = 0;
+    std::size_t place = 0;
+    while (place + kMatrixFloats <= block.size()) {
+        if (holds(place, from_.viewProjection)) {
+            put(place, with_.viewProjection);
+            // Only here: alone, a plain rotation could also belong to an object.
+            if (holds(place + kViewAt, from_.view)) {
+                put(place + kViewAt, with_.view);
+            }
+        } else if (holds(place, from_.inverse)) {
+            put(place, with_.inverse);
+        } else if (isDerived(block.subspan(place, kMatrixFloats))) {
+            put(place, multiply(correction_, matrixAt(block, place)));
+        } else {
+            place += kRowFloats;
+            continue;
+        }
+        replaced++;
+        place += kMatrixFloats;
+    }
+    return replaced;
+}
+
+}  // namespace dtvr::stereo

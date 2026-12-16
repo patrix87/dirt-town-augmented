@@ -71,7 +71,8 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 ## Testing limits: say what was not tested
 
-`ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, without a headset.
+`ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat and with a fake
+headset.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
 
@@ -84,6 +85,7 @@ build.
 | Folder | What |
 | --- | --- |
 | `src/mod` | the mod DLL |
+| `src/stereo` | the game in the headset: its renderer once for each eye |
 | `src/xr` | the headset: the OpenXR session and its frames |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |

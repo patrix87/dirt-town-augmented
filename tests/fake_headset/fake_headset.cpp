@@ -1,0 +1,397 @@
+// fake_headset.cpp - an OpenXR runtime for tests: a headset nobody wears. It has the functions the mod uses, always
+// wants a picture, keeps both eyes still, and lets the test read what was shown. The OpenXR loader finds it through
+// XR_RUNTIME_JSON.
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <queue>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+#include <windows.h>
+#include <d3d12.h>
+#include <wrl/client.h>
+#define XR_USE_PLATFORM_WIN32
+#define XR_USE_GRAPHICS_API_D3D12
+#include <openxr/openxr.h>
+#include <openxr/openxr_platform.h>
+#include <openxr/openxr_loader_negotiation.h>
+#include "fake_headset/fake_headset.h"
+
+namespace {
+
+using Microsoft::WRL::ComPtr;
+
+constexpr std::uint32_t kImages = 3;
+constexpr std::uint32_t kEyeWidth = 100;  // pixels
+constexpr std::uint32_t kEyeHeight = 110;
+
+struct Swapchain {
+    std::array<ComPtr<ID3D12Resource>, kImages> images;
+    std::uint32_t next = 0;
+    std::uint32_t released = 0;
+};
+
+struct Runtime {
+    ComPtr<ID3D12Device> device;
+    ComPtr<ID3D12CommandQueue> queue;
+    std::queue<XrSessionState> states;
+    std::vector<Swapchain> swapchains;  // handles are their places, counted from 1
+    std::array<std::uint32_t, 2> shown{};
+    XrTime time = 1;
+    int pictures = 0;
+};
+
+Runtime &runtime() {
+    static Runtime instance;
+    return instance;
+}
+
+// Any value that is not null does as a handle.
+template <class Handle>
+Handle handle(std::uintptr_t number) {
+    return reinterpret_cast<Handle>(number);  // NOLINT(performance-no-int-to-ptr): made-up handles
+}
+
+Swapchain &swapchainOf(XrSwapchain swapchain) {
+    return runtime().swapchains.at(reinterpret_cast<std::uintptr_t>(swapchain) - 1);
+}
+
+// OpenXR's way to return a list: its length, and the items when there is room.
+template <class Item, std::size_t Size>
+XrResult giveList(const std::array<Item, Size> &items, std::uint32_t room, std::uint32_t *count, Item *out) {
+    *count = static_cast<std::uint32_t>(Size);
+    if (room >= Size) {
+        std::ranges::copy(items, out);
+    }
+    return XR_SUCCESS;
+}
+
+template <std::size_t Size>
+void setText(char (&out)[Size], std::string_view text) {
+    out[text.copy(out, Size - 1)] = '\0';
+}
+
+XrResult XRAPI_CALL enumerateExtensions(const char * /*layer*/, std::uint32_t room, std::uint32_t *count,
+                                        XrExtensionProperties *out) {
+    std::array<XrExtensionProperties, 1> extensions{{{XR_TYPE_EXTENSION_PROPERTIES}}};
+    setText(extensions[0].extensionName, XR_KHR_D3D12_ENABLE_EXTENSION_NAME);
+    return giveList(extensions, room, count, out);
+}
+
+XrResult XRAPI_CALL createInstance(const XrInstanceCreateInfo * /*info*/, XrInstance *instance) {
+    *instance = handle<XrInstance>(1);
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL instanceProperties(XrInstance /*instance*/, XrInstanceProperties *properties) {
+    setText(properties->runtimeName, "Fake headset");
+    properties->runtimeVersion = 1;
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL getSystem(XrInstance /*instance*/, const XrSystemGetInfo * /*info*/, XrSystemId *system) {
+    *system = 1;
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL systemProperties(XrInstance /*instance*/, XrSystemId /*system*/, XrSystemProperties *properties) {
+    setText(properties->systemName, "Fake headset");
+    return XR_SUCCESS;
+}
+
+// Leaves the graphics card open, as SteamVR sometimes does.
+XrResult XRAPI_CALL graphicsRequirements(XrInstance /*instance*/, XrSystemId /*system*/,
+                                         XrGraphicsRequirementsD3D12KHR *requirements) {
+    requirements->adapterLuid = {};
+    requirements->minFeatureLevel = D3D_FEATURE_LEVEL_11_0;
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL viewSizes(XrInstance /*instance*/, XrSystemId /*system*/, XrViewConfigurationType /*type*/,
+                              std::uint32_t room, std::uint32_t *count, XrViewConfigurationView *out) {
+    XrViewConfigurationView view{XR_TYPE_VIEW_CONFIGURATION_VIEW};
+    view.recommendedImageRectWidth = kEyeWidth;
+    view.recommendedImageRectHeight = kEyeHeight;
+    return giveList(std::array{view, view}, room, count, out);
+}
+
+XrResult XRAPI_CALL createSession(XrInstance /*instance*/, const XrSessionCreateInfo *info, XrSession *session) {
+    const auto *graphics = static_cast<const XrGraphicsBindingD3D12KHR *>(info->next);
+    runtime().device = graphics->device;
+    runtime().queue = graphics->queue;
+    runtime().states.push(XR_SESSION_STATE_IDLE);
+    runtime().states.push(XR_SESSION_STATE_READY);
+    *session = handle<XrSession>(1);
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL destroySession(XrSession /*session*/) {
+    runtime().device.Reset();
+    runtime().queue.Reset();
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL pollEvent(XrInstance /*instance*/, XrEventDataBuffer *buffer) {
+    if (runtime().states.empty()) {
+        return XR_EVENT_UNAVAILABLE;
+    }
+    XrEventDataSessionStateChanged event{XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED};
+    event.session = handle<XrSession>(1);
+    event.state = runtime().states.front();
+    runtime().states.pop();
+    std::memcpy(buffer, &event, sizeof event);
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL beginSession(XrSession /*session*/, const XrSessionBeginInfo * /*info*/) {
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL createSpace(XrSession /*session*/, const XrReferenceSpaceCreateInfo * /*info*/, XrSpace *space) {
+    *space = handle<XrSpace>(1);
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*info*/, XrFrameState *frame) {
+    frame->predictedDisplayTime = runtime().time++;
+    frame->predictedDisplayPeriod = 1;
+    frame->shouldRender = XR_TRUE;
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL beginFrame(XrSession /*session*/, const XrFrameBeginInfo * /*info*/) {
+    return XR_SUCCESS;
+}
+
+// Both eyes level, looking ahead, side by side.
+XrResult XRAPI_CALL locateViews(XrSession /*session*/, const XrViewLocateInfo * /*info*/, XrViewState *state,
+                                std::uint32_t /*room*/, std::uint32_t *count, XrView *views) {
+    constexpr float kHalfEyeDistance = 0.032f;
+    constexpr XrFovf kFov{.angleLeft = -0.9f, .angleRight = 0.8f, .angleUp = 0.85f, .angleDown = -0.85f};
+    state->viewStateFlags = XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT;
+    *count = 2;
+    for (std::size_t i = 0; i < 2; i++) {
+        const std::span<XrView, 2> eyes(views, 2);
+        eyes[i].pose = {.orientation = {0.0f, 0.0f, 0.0f, 1.0f},
+                        .position = {i == 0 ? -kHalfEyeDistance : kHalfEyeDistance, 0.0f, 0.0f}};
+        eyes[i].fov = kFov;
+    }
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL swapchainFormats(XrSession /*session*/, std::uint32_t room, std::uint32_t *count,
+                                     std::int64_t *out) {
+    return giveList(std::array<std::int64_t, 2>{DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB}, room,
+                    count, out);
+}
+
+XrResult XRAPI_CALL createSwapchain(XrSession /*session*/, const XrSwapchainCreateInfo *info, XrSwapchain *swapchain) {
+    const D3D12_HEAP_PROPERTIES heap{.Type = D3D12_HEAP_TYPE_DEFAULT,
+                                     .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
+                                     .MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
+                                     .CreationNodeMask = 0,
+                                     .VisibleNodeMask = 0};
+    D3D12_RESOURCE_DESC image{};
+    image.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    image.Width = info->width;
+    image.Height = info->height;
+    image.DepthOrArraySize = 1;
+    image.MipLevels = 1;
+    image.Format = static_cast<DXGI_FORMAT>(info->format);
+    image.SampleDesc.Count = 1;
+    image.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    Swapchain created;
+    for (auto &texture : created.images) {
+        if (FAILED(runtime().device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &image,
+                                                             D3D12_RESOURCE_STATE_RENDER_TARGET, nullptr,
+                                                             IID_PPV_ARGS(&texture)))) {
+            return XR_ERROR_RUNTIME_FAILURE;
+        }
+    }
+    runtime().swapchains.push_back(std::move(created));
+    *swapchain = handle<XrSwapchain>(runtime().swapchains.size());
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL swapchainImages(XrSwapchain swapchain, std::uint32_t room, std::uint32_t *count,
+                                    XrSwapchainImageBaseHeader *out) {
+    *count = kImages;
+    const std::span images(reinterpret_cast<XrSwapchainImageD3D12KHR *>(out), room);
+    for (std::size_t i = 0; i < images.size(); i++) {
+        images[i].texture = swapchainOf(swapchain).images.at(i).Get();
+    }
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL acquireImage(XrSwapchain swapchain, const XrSwapchainImageAcquireInfo * /*info*/,
+                                 std::uint32_t *index) {
+    *index = swapchainOf(swapchain).next;
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL waitImage(XrSwapchain /*swapchain*/, const XrSwapchainImageWaitInfo * /*info*/) {
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL releaseImage(XrSwapchain swapchain, const XrSwapchainImageReleaseInfo * /*info*/) {
+    Swapchain &images = swapchainOf(swapchain);
+    images.released = std::exchange(images.next, (images.next + 1) % kImages);
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL endFrame(XrSession /*session*/, const XrFrameEndInfo *info) {
+    if (info->layerCount == 0) {
+        return XR_SUCCESS;
+    }
+    const auto *layer = reinterpret_cast<const XrCompositionLayerProjection *>(*info->layers);
+    const std::span views(layer->views, layer->viewCount);
+    if (layer->type != XR_TYPE_COMPOSITION_LAYER_PROJECTION || views.size() != runtime().shown.size()) {
+        return XR_ERROR_LAYER_INVALID;
+    }
+    for (std::size_t i = 0; i < views.size(); i++) {
+        runtime().shown.at(i) =
+            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(views[i].subImage.swapchain));
+    }
+    runtime().pictures++;
+    return XR_SUCCESS;
+}
+
+// For every function that destroys or ends something and has nothing to say.
+XrResult XRAPI_CALL finish(void * /*object*/) {
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL resultToString(XrInstance /*instance*/, XrResult /*result*/, char *out) {
+    *out = '\0';
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL getFunction(XrInstance instance, const char *name, PFN_xrVoidFunction *function);
+
+template <class Function>
+PFN_xrVoidFunction any(Function *function) {
+    return reinterpret_cast<PFN_xrVoidFunction>(function);
+}
+
+const auto &functions() {
+    static const std::array list{
+        std::pair{std::string_view("xrGetInstanceProcAddr"), any(&getFunction)},
+        std::pair{std::string_view("xrEnumerateInstanceExtensionProperties"), any(&enumerateExtensions)},
+        std::pair{std::string_view("xrCreateInstance"), any(&createInstance)},
+        std::pair{std::string_view("xrDestroyInstance"), any(&finish)},
+        std::pair{std::string_view("xrGetInstanceProperties"), any(&instanceProperties)},
+        std::pair{std::string_view("xrGetSystem"), any(&getSystem)},
+        std::pair{std::string_view("xrGetSystemProperties"), any(&systemProperties)},
+        std::pair{std::string_view("xrGetD3D12GraphicsRequirementsKHR"), any(&graphicsRequirements)},
+        std::pair{std::string_view("xrEnumerateViewConfigurationViews"), any(&viewSizes)},
+        std::pair{std::string_view("xrCreateSession"), any(&createSession)},
+        std::pair{std::string_view("xrDestroySession"), any(&destroySession)},
+        std::pair{std::string_view("xrPollEvent"), any(&pollEvent)},
+        std::pair{std::string_view("xrBeginSession"), any(&beginSession)},
+        std::pair{std::string_view("xrEndSession"), any(&finish)},
+        std::pair{std::string_view("xrCreateReferenceSpace"), any(&createSpace)},
+        std::pair{std::string_view("xrDestroySpace"), any(&finish)},
+        std::pair{std::string_view("xrWaitFrame"), any(&waitFrame)},
+        std::pair{std::string_view("xrBeginFrame"), any(&beginFrame)},
+        std::pair{std::string_view("xrLocateViews"), any(&locateViews)},
+        std::pair{std::string_view("xrEnumerateSwapchainFormats"), any(&swapchainFormats)},
+        std::pair{std::string_view("xrCreateSwapchain"), any(&createSwapchain)},
+        std::pair{std::string_view("xrDestroySwapchain"), any(&finish)},
+        std::pair{std::string_view("xrEnumerateSwapchainImages"), any(&swapchainImages)},
+        std::pair{std::string_view("xrAcquireSwapchainImage"), any(&acquireImage)},
+        std::pair{std::string_view("xrWaitSwapchainImage"), any(&waitImage)},
+        std::pair{std::string_view("xrReleaseSwapchainImage"), any(&releaseImage)},
+        std::pair{std::string_view("xrEndFrame"), any(&endFrame)},
+        std::pair{std::string_view("xrResultToString"), any(&resultToString)},
+    };
+    return list;
+}
+
+XrResult XRAPI_CALL getFunction(XrInstance /*instance*/, const char *name, PFN_xrVoidFunction *function) {
+    const auto found =
+        std::ranges::find(functions(), std::string_view(name), &std::pair<std::string_view, PFN_xrVoidFunction>::first);
+    *function = found == functions().end() ? nullptr : found->second;
+    return *function == nullptr ? XR_ERROR_FUNCTION_UNSUPPORTED : XR_SUCCESS;
+}
+
+}  // namespace
+
+extern "C" __declspec(dllexport) XrResult XRAPI_CALL
+xrNegotiateLoaderRuntimeInterface(const XrNegotiateLoaderInfo * /*loader*/, XrNegotiateRuntimeRequest *request) {
+    request->runtimeInterfaceVersion = XR_CURRENT_LOADER_RUNTIME_VERSION;
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): inside OpenXR's version macro
+    request->runtimeApiVersion = XR_CURRENT_API_VERSION;
+    request->getInstanceProcAddr = &getFunction;
+    return XR_SUCCESS;
+}
+
+int fakeHeadsetPictures() {
+    return runtime().pictures;
+}
+
+// Copies the image into memory the processor can read, and waits for it.
+std::uint32_t fakeHeadsetPixel(int eye) {
+    const Runtime &headset = runtime();
+    const Swapchain &swapchain = headset.swapchains.at(headset.shown.at(static_cast<std::size_t>(eye)) - 1);
+    ID3D12Resource *image = swapchain.images.at(swapchain.released).Get();
+    const D3D12_RESOURCE_DESC description = image->GetDesc();
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
+    UINT64 size = 0;
+    headset.device->GetCopyableFootprints(&description, 0, 1, 0, &layout, nullptr, nullptr, &size);
+
+    const D3D12_HEAP_PROPERTIES heap{.Type = D3D12_HEAP_TYPE_READBACK,
+                                     .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
+                                     .MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
+                                     .CreationNodeMask = 0,
+                                     .VisibleNodeMask = 0};
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width = size;
+    buffer.Height = 1;
+    buffer.DepthOrArraySize = 1;
+    buffer.MipLevels = 1;
+    buffer.SampleDesc.Count = 1;
+    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> readable;
+    ComPtr<ID3D12CommandAllocator> allocator;
+    ComPtr<ID3D12GraphicsCommandList> list;
+    ComPtr<ID3D12Fence> fence;
+    if (FAILED(headset.device->CreateCommittedResource(
+            &heap, D3D12_HEAP_FLAG_NONE, &buffer, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readable))) ||
+        FAILED(headset.device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator))) ||
+        FAILED(headset.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr,
+                                                 IID_PPV_ARGS(&list))) ||
+        FAILED(headset.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)))) {
+        return 0;
+    }
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition = {.pResource = image,
+                          .Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+                          .StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET,
+                          .StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE};
+    list->ResourceBarrier(1, &barrier);
+    const D3D12_TEXTURE_COPY_LOCATION from{
+        .pResource = image, .Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, .SubresourceIndex = 0};
+    const D3D12_TEXTURE_COPY_LOCATION into{
+        .pResource = readable.Get(), .Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, .PlacedFootprint = layout};
+    list->CopyTextureRegion(&into, 0, 0, 0, &from, nullptr);
+    std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+    list->ResourceBarrier(1, &barrier);
+    if (FAILED(list->Close())) {
+        return 0;
+    }
+    const std::array<ID3D12CommandList *, 1> lists{list.Get()};
+    headset.queue->ExecuteCommandLists(static_cast<UINT>(lists.size()), lists.data());
+    void *memory = nullptr;
+    std::uint32_t pixel = 0;
+    if (SUCCEEDED(headset.queue->Signal(fence.Get(), 1)) && SUCCEEDED(fence->SetEventOnCompletion(1, nullptr)) &&
+        SUCCEEDED(readable->Map(0, nullptr, &memory))) {
+        std::memcpy(&pixel, memory, sizeof pixel);
+        readable->Unmap(0, nullptr);
+    }
+    return pixel;
+}

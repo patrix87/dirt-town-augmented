@@ -1,5 +1,5 @@
-// game_gpu.cpp - finding the game's Direct3D 12 queue inside SDL's GPU device.
-// SDL has no public way to its queue. The mod ships SDL itself, one build pinned by its hash (CMakeLists.txt), so the
+// game_gpu.cpp - finding Direct3D 12 objects inside SDL's GPU objects.
+// SDL has no public way to them. The mod ships SDL itself, one build pinned by its hash (CMakeLists.txt), so the
 // layout of that build's private structures is known and cannot change under the mod.
 #include "mod/game_gpu.h"
 #include <cstddef>
@@ -13,6 +13,10 @@ constexpr int kMeasuredSdlVersion = 3004000;
 constexpr std::size_t kRendererInDevice = 0x298;  // SDL_GPUDevice::driverData, a D3D12Renderer
 constexpr std::size_t kDeviceInRenderer = 0;      // D3D12Renderer::sdlGPUDevice, back to the SDL_GPUDevice
 constexpr std::size_t kQueueInRenderer = 0x90;    // D3D12Renderer::commandQueue
+
+// An SDL_GPUTexture is a D3D12TextureContainer, which begins with the texture's SDL_GPUTextureCreateInfo.
+constexpr std::size_t kActiveInContainer = 0x28;  // D3D12TextureContainer::activeTexture
+constexpr std::size_t kResourceInTexture = 0x20;  // D3D12Texture::resource
 
 void *pointerAt(const void *object, std::size_t offset) {
     return *reinterpret_cast<void *const *>(static_cast<const std::byte *>(object) + offset);
@@ -30,6 +34,14 @@ Microsoft::WRL::ComPtr<ID3D12CommandQueue> gameQueue(const SDL_GPUDevice *device
         return nullptr;
     }
     return static_cast<ID3D12CommandQueue *>(pointerAt(renderer, kQueueInRenderer));
+}
+
+const SDL_GPUTextureCreateInfo &textureInfo(const SDL_GPUTexture *texture) {
+    return *reinterpret_cast<const SDL_GPUTextureCreateInfo *>(texture);
+}
+
+ID3D12Resource *textureResource(const SDL_GPUTexture *texture) {
+    return static_cast<ID3D12Resource *>(pointerAt(pointerAt(texture, kActiveInContainer), kResourceInTexture));
 }
 
 }  // namespace dtvr

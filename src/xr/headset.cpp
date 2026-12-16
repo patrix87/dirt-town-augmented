@@ -27,7 +27,7 @@ bool Headset::start(ID3D12CommandQueue *queue) {
         return false;
     }
     if (createInstance() && findSystem() && checkGraphicsCard(device.Get()) && createSession(device.Get(), queue) &&
-        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && createSpace(XR_REFERENCE_SPACE_TYPE_VIEW, head_)) {
+        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && startCopier(device.Get(), queue)) {
         logResolution();
         return true;
     }
@@ -38,7 +38,10 @@ bool Headset::start(ID3D12CommandQueue *queue) {
 
 void Headset::stop() {
     running_ = false;
-    head_.reset();
+    inFrame_ = false;
+    copier_.wait();
+    copier_ = {};
+    eyes_ = {};
     room_.reset();
     session_.reset();
     instance_.reset();
@@ -142,6 +145,14 @@ bool Headset::createSession(ID3D12Device *device, ID3D12CommandQueue *queue) {
     }
     session_.reset(session);
     return true;
+}
+
+bool Headset::startCopier(ID3D12Device *device, ID3D12CommandQueue *queue) {
+    const HRESULT result = copier_.start(device, queue);
+    if (FAILED(result)) {
+        log::info("headset: no Direct3D 12 command list (0x{:08x})", static_cast<unsigned int>(result));
+    }
+    return SUCCEEDED(result);
 }
 
 bool Headset::createSpace(XrReferenceSpaceType type, SpaceHandle &space) {
