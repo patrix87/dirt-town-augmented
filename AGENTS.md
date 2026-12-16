@@ -86,6 +86,7 @@ build.
 | --- | --- |
 | `src/mod` | the mod DLL |
 | `src/stereo` | the game in the headset: its renderer once for each eye |
+| `src/gamedata` | the game's own settings, changed as the game reads them |
 | `src/xr` | the headset: the OpenXR session and its frames |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |

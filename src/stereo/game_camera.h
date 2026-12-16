@@ -15,7 +15,7 @@ struct alignas(32) GameCamera {
     float yaw = 0.0f;                  // radians, positive to the right; 0 looks along -z
     float pitch = 0.0f;                // radians, positive upwards
     float fovDegrees = 0.0f;           // vertical
-    float unused = 0.0f;
+    float roll = 0.0f;                 // radians, positive to the left: in a cab it leans with the machine
     float nearM = 0.0f;
     float farM = 0.0f;
     std::array<float, 2> padding{};  // not the game's: fills the size up to the alignment
@@ -41,8 +41,11 @@ constexpr std::size_t kViewBlockFloats = 532;
 std::optional<ViewMatrices> readViewBlock(std::span<const float> block);
 
 // Whether this is the view of the camera itself, not of a mirror or of another camera: whether it looks the same way.
-// The game can add a roll the camera does not have (in a cab).
 bool isViewOf(const ViewMatrices &matrices, const GameCamera &camera);
+
+// The width of the game's outlines in its view block, in pixels: the floats are its "outline" constant, whose first
+// value the outline shader steps aside by to find an edge (up to four times as far, for poles and the like).
+constexpr std::size_t kOutlineWidthAt = 100;
 
 // How depth comes out of a view-projection: a point at distance d ahead has the depth offset / d - scale.
 struct DepthRange {

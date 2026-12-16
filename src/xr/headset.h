@@ -11,6 +11,11 @@
 
 namespace dtvr::xr {
 
+struct ImageSize {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
 using EyeViews = std::array<EyeView, 2>;  // left, right
 
 // The picture of each eye, all the same size, in the ALL_SHADER_RESOURCE state; drawn by work already on the queue.
@@ -21,6 +26,11 @@ class Headset {
     // Connects to the headset. False when there is none: no OpenXR runtime, no headset, or one on another graphics
     // card. Starting SteamVR can take several seconds.
     bool start(ID3D12CommandQueue *queue);
+
+    // The size each eye should be drawn at: the runtime's, with its own resolution setting in it.
+    ImageSize eyeSize() const {
+        return eyeSize_;
+    }
 
     // Whether the headset shows the game now.
     bool running() const {
@@ -50,7 +60,7 @@ class Headset {
     bool createInstance();
     bool findSystem();
     bool checkGraphicsCard(ID3D12Device *device);
-    void logResolution();
+    bool findEyeSize();
     bool createSession(ID3D12Device *device, ID3D12CommandQueue *queue);
     bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue);
     bool createSpace(XrReferenceSpaceType type, SpaceHandle &space);
@@ -69,6 +79,7 @@ class Headset {
     XrSystemId system_ = XR_NULL_SYSTEM_ID;
     SessionHandle session_;
     SpaceHandle room_;  // OpenXR's LOCAL space: origin at the head's starting place, metres, y up
+    ImageSize eyeSize_;
     ImageCopier copier_;
     std::array<EyeSwapchain, 2> eyes_;
     bool running_ = false;

@@ -19,15 +19,10 @@ Read what is new, note what matters to us below, and update this table.
 | [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer | `9183880` (v1.0.21, 2026-12-15) |
 | [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by ecke101 | `5804c88` (1.6.0, 2026-12-15) |
 
-## The headset's own resolution
+## Monitor
 
-- Both mods now render at the size the headset asks for. DirtTownVR used the monitor's size until v1.0.19: on an
-  ultrawide monitor that was 3840 x 1620 where SteamVR asked for 2092 x 2328, and SteamVR's resolution setting did
-  nothing.
-- When the game's image has another size than its window, its mouse aim is off: it compares the mouse position with the
-  window's size in pixels. The window size the game reads and the mouse positions it gets (events, `SDL_GetMouseState`,
-  warps) have to be scaled alike, across and down separately (DirtTownVR v1.0.8, v1.0.19).
-- Filtering the image down from above 100 % made little difference; DirtTownVR removed it again (v1.0.15).
+- DirtTownVR's mirror has three modes: nothing, one eye (default) and both eyes side by side. The eye's middle is cropped
+  to the window's shape, as ours is. Each is one or two blits, so a choice would cost nothing.
 
 ## On foot
 
@@ -46,6 +41,23 @@ Read what is new, note what matters to us below, and update this table.
   (v1.0.16): the spray can did not land where the marker was.
 
 ## Camera modes
+
+DirtTownVR's cab view is very stable. It takes the cab's place and turn from the machine's own parts, not from the game's
+camera:
+
+- The game gives each part's place relative to the camera, in world axes, in two ways: a 240 byte block for single objects
+  (floats 0 to 15 the view-projection times the object, 16 to 31 the object's matrix, by columns), and a storage buffer
+  for machine bodies (rows of 24 floats, the first 12 a 3 x 4 matrix by rows).
+- The cab's parts are those that keep still around the camera: within 3 m, at least 5 with the same turn (0.026 rad). Their
+  places in the cab are remembered, and each frame the parts vote for one place and turn (within 0.0035 rad and 1.2 cm);
+  a part that disagrees for long is dropped. Machines with a turning upper body need the group that turns with the seat.
+- Guessing the cab's movement ahead shook the view: the game moves machines in steps of its own 60 Hz clock, uneven at the
+  headset's rate. Best is the place from the parts of the same frame. Since we call the renderer ourselves, we may know
+  the parts before we choose the camera; then no smoothing and no guessing is needed.
+- First person in a cab is told by the camera's near distance: 0.05 m there, 0.3 m elsewhere. The game uses the other one
+  for a moment when the camera is recentered and on hard bumps.
+
+Others:
 
 - Telling vehicles apart by the size of their HUD panels broke with the game update of 2026-12-14. DirtTownVR now
   recognises them by the layout of their cab parts (v1.0.15, v1.0.17).

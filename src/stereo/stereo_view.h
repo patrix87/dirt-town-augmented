@@ -11,6 +11,7 @@
 #include "stereo/eye_camera.h"
 #include "stereo/game_camera.h"
 #include "stereo/renderer_finder.h"
+#include "stereo/resize_finder.h"
 #include "xr/headset.h"
 
 namespace dtvr::stereo {
@@ -28,7 +29,16 @@ struct SdlGpu {
 using RenderFunction = void (*)(void *renderer, void *commands, void *world, const GameCamera *camera, float time,
                                 void *postCommands);
 
-// The arguments of one call of it.
+// The game's function that sets the size its scene is drawn at: each side times the scale.
+using ResizeFunction = void (*)(void *renderer, std::uint32_t width, std::uint32_t height, float scale);
+
+struct SceneSize {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    float scale = 1.0f;
+};
+
+// The arguments of one call of the renderer.
 struct RenderCall {
     void *renderer = nullptr;
     void *commands = nullptr;
@@ -56,8 +66,11 @@ class StereoView {
     // The game gives shader constants: what to give the shaders instead, valid until the next call.
     std::span<const std::byte> constants(std::span<const std::byte> data);
 
-    // The game calls its renderer.
-    void render(RenderFunction original, const RenderCall &call);
+    // The game calls its renderer, from this address.
+    void render(RenderFunction original, const RenderCall &call, const void *from);
+
+    // The size to draw at instead of the game's: the headset's, for the scene.
+    SceneSize sceneSize(const void *renderer, const SceneSize &wanted);
 
   private:
     const xr::EyeViews *beginFrame();
@@ -73,6 +86,7 @@ class StereoView {
     SdlGpu sdl_;
     xr::Headset headset_;
     RendererFinder finder_;
+    ResizeFinder resizeFinder_;
     std::optional<TrackingOrigin> origin_;
 
     // This frame.
@@ -95,6 +109,7 @@ class StereoView {
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
 
+    double outlineScale_ = 1.0;     // of the eye being drawn
     std::size_t replacements_ = 0;  // matrices, in the eye being drawn
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;

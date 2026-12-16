@@ -23,7 +23,7 @@ namespace {
 using dtvr::stereo::GameCamera;
 
 constexpr int kSkipped = 77;
-constexpr int kFrames = 150;  // the mod watches candidates for the renderer for 60 of them
+constexpr int kFrames = 200;  // the mod watches candidates for the game's functions for 90 of them
 constexpr int kWindowSize = 64;
 constexpr double kCameraX = 10.0;
 
@@ -32,7 +32,7 @@ constexpr GameCamera kCamera{.position = {kCameraX, 2.0, 5.0, 0.0},
                              .yaw = 0.0f,
                              .pitch = 0.0f,
                              .fovDegrees = 60.0f,
-                             .unused = 0.0f,
+                             .roll = 0.0f,
                              .nearM = 0.3f,
                              .farM = 2000.0f,
                              .padding = {}};
@@ -41,6 +41,8 @@ struct Game {
     SDL_GPUDevice *device = nullptr;
     SDL_Window *window = nullptr;
     SDL_GPUTexture *picture = nullptr;
+    Uint32 width = 0;
+    Uint32 height = 0;
 };
 
 int fail(const char *what) {
@@ -80,6 +82,31 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
 }
 
+// With the arguments of the game's function that sets the size of the scene.
+__declspec(noinline) void resize(void *renderer, std::uint32_t width, std::uint32_t height, float scale) {
+    auto *game = static_cast<Game *>(renderer);
+    SDL_GPUTextureCreateInfo info{};
+    info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    info.width = static_cast<Uint32>(static_cast<float>(width) * scale);
+    info.height = static_cast<Uint32>(static_cast<float>(height) * scale);
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    if (info.width != game->width || info.height != game->height) {
+        SDL_ReleaseGPUTexture(game->device, game->picture);
+        game->picture = SDL_CreateGPUTexture(game->device, &info);
+        game->width = info.width;
+        game->height = info.height;
+    }
+}
+
+// As in the game: each frame the size, then the scene.
+__declspec(noinline) void drawScene(Game &game, SDL_GPUCommandBuffer *commands, float time) {
+    const GameCamera camera = kCamera;
+    resize(&game, kWindowSize, kWindowSize, 1.0f);
+    render(&game, commands, nullptr, &camera, time, nullptr);
+}
+
 bool drawFrame(Game &game, float time) {
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(game.device);
     SDL_GPUTexture *window = nullptr;
@@ -87,15 +114,15 @@ bool drawFrame(Game &game, float time) {
         !SDL_WaitAndAcquireGPUSwapchainTexture(commands, game.window, &window, nullptr, nullptr)) {
         return false;
     }
-    const GameCamera camera = kCamera;
-    render(&game, commands, nullptr, &camera, time, nullptr);
+    drawScene(game, commands, time);
     if (window != nullptr) {
         SDL_GPUBlitInfo blit{};
         blit.source.texture = game.picture;
-        blit.source.w = kWindowSize;
-        blit.source.h = kWindowSize;
-        blit.destination = blit.source;
+        blit.source.w = game.width;
+        blit.source.h = game.height;
         blit.destination.texture = window;
+        blit.destination.w = kWindowSize;
+        blit.destination.h = kWindowSize;
         SDL_BlitGPUTexture(commands, &blit);
     }
     return SDL_SubmitGPUCommandBuffer(commands);
@@ -106,14 +133,7 @@ bool open(Game &game) {
     if (game.window == nullptr || !SDL_ClaimWindowForGPUDevice(game.device, game.window)) {
         return false;
     }
-    SDL_GPUTextureCreateInfo info{};
-    info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    info.width = kWindowSize;
-    info.height = kWindowSize;
-    info.layer_count_or_depth = 1;
-    info.num_levels = 1;
-    game.picture = SDL_CreateGPUTexture(game.device, &info);
+    resize(&game, kWindowSize, kWindowSize, 1.0f);
     return game.picture != nullptr;
 }
 
@@ -141,6 +161,20 @@ bool eyesAreRight() {
     return pixel(0) == kRed && pixel(1) == kGreen;
 }
 
+// Like the game's function that reads a machine's data: the mod finds it by these names.
+__declspec(noinline) float readMachine(void * /*table*/, const char *name, float valueWhenMissing) {
+    return valueWhenMissing + static_cast<float>(std::string_view(name).size());
+}
+
+// Whether the mod keeps the driver's seat still, and changes nothing else.
+bool seatIsStill() {
+    const float rate = readMachine(nullptr, "seat_hz", 1.0f);
+    const float damping = readMachine(nullptr, "seat_damping", 1.0f);
+    const float travel = readMachine(nullptr, "seat_travel", 1.0f);
+    std::printf("fake_game: the seat bounces by %g\n", travel);
+    return travel == 0.0f && rate != 0.0f && damping != 0.0f;
+}
+
 bool logSays(const char *logFile, std::string_view text) {
     std::ifstream stream(logFile);
     const std::string log(std::istreambuf_iterator<char>(stream), {});
@@ -166,10 +200,10 @@ int play(bool headset, const char *logFile) {
             return fail("frame");
         }
     }
-    const bool shown = !headset || eyesAreRight();
+    const bool shown = (!headset || eyesAreRight()) && seatIsStill();
     close(game);
     const bool logged =
-        logSays(logFile, headset ? "eye 0: 2 matrices replaced" : "headset: not connected; the game stays flat");
+        logSays(logFile, headset ? "stereo: 100 x 110 pixels per eye" : "headset: not connected; the game stays flat");
     std::puts(shown && logged ? "fake_game: ok" : "fake_game: FAILED");
     return shown && logged ? 0 : 1;
 }

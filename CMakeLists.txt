@@ -44,6 +44,13 @@ add_library(dtvr_stereo_math STATIC
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
 
+# Finding the functions the game reads its settings with (src/gamedata): the search is portable, the hooks are not.
+add_library(dtvr_gamedata_search STATIC
+    "${SRC}/gamedata/named_reader.h"
+    "${SRC}/gamedata/named_reader.cpp")
+target_link_libraries(dtvr_gamedata_search PUBLIC dtvr_common)
+dtvr_defaults(dtvr_gamedata_search)
+
 # The launcher's logic (src/launcher): finding the game and planning its start. Portable, so the tests run it on Linux
 # too; the registry and process start are Windows code.
 add_library(dtvr_launcher_core STATIC
@@ -99,12 +106,24 @@ if(WIN32)
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(sdl3 sdl3_dynapi imgui openxr minhook)
     enable_language(C ASM_MASM)
+    # MinHook moves the first instructions of a function, at least 5 bytes, to make room for its jump. It also decodes the
+    # instruction after them, which it leaves alone, and gives up when that is an AVX one, which it does not know. The
+    # game has many. The check is limited to the instructions that are moved; dirttown-vr-mod does the same.
+    set(MINHOOK_CHECK "if (hs.flags & F_ERROR)")
+    file(READ "${minhook_SOURCE_DIR}/src/trampoline.c" MINHOOK_TRAMPOLINE)
+    string(FIND "${MINHOOK_TRAMPOLINE}" "${MINHOOK_CHECK}" MINHOOK_CHECK_AT)
+    if(MINHOOK_CHECK_AT EQUAL -1)
+        message(FATAL_ERROR "MinHook's trampoline.c has changed: look at the AVX check again")
+    endif()
+    string(REPLACE "${MINHOOK_CHECK}" "if ((hs.flags & F_ERROR) && (oldPos < sizeof(JMP_REL) || pOldInst < jmpDest))"
+           MINHOOK_TRAMPOLINE "${MINHOOK_TRAMPOLINE}")
+    file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/minhook/trampoline.c" CONTENT "${MINHOOK_TRAMPOLINE}" @ONLY)
     add_library(minhook STATIC
         "${minhook_SOURCE_DIR}/src/buffer.c"
         "${minhook_SOURCE_DIR}/src/hook.c"
-        "${minhook_SOURCE_DIR}/src/trampoline.c"
+        "${CMAKE_BINARY_DIR}/minhook/trampoline.c"
         "${minhook_SOURCE_DIR}/src/hde/hde64.c")
-    target_include_directories(minhook SYSTEM PUBLIC "${minhook_SOURCE_DIR}/include")
+    target_include_directories(minhook SYSTEM PUBLIC "${minhook_SOURCE_DIR}/include" PRIVATE "${minhook_SOURCE_DIR}/src")
     set(DYNAMIC_LOADER OFF CACHE BOOL "" FORCE)
     add_subdirectory("${openxr_SOURCE_DIR}" "${openxr_BINARY_DIR}" EXCLUDE_FROM_ALL)
     set(SDL3_DLL "${sdl3_SOURCE_DIR}/lib/x64/SDL3.dll")
@@ -141,6 +160,8 @@ if(WIN32)
         "${SRC}/mod/sdl_hooks.cpp"
         "${SRC}/mod/game_gpu.h"
         "${SRC}/mod/game_gpu.cpp"
+        "${SRC}/gamedata/driver_seat.h"
+        "${SRC}/gamedata/driver_seat.cpp"
         "${SRC}/xr/openxr_d3d12.h"
         "${SRC}/xr/headset.h"
         "${SRC}/xr/headset.cpp"
@@ -155,6 +176,10 @@ if(WIN32)
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"
         "${SRC}/stereo/renderer_finder.cpp"
+        "${SRC}/stereo/resize_finder.h"
+        "${SRC}/stereo/resize_finder.cpp"
+        "${SRC}/stereo/game_code.h"
+        "${SRC}/stereo/game_code.cpp"
         "${SRC}/stereo/call_inspector.h"
         "${SRC}/stereo/call_inspector.cpp"
         "${SRC}/stereo/call_thunks.asm")
@@ -164,7 +189,8 @@ if(WIN32)
     target_compile_definitions(dtvr_mod PRIVATE DTVR_VERSION_TEXT="${PROJECT_VERSION}")
     # SDL's headers only: the mod calls SDL through the game's table and the real SDL it loads, never links it.
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}")
-    target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math openxr_loader minhook)
+    target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_gamedata_search openxr_loader
+                          minhook)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
@@ -209,7 +235,12 @@ if(DTVR_BUILD_TESTS)
     enable_testing()
     file(GLOB DTVR_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
     add_executable(dtvr_tests ${DTVR_TEST_SOURCES})
-    target_link_libraries(dtvr_tests PRIVATE dtvr_common dtvr_launcher_core dtvr_stereo_math)
+    target_link_libraries(dtvr_tests PRIVATE dtvr_common dtvr_launcher_core dtvr_stereo_math dtvr_gamedata_search)
+    if(WIN32)
+        target_sources(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests/windows/hook_test.cpp")
+        target_link_libraries(dtvr_tests PRIVATE minhook)
+        target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
+    endif()
     set_target_properties(dtvr_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     dtvr_defaults(dtvr_tests)
     add_test(NAME dtvr_tests COMMAND dtvr_tests)

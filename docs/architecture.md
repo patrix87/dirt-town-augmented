@@ -29,16 +29,27 @@ each part is built:
      replaced by the eye's exact ones wherever they go to a shader, in SDL's calls for shader constants. So are the
      products of the view-projection and an object's place, which the game draws single objects with: they keep the
      projection's relation between depth and distance, which tells them from other matrices.
+     The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
+     smaller in the eye's wide view; otherwise outlines stand beside thin things, such as poles, instead of around them.
   3. *The picture:* the last 8-bit image the renderer drew into is copied for each eye, with SDL's own functions, in the
      game's commands. Once the game has submitted them, both are copied into the images of the OpenXR runtime.
+  4. *The size:* the game sets the size of its scene with another function, which the renderer's caller calls just before
+     it, every frame. It is found like the renderer: the functions called there are watched for 30 frames, and the one
+     given the same renderer and a size of the window's shape is it. The mod then gives it the size the OpenXR runtime
+     asks for, which has the runtime's own resolution setting in it. The window, its menus and its mouse keep theirs.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the scene,
-  whichever comes first. The window shows the left eye.
-- **Axes:** world and room have x right, y up and -z forward, in metres. The room turns and tilts with the game's
-  camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are column
-  by column (`src/common/geometry.h`). - **Launcher:** finds the game in Steam's libraries and starts it with
-  `SDL3_DYNAMIC_API` naming the mod in the launcher's own folder. Nothing is written to the game folder. Its logic is
-  portable and unit tested; the registry, the process start and the window are platform code.
+  whichever comes first. The window shows the left eye, stretched.
+- **The camera in a cab:** the game knows where every cab is, also of new and modded machines, so its own camera is
+  used as it is. The mod only keeps the driver's seat still, by changing `seat_travel` to 0 as the game reads its
+  machines' data (`src/gamedata/driver_seat.cpp`). The function that reads it is found by the names of the values it is
+  called with. Whether the view turns to the bucket is an option in the game's menu.
+- **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
+  game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
+  column by column (`src/common/geometry.h`).
+- **Launcher:** finds the game in Steam's libraries and starts it with `SDL3_DYNAMIC_API` naming the mod in the
+  launcher's own folder. Nothing is written to the game folder. Its logic is portable and unit tested; the registry,
+  the process start and the window are platform code.
 
 ## Source map
 
@@ -58,11 +69,15 @@ each part is built:
 | `src/xr/eye_swapchain.h`, `src/xr/eye_swapchain.cpp` | the images of one eye that the OpenXR runtime shows |
 | `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |
-| `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hook on the game's renderer |
+| `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hooks on the game's renderer and its resize function |
 | `src/stereo/renderer_finder.h`, `src/stereo/renderer_finder.cpp` | finding the game's renderer while the game runs |
+| `src/stereo/resize_finder.h`, `src/stereo/resize_finder.cpp` | finding the game's function that sets the size of the scene |
+| `src/stereo/game_code.h`, `src/stereo/game_code.cpp` | which game function an address is in, and which functions are called before it |
 | `src/stereo/call_inspector.h`, `src/stereo/call_inspector.cpp`, `src/stereo/call_thunks.asm` | watching the calls of game functions of unknown signature |
 | `src/stereo/game_camera.h`, `src/stereo/game_camera.cpp` | the game's camera and view block: recognising them, replacing the matrices (unit tested) |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset (unit tested) |
+| `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | keeping the driver's seat still |
+| `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
 | `src/common/geometry.h` | vectors, rotations and matrices |
 | `src/common/eye_view.h` | where an eye is and what it sees |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
@@ -83,6 +98,8 @@ each part is built:
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |
 | `tools/check_repo.py` | repository checks: CMake lists, file headers, documentation drift, text hygiene |
+| `tests/gamedata_test.cpp` | the unit tests of the search for the game's setting readers |
+| `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer like the game's; ctest runs it flat and in VR |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears |

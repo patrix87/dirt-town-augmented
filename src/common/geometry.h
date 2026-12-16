@@ -25,6 +25,10 @@ inline Vector3 operator*(const Vector3 &vector, double factor) {
     return {vector.x * factor, vector.y * factor, vector.z * factor};
 }
 
+inline double dot(const Vector3 &lhs, const Vector3 &rhs) {
+    return lhs.x * rhs.x + lhs.y * rhs.y + lhs.z * rhs.z;
+}
+
 inline Vector3 cross(const Vector3 &lhs, const Vector3 &rhs) {
     return {lhs.y * rhs.z - lhs.z * rhs.y, lhs.z * rhs.x - lhs.x * rhs.z, lhs.x * rhs.y - lhs.y * rhs.x};
 }
@@ -63,6 +67,11 @@ inline Rotation aboutUp(double angle) {
 // Positive upwards.
 inline Rotation aboutRight(double angle) {
     return {std::sin(angle * 0.5), 0.0, 0.0, std::cos(angle * 0.5)};
+}
+
+// Positive to the left: the left side goes down.
+inline Rotation aboutBack(double angle) {
+    return {0.0, 0.0, std::sin(angle * 0.5), std::cos(angle * 0.5)};
 }
 
 constexpr Vector3 kForward{0.0, 0.0, -1.0};

@@ -1,7 +1,7 @@
 // headset.cpp - starting and ending the OpenXR session, and following its state.
 #include "xr/headset.h"
+#include <algorithm>
 #include <array>
-#include <vector>
 #include <wrl/client.h>
 #include "mod/log.h"
 
@@ -27,8 +27,7 @@ bool Headset::start(ID3D12CommandQueue *queue) {
         return false;
     }
     if (createInstance() && findSystem() && checkGraphicsCard(device.Get()) && createSession(device.Get(), queue) &&
-        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && startCopier(device.Get(), queue)) {
-        logResolution();
+        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && startCopier(device.Get(), queue) && findEyeSize()) {
         return true;
     }
     stop();
@@ -115,21 +114,21 @@ bool Headset::checkGraphicsCard(ID3D12Device *device) {
     return true;
 }
 
-void Headset::logResolution() {
+bool Headset::findEyeSize() {
     constexpr XrViewConfigurationType kStereo = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+    std::array<XrViewConfigurationView, 2> eyes{};
+    eyes.fill({XR_TYPE_VIEW_CONFIGURATION_VIEW});
     std::uint32_t count = 0;
-    if (!check(xrEnumerateViewConfigurationViews(instance_.get(), system_, kStereo, 0, &count, nullptr),
+    if (!check(xrEnumerateViewConfigurationViews(instance_.get(), system_, kStereo,
+                                                 static_cast<std::uint32_t>(eyes.size()), &count, eyes.data()),
                "xrEnumerateViewConfigurationViews")) {
-        return;
+        return false;
     }
-    std::vector<XrViewConfigurationView> views(count, {XR_TYPE_VIEW_CONFIGURATION_VIEW});
-    if (check(xrEnumerateViewConfigurationViews(instance_.get(), system_, kStereo, count, &count, views.data()),
-              "xrEnumerateViewConfigurationViews")) {
-        for (const XrViewConfigurationView &view : views) {
-            log::info("headset: {} x {} pixels per eye", view.recommendedImageRectWidth,
-                      view.recommendedImageRectHeight);
-        }
-    }
+    // One size for both: the game draws them one after the other into the same image.
+    eyeSize_ = {.width = std::max(eyes[0].recommendedImageRectWidth, eyes[1].recommendedImageRectWidth),
+                .height = std::max(eyes[0].recommendedImageRectHeight, eyes[1].recommendedImageRectHeight)};
+    log::info("headset: {} x {} pixels per eye", eyeSize_.width, eyeSize_.height);
+    return true;
 }
 
 bool Headset::createSession(ID3D12Device *device, ID3D12CommandQueue *queue) {

@@ -4,29 +4,26 @@
 #include <span>
 #include <windows.h>
 #include "mod/log.h"
+#include "stereo/game_camera.h"
+#include "stereo/game_code.h"
 
 namespace dtvr::stereo {
 namespace {
 
 constexpr std::uint32_t kInspectedFrames = 60;
 constexpr std::uint32_t kMostAttempts = 5;
-constexpr std::uint32_t kMostCallsPerFrame = 4;  // once, or twice with a preview; what runs per object is called more
-constexpr std::uint32_t kLeastWithCamera = 95;   // percent of the calls
 
-// The start of the game function this address is in; nullptr when it is not in the game's executable.
-void *gameFunctionAt(const void *address) {
-    DWORD64 imageBase = 0;
-    const RUNTIME_FUNCTION *entry = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(address), &imageBase, nullptr);
-    // NOLINTNEXTLINE(performance-no-int-to-ptr): Windows gives the module's address as a number
-    auto *image = reinterpret_cast<std::byte *>(imageBase);
-    if (entry == nullptr || image != reinterpret_cast<std::byte *>(GetModuleHandleW(nullptr))) {
-        return nullptr;
-    }
-    return image + entry->BeginAddress;
-}
-
-std::ptrdiff_t gameOffset(const void *function) {
-    return static_cast<const std::byte *>(function) - reinterpret_cast<const std::byte *>(GetModuleHandleW(nullptr));
+// Whether the fourth argument is the address of a camera. It can be anything, so the memory is read with a function
+// that fails instead of crashing.
+bool hasCamera(const Arguments &arguments) {
+    const std::uint64_t value = arguments[3];
+    GameCamera camera;
+    SIZE_T copied = 0;
+    return value % sizeof(void *) == 0 &&
+           // NOLINTNEXTLINE(performance-no-int-to-ptr): an argument register of unknown type
+           ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(value), &camera, kGameCameraBytes,
+                             &copied) != 0 &&
+           copied == kGameCameraBytes && plausible(camera);
 }
 
 }  // namespace
@@ -58,7 +55,8 @@ void *RendererFinder::frameEnded() {
     }
     if (step_ == Step::waiting) {
         frames_ = 0;
-        step_ = startInspecting(std::span(candidates_).first(candidateCount_)) ? Step::inspecting : Step::done;
+        step_ =
+            startInspecting(std::span(candidates_).first(candidateCount_), hasCamera) ? Step::inspecting : Step::done;
         return nullptr;
     }
     frames_++;
@@ -81,24 +79,15 @@ void *RendererFinder::frameEnded() {
 }
 
 void *RendererFinder::choose() {
-    constexpr std::uint32_t kPercent = 100;
-    for (std::size_t i = 0; i < candidateCount_; i++) {
-        const CallCount seen = inspected(i);
-        log::info("stereo: game+0x{:x}: {} calls in {} frames, {} with the camera", gameOffset(candidates_.at(i)),
-                  seen.calls, frames_, seen.withCamera);
+    const std::vector<std::size_t> found = matchingFunctions(std::span(candidates_).first(candidateCount_), frames_);
+    if (found.empty()) {
+        return nullptr;
     }
     // The outermost one: a function the renderer calls can have the camera's address in that register by accident, left
     // there from the renderer's own call.
-    for (std::size_t i = candidateCount_; i > 0; i--) {
-        const CallCount seen = inspected(i - 1);
-        if (seen.calls != 0 && seen.calls <= frames_ * kMostCallsPerFrame &&
-            seen.withCamera * kPercent >= seen.calls * kLeastWithCamera) {
-            void *renderer = candidates_.at(i - 1);
-            log::info("stereo: game+0x{:x} is the game's renderer", gameOffset(renderer));
-            return renderer;
-        }
-    }
-    return nullptr;
+    void *renderer = candidates_.at(found.back());
+    log::info("stereo: game+0x{:x} is the game's renderer", gameOffset(renderer));
+    return renderer;
 }
 
 }  // namespace dtvr::stereo

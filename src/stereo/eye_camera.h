@@ -26,6 +26,11 @@ struct EyeCamera {
 // or down: with a level room the view would only rise and sink. aspect: width over height of the image the game draws.
 EyeCamera eyeCamera(const GameCamera &game, const TrackingOrigin &origin, const EyeView &eye, double aspect);
 
+// How much smaller things are in the eye's picture than in the game's own, for the same height in pixels. The game's
+// outlines have a width in pixels, for its narrow view: unchanged, they stand beside thin things instead of around
+// them.
+double pictureScale(const GameCamera &game, const EyeView &eye);
+
 // The eye's exact view, with the head's roll and the uneven edges, and the depths the game works with.
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth);
 

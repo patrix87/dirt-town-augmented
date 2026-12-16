@@ -47,6 +47,9 @@ void StereoView::windowRequested(SDL_GPUCommandBuffer *commands) {
     if (void *renderer = finder_.frameEnded(); renderer != nullptr) {
         hookRenderer(renderer, *this);
     }
+    if (void *resize = resizeFinder_.frameEnded(); resize != nullptr) {
+        hookResize(resize);
+    }
     if (windowCommands_ != nullptr) {
         endFrame();  // the last one never reached the graphics card
     }
@@ -135,11 +138,22 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     const std::span copy = std::span(replaced_).first(floats.size());
     std::ranges::copy(floats, copy.begin());
     const std::size_t replaced = replacement_->apply(copy);
+    if (view && replaced != 0) {
+        copy[kOutlineWidthAt] *= static_cast<float>(outlineScale_);
+    }
     replacements_ += replaced;
     return replaced == 0 ? data : std::as_bytes(copy);
 }
 
-void StereoView::render(RenderFunction original, const RenderCall &call) {
+SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
+    if (renderer != sceneRenderer_ || !headset_.running()) {
+        return wanted;
+    }
+    const xr::ImageSize eye = headset_.eyeSize();
+    return {.width = eye.width, .height = eye.height, .scale = 1.0f};
+}
+
+void StereoView::render(RenderFunction original, const RenderCall &call, const void *from) {
     target_ = nullptr;
     const bool scene = call.renderer == sceneRenderer_ && sceneCommands_ == nullptr;
     const xr::EyeViews *views = scene ? beginFrame() : nullptr;
@@ -148,6 +162,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call) {
         followRenderers(call.renderer);
         return;
     }
+    resizeFinder_.rendererCalled(from, call.renderer, static_cast<double>(sceneImage_.width) / sceneImage_.height);
     // The left eye last: the game then shows it in its window.
     const bool right = drawEye(original, call, (*views)[1], 1);
     const bool left = drawEye(original, call, (*views)[0], 0);
@@ -168,6 +183,7 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     const EyeCamera eye = eyeCamera(*call.camera, *origin_, view, aspect);
     target_ = nullptr;
     replacement_.reset();
+    outlineScale_ = pictureScale(*call.camera, view);
     replacements_ = 0;
     eye_ = &eye;
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);

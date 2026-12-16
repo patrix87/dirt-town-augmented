@@ -1,8 +1,8 @@
 ; call_thunks.asm - where MinHook sends the game functions under inspection: their arguments go to C++, then they run.
 ;
 ; Each thunk loads its slot number and goes to inspect_common, which saves every register that can hold an argument in
-; the Windows x64 convention (rcx, rdx, r8, r9, xmm0 to xmm5), calls dtvr_inspect_call(slot, fourth argument), restores
-; them and jumps to the original function through its trampoline. The stack is as the caller left it, so the function
+; the Windows x64 convention (rcx, rdx, r8, r9, xmm0 to xmm5), calls dtvr_inspect_call(slot, integer arguments),
+; restores them and jumps to the original function through its trampoline. The stack is as the caller left it, so the function
 ; works as before whatever its signature.
 
 EXTERN dtvr_inspect_call:PROC
@@ -30,7 +30,7 @@ inspect_common PROC FRAME
     movdqa [rsp + VECTORS + 64], xmm4
     movdqa [rsp + VECTORS + 80], xmm5
     mov rcx, rax
-    mov rdx, r9
+    lea rdx, [rsp + INTEGERS]
     call dtvr_inspect_call
     movdqa xmm0, [rsp + VECTORS]
     movdqa xmm1, [rsp + VECTORS + 16]

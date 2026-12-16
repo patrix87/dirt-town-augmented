@@ -1,12 +1,13 @@
-// call_inspector.cpp - MinHook hooks that count the calls of game functions and look at their fourth argument.
+// call_inspector.cpp - MinHook hooks that count the calls of game functions and look at their arguments.
 #include "stereo/call_inspector.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <utility>
 #include <windows.h>
 #include <MinHook.h>
 #include "mod/log.h"
-#include "stereo/game_camera.h"
+#include "stereo/game_code.h"
 
 extern "C" {
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): call_thunks.asm jumps through this table
@@ -17,7 +18,7 @@ void dtvr_inspect_thunk_2();
 void dtvr_inspect_thunk_3();
 void dtvr_inspect_thunk_4();
 void dtvr_inspect_thunk_5();
-void dtvr_inspect_call(std::uint64_t slot, std::uint64_t fourthArgument);
+void dtvr_inspect_call(std::uint64_t slot, const dtvr::stereo::Arguments *arguments);
 }
 
 namespace dtvr::stereo {
@@ -31,34 +32,28 @@ constexpr std::array<Thunk, kMostInspected> kThunks = {dtvr_inspect_thunk_0, dtv
 struct Slot {
     void *function = nullptr;
     std::atomic<std::uint32_t> calls{0};  // the game may call the functions from several threads
-    std::atomic<std::uint32_t> withCamera{0};
+    std::atomic<std::uint32_t> matching{0};
 };
 
-std::array<Slot, kMostInspected> &slots() {
-    static std::array<Slot, kMostInspected> instance;
-    return instance;
-}
+struct Inspection {
+    std::array<Slot, kMostInspected> slots;
+    ArgumentTest test;  // set while no function is hooked
+};
 
-// Whether the value is the address of a camera. It can be anything, so the memory is read with a function that fails
-// instead of crashing.
-bool isCamera(std::uint64_t value) {
-    GameCamera camera;
-    SIZE_T copied = 0;
-    return value % sizeof(void *) == 0 &&
-           // NOLINTNEXTLINE(performance-no-int-to-ptr): an argument register of unknown type
-           ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(value), &camera, kGameCameraBytes,
-                             &copied) != 0 &&
-           copied == kGameCameraBytes && plausible(camera);
+Inspection &inspection() {
+    static Inspection instance;
+    return instance;
 }
 
 }  // namespace
 
-bool startInspecting(std::span<void *const> functions) {
+bool startInspecting(std::span<void *const> functions, ArgumentTest test) {
+    inspection().test = std::move(test);
     bool any = false;
     for (std::size_t i = 0; i < std::min(functions.size(), kMostInspected); i++) {
-        Slot &slot = slots().at(i);
+        Slot &slot = inspection().slots.at(i);
         slot.calls = 0;
-        slot.withCamera = 0;
+        slot.matching = 0;
         const MH_STATUS status =
             MH_CreateHook(functions[i], reinterpret_cast<void *>(kThunks.at(i)), &dtvr_inspect_trampolines[i]);
         if (status == MH_OK && MH_EnableHook(functions[i]) == MH_OK) {
@@ -71,13 +66,8 @@ bool startInspecting(std::span<void *const> functions) {
     return any;
 }
 
-CallCount inspected(std::size_t index) {
-    const Slot &slot = slots().at(index);
-    return {.calls = slot.calls, .withCamera = slot.withCamera};
-}
-
 void stopInspecting() {
-    for (Slot &slot : slots()) {
+    for (Slot &slot : inspection().slots) {
         if (slot.function != nullptr) {
             MH_RemoveHook(slot.function);
             slot.function = nullptr;
@@ -85,13 +75,32 @@ void stopInspecting() {
     }
 }
 
+std::vector<std::size_t> matchingFunctions(std::span<void *const> functions, std::uint32_t frames) {
+    constexpr std::uint32_t kMostCallsPerFrame = 4;  // once, or twice with a preview; what runs per object is more
+    constexpr std::uint32_t kLeastMatching = 95;     // percent of the calls
+    constexpr std::uint32_t kPercent = 100;
+    std::vector<std::size_t> places;
+    for (std::size_t i = 0; i < std::min(functions.size(), kMostInspected); i++) {
+        const Slot &slot = inspection().slots.at(i);
+        const std::uint32_t calls = slot.calls;
+        const std::uint32_t matching = slot.matching;
+        log::info("stereo: game+0x{:x}: {} calls in {} frames, {} with the right arguments", gameOffset(functions[i]),
+                  calls, frames, matching);
+        if (calls != 0 && calls <= frames * kMostCallsPerFrame && matching * kPercent >= calls * kLeastMatching) {
+            places.push_back(i);
+        }
+    }
+    return places;
+}
+
 }  // namespace dtvr::stereo
 
 // From call_thunks.asm, at each call of an inspected function, before it runs.
-extern "C" void dtvr_inspect_call(std::uint64_t slot, std::uint64_t fourthArgument) {
-    dtvr::stereo::Slot &inspected = dtvr::stereo::slots().at(slot);
+extern "C" void dtvr_inspect_call(std::uint64_t slot, const dtvr::stereo::Arguments *arguments) {
+    dtvr::stereo::Inspection &inspection = dtvr::stereo::inspection();
+    dtvr::stereo::Slot &inspected = inspection.slots.at(slot);
     inspected.calls++;
-    if (dtvr::stereo::isCamera(fourthArgument)) {
-        inspected.withCamera++;
+    if (inspection.test(*arguments)) {
+        inspected.matching++;
     }
 }

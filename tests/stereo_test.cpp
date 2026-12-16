@@ -25,7 +25,7 @@ constexpr GameCamera kCamera{.position = {100.0, 20.0, -300.0, 0.0},
                              .yaw = 0.0f,
                              .pitch = -0.4f,
                              .fovDegrees = 55.0f,
-                             .unused = 0.0f,
+                             .roll = 0.0f,
                              .nearM = 0.5f,
                              .farM = 1000.0f,
                              .padding = {}};
@@ -120,6 +120,30 @@ TEST(eye_culling_covers_the_whole_view_whatever_the_heading) {
         constexpr double kMostMargin = 5.0;
         CHECK_NEAR(level.camera.fovDegrees, kEyeDegrees + kMostMargin * 0.5, kMostMargin * 0.5);
     }
+}
+
+TEST(eye_leans_with_the_game) {
+    constexpr float kYaw = 0.8f;
+    constexpr float kLean = 0.25f;
+    GameCamera leaning = gameCamera(kYaw);
+    leaning.roll = kLean;
+    const auto eye = dtvr::stereo::eyeCamera(leaning, {}, eyeAt({}, {}), 1.5);
+    CHECK_NEAR(eye.camera.roll, leaning.roll, kTolerance);
+    CHECK_NEAR(eye.camera.yaw, leaning.yaw, kTolerance);  // looking ahead, a lean does not change the direction
+    CHECK_NEAR(eye.camera.pitch, leaning.pitch, kTolerance);
+    const auto tilted = dtvr::stereo::eyeCamera(leaning, {}, eyeAt({}, dtvr::aboutBack(0.1)), 1.5);
+    CHECK_NEAR(tilted.camera.roll, leaning.roll + 0.1, kTolerance);
+}
+
+TEST(outlines_keep_their_apparent_width) {
+    // The game's view is 55 degrees high, 1.04 in tangents; the eye's is 2.1.
+    constexpr double kExpected = 1.0411 / 2.1;
+    CHECK_NEAR(dtvr::stereo::pictureScale(kCamera, kEye), kExpected, kTolerance);
+    constexpr double kNarrow = 0.2;
+    EyeView narrow = kEye;
+    narrow.up = kNarrow;
+    narrow.down = -kNarrow;
+    CHECK_NEAR(dtvr::stereo::pictureScale(kCamera, narrow), 1.0, kTolerance);  // never wider than the game's
 }
 
 TEST(view_block_is_recognised_and_replaced) {

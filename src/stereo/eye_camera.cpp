@@ -58,22 +58,14 @@ Matrix4 inverseProjection(const EyeView &eye, const DepthRange &depth) {
             narrow(depth.scale / depth.offset)};
 }
 
-// The vertical field of view, in degrees, with which a camera without roll sees all of the eye's view: the game leaves
-// out what its camera does not see.
-float cullingFov(const EyeView &eye, const Rotation &cameraFromEye, double aspect) {
+// The vertical field of view, in degrees, with which the game's even view covers all of the eye's uneven one: the game
+// leaves out what its camera does not see.
+float cullingFov(const EyeView &eye, double aspect) {
     constexpr double kMargin = 1.05;
-    constexpr double kWidestDegrees = 170.0;
     constexpr double kDegrees = 180.0 / std::numbers::pi;  // per radian
-    const double widest = std::tan(kWidestDegrees * 0.5 / kDegrees);
-    double tangent = 0.0;
-    for (const double side : {eye.left, eye.right}) {
-        for (const double edge : {eye.up, eye.down}) {
-            const Vector3 corner = rotate(cameraFromEye, {side, edge, -1.0});
-            const double ahead = std::max(-corner.z, 1.0 / widest);
-            tangent = std::max({tangent, std::fabs(corner.y) / ahead, std::fabs(corner.x) / ahead / aspect});
-        }
-    }
-    return static_cast<float>(2.0 * std::atan(std::min(tangent * kMargin, widest)) * kDegrees);
+    const double upright = std::max(std::fabs(eye.up), std::fabs(eye.down));
+    const double sideways = std::max(std::fabs(eye.left), std::fabs(eye.right));
+    return static_cast<float>(2.0 * std::atan(std::max(upright, sideways / aspect) * kMargin) * kDegrees);
 }
 
 }  // namespace
@@ -84,23 +76,36 @@ TrackingOrigin originAt(const EyeView &leftEye, const EyeView &rightEye) {
 }
 
 EyeCamera eyeCamera(const GameCamera &game, const TrackingOrigin &origin, const EyeView &eye, double aspect) {
-    const Rotation worldFromGame = aboutUp(-static_cast<double>(game.yaw)) * aboutRight(game.pitch);
+    const Rotation worldFromGame =
+        aboutUp(-static_cast<double>(game.yaw)) * aboutRight(game.pitch) * aboutBack(game.roll);
     const Rotation worldFromRoom = worldFromGame * aboutUp(-origin.heading);
     const Rotation worldFromEye = worldFromRoom * eye.orientation;
     const Vector3 offset = rotate(worldFromRoom, eye.position - origin.position);
     const Vector3 ahead = rotate(worldFromEye, kForward);
+    const double yaw = std::atan2(ahead.x, -ahead.z);
+    const double pitch = std::clamp(std::asin(std::clamp(ahead.y, -1.0, 1.0)), -kMaxPitch, kMaxPitch);
+    // How far the eye's right is above that of a level view.
+    const Rotation level = aboutUp(-yaw) * aboutRight(pitch);
+    const Vector3 right = rotate(worldFromEye, {1.0, 0.0, 0.0});
+    const double roll =
+        std::atan2(dot(right, rotate(level, {0.0, 1.0, 0.0})), dot(right, rotate(level, {1.0, 0.0, 0.0})));
 
     EyeCamera result{.camera = game, .view = eye, .worldFromEye = worldFromEye};
     GameCamera &camera = result.camera;
     camera.position[0] += offset.x;
     camera.position[1] += offset.y;
     camera.position[2] += offset.z;
-    camera.yaw = static_cast<float>(std::atan2(ahead.x, -ahead.z));
-    camera.pitch = static_cast<float>(std::clamp(std::asin(std::clamp(ahead.y, -1.0, 1.0)), -kMaxPitch, kMaxPitch));
-    const Rotation worldFromCamera = aboutUp(-static_cast<double>(camera.yaw)) * aboutRight(camera.pitch);
-    camera.fovDegrees = cullingFov(eye, inverse(worldFromCamera) * worldFromEye, aspect);
-
+    camera.yaw = static_cast<float>(yaw);
+    camera.pitch = static_cast<float>(pitch);
+    camera.roll = static_cast<float>(roll);
+    camera.fovDegrees = cullingFov(eye, aspect);
     return result;
+}
+
+double pictureScale(const GameCamera &game, const EyeView &eye) {
+    constexpr double kRadians = std::numbers::pi / 180.0;  // per degree
+    const double gameHeight = 2.0 * std::tan(game.fovDegrees * kRadians * 0.5);
+    return std::min(gameHeight / (eye.up - eye.down), 1.0);
 }
 
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth) {

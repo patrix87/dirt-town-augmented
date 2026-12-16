@@ -12,6 +12,12 @@ with what changed in each, are on the [releases page](https://github.com/patrix8
 2. With Steam running, open `Dirt Town VR.exe`. It finds Dirt Town by itself and says if anything is missing.
 3. Press **Start Dirt Town**.
 
+In the headset:
+
+- **F7** recenters the view.
+- The picture has the resolution your VR software asks for; change it there, for example in SteamVR's video settings.
+- For a still view, switch off "Cab follows the bucket" and "Chase follows the bucket" in the game's own settings.
+
 To update, replace the folder; to remove the mod, delete it. Started from Steam, the game runs without the mod.
 
 ## Acknowledgements

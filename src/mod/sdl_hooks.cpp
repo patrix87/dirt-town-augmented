@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <MinHook.h>
 #include <SDL3/SDL.h>
+#include "gamedata/driver_seat.h"
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 #include "stereo/stereo_view.h"
@@ -150,6 +151,7 @@ void installSdlHooks(void *table, int sdlVersion) {
         log::info("no hooks on the game ({}); it stays flat", MH_StatusToString(status));
         return;
     }
+    gamedata::holdDriverSeats();
     const SdlTable sdl(table);
     HookState &hooks = state();
     hooks.sdlVersion = sdlVersion;
