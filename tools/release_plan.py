@@ -1,6 +1,7 @@
 """Decides whether a push to main is released, with which version and notes, for .github/workflows/release.yml.
 
   python tools/release_plan.py --pulls pulls.json --notes notes.md
+  python tools/release_plan.py --message message.txt --bump minor --notes notes.md
 
 pulls.json is GitHub's list of the pull requests of the pushed commit (GET /repos/{repo}/commits/{sha}/pulls). The
 release tags are read from git (the workflow checks out with every tag). Prints "release=true|false" and
@@ -8,7 +9,8 @@ release tags are read from git (the workflow checks out with every tag). Prints 
 
 Every merged pull request is an increment and a release: by default a minor version bump. Its labels change that:
 release:major, release:patch, or release:skip (no release). A push to main without a merged pull request is not
-released.
+released. A release started by hand (--message) gets the bump it is given, and a commit's message as its notes: its
+first line is the title, the rest written for players.
 """
 
 import argparse
@@ -68,14 +70,30 @@ def plan(pulls: list[dict[str, Any]], tags: list[str]) -> tuple[str | None, str]
     return ".".join(map(str, version)), notes_for(pull)
 
 
+def plan_by_hand(message: str, tags: list[str], bump: str) -> tuple[str, str]:
+    """A release started by hand: the version by the bump asked for, the notes from a commit's message."""
+    labels = {f"release:{bump}"} if bump in ("major", "patch") else set()
+    version = next_version(latest_version(tags), labels)
+    assert version is not None  # only release:skip gives none
+    title, _, body = message.strip().partition("\n")
+    body = body.strip()
+    return ".".join(map(str, version)), f"## {title.strip()}\n\n{body}\n" if body else f"## {title.strip()}\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--pulls", type=pathlib.Path, required=True)
+    parser.add_argument("--pulls", type=pathlib.Path, help="the pushed commit's pull requests")
+    parser.add_argument("--message", type=pathlib.Path, help="a commit's message, for a release started by hand")
+    parser.add_argument("--bump", choices=("major", "minor", "patch"), default="minor")
     parser.add_argument("--notes", type=pathlib.Path, required=True)
     args = parser.parse_args()
-    pulls = json.loads(args.pulls.read_text(encoding="utf-8"))
     tags = subprocess.check_output(["git", "tag", "--list", "v*"], cwd=ROOT, text=True).split()
-    version, text = plan(pulls, tags)
+    if args.message is not None:
+        version, text = plan_by_hand(args.message.read_text(encoding="utf-8"), tags, args.bump)
+    elif args.pulls is not None:
+        version, text = plan(json.loads(args.pulls.read_text(encoding="utf-8")), tags)
+    else:
+        parser.error("--pulls or --message is needed")
     if version is None:
         print(f"release_plan: no release: {text}", file=sys.stderr)
         print("release=false")

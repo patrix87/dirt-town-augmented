@@ -7,9 +7,28 @@ name: Release
 #
 # Releases are switched on by the repository variable DTVR_RELEASES = on (Settings > Secrets and variables > Actions >
 # Variables). Until the mod is playable in VR it is unset, and merges are not released.
+#
+# A release can also be started by hand (Actions > Release > Run workflow, on main), for a merge pushed without a pull
+# request: it builds the head of main, with the bump asked for, notes from a commit's message (by default the head's),
+# and can be marked as a pre-release, such as a beta.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [minor, patch, major]
+        default: minor
+      prerelease:
+        description: A pre-release, such as a beta
+        type: boolean
+        default: false
+      notes_commit:
+        description: The commit whose message is the release notes (empty for the head of main)
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -27,8 +46,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      release: ${{ steps.plan.outputs.release }}
-      version: ${{ steps.plan.outputs.version }}
+      release: ${{ steps.plan.outputs.release || steps.by_hand.outputs.release }}
+      version: ${{ steps.plan.outputs.version || steps.by_hand.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,15 +58,28 @@ jobs:
           python-version: "3.12"
 
       - name: Find the merged pull request
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" > pulls.json
 
       - name: Plan the release
         id: plan
+        if: github.event_name == 'push'
         run: python tools/release_plan.py --pulls pulls.json --notes notes.md >> "$GITHUB_OUTPUT"
 
-      - if: steps.plan.outputs.release == 'true'
+      - name: Plan the release started by hand
+        id: by_hand
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          NOTES_COMMIT: ${{ inputs.notes_commit }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "releases are made from main"; exit 1; }
+          git log -1 --format=%B "${NOTES_COMMIT:-$GITHUB_SHA}" > message.txt
+          python tools/release_plan.py --message message.txt --bump "$BUMP" --notes notes.md >> "$GITHUB_OUTPUT"
+
+      - if: steps.plan.outputs.release == 'true' || steps.by_hand.outputs.release == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: release-notes
@@ -84,6 +116,8 @@ jobs:
       - name: Tag and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease && 'beta' || '' }}
         run: |
           gh release create "v$VERSION" "DirtTownVR-v$VERSION.zip" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Dirt Town VR v$VERSION" --notes-file notes.md
+            --target "$GITHUB_SHA" --title "Dirt Town VR v$VERSION${PRERELEASE:+ $PRERELEASE}" --notes-file notes.md \
+            ${PRERELEASE:+--prerelease}
