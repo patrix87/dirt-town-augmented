@@ -1,38 +1,33 @@
 // sdl_hooks.cpp - following the game through its SDL calls: the headset starts with the game's graphics device, gets a
 // frame with each of the game's frames, and stops before the device goes.
 #include "mod/sdl_hooks.h"
-#include "mod/sdl_table.h"
 #include <memory>
 #include <windows.h>
 #include <MinHook.h>
-#include <SDL3/SDL.h>
+#include "common/settings.h"
+#include "gamedata/bucket_follow.h"
 #include "gamedata/driver_seat.h"
+#include "gamedata/flat_mirrors.h"
 #include "mod/game_gpu.h"
 #include "mod/log.h"
+#include "mod/module_paths.h"
 #include "stereo/stereo_view.h"
+#include "ui/interface_hooks.h"
+#include "ui/interface_mirror.h"
 
 namespace dtvr {
 namespace {
 
 struct HookState {
     int sdlVersion = 0;
-    decltype(&SDL_CreateGPUDevice) createDevice = nullptr;
-    decltype(&SDL_CreateGPUDeviceWithProperties) createDeviceWithProperties = nullptr;
-    decltype(&SDL_DestroyGPUDevice) destroyDevice = nullptr;
-    decltype(&SDL_GetGPUDeviceDriver) deviceDriver = nullptr;
-    decltype(&SDL_AcquireGPUSwapchainTexture) acquireSwapchain = nullptr;
-    decltype(&SDL_WaitAndAcquireGPUSwapchainTexture) waitAndAcquireSwapchain = nullptr;
-    decltype(&SDL_SubmitGPUCommandBuffer) submit = nullptr;
-    decltype(&SDL_SubmitGPUCommandBufferAndAcquireFence) submitWithFence = nullptr;
-    decltype(&SDL_BeginGPURenderPass) beginRenderPass = nullptr;
-    decltype(&SDL_PushGPUVertexUniformData) pushVertexData = nullptr;
-    decltype(&SDL_PushGPUFragmentUniformData) pushFragmentData = nullptr;
-    decltype(&SDL_PushGPUComputeUniformData) pushComputeData = nullptr;
-    stereo::SdlGpu gpu;
+    Settings settings;  // as the player left them
+    SdlTable realSdl;   // without any hooks
+    SdlTable sdl;       // as it was before these hooks
 
     SDL_GPUDevice *device = nullptr;  // the device the headset runs on; nullptr: flat
     DWORD thread = 0;                 // the one that created it, and draws
-    stereo::StereoView view;
+    ui::InterfaceMirror interfaceMirror;
+    stereo::StereoView view{interfaceMirror};
 };
 
 HookState &state() {
@@ -53,25 +48,70 @@ void startHeadset(SDL_GPUDevice *device) {
     if (device == nullptr || hooks.device != nullptr) {
         return;
     }
-    const auto queue = gameQueue(device, hooks.sdlVersion, hooks.deviceDriver(device));
+    const auto queue = gameQueue(device, hooks.sdlVersion, hooks.sdl.SDL_GetGPUDeviceDriver(device));
     if (!queue) {
         log::write("the game does not draw with Direct3D 12; it stays flat");
         return;
     }
-    if (hooks.view.start(device, queue.Get(), hooks.gpu)) {
+    if (hooks.view.start(device, queue.Get(), hooks.realSdl, hooks.settings)) {
+        hooks.interfaceMirror.start(device, hooks.realSdl);
         hooks.thread = GetCurrentThreadId();
         hooks.device = device;
     }
 }
 
+// Whether the mouse turns the view: not while the game shows a cursor, and not while a button is held, as it works a
+// control then.
+bool isLook(const SdlTable &sdl, const SDL_MouseMotionEvent &motion) {
+    return motion.state == 0 &&
+           (!sdl.SDL_CursorVisible() || sdl.SDL_GetWindowRelativeMouseMode(sdl.SDL_GetWindowFromID(motion.windowID)));
+}
+
+bool SDLCALL pollEvent(SDL_Event *event) {
+    const bool got = state().sdl.SDL_PollEvent(event);
+    if (got && event != nullptr && event->type == SDL_EVENT_MOUSE_MOTION) {
+        if (stereo::StereoView *view = activeView(); view != nullptr && isLook(state().realSdl, event->motion)) {
+            view->lookInput().mouseMoved(event->motion.xrel, event->motion.yrel);
+        }
+    }
+    return got;
+}
+
+Sint16 SDLCALL getGamepadAxis(SDL_Gamepad *gamepad, SDL_GamepadAxis axis) {
+    const Sint16 value = state().sdl.SDL_GetGamepadAxis(gamepad, axis);
+    if (stereo::StereoView *view = activeView(); view != nullptr) {
+        const double share = static_cast<double>(value) / SDL_JOYSTICK_AXIS_MAX;
+        if (axis == SDL_GAMEPAD_AXIS_RIGHTX) {
+            view->lookInput().stickRight(share);
+        } else if (axis == SDL_GAMEPAD_AXIS_RIGHTY) {
+            view->lookInput().stickDown(share);
+        }
+    }
+    return value;
+}
+
+bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
+    const bool down = state().sdl.SDL_GetGamepadButton(gamepad, button);
+    if (stereo::StereoView *view = activeView(); view != nullptr) {
+        if (button == SDL_GAMEPAD_BUTTON_DPAD_LEFT || button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
+            view->lookInput().sideButton(down);
+        } else if (button == SDL_GAMEPAD_BUTTON_DPAD_UP || button == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
+            view->lookInput().upDownButton(down);
+        } else if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
+            view->lookInput().leftStickIn(down);
+        }
+    }
+    return down;
+}
+
 SDL_GPUDevice *SDLCALL createDevice(SDL_GPUShaderFormat formats, bool debug, const char *name) {
-    SDL_GPUDevice *device = state().createDevice(formats, debug, name);
+    SDL_GPUDevice *device = state().sdl.SDL_CreateGPUDevice(formats, debug, name);
     startHeadset(device);
     return device;
 }
 
 SDL_GPUDevice *SDLCALL createDeviceWithProperties(SDL_PropertiesID properties) {
-    SDL_GPUDevice *device = state().createDeviceWithProperties(properties);
+    SDL_GPUDevice *device = state().sdl.SDL_CreateGPUDeviceWithProperties(properties);
     startHeadset(device);
     return device;
 }
@@ -80,38 +120,91 @@ void SDLCALL destroyDevice(SDL_GPUDevice *device) {
     HookState &hooks = state();
     if (device != nullptr && device == hooks.device) {
         hooks.view.stop();
+        hooks.interfaceMirror.stop();
         hooks.device = nullptr;
     }
-    hooks.destroyDevice(device);
+    hooks.sdl.SDL_DestroyGPUDevice(device);
+}
+
+// How the window shows its images: with a headset, without waiting for the monitor. That would hold up the graphics
+// card, and the headset's pictures with it.
+SDL_GPUPresentMode presentMode(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUPresentMode wanted) {
+    const HookState &hooks = state();
+    if (hooks.device == nullptr || device != hooks.device) {
+        return wanted;
+    }
+    for (const SDL_GPUPresentMode mode : {SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_IMMEDIATE}) {
+        if (hooks.realSdl.SDL_WindowSupportsGPUPresentMode(device, window, mode)) {
+            return mode;
+        }
+    }
+    return wanted;
+}
+
+bool SDLCALL setSwapchain(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUSwapchainComposition composition,
+                          SDL_GPUPresentMode wanted) {
+    const SDL_GPUPresentMode mode = presentMode(device, window, wanted);
+    log::info("window: the game wants present mode {}, it gets {}", static_cast<int>(wanted), static_cast<int>(mode));
+    return state().sdl.SDL_SetGPUSwapchainParameters(device, window, composition, mode);
+}
+
+bool SDLCALL claimWindow(SDL_GPUDevice *device, SDL_Window *window) {
+    if (!state().sdl.SDL_ClaimWindowForGPUDevice(device, window)) {
+        return false;
+    }
+    // SDL starts a window in this mode; the game may choose another one later.
+    const SDL_GPUPresentMode mode = presentMode(device, window, SDL_GPU_PRESENTMODE_VSYNC);
+    if (mode != SDL_GPU_PRESENTMODE_VSYNC &&
+        !state().sdl.SDL_SetGPUSwapchainParameters(device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode)) {
+        log::info("window: it waits for the monitor: {}", state().realSdl.SDL_GetError());
+    }
+    return true;
+}
+
+// Gets the game its next window image: tells the view before, and how long it took.
+template <class Function>
+bool windowImage(Function get, SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture **texture,
+                 Uint32 *width, Uint32 *height) {
+    stereo::StereoView *view = activeView();
+    if (view == nullptr) {
+        return get(commands, window, texture, width, height);
+    }
+    view->windowRequested(commands);
+    const Uint64 before = state().realSdl.SDL_GetTicksNS();
+    const bool result = get(commands, window, texture, width, height);
+    view->windowWaited(static_cast<double>(state().realSdl.SDL_GetTicksNS() - before) / SDL_NS_PER_MS);
+    return result;
 }
 
 bool SDLCALL acquireSwapchain(SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture **texture,
                               Uint32 *width, Uint32 *height) {
-    if (stereo::StereoView *view = activeView(); view != nullptr) {
-        view->windowRequested(commands);
-    }
-    return state().acquireSwapchain(commands, window, texture, width, height);
+    return windowImage(state().sdl.SDL_AcquireGPUSwapchainTexture, commands, window, texture, width, height);
 }
 
 bool SDLCALL waitAndAcquireSwapchain(SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture **texture,
                                      Uint32 *width, Uint32 *height) {
-    if (stereo::StereoView *view = activeView(); view != nullptr) {
-        view->windowRequested(commands);
-    }
-    return state().waitAndAcquireSwapchain(commands, window, texture, width, height);
+    return windowImage(state().sdl.SDL_WaitAndAcquireGPUSwapchainTexture, commands, window, texture, width, height);
 }
 
 bool SDLCALL submit(SDL_GPUCommandBuffer *commands) {
-    const bool result = state().submit(commands);
-    if (stereo::StereoView *view = activeView(); view != nullptr) {
+    stereo::StereoView *view = activeView();
+    if (view != nullptr) {
+        view->submitting();
+    }
+    const bool result = state().sdl.SDL_SubmitGPUCommandBuffer(commands);
+    if (view != nullptr) {
         view->submitted(commands);
     }
     return result;
 }
 
 SDL_GPUFence *SDLCALL submitWithFence(SDL_GPUCommandBuffer *commands) {
-    SDL_GPUFence *fence = state().submitWithFence(commands);
-    if (stereo::StereoView *view = activeView(); view != nullptr) {
+    stereo::StereoView *view = activeView();
+    if (view != nullptr) {
+        view->submitting();
+    }
+    SDL_GPUFence *fence = state().sdl.SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+    if (view != nullptr) {
         view->submitted(commands);
     }
     return fence;
@@ -120,62 +213,107 @@ SDL_GPUFence *SDLCALL submitWithFence(SDL_GPUCommandBuffer *commands) {
 SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const SDL_GPUColorTargetInfo *targets,
                                            Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth) {
     if (stereo::StereoView *view = activeView(); view != nullptr) {
-        view->passStarted(targets, count);
+        view->passStarted(targets, count, depth);
     }
-    return state().beginRenderPass(commands, targets, count, depth);
+    return state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
 }
 
-std::span<const std::byte> shaderConstants(const void *data, Uint32 length) {
+// Whether to leave out what the game draws now: it is only asked where the seat is, or it draws the driver. elements:
+// the indices or vertices it draws with, 0 when the call does not say.
+bool leavesOut(Uint32 elements) {
+    stereo::StereoView *view = activeView();
+    return view != nullptr && view->drawCall(elements);
+}
+
+void SDLCALL draw(SDL_GPURenderPass *pass, Uint32 vertices, Uint32 instances, Uint32 firstVertex,
+                  Uint32 firstInstance) {
+    if (!leavesOut(vertices)) {
+        state().sdl.SDL_DrawGPUPrimitives(pass, vertices, instances, firstVertex, firstInstance);
+    }
+}
+
+void SDLCALL drawIndexed(SDL_GPURenderPass *pass, Uint32 indices, Uint32 instances, Uint32 firstIndex,
+                         Sint32 vertexOffset, Uint32 firstInstance) {
+    if (!leavesOut(indices)) {
+        state().sdl.SDL_DrawGPUIndexedPrimitives(pass, indices, instances, firstIndex, vertexOffset, firstInstance);
+    }
+}
+
+void SDLCALL drawIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32 offset, Uint32 count) {
+    if (!leavesOut(0)) {
+        state().sdl.SDL_DrawGPUPrimitivesIndirect(pass, buffer, offset, count);
+    }
+}
+
+void SDLCALL drawIndexedIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32 offset, Uint32 count) {
+    if (!leavesOut(0)) {
+        state().sdl.SDL_DrawGPUIndexedPrimitivesIndirect(pass, buffer, offset, count);
+    }
+}
+
+std::span<const std::byte> shaderConstants(const void *data, Uint32 length, bool forPixels = false) {
     const std::span given(static_cast<const std::byte *>(data), length);
     stereo::StereoView *view = data != nullptr ? activeView() : nullptr;
-    return view != nullptr ? view->constants(given) : given;
+    return view != nullptr ? view->constants(given, forPixels) : given;
 }
 
 void SDLCALL pushVertexData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
-    state().pushVertexData(commands, slot, shaderConstants(data, length).data(), length);
+    if (stereo::StereoView *view = slot == 0 ? activeView() : nullptr; view != nullptr) {
+        view->objectStarts();
+    }
+    state().sdl.SDL_PushGPUVertexUniformData(commands, slot, shaderConstants(data, length).data(), length);
 }
 
 void SDLCALL pushFragmentData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
-    state().pushFragmentData(commands, slot, shaderConstants(data, length).data(), length);
+    state().sdl.SDL_PushGPUFragmentUniformData(commands, slot, shaderConstants(data, length, true).data(), length);
 }
 
 void SDLCALL pushComputeData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
-    state().pushComputeData(commands, slot, shaderConstants(data, length).data(), length);
+    state().sdl.SDL_PushGPUComputeUniformData(commands, slot, shaderConstants(data, length).data(), length);
 }
 
 }  // namespace
 
-void installSdlHooks(void *table, int sdlVersion) {
+void installSdlHooks(SdlTable &game, int sdlVersion) {
     const MH_STATUS status = MH_Initialize();
     if (status != MH_OK) {
         log::info("no hooks on the game ({}); it stays flat", MH_StatusToString(status));
         return;
     }
-    gamedata::holdDriverSeats();
-    const SdlTable sdl(table);
     HookState &hooks = state();
+    hooks.settings = loadSettings(modFolder() / kSettingsFile);
+    log::info("settings: level horizon {}, the driver's seat bounces {}, resolution {} %",
+              hooks.settings.levelHorizon ? "on" : "off", hooks.settings.seatTravel ? "on" : "off",
+              hooks.settings.resolution);
+    gamedata::leaveBucketAlone();
+    gamedata::flattenMirrors();
+    if (!hooks.settings.seatTravel) {
+        gamedata::holdDriverSeat();
+    }
     hooks.sdlVersion = sdlVersion;
-    hooks.deviceDriver = sdl.original<decltype(&SDL_GetGPUDeviceDriver)>(SdlFunction::SDL_GetGPUDeviceDriver);
-    hooks.gpu = {
-        .createTexture = sdl.original<decltype(&SDL_CreateGPUTexture)>(SdlFunction::SDL_CreateGPUTexture),
-        .releaseTexture = sdl.original<decltype(&SDL_ReleaseGPUTexture)>(SdlFunction::SDL_ReleaseGPUTexture),
-        .beginCopyPass = sdl.original<decltype(&SDL_BeginGPUCopyPass)>(SdlFunction::SDL_BeginGPUCopyPass),
-        .copyTexture = sdl.original<decltype(&SDL_CopyGPUTextureToTexture)>(SdlFunction::SDL_CopyGPUTextureToTexture),
-        .endCopyPass = sdl.original<decltype(&SDL_EndGPUCopyPass)>(SdlFunction::SDL_EndGPUCopyPass),
-    };
-    hooks.createDevice = sdl.replace(SdlFunction::SDL_CreateGPUDevice, &createDevice);
-    hooks.createDeviceWithProperties =
-        sdl.replace(SdlFunction::SDL_CreateGPUDeviceWithProperties, &createDeviceWithProperties);
-    hooks.destroyDevice = sdl.replace(SdlFunction::SDL_DestroyGPUDevice, &destroyDevice);
-    hooks.acquireSwapchain = sdl.replace(SdlFunction::SDL_AcquireGPUSwapchainTexture, &acquireSwapchain);
-    hooks.waitAndAcquireSwapchain =
-        sdl.replace(SdlFunction::SDL_WaitAndAcquireGPUSwapchainTexture, &waitAndAcquireSwapchain);
-    hooks.submit = sdl.replace(SdlFunction::SDL_SubmitGPUCommandBuffer, &submit);
-    hooks.submitWithFence = sdl.replace(SdlFunction::SDL_SubmitGPUCommandBufferAndAcquireFence, &submitWithFence);
-    hooks.beginRenderPass = sdl.replace(SdlFunction::SDL_BeginGPURenderPass, &beginRenderPass);
-    hooks.pushVertexData = sdl.replace(SdlFunction::SDL_PushGPUVertexUniformData, &pushVertexData);
-    hooks.pushFragmentData = sdl.replace(SdlFunction::SDL_PushGPUFragmentUniformData, &pushFragmentData);
-    hooks.pushComputeData = sdl.replace(SdlFunction::SDL_PushGPUComputeUniformData, &pushComputeData);
+    hooks.realSdl = game;
+    ui::installInterfaceHooks(game, hooks.interfaceMirror);
+    hooks.sdl = game;
+    game.SDL_PollEvent = &pollEvent;
+    game.SDL_GetGamepadAxis = &getGamepadAxis;
+    game.SDL_GetGamepadButton = &getGamepadButton;
+    game.SDL_CreateGPUDevice = &createDevice;
+    game.SDL_CreateGPUDeviceWithProperties = &createDeviceWithProperties;
+    game.SDL_DestroyGPUDevice = &destroyDevice;
+    game.SDL_ClaimWindowForGPUDevice = &claimWindow;
+    game.SDL_SetGPUSwapchainParameters = &setSwapchain;
+    game.SDL_AcquireGPUSwapchainTexture = &acquireSwapchain;
+    game.SDL_WaitAndAcquireGPUSwapchainTexture = &waitAndAcquireSwapchain;
+    game.SDL_SubmitGPUCommandBuffer = &submit;
+    game.SDL_SubmitGPUCommandBufferAndAcquireFence = &submitWithFence;
+    game.SDL_BeginGPURenderPass = &beginRenderPass;
+    game.SDL_DrawGPUPrimitives = &draw;
+    game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
+    game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;
+    game.SDL_DrawGPUIndexedPrimitivesIndirect = &drawIndexedIndirect;
+    game.SDL_PushGPUVertexUniformData = &pushVertexData;
+    game.SDL_PushGPUFragmentUniformData = &pushFragmentData;
+    game.SDL_PushGPUComputeUniformData = &pushComputeData;
 }
 
 }  // namespace dtvr

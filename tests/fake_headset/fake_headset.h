@@ -5,5 +5,22 @@
 // How many frames had a picture for both eyes.
 extern "C" __declspec(dllexport) int fakeHeadsetPictures();
 
+// How many frames it wanted a picture and got none.
+extern "C" __declspec(dllexport) int fakeHeadsetMissed();
+
+// A panel that hangs in the room, as last shown: its middle and size in metres, and its top left pixel, as below.
+struct FakePanel {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float width = 0.0f;
+    float height = 0.0f;
+    std::uint32_t pixel = 0;
+};
+
+// How many panels the last frame had, the one furthest in front last.
+extern "C" __declspec(dllexport) int fakeHeadsetPanels();
+extern "C" __declspec(dllexport) void fakeHeadsetPanel(int index, FakePanel *panel);
+
 // The top left pixel last shown to an eye (0 left, 1 right): red in the lowest byte, then green, blue and alpha.
 extern "C" __declspec(dllexport) std::uint32_t fakeHeadsetPixel(int eye);

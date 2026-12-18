@@ -1,5 +1,5 @@
-// eye_swapchain.cpp - creating and cycling the images of one eye.
-#include "xr/eye_swapchain.h"
+// swapchain.cpp - creating and cycling the images of one picture.
+#include "xr/swapchain.h"
 #include <algorithm>
 #include <array>
 
@@ -19,7 +19,7 @@ std::array<DXGI_FORMAT, 2> formatsFor(DXGI_FORMAT source) {
 
 }  // namespace
 
-XrResult EyeSwapchain::fit(XrSession session, const D3D12_RESOURCE_DESC &image) {
+XrResult Swapchain::fit(XrSession session, const D3D12_RESOURCE_DESC &image) {
     const auto width = static_cast<std::int32_t>(image.Width);
     const auto height = static_cast<std::int32_t>(image.Height);
     if (swapchain_ && width == width_ && height == height_ && image.Format == source_) {
@@ -67,7 +67,7 @@ XrResult EyeSwapchain::fit(XrSession session, const D3D12_RESOURCE_DESC &image) 
     return result;
 }
 
-XrResult EyeSwapchain::acquire(ID3D12Resource *&image) {
+XrResult Swapchain::acquire(ID3D12Resource *&image) {
     std::uint32_t index = 0;
     XrResult result = xrAcquireSwapchainImage(swapchain_.get(), nullptr, &index);
     if (XR_SUCCEEDED(result)) {
@@ -81,11 +81,11 @@ XrResult EyeSwapchain::acquire(ID3D12Resource *&image) {
     return result;
 }
 
-XrResult EyeSwapchain::release() {
+XrResult Swapchain::release() {
     return xrReleaseSwapchainImage(swapchain_.get(), nullptr);
 }
 
-XrSwapchainSubImage EyeSwapchain::shown() const {
+XrSwapchainSubImage Swapchain::shown() const {
     return {.swapchain = swapchain_.get(),
             .imageRect = {.offset = {0, 0}, .extent = {width_, height_}},
             .imageArrayIndex = 0};

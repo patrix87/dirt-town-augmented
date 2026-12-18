@@ -13,11 +13,39 @@ const std::byte *gameImage() {
     return reinterpret_cast<const std::byte *>(GetModuleHandleW(nullptr));
 }
 
-// The table's entry for an address in the game's executable.
+// A compiler may split a function into pieces with an entry each. The unwind data of the later ones then ends with the
+// entry of the one before (Microsoft's "x64 exception handling": chained unwind info).
+const RUNTIME_FUNCTION *pieceBefore(const RUNTIME_FUNCTION &piece) {
+    constexpr std::size_t kHeaderBytes = 4;  // the flags are in the first byte, the number of codes in the third
+    constexpr std::size_t kCodeBytes = 2;
+    constexpr unsigned int kFlagsShift = 3;
+    constexpr unsigned int kChained = UNW_FLAG_CHAININFO;
+    const std::byte *data = gameImage() + piece.UnwindData;
+    const auto flags = std::to_integer<unsigned int>(data[0]) >> kFlagsShift;
+    if ((flags & kChained) == 0) {
+        return nullptr;
+    }
+    const auto codes = std::to_integer<std::size_t>(data[2]);
+    const std::size_t evenCodes = codes + codes % 2;
+    return reinterpret_cast<const RUNTIME_FUNCTION *>(data + kHeaderBytes + evenCodes * kCodeBytes);
+}
+
+// The table's entry for the function an address in the game's executable is in.
 const RUNTIME_FUNCTION *entryFor(const void *address) {
+    constexpr int kMostPieces = 32;
     DWORD64 image = 0;
     const RUNTIME_FUNCTION *entry = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(address), &image, nullptr);
-    return image == reinterpret_cast<DWORD64>(gameImage()) ? entry : nullptr;
+    if (entry == nullptr || image != reinterpret_cast<DWORD64>(gameImage())) {
+        return nullptr;
+    }
+    for (int i = 0; i < kMostPieces; i++) {
+        const RUNTIME_FUNCTION *before = pieceBefore(*entry);
+        if (before == nullptr) {
+            return entry;
+        }
+        entry = before;
+    }
+    return nullptr;
 }
 
 }  // namespace
@@ -36,7 +64,7 @@ std::vector<void *> callsBefore(const void *address) {
     constexpr std::ptrdiff_t kCallBytes = 5;
     std::vector<void *> called;
     const auto *start = static_cast<const std::byte *>(gameFunctionAt(address));
-    if (start == nullptr) {
+    if (start == nullptr || start > address) {  // a piece can also be before the function's start
         return called;
     }
     const std::span code(start, static_cast<const std::byte *>(address));

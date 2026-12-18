@@ -88,6 +88,7 @@ build.
 | `src/stereo` | the game in the headset: its renderer once for each eye |
 | `src/gamedata` | the game's own settings, changed as the game reads them |
 | `src/xr` | the headset: the OpenXR session and its frames |
+| `src/ui` | the game's interface and the mouse cursor in the headset |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |

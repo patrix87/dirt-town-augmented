@@ -1,38 +1,29 @@
 // stereo_view.cpp - one frame in the headset: where the eyes are, the game's renderer once for each, and both pictures
-// to the headset once the game has sent its commands to the graphics card.
+// and the interface to the headset once the game has sent its commands to the graphics card.
 #include "stereo/stereo_view.h"
 #include <algorithm>
-#include <windows.h>
+#include <limits>
+#include <numbers>
+#include <string>
+#include <string_view>
+#include <utility>
 #include "mod/game_gpu.h"
 #include "mod/log.h"
+#include "mod/module_paths.h"
 #include "stereo/render_hook.h"
 
 namespace dtvr::stereo {
 namespace {
 
-constexpr int kRecenterKey = VK_F7;
-
-// What the game shows on a screen has 8 bits per colour; what it works with before that has more.
-bool isPicture(const SDL_GPUTextureCreateInfo &info) {
-    return info.sample_count == SDL_GPU_SAMPLECOUNT_1 && (info.format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM ||
-                                                          info.format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB ||
-                                                          info.format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ||
-                                                          info.format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB);
-}
-
 Uint64 area(const SDL_GPUTextureCreateInfo &info) {
     return static_cast<Uint64>(info.width) * info.height;
 }
 
-bool gameHasKeyboard() {
-    DWORD process = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &process);
-    return process == GetCurrentProcessId();
-}
-
 }  // namespace
 
-bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlGpu &sdl) {
+bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl,
+                       const Settings &settings) {
+    settings_ = settings;
     device_ = device;
     sdl_ = sdl;
     return headset_.start(queue);
@@ -59,29 +50,74 @@ void StereoView::windowRequested(SDL_GPUCommandBuffer *commands) {
         largestRenderer_ = nullptr;
         largestImage_ = {};
     }
-    beginFrame();
+    interface_.beginFrame(beginFrame() != nullptr);
     windowCommands_ = commands;
 }
 
 // The game may ask for its window image before or after it draws the scene: whichever comes first begins the frame.
 const xr::EyeViews *StereoView::beginFrame() {
-    if (!headset_.inFrame()) {
+    if (!asked_) {
+        asked_ = true;  // once, also when the headset wants no picture: it makes the game wait each time
+        const double before = nowMs();
         views_ = headset_.beginFrame();
+        times_.add(FrameTimes::Part::headset, nowMs() - before);
         if (views_ != nullptr) {
-            recenterOnKey(*views_);
+            wornMs_ = nowMs();
+            handleKeys(*views_);
         }
     }
     return views_;
 }
 
-void StereoView::recenterOnKey(const xr::EyeViews &views) {
-    constexpr unsigned int kDown = 0x8000;
-    const bool held = (static_cast<unsigned int>(GetAsyncKeyState(kRecenterKey)) & kDown) != 0 && gameHasKeyboard();
-    if (!origin_ || (held && !recenterHeld_)) {
+void StereoView::handleKeys(const xr::EyeViews &views) {
+    // On foot and outside a machine the left stick's button does something else.
+    const bool looksAhead = input_.looksAhead() && viewIsFixed_;
+    if (recenterKey_.pressed() || looksAhead || !origin_) {
         origin_ = originAt(views[0], views[1]);
+        look_.center();
         log::write("stereo: recentered");
     }
-    recenterHeld_ = held;
+    if (firstPersonKey_.pressed()) {
+        settings_.firstPerson = !settings_.firstPerson;
+        log::write(settings_.firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
+        save();
+    }
+    if (horizonKey_.pressed()) {
+        settings_.levelHorizon = !settings_.levelHorizon;
+        log::write(settings_.levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
+        save();
+    }
+}
+
+void StereoView::save() {
+    if (!saveSettings(modFolder() / kSettingsFile, settings_)) {
+        log::write("stereo: the settings could not be saved");
+    }
+}
+
+// The player's own place for the view in this cab or on foot, kept for the next time.
+void StereoView::moveEyes(double now) {
+    constexpr std::string_view kWalker = "walker";
+    const bool inCab = machine_ && seatView_.eyes();
+    if (!walkView_.walker() && !inCab) {
+        return;
+    }
+    const std::string_view key = walkView_.walker() ? kWalker : std::string_view(machineKey_);
+    Vector3 offset = settings_.eyes.at(key);
+    const EyeMover::Change change = eyeMover_.move(offset, now);
+    if (change != EyeMover::Change::none) {
+        settings_.eyes.set(key, offset);
+    }
+    if (change == EyeMover::Change::done) {
+        log::info("stereo: the view is moved {:.2f} m to the right, {:.2f} up and {:.2f} ahead", offset.x, offset.y,
+                  -offset.z);
+        save();
+    }
+    if (walkView_.walker()) {
+        walkView_.setOffset(offset);
+    } else {
+        seatView_.setOffset(offset);
+    }
 }
 
 void StereoView::submitted(SDL_GPUCommandBuffer *commands) {
@@ -93,12 +129,17 @@ void StereoView::submitted(SDL_GPUCommandBuffer *commands) {
 }
 
 void StereoView::endFrame() {
+    const double before = nowMs();
+    const auto panels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
     if (sceneSubmitted_) {
         const xr::EyeImages images{textureResource(eyeTextures_[0]), textureResource(eyeTextures_[1])};
-        headset_.endFrame(&images);
+        headset_.endFrame(&images, panels);
     } else {
-        headset_.endFrame(nullptr);
+        headset_.endFrame(nullptr, panels);
     }
+    times_.add(FrameTimes::Part::headset, nowMs() - before);
+    countTime();
+    asked_ = false;
     views_ = nullptr;
     windowCommands_ = nullptr;
     sceneCommands_ = nullptr;
@@ -106,7 +147,53 @@ void StereoView::endFrame() {
     sceneSubmitted_ = false;
 }
 
-void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count) {
+// Whether the headset shows the game. It can miss a picture for a moment, and a change of the scene's size takes time.
+bool StereoView::worn() const {
+    constexpr double kLastingMs = 1000.0;
+    return headset_.running() && wornMs_ && nowMs() - *wornMs_ < kLastingMs;
+}
+
+// Whether the player plays, with the mouse for looking around, and is not in a menu.
+bool StereoView::inPlay() const {
+    SDL_Window *window = sdl_.SDL_GetKeyboardFocus();
+    return window != nullptr && (!sdl_.SDL_CursorVisible() || sdl_.SDL_GetWindowRelativeMouseMode(window));
+}
+
+double StereoView::nowMs() const {
+    constexpr double kMsPerNs = 1e-6;
+    return static_cast<double>(sdl_.SDL_GetTicksNS()) * kMsPerNs;
+}
+
+void StereoView::countTime() {
+    while (const std::optional<double> time = headset_.graphicsMs()) {
+        times_.addGraphics(*time);
+    }
+    if (const std::optional<std::string> line = times_.endFrame(nowMs(), headset_.periodMs())) {
+        log::write(*line);
+    }
+}
+
+// Whether the game draws the player's own figure now, for an eye, and the view is from its head. Only in images of the
+// scene's size: the figure keeps a shadow, and is in the mirrors.
+bool StereoView::drawsPlayer() const {
+    if (eye_ == nullptr || !figures_.figure()) {
+        return false;
+    }
+    const auto isNow = [this](const std::optional<Pose> &player) {
+        return player && isSame(*figures_.figure(), *player);
+    };
+    return isNow(walkView_.walker()) || (settings_.hideDriver && isNow(seatView_.seat()));
+}
+
+void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count,
+                             const SDL_GPUDepthStencilTargetInfo *depth) {
+    figures_.objectStarts();
+    const auto isSceneSized = [this](SDL_GPUTexture *texture) {
+        return texture != nullptr && textureInfo(texture).width == sceneImage_.width &&
+               textureInfo(texture).height == sceneImage_.height;
+    };
+    scenePass_ = isSceneSized(targets != nullptr && count != 0 ? targets->texture : nullptr) ||
+                 isSceneSized(depth != nullptr ? depth->texture : nullptr);
     if (targets == nullptr || count == 0 || targets->texture == nullptr) {
         return;
     }
@@ -120,11 +207,17 @@ void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count
     }
 }
 
-std::span<const std::byte> StereoView::constants(std::span<const std::byte> data) {
+std::span<const std::byte> StereoView::constants(std::span<const std::byte> data, bool forPixels) {
     const std::span floats(reinterpret_cast<const float *>(data.data()), data.size() / sizeof(float));
     const std::optional<ViewMatrices> view = readViewBlock(floats);
     if (view && headset_.running()) {
         finder_.viewUploaded();
+    }
+    if (asking_ || eye_ != nullptr) {
+        figures_.constants(floats);
+    }
+    if (signing_) {
+        signature_.constants(floats);
     }
     if (eye_ == nullptr) {
         return data;
@@ -137,40 +230,231 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     }
     const std::span copy = std::span(replaced_).first(floats.size());
     std::ranges::copy(floats, copy.begin());
-    const std::size_t replaced = replacement_->apply(copy);
+    const std::size_t replaced = forPixels ? replacement_->applyForPixels(copy) : replacement_->apply(copy);
     if (view && replaced != 0) {
-        copy[kOutlineWidthAt] *= static_cast<float>(outlineScale_);
+        outlineWidth_ = outlineWidth(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_);
+        copy[kOutlineWidthAt] = static_cast<float>(outlineWidth_);
     }
     replacements_ += replaced;
     return replaced == 0 ? data : std::as_bytes(copy);
 }
 
 SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
-    if (renderer != sceneRenderer_ || !headset_.running()) {
+    if (renderer != sceneRenderer_ || !worn()) {
         return wanted;
     }
     const xr::ImageSize eye = headset_.eyeSize();
-    return {.width = eye.width, .height = eye.height, .scale = 1.0f};
+    return {.width = sideAt(settings_.resolution, eye.width),
+            .height = sideAt(settings_.resolution, eye.height),
+            .scale = 1.0f};
 }
 
 void StereoView::render(RenderFunction original, const RenderCall &call, const void *from) {
     target_ = nullptr;
     const bool scene = call.renderer == sceneRenderer_ && sceneCommands_ == nullptr;
+    if (scene) {
+        // Also while the headset is off: the game draws its main menu and its maps from different places, and the
+        // function is called just before the renderer in the menu, which comes first.
+        resizeFinder_.rendererCalled(from, call.renderer, static_cast<double>(sceneImage_.width) / sceneImage_.height);
+    }
     const xr::EyeViews *views = scene ? beginFrame() : nullptr;
     if (views == nullptr) {
         original(call.renderer, call.commands, call.world, call.camera, call.time, call.postCommands);
         followRenderers(call.renderer);
         return;
     }
-    resizeFinder_.rendererCalled(from, call.renderer, static_cast<double>(sceneImage_.width) / sceneImage_.height);
+    const GameCamera camera = steadyCamera(original, call);
+    RenderCall steady = call;
+    steady.camera = &camera;
+    const double before = nowMs();
+    hiddenDraws_ = 0;
     // The left eye last: the game then shows it in its window.
-    const bool right = drawEye(original, call, (*views)[1], 1);
-    const bool left = drawEye(original, call, (*views)[0], 0);
+    const bool right = drawEye(original, steady, (*views)[1], 1);
+    if (figures_.found() && (viewIsFixed_ || walkView_.walker())) {
+        (role_ == Role::driver ? seatMemory_ : walkerMemory_).check(*figures_.found());
+    }
+    const bool left = drawEye(original, steady, (*views)[0], 0);
+    times_.add(FrameTimes::Part::drawing, nowMs() - before);
+    reportHidden(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     followRenderers(call.renderer);
     if (right && left) {
         sceneCommands_ = static_cast<SDL_GPUCommandBuffer *>(call.commands);
         described_ = true;
     }
+}
+
+// The machine is known when two frames give it the same signature, as a mesh may be drawn later than the first frame.
+void StereoView::learnMachine() {
+    const std::optional<CabKey> key = signature_.result();
+    if (!key || key != candidate_) {
+        candidate_ = key;
+        return;
+    }
+    machine_ = key;
+    machineKey_ = keyText(*key);
+    log::info("stereo: the machine's cab is drawn with meshes of {} indices", machineKey_);
+}
+
+// Once, a moment after the view is on the player's figure: how much of the figure was left out, which shows whether
+// hiding it works in this game.
+void StereoView::reportHidden(double now) {
+    constexpr double kAfter = 1.0;  // seconds; the figure is first asked from the renderer
+    const bool onFigure = viewIsFixed_ || walkView_.walker().has_value();
+    if (!onFigure) {
+        reportHiddenAt_.reset();
+        return;
+    }
+    if (!reportHiddenAt_) {
+        reportHiddenAt_ = now + kAfter;
+    }
+    if (now >= *reportHiddenAt_) {
+        reportHiddenAt_ = std::numeric_limits<double>::infinity();
+        log::info("stereo: {} of the game's draws of the player's figure left out for both eyes", hiddenDraws_);
+    }
+}
+
+// Every few seconds while first person finds no walker: what the search saw, to know why. Outside a machine's cab view
+// too, where there is no walker.
+void StereoView::reportNoWalker(double now) {
+    constexpr double kEvery = 10.0;  // seconds
+    if (now < noWalkerLogAt_) {
+        return;
+    }
+    noWalkerLogAt_ = now + kEvery;
+    SDL_Window *window = sdl_.SDL_GetKeyboardFocus();
+    const std::optional<ChestOffset> &nearest = walkerSearch_.nearest;
+    constexpr double kDegrees = 180.0 / std::numbers::pi;
+    const Vector3 &axes = walkerSearch_.unknownAxes;
+    log::info("stereo: no walker: keyboard {}, cursor {}, mouse {}; {} figures drawn, {} unknown (axes {:.3f} {:.3f} "
+              "{:.3f} long); the nearest to the middle {:.2f} m ahead and {:.2f} m aside, leaning {:.4f} degrees",
+              window != nullptr ? "here" : "elsewhere", sdl_.SDL_CursorVisible() ? "shown" : "hidden",
+              window != nullptr && sdl_.SDL_GetWindowRelativeMouseMode(window) ? "relative" : "free",
+              walkerSearch_.figures, walkerSearch_.unknown, axes.x, axes.y, axes.z, nearest ? nearest->along : 0.0,
+              nearest ? nearest->aside : 0.0, walkerSearch_.nearestLean * kDegrees);
+    walkerSearch_ = {};
+}
+
+// What stands for the player's head in this frame.
+GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &call) {
+    const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
+    const bool inMachine = cabView_.update(*call.camera, now);
+    gameCamera_ = poseOf(*call.camera);
+    role_ = inMachine ? Role::driver : Role::walker;
+    if (!inMachine) {
+        seatMemory_.leave();
+    }
+    moveEyes(now);
+    const std::optional<Pose> seat = inMachine ? figureNow(original, call, Role::driver, now) : std::nullopt;
+    const GameCamera camera = seatView_.camera(*call.camera, seat, now);
+    if (seatView_.isFixed() != viewIsFixed_) {
+        viewIsFixed_ = seatView_.isFixed();
+        fixedAt_ = now;
+        machine_.reset();
+        candidate_.reset();
+        look_.leave();
+        input_.restart();
+        log::write(viewIsFixed_ ? "stereo: the view is fixed to the driver's seat"
+                                : "stereo: the view follows the game's camera");
+    }
+    const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
+    input_.sideButton(keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_RIGHT]);
+    input_.upDownButton(keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]);
+    const GameCamera outside = outsideCamera(original, call, inMachine, now);
+    return viewIsFixed_ ? cabCamera(*call.camera, camera, now) : outside;
+}
+
+GameCamera StereoView::cabCamera(const GameCamera &game, const GameCamera &seat, double now) {
+    const GameCamera level = settings_.levelHorizon ? withLevelHorizon(seat, true) : seat;
+    if (!settings_.mouseLook) {
+        return level;
+    }
+    const bool stickLooked = input_.stickLooks();
+    look_.update(game, seat, input_, now);
+    if (input_.stickLooks() != stickLooked) {
+        log::write(stickLooked ? "stereo: the right stick works the machine" : "stereo: the right stick looks around");
+    }
+    return look_.turned(level);
+}
+
+// The camera on foot, and for a machine seen from outside. Also gets the player into the cab view, when the view is to
+// be from the figure's head all the time.
+GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now) {
+    viewKey_.update(now);
+    const bool walked = walkView_.walker().has_value();
+    // Not from a menu: the main menu has figures too. A menu during the walk changes nothing.
+    const bool looks = settings_.firstPerson && !inMachine && (walked || inPlay());
+    const GameCamera eyes =
+        walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt);
+    const bool walks = walkView_.walker().has_value();
+    if (settings_.firstPerson && !inMachine && !walks) {
+        reportNoWalker(now);
+    }
+    if (walks != walked) {
+        log::write(walks ? "stereo: the view is at the walker's eyes" : "stereo: no walker");
+        if (walks) {
+            const ChestOffset chest = chestOffset(*walkView_.walker(), gameCamera_);
+            log::info("stereo: the walker is {:.2f} m ahead of the game's camera and {:.2f} m aside", chest.along,
+                      chest.aside);
+        }
+    }
+    const bool behindMachine = !walks && machineAhead_;
+    if (settings_.firstPerson && cabEntry_.update(walks, inMachine || behindMachine, viewIsFixed_, now) && inPlay()) {
+        log::write("stereo: the player got into a machine; the mod changes to the cab view");
+        viewKey_.press(settings_.viewKey, now);
+    }
+    if (walks || inMachine) {
+        return eyes;
+    }
+    walkerMemory_.leave();
+    return settings_.levelHorizon ? withLevelHorizon(eyes, false) : eyes;
+}
+
+// Where the player's own figure is in this frame: in the cab it sits in, or on foot. The game tells it only while it
+// draws, when the view is settled already. So its renderer runs once before, from the game's own camera, and in a cab
+// straight down at the driver, which leaves out most of the world. What it draws into the scene's images is dropped, as
+// both eyes draw over them. That is only until the mod has found where the game keeps the figure.
+std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderCall &call, Role role, double now) {
+    FigureMemory &memory = role == Role::driver ? seatMemory_ : walkerMemory_;
+    const std::optional<Pose> last = role == Role::walker ? walkView_.walker() : std::nullopt;
+    if (std::optional<Pose> figure = memory.read(gameCamera_, last); figure) {
+        return figure;
+    }
+    GameCamera from = *call.camera;
+    if (role == Role::driver) {
+        if (!isCabCamera(from) && !viewIsFixed_) {
+            return std::nullopt;  // the cab was left a moment ago
+        }
+        constexpr float kDown = -1.5f;        // radians
+        constexpr float kFovDegrees = 60.0f;  // the driver's legs and the seat are in it
+        from.pitch = kDown;
+        from.roll = 0.0f;
+        from.fovDegrees = kFovDegrees;
+    }
+    // Behind a machine there is no driver at the camera, and on foot no walker for long times. In the cab view a frame
+    // without the seat would move the view.
+    if (now < askAgainAt_ && !(role == Role::driver && viewIsFixed_)) {
+        return std::nullopt;
+    }
+    figures_.started(gameCamera_.place, role, gameCamera_, last);
+    const double before = nowMs();
+    asking_ = true;
+    original(call.renderer, call.commands, call.world, &from, call.time, call.commands);
+    asking_ = false;
+    times_.add(FrameTimes::Part::seat, nowMs() - before);
+    if (figures_.found()) {
+        memory.learn(*figures_.found());
+    } else {
+        constexpr double kAgain = 0.25;  // seconds
+        askAgainAt_ = now + kAgain;
+        walkerSearch_ = figures_.search();
+    }
+    if (role == Role::walker) {
+        // Behind a machine its driver is the nearest figure, 9 to 13 m ahead; the dirt bike's rider is 5.5 m ahead.
+        constexpr double kMachineAhead = 7.0;  // metres
+        const std::optional<ChestOffset> &nearest = figures_.search().nearest;
+        machineAhead_ = !figures_.found() && nearest && nearest->along > kMachineAhead;
+    }
+    return figures_.found();
 }
 
 // One call of the game's renderer, with the eye's camera, and its picture kept. The post-processing goes into the same
@@ -181,15 +465,30 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     }
     const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
     const EyeCamera eye = eyeCamera(*call.camera, *origin_, view, aspect);
+    figures_.started(placeOf(eye.camera), role_, gameCamera_,
+                     role_ == Role::walker ? walkView_.walker() : std::optional<Pose>());
+    const std::optional<Pose> &seat = seatView_.seat();
+    // A second after getting into the cab view: in the first frames the machine can still be drawn as from afar, with
+    // fewer and smaller meshes (the same loader gave 456 3 0 then, and 4932 4932 600 later).
+    constexpr double kSettled = 1.0;  // seconds
+    const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
+    signing_ = index == 1 && viewIsFixed_ && !machine_ && seat.has_value() && now - fixedAt_ >= kSettled;
+    if (signing_ && seat) {
+        signature_.begin(*seat, placeOf(eye.camera));
+    }
     target_ = nullptr;
     replacement_.reset();
-    outlineScale_ = pictureScale(*call.camera, view);
+    pictureScale_ = pictureScale(*call.camera, view);
     replacements_ = 0;
     eye_ = &eye;
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
     eye_ = nullptr;
+    if (std::exchange(signing_, false)) {
+        learnMachine();
+    }
     if (!described_) {
-        log::info("stereo: eye {}: {} matrices replaced", index, replacements_);
+        log::info("stereo: eye {}: {} matrices replaced, outlines {:.1f} pixels wide", index, replacements_,
+                  outlineWidth_);
     }
     return keepImage(static_cast<SDL_GPUCommandBuffer *>(call.commands), index);
 }
@@ -198,12 +497,12 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index) {
     if (target_ == nullptr || !prepareEyeTextures(textureInfo(target_))) {
         return false;
     }
-    SDL_GPUCopyPass *pass = sdl_.beginCopyPass(commands);
+    SDL_GPUCopyPass *pass = sdl_.SDL_BeginGPUCopyPass(commands);
     const SDL_GPUTextureLocation from{.texture = target_, .mip_level = 0, .layer = 0, .x = 0, .y = 0, .z = 0};
     const SDL_GPUTextureLocation into{
         .texture = eyeTextures_.at(index), .mip_level = 0, .layer = 0, .x = 0, .y = 0, .z = 0};
-    sdl_.copyTexture(pass, &from, &into, eyeTextureInfo_.width, eyeTextureInfo_.height, 1, false);
-    sdl_.endCopyPass(pass);
+    sdl_.SDL_CopyGPUTextureToTexture(pass, &from, &into, eyeTextureInfo_.width, eyeTextureInfo_.height, 1, false);
+    sdl_.SDL_EndGPUCopyPass(pass);
     return true;
 }
 
@@ -212,7 +511,6 @@ bool StereoView::prepareEyeTextures(const SDL_GPUTextureCreateInfo &like) {
         like.format == eyeTextureInfo_.format) {
         return true;
     }
-    headset_.finishCopies();
     releaseEyeTextures();
     eyeTextureInfo_ = {};
     eyeTextureInfo_.type = SDL_GPU_TEXTURETYPE_2D;
@@ -224,7 +522,7 @@ bool StereoView::prepareEyeTextures(const SDL_GPUTextureCreateInfo &like) {
     eyeTextureInfo_.layer_count_or_depth = 1;
     eyeTextureInfo_.num_levels = 1;
     for (SDL_GPUTexture *&texture : eyeTextures_) {
-        texture = sdl_.createTexture(device_, &eyeTextureInfo_);
+        texture = sdl_.SDL_CreateGPUTexture(device_, &eyeTextureInfo_);
     }
     if (eyeTextures_[0] == nullptr || eyeTextures_[1] == nullptr) {
         log::info("stereo: no textures of {} x {} for the eyes", like.width, like.height);
@@ -238,7 +536,7 @@ bool StereoView::prepareEyeTextures(const SDL_GPUTextureCreateInfo &like) {
 void StereoView::releaseEyeTextures() {
     for (SDL_GPUTexture *&texture : eyeTextures_) {
         if (texture != nullptr) {
-            sdl_.releaseTexture(device_, texture);
+            sdl_.SDL_ReleaseGPUTexture(device_, texture);
             texture = nullptr;
         }
     }

@@ -1,0 +1,147 @@
+// settings.h - what the player can choose, and the text of the file it is kept in: DirtTownVR.ini beside the mod,
+// written by the launcher and by the mod.
+#pragma once
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include "common/eye_offsets.h"
+#include "common/text_file.h"
+
+namespace dtvr {
+
+constexpr const char *kSettingsFile = "DirtTownVR.ini";
+
+struct Settings {
+    bool levelHorizon = false;  // the view does not lean with the machine or the ground
+    bool seatTravel = false;    // the driver's seat bounces, as in the game
+    bool mouseLook = true;      // the mouse and the gamepad turn the view in a cab
+    bool hideDriver = true;     // in the view of the cab
+    bool firstPerson = true;    // on foot, and in a machine from the start
+    char viewKey = 'C';         // the game's key to change the view, to get into the cab view
+    int resolution = 100;       // percent of the pixels the headset asks for
+    EyeOffsets eyes{};          // where the player has moved the view in each cab
+};
+
+constexpr int kLeastResolution = 40;  // percent
+constexpr int kMostResolution = 150;
+
+// One side of a picture that has this share of the pixels, for the side of the whole one. Even, as video hardware and
+// half size images like it.
+inline std::uint32_t sideAt(int percent, std::uint32_t side) {
+    constexpr double kWhole = 100.0;
+    const double exact = side * std::sqrt(std::clamp(percent, kLeastResolution, kMostResolution) / kWhole);
+    return std::max(static_cast<std::uint32_t>(std::lround(exact * 0.5)) * 2U, 2U);
+}
+
+namespace settings_text {
+
+constexpr std::string_view kLevelHorizon = "level_horizon";
+constexpr std::string_view kSeatTravel = "seat_travel";
+constexpr std::string_view kMouseLook = "mouse_look";
+constexpr std::string_view kHideDriver = "hide_driver";
+constexpr std::string_view kFirstPerson = "first_person";
+constexpr std::string_view kViewKey = "view_key";
+constexpr std::string_view kResolution = "resolution";
+constexpr std::string_view kOn = "on";
+constexpr std::string_view kOff = "off";
+
+inline std::string_view trimmed(std::string_view text) {
+    constexpr std::string_view kBlank = " \t\r";
+    const std::size_t begin = text.find_first_not_of(kBlank);
+    return begin == std::string_view::npos ? std::string_view()
+                                           : text.substr(begin, text.find_last_not_of(kBlank) - begin + 1);
+}
+
+inline void readSwitch(std::string_view value, bool &setting) {
+    if (value == kOn || value == kOff) {
+        setting = value == kOn;
+    }
+}
+
+// A letter or a digit: their codes are those of their keys in Windows.
+inline void readKey(std::string_view value, char &setting) {
+    const bool isKey =
+        value.size() == 1 && ((value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= '0' && value[0] <= '9'));
+    if (isKey) {
+        setting = value[0];
+    }
+}
+
+inline void readNumber(std::string_view value, int least, int most, int &setting) {
+    int number = 0;
+    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
+    if (error == std::errc() && end == value.data() + value.size()) {
+        setting = std::clamp(number, least, most);
+    }
+}
+
+}  // namespace settings_text
+
+// Lines of "name = on", "name = off" or "name = 100". What is missing or cannot be read keeps its default.
+inline Settings parseSettings(const std::string &text) {
+    Settings settings;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t equals = line.find('=');
+        if (equals == std::string::npos) {
+            continue;
+        }
+        const std::string_view name = settings_text::trimmed(std::string_view(line).substr(0, equals));
+        const std::string_view value = settings_text::trimmed(std::string_view(line).substr(equals + 1));
+        if (settings.eyes.read(name, value)) {
+            continue;
+        }
+        if (name == settings_text::kLevelHorizon) {
+            settings_text::readSwitch(value, settings.levelHorizon);
+        } else if (name == settings_text::kSeatTravel) {
+            settings_text::readSwitch(value, settings.seatTravel);
+        } else if (name == settings_text::kMouseLook) {
+            settings_text::readSwitch(value, settings.mouseLook);
+        } else if (name == settings_text::kHideDriver) {
+            settings_text::readSwitch(value, settings.hideDriver);
+        } else if (name == settings_text::kFirstPerson) {
+            settings_text::readSwitch(value, settings.firstPerson);
+        } else if (name == settings_text::kViewKey) {
+            settings_text::readKey(value, settings.viewKey);
+        } else if (name == settings_text::kResolution) {
+            settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
+        }
+    }
+    return settings;
+}
+
+inline std::string formatSettings(const Settings &settings) {
+    const auto line = [](std::string_view name, bool value) {
+        return std::string(name) + " = " + std::string(value ? settings_text::kOn : settings_text::kOff) + "\n";
+    };
+    const auto text = [](std::string_view name, const std::string &value) {
+        return std::string(name) + " = " + value + "\n";
+    };
+    return line(settings_text::kLevelHorizon, settings.levelHorizon) +
+           line(settings_text::kSeatTravel, settings.seatTravel) + line(settings_text::kMouseLook, settings.mouseLook) +
+           line(settings_text::kHideDriver, settings.hideDriver) +
+           line(settings_text::kFirstPerson, settings.firstPerson) +
+           text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
+           text(settings_text::kResolution, std::to_string(settings.resolution)) + settings.eyes.text();
+}
+
+// The defaults when there is no file yet.
+inline Settings loadSettings(const std::filesystem::path &file) {
+    return parseSettings(readText(file).value_or(std::string()));
+}
+
+// Whether the file could be written.
+inline bool saveSettings(const std::filesystem::path &file, const Settings &settings) {
+    std::ofstream stream(file, std::ios::binary);
+    stream << formatSettings(settings);
+    stream.close();
+    return !stream.fail();
+}
+
+}  // namespace dtvr

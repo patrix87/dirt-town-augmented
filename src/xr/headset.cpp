@@ -40,7 +40,10 @@ void Headset::stop() {
     inFrame_ = false;
     copier_.wait();
     copier_ = {};
+    timer_.wait();
+    timer_ = {};
     eyes_ = {};
+    panels_ = {};
     room_.reset();
     session_.reset();
     instance_.reset();
@@ -150,6 +153,9 @@ bool Headset::startCopier(ID3D12Device *device, ID3D12CommandQueue *queue) {
     const HRESULT result = copier_.start(device, queue);
     if (FAILED(result)) {
         log::info("headset: no Direct3D 12 command list (0x{:08x})", static_cast<unsigned int>(result));
+    }
+    if (const HRESULT timed = timer_.start(device, queue); FAILED(timed)) {
+        log::info("headset: no times of the graphics card (0x{:08x})", static_cast<unsigned int>(timed));
     }
     return SUCCEEDED(result);
 }

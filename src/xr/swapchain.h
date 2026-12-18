@@ -1,4 +1,4 @@
-// eye_swapchain.h - the images of one eye that the OpenXR runtime shows.
+// swapchain.h - the images of one picture, an eye's or a panel's, that the OpenXR runtime shows.
 #pragma once
 #include <cstdint>
 #include <vector>
@@ -8,7 +8,7 @@ namespace dtvr::xr {
 
 using SwapchainHandle = std::unique_ptr<std::remove_pointer_t<XrSwapchain>, Destroyer<&xrDestroySwapchain>>;
 
-class EyeSwapchain {
+class Swapchain {
   public:
     // Images like this one, in size and in the order of their channels. Keeps the ones it has when they fit.
     XrResult fit(XrSession session, const D3D12_RESOURCE_DESC &image);

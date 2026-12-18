@@ -12,6 +12,9 @@ Microsoft::WRL::ComPtr<ID3D12CommandQueue> gameQueue(const SDL_GPUDevice *device
 // How the game created the texture. Only for devices gameQueue() has accepted, as the next one.
 const SDL_GPUTextureCreateInfo &textureInfo(const SDL_GPUTexture *texture);
 
+// Whether it can be shown on a screen, or in the headset: 8 bits per colour.
+bool isPicture(const SDL_GPUTextureCreateInfo &info);
+
 // The Direct3D 12 resource of a texture.
 ID3D12Resource *textureResource(const SDL_GPUTexture *texture);
 

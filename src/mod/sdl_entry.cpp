@@ -39,10 +39,10 @@ std::int32_t start(std::uint32_t apiVersion, void *table, std::uint32_t tableSiz
         return result;
     }
     dtvr::log::info("SDL {} handles the game's SDL calls", version);
-    if (tableSize == dtvr::kSdlTableBytes) {
-        dtvr::installSdlHooks(table, sdl->version);
+    if (tableSize == sizeof(dtvr::SdlTable)) {
+        dtvr::installSdlHooks(*static_cast<dtvr::SdlTable *>(table), sdl->version);
     } else {
-        dtvr::log::info("the game's SDL has other functions than expected ({} bytes); no VR", dtvr::kSdlTableBytes);
+        dtvr::log::info("the game's SDL has other functions than expected ({} bytes); no VR", sizeof(dtvr::SdlTable));
     }
     return result;
 }

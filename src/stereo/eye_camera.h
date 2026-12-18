@@ -6,12 +6,6 @@
 
 namespace dtvr::stereo {
 
-// The place and heading in the room that stand for the game's camera: where the head was at the last recenter.
-struct TrackingOrigin {
-    Vector3 position;
-    double heading = 0.0;  // radians, positive to the left
-};
-
 // From the two eyes now.
 TrackingOrigin originAt(const EyeView &leftEye, const EyeView &rightEye);
 
@@ -22,14 +16,16 @@ struct EyeCamera {
     Rotation worldFromEye;
 };
 
-// The room turns and tilts with the game's camera. The third person camera circles its subject when the player looks up
-// or down: with a level room the view would only rise and sink. aspect: width over height of the image the game draws.
+// The origin stands for the game's camera; the room turns and tilts with it. The third person camera circles its
+// subject when the player looks up or down: with a level room the view would only rise and sink. aspect: width over
+// height of the image the game draws.
 EyeCamera eyeCamera(const GameCamera &game, const TrackingOrigin &origin, const EyeView &eye, double aspect);
 
-// How much smaller things are in the eye's picture than in the game's own, for the same height in pixels. The game's
-// outlines have a width in pixels, for its narrow view: unchanged, they stand beside thin things instead of around
-// them.
+// How much smaller things are in the eye's picture than in the game's own, for the same height in pixels.
 double pictureScale(const GameCamera &game, const EyeView &eye);
+
+// The width of outlines in the eye's picture, from the game's for a picture of the same height, both in pixels.
+double outlineWidth(double gameWidth, double pictureScale);
 
 // The eye's exact view, with the head's roll and the uneven edges, and the depths the game works with.
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth);

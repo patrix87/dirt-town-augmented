@@ -1,4 +1,5 @@
-// stereo_view.h - the game in the headset: has the game's renderer draw the scene once for each eye, and shows both.
+// stereo_view.h - the game in the headset: has the game's renderer draw the scene once for each eye, and shows both,
+// with the interface in front.
 // Everything runs on the game's render thread, from the game's own SDL calls (src/mod/sdl_hooks.cpp).
 #pragma once
 #include <array>
@@ -6,24 +7,30 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <SDL3/SDL_gpu.h>
 #include <d3d12.h>
+#include "common/frame_times.h"
+#include "common/settings.h"
+#include "mod/hotkey.h"
+#include "mod/key_press.h"
+#include "mod/sdl_table.h"
+#include "stereo/figure_finder.h"
+#include "stereo/cab_entry.h"
 #include "stereo/eye_camera.h"
+#include "stereo/eye_mover.h"
 #include "stereo/game_camera.h"
+#include "stereo/look_around.h"
+#include "stereo/look_input.h"
 #include "stereo/renderer_finder.h"
 #include "stereo/resize_finder.h"
+#include "stereo/figure_memory.h"
+#include "stereo/seat_view.h"
+#include "stereo/cab_signature.h"
+#include "stereo/steady_camera.h"
+#include "stereo/walk_view.h"
+#include "ui/interface_mirror.h"
 #include "xr/headset.h"
 
 namespace dtvr::stereo {
-
-// The real SDL's functions the mod itself calls.
-struct SdlGpu {
-    decltype(&SDL_CreateGPUTexture) createTexture = nullptr;
-    decltype(&SDL_ReleaseGPUTexture) releaseTexture = nullptr;
-    decltype(&SDL_BeginGPUCopyPass) beginCopyPass = nullptr;
-    decltype(&SDL_CopyGPUTextureToTexture) copyTexture = nullptr;
-    decltype(&SDL_EndGPUCopyPass) endCopyPass = nullptr;
-};
 
 // The game's scene renderer. The last argument is a second command buffer for the post-processing.
 using RenderFunction = void (*)(void *renderer, void *commands, void *world, const GameCamera *camera, float time,
@@ -50,47 +57,136 @@ struct RenderCall {
 
 class StereoView {
   public:
+    // The interface is shown in the headset with the scene.
+    explicit StereoView(ui::InterfaceMirror &mirror) : interface_(mirror) {}
+
     // False without a headset: nothing else does anything then.
-    bool start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlGpu &sdl);
+    bool start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl, const Settings &settings);
     void stop();
+
+    // The player looks around: the mouse has moved, or the game has read the right stick, -1 to 1.
+    LookInput &lookInput() {
+        return input_;
+    }
 
     // The game asks for its next window image, with the command buffer that will show it.
     void windowRequested(SDL_GPUCommandBuffer *commands);
+
+    // How long the game waited for that image, milliseconds.
+    void windowWaited(double time) {
+        times_.add(FrameTimes::Part::window, time);
+    }
+
+    // The game is about to submit commands.
+    void submitting() {
+        headset_.workStarts();
+    }
 
     // The game has submitted a command buffer.
     void submitted(SDL_GPUCommandBuffer *commands);
 
     // The game begins drawing into a texture.
-    void passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count);
+    void passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth);
+
+    // The game begins to give the shaders another object's constants.
+    void objectStarts() {
+        figures_.objectStarts();
+        signature_.objectStarts();
+    }
 
     // The game gives shader constants: what to give the shaders instead, valid until the next call.
-    std::span<const std::byte> constants(std::span<const std::byte> data);
+    // forPixels: they are for a pixel shader.
+    std::span<const std::byte> constants(std::span<const std::byte> data, bool forPixels);
 
+    // The game draws now, with this many indices or vertices (0: not told). Whether to leave it out.
+    bool drawCall(std::uint32_t elements) {
+        if (signing_ && scenePass_ && !figures_.figure()) {
+            signature_.drawn(elements);
+        }
+        return leavesOutDrawing();
+    }
+
+  private:
+    // Whether the game's drawing is to be left out now.
+    bool leavesOutDrawing() {
+        if (!scenePass_) {
+            return false;
+        }
+        const bool player = !asking_ && drawsPlayer();
+        hiddenDraws_ += player ? 1 : 0;
+        return asking_ || player;
+    }
+
+  public:
     // The game calls its renderer, from this address.
     void render(RenderFunction original, const RenderCall &call, const void *from);
 
-    // The size to draw at instead of the game's: the headset's, for the scene.
+    // The size to draw at instead of the game's: the headset's, for the scene, while it is worn.
     SceneSize sceneSize(const void *renderer, const SceneSize &wanted);
 
   private:
     const xr::EyeViews *beginFrame();
+    bool drawsPlayer() const;
     void endFrame();
-    void recenterOnKey(const xr::EyeViews &views);
+    void handleKeys(const xr::EyeViews &views);
+    GameCamera steadyCamera(RenderFunction original, const RenderCall &call);
+    GameCamera cabCamera(const GameCamera &game, const GameCamera &seat, double now);
+    GameCamera outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now);
+    std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
     bool drawEye(RenderFunction original, const RenderCall &call, const EyeView &view, std::size_t index);
     bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index);
     bool prepareEyeTextures(const SDL_GPUTextureCreateInfo &like);
     void releaseEyeTextures();
     void followRenderers(void *renderer);
+    bool worn() const;
+    bool inPlay() const;
+    double nowMs() const;
+    void countTime();
+    void moveEyes(double now);
+    void save();
+    void reportHidden(double now);
+    void reportNoWalker(double now);
+    void learnMachine();
 
     SDL_GPUDevice *device_ = nullptr;
-    SdlGpu sdl_;
+    SdlTable sdl_;
+    ui::InterfaceMirror &interface_;
     xr::Headset headset_;
     RendererFinder finder_;
     ResizeFinder resizeFinder_;
     std::optional<TrackingOrigin> origin_;
 
+    Settings settings_;
+    Hotkey recenterKey_{VK_F5};
+    Hotkey horizonKey_{VK_F6};
+    Hotkey firstPersonKey_{VK_F7};
+    CabView cabView_;
+    SeatView seatView_;
+    EyeMover eyeMover_;
+    FigureMemory seatMemory_{Role::driver};
+    FigureMemory walkerMemory_{Role::walker};
+    WalkView walkView_;
+    CabEntry cabEntry_;
+    KeyPress viewKey_;
+    double askAgainAt_ = 0.0;     // the renderer for the walker, seconds
+    double fixedAt_ = 0.0;        // when the view was last fixed to the seat, or left it, seconds
+    bool machineAhead_ = false;   // no walker, and the nearest figure is as far as a machine's driver
+    FigureSearch walkerSearch_;   // the last time the renderer was asked for the walker, in vain
+    double noWalkerLogAt_ = 0.0;  // seconds
+    LookInput input_;
+    LookAround look_;
+    FigureFinder figures_;
+    CabSignature signature_;
+    std::optional<CabKey> machine_;    // the cab the player sits in, known by its meshes
+    std::optional<CabKey> candidate_;  // in the last frame; a machine is known when two agree
+    std::string machineKey_;           // its text
+
+    FrameTimes times_;
+
     // This frame.
     const xr::EyeViews *views_ = nullptr;
+    bool asked_ = false;            // the headset, for its views
+    std::optional<double> wornMs_;  // when it last wanted a picture
     SDL_GPUCommandBuffer *windowCommands_ = nullptr;
     SDL_GPUCommandBuffer *sceneCommands_ = nullptr;  // both eyes are drawn with it
 
@@ -101,6 +197,8 @@ class StereoView {
     SDL_GPUTextureCreateInfo largestImage_{};
 
     // While an eye is drawn.
+    Pose gameCamera_;           // the game's own, in the world
+    Role role_ = Role::driver;  // of the player's figure
     const EyeCamera *eye_ = nullptr;
     SDL_GPUTexture *target_ = nullptr;                // the last image a render call drew into
     std::optional<ViewReplacement> replacement_;      // the game's view of the eye's camera, and the eye's
@@ -109,12 +207,18 @@ class StereoView {
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
 
-    double outlineScale_ = 1.0;     // of the eye being drawn
+    double pictureScale_ = 1.0;     // of the eye being drawn
+    double outlineWidth_ = 0.0;     // the last one, in pixels
     std::size_t replacements_ = 0;  // matrices, in the eye being drawn
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
-    bool recenterHeld_ = false;  // the key is down
-    bool described_ = false;     // the first stereo frame is in the log
+    bool asking_ = false;          // the game's renderer runs only to tell where the seat is
+    bool signing_ = false;         // the meshes of the right eye's picture are looked at, for the cab's signature
+    bool scenePass_ = false;       // what the game draws now goes into an image of the scene's size
+    bool viewIsFixed_ = false;     // to the seat, in the last frame
+    bool described_ = false;       // the first stereo frame is in the log
+    std::size_t hiddenDraws_ = 0;  // of the player's figure, in this frame's eyes
+    std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
 };
 
 }  // namespace dtvr::stereo

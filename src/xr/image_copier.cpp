@@ -33,6 +33,9 @@ HRESULT ImageCopier::start(ID3D12Device *device, ID3D12CommandQueue *queue) {
 
 HRESULT ImageCopier::copy(std::span<const ImageCopy> copies) {
     ID3D12CommandAllocator *allocator = allocators_.at(next_).Get();
+    if (copies.size() > kMostImages) {
+        return E_INVALIDARG;
+    }
     HRESULT result = waitFor(done_.at(next_));
     if (SUCCEEDED(result)) {
         result = allocator->Reset();
@@ -43,7 +46,10 @@ HRESULT ImageCopier::copy(std::span<const ImageCopy> copies) {
     if (FAILED(result)) {
         return result;
     }
-    for (const ImageCopy &copy : copies) {
+    sources_.at(next_) = {};
+    for (std::size_t i = 0; i < copies.size(); i++) {
+        const ImageCopy &copy = copies[i];
+        sources_.at(next_).at(i) = copy.from;
         const std::array before = {
             transition(copy.from, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE),
             transition(copy.into, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST)};

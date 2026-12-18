@@ -1,5 +1,10 @@
 // common_test.cpp - the pure helpers of src/common: log lines and SDL version numbers.
 #include "test.h"
+#include <string>
+#include <string_view>
+#include "common/eye_offsets.h"
+#include "common/frame_times.h"
+#include "common/settings.h"
 #include "common/log_line.h"
 #include "common/sdl_version.h"
 
@@ -12,4 +17,80 @@ TEST(log_line_has_aligned_seconds) {
 TEST(sdl_version_from_packed_number) {
     CHECK(dtvr::sdlVersionText(3004022) == "3.4.22");
     CHECK(dtvr::sdlVersionText(3010000) == "3.10.0");
+}
+
+TEST(settings_survive_their_file) {
+    const dtvr::Settings changed{.levelHorizon = true,
+                                 .seatTravel = true,
+                                 .mouseLook = false,
+                                 .hideDriver = false,
+                                 .firstPerson = false,
+                                 .viewKey = 'V',
+                                 .resolution = 70};
+    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
+    CHECK(read.levelHorizon && read.seatTravel && !read.mouseLook);
+    CHECK(!read.hideDriver && !read.firstPerson && read.viewKey == 'V' && read.resolution == 70);
+}
+
+TEST(resolution_is_a_share_of_the_pixels) {
+    constexpr std::uint32_t kSide = 2468;
+    CHECK(dtvr::sideAt(100, kSide) == kSide);
+    CHECK(dtvr::sideAt(50, kSide) == 1746);  // half of the pixels, not half of the side
+    CHECK(dtvr::sideAt(1, kSide) == dtvr::sideAt(dtvr::kLeastResolution, kSide));
+    CHECK(dtvr::parseSettings("resolution = 1000").resolution == dtvr::kMostResolution);
+    CHECK(dtvr::parseSettings("resolution = 80 %").resolution == 100);  // not a number
+}
+
+TEST(damaged_settings_keep_their_defaults) {
+    const dtvr::Settings read =
+        dtvr::parseSettings("level_horizon = maybe\nno equals sign\n = on\nother = on\r\n\tseat_travel=on \r\n");
+    CHECK(!read.levelHorizon);
+    CHECK(read.seatTravel);
+    CHECK(read.mouseLook);  // not in the file
+}
+
+TEST(frame_times_tell_where_the_time_goes) {
+    constexpr double kPeriod = 10.0;  // milliseconds
+    constexpr int kFrames = 1000;
+    constexpr double kWaiting = 3.0;
+    constexpr double kUsual = 5.95;
+    constexpr double kSlow = 8.95;
+    constexpr int kSlowEvery = 10;  // frames
+    dtvr::FrameTimes times;
+    std::string line;
+    for (int i = 0; i <= kFrames; i++) {
+        times.add(dtvr::FrameTimes::Part::headset, kWaiting);
+        times.add(dtvr::FrameTimes::Part::drawing, 2.0);
+        times.addGraphics(i % kSlowEvery == 0 ? kSlow : kUsual);
+        if (const auto report = times.endFrame(i * kPeriod, kPeriod)) {
+            line = *report;
+        }
+    }
+    const auto says = [&line](std::string_view text) {
+        return line.find(text) != std::string::npos;
+    };
+    CHECK(says("100 frames per second, the headset wants 100."));
+    CHECK(says("Graphics card 6.3 ms, 9.0 in the slow ones."));
+    CHECK(says("Processor 7.0 ms"));
+    CHECK(says("2.0 drawing, 0.0 asking for the seat, 5.0 the game's own."));
+    CHECK(says("Waiting for the headset 3.0 ms"));
+}
+
+TEST(view_is_moved_in_each_cab_apart) {
+    constexpr std::string_view kLoader = "18432 2106 960";
+    constexpr std::string_view kExcavator = "9120 4410 300";
+    constexpr dtvr::Vector3 kMoved{0.05, 0.0, -0.1};
+    dtvr::Settings settings;
+    settings.eyes.set(kLoader, kMoved);
+    settings.eyes.set("walker", kMoved);
+    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(settings));
+    CHECK(read.eyes.at(kLoader).x == kMoved.x && read.eyes.at(kLoader).z == kMoved.z);
+    CHECK(read.eyes.at("walker").z == kMoved.z);
+    CHECK(read.eyes.at(kExcavator).x == 0.0);
+    settings.eyes.set(kLoader, {});
+    settings.eyes.set("walker", {});
+    CHECK(settings.eyes.text().empty());  // back at the driver's eyes
+    // An older version's lines, a key that is no key, and an offset that is no place in a cab.
+    const std::string kOthers = "eyes 0.000 1.097 0.039 = 0 0.1 0\neyes A = 1 2 3\neyes 1 2 = 0 99 0\n";
+    CHECK(dtvr::parseSettings(kOthers).eyes.text().empty());
 }

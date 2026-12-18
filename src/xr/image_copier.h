@@ -15,7 +15,10 @@ struct ImageCopy {
 
 class ImageCopier {
   public:
+    static constexpr std::size_t kMostImages = 4;  // in one call of copy
+
     HRESULT start(ID3D12Device *device, ID3D12CommandQueue *queue);
+    // Keeps the images copied from until the graphics card is done with them: their owner may release them at once.
     HRESULT copy(std::span<const ImageCopy> copies);
 
     // Until the graphics card has made every copy.
@@ -28,6 +31,7 @@ class ImageCopier {
 
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> queue_;
     std::array<Microsoft::WRL::ComPtr<ID3D12CommandAllocator>, kAhead> allocators_;
+    std::array<std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, kMostImages>, kAhead> sources_;
     std::array<UINT64, kAhead> done_{};  // the fence's value once the allocator's last copy is made
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> list_;
     Microsoft::WRL::ComPtr<ID3D12Fence> fence_;

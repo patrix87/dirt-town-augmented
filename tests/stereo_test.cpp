@@ -4,9 +4,11 @@
 #include <array>
 #include <iterator>
 #include <numbers>
+#include <span>
 #include <vector>
 #include "stereo/eye_camera.h"
 #include "stereo/game_camera.h"
+#include "stereo/steady_camera.h"
 
 using dtvr::EyeView;
 using dtvr::Matrix4;
@@ -135,7 +137,14 @@ TEST(eye_leans_with_the_game) {
     CHECK_NEAR(tilted.camera.roll, leaning.roll + 0.1, kTolerance);
 }
 
-TEST(outlines_keep_their_apparent_width) {
+TEST(outlines_are_thinner_but_never_lost) {
+    constexpr double kGameWidth = 10.4;  // pixels, about the game's for a picture 2740 pixels high
+    constexpr double kScale = 0.37;      // a Valve Index
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale), kGameWidth * kScale / 3.0, kTolerance);
+    CHECK_NEAR(dtvr::stereo::outlineWidth(1.0, kScale), 1.0, kTolerance);
+}
+
+TEST(the_picture_is_smaller_in_a_wider_view) {
     // The game's view is 55 degrees high, 1.04 in tangents; the eye's is 2.1.
     constexpr double kExpected = 1.0411 / 2.1;
     CHECK_NEAR(dtvr::stereo::pictureScale(kCamera, kEye), kExpected, kTolerance);
@@ -170,6 +179,22 @@ TEST(view_block_is_recognised_and_replaced) {
     CHECK(block[kInverseAt * 2] == kFiller && block.back() == kFiller);  // the rest of the block is untouched
 }
 
+TEST(pixels_find_their_lights_in_the_view_of_the_game) {
+    const auto mine = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5));
+    const auto other = matricesOf(dtvr::stereo::eyeCamera(gameCamera(2.0f), {}, eyeAt({}, {}), 1.5));
+    std::vector<float> block(dtvr::stereo::kViewBlockFloats, kFiller);
+    std::ranges::copy(mine.viewProjection, block.begin());
+    std::ranges::copy(mine.inverse, block.begin() + kInverseAt);
+    std::ranges::copy(mine.view, block.begin() + kViewAt);
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).applyForPixels(block) == 2);
+    const auto holds = [&block](std::size_t place, const Matrix4 &matrix) {
+        return std::ranges::equal(std::span(block).subspan(place, matrix.size()), matrix);
+    };
+    CHECK(holds(0, mine.viewProjection));
+    CHECK(holds(kInverseAt, other.inverse));
+    CHECK(holds(kViewAt, other.view));
+}
+
 TEST(object_matrices_move_to_the_other_view) {
     const auto mine = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5));
     const auto other = matricesOf(dtvr::stereo::eyeCamera(
@@ -197,4 +222,46 @@ TEST(camera_is_told_from_other_memory) {
     GameCamera odd = gameCamera(0.0f);
     odd.pitch = 2.0f;
     CHECK(!dtvr::stereo::plausible(odd));
+}
+
+TEST(level_horizon_takes_out_the_lean) {
+    GameCamera leaning = kCamera;
+    leaning.yaw = 1.0f;
+    leaning.roll = 0.5f;
+    const GameCamera outside = dtvr::stereo::withLevelHorizon(leaning, false);
+    CHECK(outside.roll == 0.0f && outside.pitch == leaning.pitch && outside.yaw == leaning.yaw);
+    const GameCamera cab = dtvr::stereo::withLevelHorizon(leaning, true);
+    CHECK(cab.roll == 0.0f && cab.pitch == 0.0f && cab.yaw == leaning.yaw);
+
+    // The player's own head still tilts the view.
+    const auto eye = dtvr::stereo::eyeCamera(cab, {}, eyeAt({}, dtvr::aboutBack(0.1)), 1.5);
+    CHECK_NEAR(eye.camera.roll, 0.1, kTolerance);
+}
+
+TEST(cab_view_ignores_a_short_change) {
+    constexpr int kShort = 20;  // frames at 100 per second
+    constexpr int kLong = 50;
+    constexpr float kCabNear = 0.05f;  // metres
+    constexpr float kOutsideNear = 0.3f;
+    GameCamera inside = kCamera;
+    inside.nearM = kCabNear;
+    GameCamera outside = kCamera;
+    outside.nearM = kOutsideNear;
+    dtvr::stereo::CabView view;
+    int frame = 0;
+    const auto after = [&](int frames, const GameCamera &camera) {
+        bool inCab = false;
+        for (int i = 0; i < frames; i++) {
+            constexpr double kFrameTime = 0.01;  // seconds
+            frame++;
+            inCab = view.update(camera, frame * kFrameTime);
+        }
+        return inCab;
+    };
+    CHECK(!after(1, outside));
+    CHECK(after(1, inside));  // at once
+    CHECK(after(kShort, outside));
+    CHECK(after(kShort, inside));
+    CHECK(after(kShort, outside));  // the first change does not count any more
+    CHECK(!after(kLong, outside));
 }

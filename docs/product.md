@@ -44,11 +44,11 @@ Cab locked with seat travel off is the default. Until the player can choose, the
 ### Nice to have (later releases)
 
 - VR motion controllers.
+- A world scale, and a camera the player can fly around with.
 - Linux through Proton. The mod stays a Windows DLL there; keep the launcher portable when it costs little.
 - Foveated rendering.
 - Flat mode switch: a key that switches between VR and the normal flat game, with the flat game still shown in the
   headset (on a virtual screen) as well as on the monitor.
-- Hide the driver in the cockpit.
 - Right stick controls the machine by default (the game's alternate control layer), not the camera.
 - SimHub motion and force feedback, probably as a separate mod.
 
@@ -65,7 +65,7 @@ no-VR launcher for SimHub players).
   request's description as release notes (see "Branches and releases" in `AGENTS.md`). Releases start once the mod is
   playable in VR.
 - QA: the product owner tests in game and in the headset (Windows 11, Valve Index, SteamVR); the development team
-  never starts the game, and hands over the command and what to check for each test.
+  starts the game only when asked, and says what to check for each test.
 - Test platform: Windows 11 with a Valve Index on SteamVR. Other headsets and runtimes are supported through OpenXR
   but not tested by us; player reports and logs cover them.
 - Laffer's DirtTownVR and ecke101's dirttown-vr-mod (both MIT) are references for how things can be done. Learn from
@@ -86,35 +86,163 @@ no-VR launcher for SimHub players).
 
 ## Current sprint
 
-Kept up to date during the sprint, so work can resume after an interruption. Branch: `sprint-6-ui`.
+Kept up to date during the sprint, so work can resume after an interruption. While an increment waits for its headset
+test, the next one is built on a branch on top of it, with work that can be tested without a headset.
+
+### Sprint 6: interface, waiting for the headset test
+
+Branch: `sprint-6-ui`. The build to test is in `dist/headset-test`, with sprints 7 and 8 in it.
 
 **Goal:** the game's menus, dialogs and HUD can be read and used in the headset, with a mouse cursor that is easy to
 see.
 
-Steps: [ ] how the game draws its interface and both mods show it, [ ] the rest is planned from that.
+Decided: the monitor keeps its interface, and the headset shows the same on a panel fixed in the room, as Laffer's mod
+does. In play that panel also has the HUD. Size and distance are set after the first headset test.
+
+Steps: [x] how the game draws its interface and both mods show it, [x] the interface on a panel, [x] a large mouse
+cursor in front of it, [x] headset test: the interface is good, the cursor far too large, [x] a cursor of the size and
+shape of Laffer's, [ ] the product owner's look at it.
+
+### Sprint 7: launcher
+
+Branch: `sprint-7-launcher`, on top of sprint 6.
+
+**Goal:** the launcher says which VR software will show the game, or that none is set up, and saves one file with all we
+need when a player has a problem.
+
+Steps: [x] OpenXR runtime in the checklist, [x] the report with the mod's log, [ ] the product owner's look at it.
+
+### Sprint 8: level horizon
+
+Branch: `sprint-8-camera`, on top of sprint 7.
+
+**Goal:** the player can choose a view that stays level, and a driver's seat that bounces, and the choice is kept.
+
+Decided: F5 recenters (F7 until sprint 7) and F6 switches the horizon in the game. The game is known to use F1, F8 (debug
+dump) and F9 (record), Steam F12 (screenshot) and Shift+Tab. The seat is an option in the launcher only, as the game
+reads it once, when it loads its machines. Not built: a Native mode apart from Cab locked. The mod uses the game's own
+cab camera, so the two are the same until the cab view is held still against the mouse and the bucket, which needs the
+cab's own place and turn.
+
+Steps: [x] settings file, [x] level horizon and F6, [x] options in the launcher, [ ] headset test: F6 on a slope in a
+cab, on foot and in third person: in a cab the view slides when the mouse moves up and down, see sprint 9, [x] thinner
+outlines, as distant pickets still had lines beside them, [ ] the product owner's look at them.
+
+### Sprint 9: a view fixed to the cab
+
+Branch: `sprint-9-cab`, on top of sprint 8.
+
+**Goal:** in a cab, the view stays where the driver's eyes are and looks where the cab does, whatever the driver's body or
+the bucket do. The mouse turns it around that fixed point, when the player wants so.
+
+Decided:
+
+- The cab is where the driver's seat is, found through the driver the game draws (the product owner's idea). How, and why
+  it does not depend on the machine, is in `docs/architecture.md`.
+- The view does not follow the bucket, in a loader or an excavator, with the game's options on or off.
+- The eyes' place is above the seat, and has nothing to do with the driver's head, apart from the height, taken on
+  getting in. When the driver cannot be found, the view is the game's camera.
+- Level horizon is the same place with the cab's heading only.
+- The mouse and the right stick turn the view in a cab around the eyes, as far as they turn the game's camera, as an
+  option, on by default. F5 looks ahead again, and so does pushing in the left stick, as in the game.
+- Outside a cab, the view tilts only when the player tilts it, not when the game avoids the ground.
+
+Recorded on 2026-12-16 (branch `spike-seat`, not to be merged), in seven machines: the seat's place moved 0.0 mm while
+parked, also while the mouse moved; the game's camera breathed by 1 mm and moved by up to 24 cm with the mouse; a
+bending loader turned it by up to 20 degrees from the cab.
+
+Steps: [x] recordings, [x] a first version that worked the seat's place out from the frames before: it jittered, [x] a
+second one, with the game's camera and its settings for the head: the camera still moved by 11 cm to each side, [x] a
+third that asks the game's renderer for the seat before each frame: flawless in the headset, but it costs 0.3 to 1 ms of
+each frame on a fast PC, [x] the seat read from the game's memory, where it was right before the drawing in all of 2000
+frames, [x] headset tests of that with several machines and in Valley: pretty good, [x] looking around with the gamepad,
+[x] a camera on foot that does not tilt by itself, [ ] headset test: on foot against walls while turning, and the bucket
+with the right stick.
+
+### Sprint 10: fixes and wishes
+
+Branch: `sprint-10-fixes`, on top of sprint 9, whose end is the tag `good-sprint-9`.
+
+**Goal:** the flaws and wishes that came up during sprint 9, one commit each, then one test of all of them.
+
+Decided: a Native mode waits. The lenses' corners come last. A first person view, also on foot, matters more.
+
+Steps: [x] the world stays when tracking is lost, [x] no extra drawing while parked, [x] a resolution setting, [x] the
+driver hidden in the cab, [x] keys to move the view in each cab, [x] lights whole in both eyes, [x] mirrors right up
+close, [x] first person on foot, and the cab view after getting into a machine, [x] headset test: on foot the walker was
+never found, the driver stayed whole, the cab view did not come by itself, the view stayed still with the bucket, [x]
+the camera behind the player that tilted only with the player removed, [x] keys above the arrows instead of the keypad,
+[x] the launcher switches the bucket cameras off, [x] every part of the driver hidden (a guess) and logged, [x] the
+walker search logged, [x] second to fourth headset tests: the driver hidden, the walker found on foot, the cab view by
+itself, the keys; the walker needed its lean, the view behind a machine its own camera, [x] fifth headset test: first
+person on foot, the cab view by itself and third person behind a machine work; the eye offset comes back in most
+machines, not all. Released as it is, at the product owner's word.
 
 ## Product Backlog
 
 In order. Each item is refined when it comes up, not before. The current sprint's item is in "Current sprint".
 
 1. **Menus, dialogs and HUD in VR**, with a visible mouse cursor.
-2. **Camera modes**: Native, Horizon locked and Cab locked, with seat travel on or off. Cab locked is the default. To
-   look into: the view also shifts a little at some angles and in first person, perhaps because of how the figure is
-   rigged; and DirtTownVR's camera position, which is very stable.
-3. **On foot comfort.**
-4. **Launcher: runtime check and log collection.**
+2. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
+   has a button for it (LB, which its options can make a toggle). To look at first: whether the game's own controls page
+   can swap the two layers, as its settings have a name for each (`loader.orbit` with `pad` and `pad_alt`).
+3. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+   sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
+   machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
+   stopping at walls. It needs the walker found (sprint 10). Later, as an option: the up and down movement smoothed,
+   only while the character moves. The game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`,
+   `chase.sight_clear`). The mod's earlier answer, a view that tilts only when the player does, did not help and is
+   gone.
+4. **Look up and down with the mouse and the stick in first person**, as an option. In first person on foot the view
+   now turns only to the sides with them, and up and down with the head.
+5. **First person on the dirt bike.** The rider leans with the bike, so the walker's view stops there; a view fixed to
+   the rider, as the cab's is to the seat, would do.
+6. **The cab view without pressing the game's key.** The mod presses C once after the player gets into a machine,
+   which the product owner finds a bit janky. Something better: the game's own view setting, if it can be found.
+7. **A machine known by its name.** The game's debug dump (F8) lists every machine with its class (`large_loader`,
+   `excavator`, `dirtbike`) and whether the player is seated in it, so both are in its memory. Until then a machine is
+   known by the meshes of its cab.
 
 Bugs, to fix later:
 
-- **Lights and shadows in the headset** (seen in sprint 5, causes not looked into): the light that a truck's warning
-  light throws shows only partly in one eye, from a certain distance; shadows are wrong at some camera angles, when
-  looking at distant trees.
+- **The eye offset does not come back in every machine** (fifth headset test, 2026-12-17). Some cabs gave small keys
+  such as `132 3 0`, `228 228 0` and `456 3 0` next to full ones such as `16062 16062 2190`: their largest meshes are
+  not always among those found, so the key changes between visits. To look at: which meshes such cabs are drawn with,
+  or the machine's name from the game's memory (backlog item 7).
+
+- **Shadows in the headset** (seen in sprint 5, cause not known): they are wrong at some camera angles, when looking at
+  distant trees. The game has three shadow maps, one far away (`farShadow` in its shaders), and draws them for each eye,
+  fitted to a camera that sees more than its own. To find out: a picture of it, and whether both eyes show the same.
+
+Performance. The game writes its own times in its log when it closes (`gpu cost`, `tick cost`), for both eyes together. On
+an RTX 4090 at 2468 x 2740 pixels for each eye, graphics "ultra", on 2026-12-17, typical and slow (5 of 100) frames:
+
+| | Graphics card | of it the scene | shadows | One step of the game's world, 60 a second |
+| --- | --- | --- | --- | --- |
+| Test map | 5.4 to 6.3 ms, 8.1 | 4.0 to 4.7 ms | 0.4 to 0.5 ms | 2.7 to 5.7 ms, 8.2 |
+| Valley, on foot and driving | 6.1 to 10.5 ms, 12.3 | 5.0 to 8.0 ms | 0.3 to 0.7 ms | 2.7 to 4.9 ms, 9.6 |
+
+A frame at 144 Hz has 6.9 ms, at 120 Hz 8.3, at 90 Hz 11.1. So in Valley both the graphics card and the frames with a
+step of the world are over it at 144 Hz, and SteamVR halves the rate. To do, in this order:
+
+1. Give the runtime the depth as well, so it can do better when a frame is late.
+2. Leave out the corners that the lenses never show. Put last by the product owner: they differ between headsets, and it
+   relies on each runtime to report them (OpenXR's visibility mask).
+
+Not worth it:
+
+- Shadows once for both eyes: at most 0.3 ms.
+- One copy of each eye's picture instead of two: calculated, not measured, 0.1 ms for both eyes on an RTX 4090 and
+  0.3 ms on an RTX 3060, for a risk that the two eyes are treated differently.
 
 Left to the game's developers:
 
 - **A loader's cab view moves with the bucket**, with the game's "Cab follows the bucket" on or off, and also without
   the mod; an excavator's does not. The option (read at game+0x8efe4f) only decides whether the bucket is added to the
-  view, by `cab.follow_share`, and the mod setting that share to 0 did not help. The cab may tilt on its tyres.
+  view, by `cab.follow_share`, and the mod setting that share to 0 did not help. The cab may tilt on its tyres. The
+  view fixed to the cab (sprint 9) ends this in the headset. The half turn is in the game's code, not a number it reads.
+  In the official mod format it is an option, `face_between`: the example loader without that line would be a loader
+  whose view does not turn, as a separate machine.
 
 Done:
 
@@ -125,11 +253,11 @@ Done:
 - **Launcher MVP** (sprint 2): finds the game in Steam's libraries, shows what is missing and starts the game with the
   mod, without writing to the game's folder. Tested by the product owner.
 - **OpenXR session** (sprint 3): the headset connects with the game, or the log says why not. Tested with a Valve Index.
-- **Stereo view** (sprint 4): the game in the headset in 3D, looking around, recenter with F7, culling that follows the
+- **Stereo view** (sprint 4): the game in the headset in 3D, looking around, recenter with a key, culling that follows the
   headset. Tested with a Valve Index.
 - **The headset's resolution and the cab's camera** (sprint 5): each eye has the resolution SteamVR asks for, outlines
   keep their width, the view leans with the cab and the driver's seat stays still. Tested with a Valve Index.
 
-Later: the monitor's picture (it can be stretched while the headset is off), mirrors up close (their angle is right,
-their field of view is not), VR controllers, Linux, foveated rendering, the flat mode switch shown in the headset,
-hiding the driver in the cockpit, right stick on the machine by default, the SimHub and force feedback mod.
+Later: the monitor's picture (the left eye, stretched, while the headset is worn), VR controllers, Linux, foveated
+rendering, the flat mode switch shown in the headset, right stick on the machine by default, the SimHub and force
+feedback mod.

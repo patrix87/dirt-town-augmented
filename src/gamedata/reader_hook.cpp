@@ -1,0 +1,40 @@
+// reader_hook.cpp - the game's program in memory, and a MinHook hook in it.
+#include "gamedata/reader_hook.h"
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <windows.h>
+#include <MinHook.h>
+#include "gamedata/named_reader.h"
+
+namespace dtvr::gamedata {
+namespace {
+
+// The game's program as Windows has loaded it.
+Program gameProgram() {
+    const auto *image = reinterpret_cast<const std::byte *>(GetModuleHandleW(nullptr));
+    const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(image);
+    const auto *headers = reinterpret_cast<const IMAGE_NT_HEADERS64 *>(image + dos->e_lfanew);
+    Program program{.bytes = {image, headers->OptionalHeader.SizeOfImage}, .sections = {}};
+    for (const IMAGE_SECTION_HEADER &section :
+         std::span(IMAGE_FIRST_SECTION(headers), headers->FileHeader.NumberOfSections)) {
+        program.sections.push_back({.begin = section.VirtualAddress,
+                                    .size = section.Misc.VirtualSize,
+                                    .code = (section.Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0});
+    }
+    return program;
+}
+
+}  // namespace
+
+bool replaceReader(std::initializer_list<std::string_view> names, void *with, void *&original) {
+    const Program program = gameProgram();
+    const std::optional<std::size_t> place = findReader(program, names);
+    if (!place) {
+        return false;
+    }
+    auto *function = const_cast<std::byte *>(&program.bytes[*place]);
+    return MH_CreateHook(function, with, &original) == MH_OK && MH_EnableHook(function) == MH_OK;
+}
+
+}  // namespace dtvr::gamedata

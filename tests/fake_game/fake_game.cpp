@@ -11,10 +11,14 @@
 #include <exception>
 #include <fstream>
 #include <iterator>
+#include <numbers>
 #include <string>
 #include <string_view>
+#include <vector>
 #include <windows.h>
 #include <SDL3/SDL.h>
+#include <imgui.h>
+#include <backends/imgui_impl_sdlgpu3.h>
 #include "fake_headset/fake_headset.h"
 #include "stereo/game_camera.h"
 
@@ -23,9 +27,12 @@ namespace {
 using dtvr::stereo::GameCamera;
 
 constexpr int kSkipped = 77;
-constexpr int kFrames = 200;  // the mod watches candidates for the game's functions for 90 of them
+constexpr int kFrames = 400;      // the mod watches candidates for the game's functions for 90 of them
+constexpr int kMenuFrames = 110;  // the main menu, then the map; the fake headset is put on after that
 constexpr int kWindowSize = 64;
 constexpr double kCameraX = 10.0;
+constexpr float kCabNear = 0.05f;  // metres
+constexpr ImU32 kSheet = IM_COL32(0, 0, 255, 128);
 
 // Looks along -z, so the eyes are apart along x.
 constexpr GameCamera kCamera{.position = {kCameraX, 2.0, 5.0, 0.0},
@@ -43,7 +50,35 @@ struct Game {
     SDL_GPUTexture *picture = nullptr;
     Uint32 width = 0;
     Uint32 height = 0;
+    int frame = 0;
+    const char *logFile = nullptr;  // the mod's
+    bool readWhileParked = false;   // the seat, from memory
+    bool flatIsRight = false;       // the picture has the window's shape while the headset is off
 };
+
+// As the game keeps what it draws: the driver is one of many in a list.
+struct Drawn {
+    dtvr::Matrix4 axes{};  // by columns; the place in the fourth is not used
+    std::array<double, 4> place{};
+    std::array<double, 4> other{};
+};
+
+std::vector<Drawn> &drawnList() {
+    constexpr std::size_t kDrawn = 100;
+    static std::vector<Drawn> list(kDrawn);
+    return list;
+}
+
+std::size_t &driverAt() {
+    constexpr std::size_t kAtFirst = 42;
+    static std::size_t place = kAtFirst;
+    return place;
+}
+
+std::string logText(const char *logFile) {
+    std::ifstream stream(logFile);
+    return {std::istreambuf_iterator<char>(stream), {}};
+}
 
 int fail(const char *what) {
     std::printf("fake_game: FAILED %s: %s\n", what, SDL_GetError());
@@ -66,6 +101,23 @@ __declspec(noinline) void uploadView(SDL_GPUCommandBuffer *commands, const GameC
     SDL_PushGPUVertexUniformData(commands, 0, block.data(), sizeof block);
 }
 
+// The game's figure of a driver on the seat, whose head is at the game's camera: an object's matrices, then its joints.
+void uploadDriver(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
+    constexpr std::size_t kObjectFloats = 60;
+    constexpr std::size_t kJointFloats = 1280;
+    constexpr std::size_t kModelAt = 16;
+    const Drawn &driver = drawnList().at(driverAt());
+    dtvr::Matrix4 model = driver.axes;
+    for (std::size_t i = 0; i < 3; i++) {
+        model.at(model.size() - 4 + i) = static_cast<float>(driver.place.at(i) - eye.position.at(i));
+    }
+    std::array<float, kObjectFloats> object{};
+    std::ranges::copy(model, object.begin() + kModelAt);
+    const std::array<float, kJointFloats> joints{};
+    SDL_PushGPUVertexUniformData(commands, 0, object.data(), sizeof object);
+    SDL_PushGPUVertexUniformData(commands, 1, joints.data(), sizeof joints);
+}
+
 // With the arguments of the game's renderer.
 // NOLINTNEXTLINE(misc-const-correctness): the signature is the game's
 __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*world*/, const GameCamera *camera,
@@ -73,6 +125,7 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     const auto *game = static_cast<const Game *>(renderer);
     auto *commands = static_cast<SDL_GPUCommandBuffer *>(commandBuffer);
     uploadView(commands, *camera);
+    uploadDriver(commands, *camera);
     SDL_GPUColorTargetInfo target{};
     target.texture = game->picture;
     target.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -100,21 +153,74 @@ __declspec(noinline) void resize(void *renderer, std::uint32_t width, std::uint3
     }
 }
 
-// As in the game: each frame the size, then the scene.
-__declspec(noinline) void drawScene(Game &game, SDL_GPUCommandBuffer *commands, float time) {
+// As in the game: in the main menu each frame the size, then the scene.
+__declspec(noinline) void drawMenu(Game &game, SDL_GPUCommandBuffer *commands, float time) {
     const GameCamera camera = kCamera;
     resize(&game, kWindowSize, kWindowSize, 1.0f);
     render(&game, commands, nullptr, &camera, time, nullptr);
+    game.frame++;  // last, so the renderer returns here and not to this function's caller
 }
 
-bool drawFrame(Game &game, float time) {
+// As the game does: with Dear ImGui, onto the image of the window. A half transparent blue sheet.
+void drawInterface(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *window) {
+    ImGui_ImplSDLGPU3_NewFrame();
+    ImGui::NewFrame();
+    ImGui::GetBackgroundDrawList()->AddRectFilled({0.0f, 0.0f}, ImGui::GetIO().DisplaySize, kSheet);
+    ImGui::Render();
+    ImGui_ImplSDLGPU3_PrepareDrawData(ImGui::GetDrawData(), commands);
+    SDL_GPUColorTargetInfo target{};
+    target.texture = window;
+    target.load_op = SDL_GPU_LOADOP_LOAD;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+    ImGui_ImplSDLGPU3_RenderDrawData(ImGui::GetDrawData(), commands, pass);
+    SDL_EndGPURenderPass(pass);
+}
+
+// On a map the renderer is called from another place, and the size is not set just before it. The player is in a cab
+// and has turned the driver's head aside.
+__declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, float time) {
+    GameCamera camera = kCamera;
+    camera.nearM = kCabNear;
+    camera.yaw = 1.0f;
+    constexpr double kMetresPerFrame = 0.05;
+    constexpr double kSeatBelowHead = 1.1;
+    constexpr int kParkedUntil = 260;  // frames, well after the fake headset is put on
+    camera.position[2] += kMetresPerFrame * std::max(game.frame - kParkedUntil, 0);
+    if (game.frame == kParkedUntil) {
+        game.readWhileParked = logText(game.logFile).find("the seat is read from") != std::string::npos;
+    }
+    constexpr int kReordered = 300;  // the frame in which something new comes before the driver
+    if (game.frame == kReordered) {
+        drawnList().insert(drawnList().begin(), Drawn{});
+        driverAt()++;
+    }
+    Drawn &driver = drawnList().at(driverAt());
+    driver.axes = dtvr::rotationMatrix(dtvr::aboutUp(std::numbers::pi));  // it looks along its own z
+    driver.place = camera.position;
+    driver.place[1] -= kSeatBelowHead;
+    render(&game, commands, nullptr, &camera, time, nullptr);
+    game.frame++;  // last, so the renderer returns here and not to this function's caller
+}
+
+bool drawFrame(Game &game) {
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(game.device);
     SDL_GPUTexture *window = nullptr;
     if (commands == nullptr ||
         !SDL_WaitAndAcquireGPUSwapchainTexture(commands, game.window, &window, nullptr, nullptr)) {
         return false;
     }
-    drawScene(game, commands, time);
+    const auto time = static_cast<float>(game.frame);
+    if (game.frame < kMenuFrames) {
+        drawMenu(game, commands, time);
+    } else {
+        resize(&game, kWindowSize, kWindowSize, 1.0f);
+        constexpr int kStillOff = kMenuFrames + 40;  // the fake headset is put on later
+        if (game.frame == kStillOff) {
+            game.flatIsRight = game.width == kWindowSize && game.height == kWindowSize;
+        }
+        drawMap(game, commands, time);
+    }
     if (window != nullptr) {
         SDL_GPUBlitInfo blit{};
         blit.source.texture = game.picture;
@@ -125,6 +231,9 @@ bool drawFrame(Game &game, float time) {
         blit.destination.h = kWindowSize;
         SDL_BlitGPUTexture(commands, &blit);
     }
+    if (window != nullptr) {
+        drawInterface(commands, window);
+    }
     return SDL_SubmitGPUCommandBuffer(commands);
 }
 
@@ -134,10 +243,18 @@ bool open(Game &game) {
         return false;
     }
     resize(&game, kWindowSize, kWindowSize, 1.0f);
-    return game.picture != nullptr;
+    ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;
+    ImGui::GetIO().DisplaySize = {kWindowSize, kWindowSize};
+    ImGui_ImplSDLGPU3_InitInfo backend;
+    backend.Device = game.device;
+    backend.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(game.device, game.window);
+    return ImGui_ImplSDLGPU3_Init(&backend) && game.picture != nullptr;
 }
 
 void close(const Game &game) {
+    ImGui_ImplSDLGPU3_Shutdown();
+    ImGui::DestroyContext();
     SDL_ReleaseGPUTexture(game.device, game.picture);
     SDL_ReleaseWindowFromGPUDevice(game.device, game.window);
     SDL_DestroyWindow(game.window);
@@ -153,12 +270,42 @@ bool eyesAreRight() {
     const auto pictures =
         reinterpret_cast<decltype(&fakeHeadsetPictures)>(GetProcAddress(headset, "fakeHeadsetPictures"));
     const auto pixel = reinterpret_cast<decltype(&fakeHeadsetPixel)>(GetProcAddress(headset, "fakeHeadsetPixel"));
-    if (pictures == nullptr || pixel == nullptr || pictures() == 0) {
+    const auto missed = reinterpret_cast<decltype(&fakeHeadsetMissed)>(GetProcAddress(headset, "fakeHeadsetMissed"));
+    if (pictures == nullptr || pixel == nullptr || missed == nullptr || pictures() == 0) {
         std::puts("fake_game: FAILED: the headset was shown nothing");
+        return false;
+    }
+    constexpr int kMissable = 3;  // when it is put on, and the last frame
+    if (missed() > kMissable) {
+        std::printf("fake_game: FAILED: the headset missed %d pictures\n", missed());
         return false;
     }
     std::printf("fake_game: %d pictures, left %08x, right %08x\n", pictures(), pixel(0), pixel(1));
     return pixel(0) == kRed && pixel(1) == kGreen;
+}
+
+// The interface hangs ahead as a half transparent panel, and the cursor at the mouse, in front of it.
+bool interfaceIsRight() {
+    constexpr std::uint32_t kBlue = 0x80800000;  // premultiplied
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    const auto panels = reinterpret_cast<decltype(&fakeHeadsetPanels)>(GetProcAddress(headset, "fakeHeadsetPanels"));
+    const auto panel = reinterpret_cast<decltype(&fakeHeadsetPanel)>(GetProcAddress(headset, "fakeHeadsetPanel"));
+    if (panels == nullptr || panel == nullptr || panels() == 0) {
+        std::puts("fake_game: FAILED: the headset was shown no interface");
+        return false;
+    }
+    FakePanel sheet;
+    panel(0, &sheet);
+    std::printf("fake_game: %d panels; interface %08x, %g x %g m at %g %g %g\n", panels(), sheet.pixel, sheet.width,
+                sheet.height, sheet.x, sheet.y, sheet.z);
+    bool right = sheet.pixel == kBlue && sheet.width == sheet.height && sheet.x == 0.0f && sheet.z < -1.0f;
+    if (panels() == 2) {  // the real mouse decides where the cursor is, and whether it is over the window
+        FakePanel cursor;
+        panel(1, &cursor);
+        std::printf("fake_game: cursor %g m wide at %g %g %g\n", cursor.width, cursor.x, cursor.y, cursor.z);
+        right = right && cursor.width < sheet.width && cursor.z > sheet.z;
+    }
+    return right;
 }
 
 // Like the game's function that reads a machine's data: the mod finds it by these names.
@@ -175,11 +322,34 @@ bool seatIsStill() {
     return travel == 0.0f && rate != 0.0f && damping != 0.0f;
 }
 
-bool logSays(const char *logFile, std::string_view text) {
-    std::ifstream stream(logFile);
-    const std::string log(std::istreambuf_iterator<char>(stream), {});
-    std::printf("%s", log.c_str());
-    return log.find(text) != std::string::npos;
+// Like the game's function that reads its camera settings.
+__declspec(noinline) void readSetting(void * /*table*/, const char *name, float *value) {
+    *value += static_cast<float>(std::string_view(name).size());
+}
+
+// Like the one that reads how its machines look.
+__declspec(noinline) void readLook(void * /*table*/, const char *name, float *value) {
+    *value += static_cast<float>(std::string_view(name).size()) * 2.0f;
+}
+
+// Whether the mod makes the mirrors flat, and changes nothing else.
+bool mirrorsAreFlat() {
+    std::array<float, 3> values{};
+    readLook(nullptr, "machine.mirror_wide", &values[0]);
+    readLook(nullptr, "machine.cab_mirror_wide", &values[1]);
+    readLook(nullptr, "machine.mirror_reach", &values[2]);
+    std::printf("fake_game: the mirrors are %g and %g times as wide as flat ones\n", values[0], values[1]);
+    return values[0] == 1.0f && values[1] == 1.0f && values[2] != 1.0f;
+}
+
+// Whether the mod keeps the cab camera from following the bucket, and changes nothing else.
+bool bucketIsLeftAlone() {
+    std::array<float, 3> values{};
+    readSetting(nullptr, "cab.follow_share", &values[0]);
+    readSetting(nullptr, "cab.follow_smooth", &values[1]);
+    readSetting(nullptr, "cab.pitch_deg", &values[2]);
+    std::printf("fake_game: the view goes %g of the way to the bucket\n", values[0]);
+    return values[0] == 0.0f && values[1] != 0.0f && values[2] != 0.0f;
 }
 
 int play(bool headset, const char *logFile) {
@@ -192,18 +362,30 @@ int play(bool headset, const char *logFile) {
         std::printf("fake_game: skipped, no Direct3D 12: %s\n", SDL_GetError());
         return kSkipped;
     }
+    game.logFile = logFile;
     if (!open(game)) {
         return fail("window");
     }
-    for (int i = 0; i < kFrames; i++) {
-        if (!drawFrame(game, static_cast<float>(i))) {
+    while (game.frame < kFrames) {
+        if (!drawFrame(game)) {
             return fail("frame");
         }
     }
-    const bool shown = (!headset || eyesAreRight()) && seatIsStill();
+    const bool shown = (!headset || (eyesAreRight() && interfaceIsRight() && game.readWhileParked)) && seatIsStill() &&
+                       bucketIsLeftAlone() && mirrorsAreFlat() && game.flatIsRight;
     close(game);
-    const bool logged =
-        logSays(logFile, headset ? "stereo: 100 x 110 pixels per eye" : "headset: not connected; the game stays flat");
+    const std::string log = logText(logFile);
+    std::printf("%s", log.c_str());
+    const auto times = [&log](std::string_view text) {
+        int count = 0;
+        for (std::size_t at = log.find(text); at != std::string::npos; at = log.find(text, at + 1)) {
+            count++;
+        }
+        return count;
+    };
+    const bool logged = headset ? times("stereo: 100 x 110 pixels per eye") > 0 &&
+                                      times("stereo: the seat is read from the game's memory") == 2
+                                : times("headset: not connected; the game stays flat") > 0;
     std::puts(shown && logged ? "fake_game: ok" : "fake_game: FAILED");
     return shown && logged ? 0 : 1;
 }

@@ -3,12 +3,18 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <string>
 #include <string_view>
+#include "common/text_file.h"
 #include "common/utf8.h"
+#include "launcher/game_options.h"
 #include "launcher/game_start.h"
 #include "launcher/key_values.h"
 #include "launcher/launcher_status.h"
+#include "launcher/report.h"
 #include "launcher/steam_library.h"
+#include "launcher/vr_runtime.h"
 
 namespace fs = std::filesystem;
 using dtvr::launcher::findKey;
@@ -48,6 +54,13 @@ void writeText(const fs::path &file, std::string_view text) {
     std::ofstream(file, std::ios::binary) << text;
 }
 
+dtvr::launcher::LauncherStatus readyStatus() {
+    return {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "7"},
+            .steamRunning = true,
+            .modPresent = true,
+            .vrRuntime = "SteamVR"};
+}
+
 }  // namespace
 
 TEST(key_values_nested_blocks_and_escapes) {
@@ -85,11 +98,12 @@ TEST(steam_game_found_in_second_library) {
     const std::string libraryText = dtvr::utf8(library.path().generic_string());
     writeText(steam.path() / "steamapps/libraryfolders.vdf",
               "\"libraryfolders\" { \"1\" { \"path\" \"" + libraryText + "\" } }");
-    writeText(library.path() / "steamapps/appmanifest_42.acf", "\"AppState\" { \"installdir\" \"Dirt Town\" }");
+    writeText(library.path() / "steamapps/appmanifest_42.acf",
+              "\"AppState\" { \"buildid\" \"7\" \"installdir\" \"Dirt Town\" }");
     CHECK(!dtvr::launcher::findSteamGame(steam.path(), "42"));  // the manifest is there, the game's folder is not
     fs::create_directories(library.path() / "steamapps/common/Dirt Town");
     const auto game = dtvr::launcher::findSteamGame(steam.path(), "42");
-    CHECK(game && fs::equivalent(*game, library.path() / "steamapps/common/Dirt Town"));
+    CHECK(game && game->build == "7" && fs::equivalent(game->folder, library.path() / "steamapps/common/Dirt Town"));
     CHECK(!dtvr::launcher::findSteamGame(steam.path(), "43"));
 }
 
@@ -103,17 +117,66 @@ TEST(game_start_names_the_mod_and_the_steam_app) {
 }
 
 TEST(launcher_starts_only_when_everything_is_ready) {
-    const dtvr::launcher::LauncherStatus ready{.gameFolder = "game", .steamRunning = true, .modPresent = true};
+    const dtvr::launcher::LauncherStatus ready = readyStatus();
     CHECK(dtvr::launcher::canStart(ready));
     auto noGame = ready;
-    noGame.gameFolder.reset();
+    noGame.game.reset();
     auto noSteam = ready;
     noSteam.steamRunning = false;
     auto noMod = ready;
     noMod.modPresent = false;
-    for (const auto &status : {noGame, noSteam, noMod}) {
+    auto noRuntime = ready;
+    noRuntime.vrRuntime.reset();
+    for (const auto &status : {noGame, noSteam, noMod, noRuntime}) {
         CHECK(!dtvr::launcher::canStart(status));
         const auto lines = dtvr::launcher::statusLines(status);
         CHECK(std::ranges::count(lines, false, &dtvr::launcher::StatusLine::ready) == 1);
     }
+}
+
+TEST(runtime_named_as_in_its_manifest) {
+    const TemporaryFolder folder("runtime");
+    const fs::path manifest = folder.path() / "some_openxr_64.json";
+    CHECK(!dtvr::launcher::runtimeName(manifest));  // set as the active one, but removed
+    writeText(manifest, "{ \"runtime\" : { \"library_path\" : \"a.dll\", \"name\": \"SteamVR\" } }");
+    CHECK(dtvr::launcher::runtimeName(manifest) == "SteamVR");
+    writeText(manifest, "{ \"runtime\" : { \"library_path\" : \"a.dll\" } }");
+    CHECK(dtvr::launcher::runtimeName(manifest) == "some_openxr_64");
+}
+
+TEST(report_has_the_facts_but_not_the_players_name) {
+    const std::string text = dtvr::launcher::reportText({.version = "1.2.3",
+                                                         .status = readyStatus(),
+                                                         .windows = "24H2",
+                                                         .graphicsCards = {"One card", "Another"},
+                                                         .runtimeManifest = "C:/steamxr.json",
+                                                         .vrLayers = {},
+                                                         .log = "loaded from C:\\Users\\Alex\\mod and C:/Users/Alex/x",
+                                                         .personalFolder = "C:\\Users\\Alex"});
+    for (const char *fact : {"1.2.3", "build 7", "One card, Another", "SteamVR (C:/steamxr.json)", "layers: none",
+                             "[ok] Steam is running", "loaded from ~\\mod and ~/x"}) {
+        CHECK(text.find(fact) != std::string::npos);
+    }
+    CHECK(text.find("Alex") == std::string::npos);
+}
+
+TEST(cameras_that_follow_the_bucket_are_switched_off) {
+    using dtvr::launcher::withoutBucketFollowing;
+    CHECK(withoutBucketFollowing("mirrors = true\nfollow_bucket = true\nchase_follow_bucket = true\n") ==
+          "mirrors = true\nfollow_bucket = false\nchase_follow_bucket = false\n");
+    CHECK(withoutBucketFollowing("excavator_follow_bucket = true\r\nhud = true") ==
+          "excavator_follow_bucket = false\r\nhud = true");
+    const std::string_view kept = "follow_bucket = false\nkeep_speed = true\n[cab_fov]\n\"loaders\" = 90\n";
+    CHECK(withoutBucketFollowing(kept) == kept);
+}
+
+TEST(bucket_cameras_off_in_each_accounts_options) {
+    const TemporaryFolder data("game_options");
+    writeText(data.path() / "1" / "settings.machine.toml", "follow_bucket = true\n");
+    writeText(data.path() / "2" / "other.toml", "follow_bucket = true\n");
+    CHECK(dtvr::launcher::stopBucketFollowing(data.path()));
+    CHECK(dtvr::readText(data.path() / "1" / "settings.machine.toml") ==
+          std::optional<std::string>("follow_bucket = false\n"));
+    CHECK(dtvr::readText(data.path() / "2" / "other.toml") == std::optional<std::string>("follow_bucket = true\n"));
+    CHECK(dtvr::launcher::stopBucketFollowing(data.path() / "none"));
 }

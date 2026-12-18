@@ -5,7 +5,7 @@
 namespace dtvr::launcher {
 namespace {
 
-StatusLine line(bool ready, const char *whenReady, const char *whatToDo) {
+StatusLine line(bool ready, const std::string &whenReady, const std::string &whatToDo) {
     return {.ready = ready, .text = ready ? whenReady : whatToDo};
 }
 
@@ -13,9 +13,11 @@ StatusLine line(bool ready, const char *whenReady, const char *whatToDo) {
 
 std::vector<StatusLine> statusLines(const LauncherStatus &status) {
     return {
-        line(status.gameFolder.has_value(), "Dirt Town is installed", "Dirt Town was not found: install it from Steam"),
+        line(status.game.has_value(), "Dirt Town is installed", "Dirt Town was not found: install it from Steam"),
         line(status.steamRunning, "Steam is running", "Steam is not running: start it and sign in"),
         line(status.modPresent, "The mod is ready", "Files are missing: unzip the whole mod again"),
+        line(status.vrRuntime.has_value(), "VR runs on " + status.vrRuntime.value_or(""),
+             "No VR software is set up: make SteamVR, or your headset's own, the OpenXR runtime in its settings"),
     };
 }
 

@@ -12,13 +12,34 @@ with what changed in each, are on the [releases page](https://github.com/patrix8
 2. With Steam running, open `Dirt Town VR.exe`. It finds Dirt Town by itself and says if anything is missing.
 3. Press **Start Dirt Town**.
 
+If something does not work, press **Save a report** in the launcher. It writes `DirtTownVR-report.txt` beside the
+launcher, with the mod's log, your versions of Windows and the game, your graphics card and your VR software. Your user
+folder's name is left out. Read it, then add it to your bug report.
+
 In the headset:
 
-- **F7** recenters the view.
-- The picture has the resolution your VR software asks for; change it there, for example in SteamVR's video settings.
-- For a still view, switch off "Cab follows the bucket" and "Chase follows the bucket" in the game's own settings.
+- **F5** recenters the view.
+- **F7** switches between first and third person on foot. In first person, getting into a machine takes you to its cab
+  view: the mod presses the game's key to change the view for you. If you gave that key another letter in the game, set
+  it as `view_key` in `DirtTownVR.ini`, beside the mod.
+- **F6** switches between a view that leans with the cab and one that keeps the horizon level.
+- In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
+  right stick if you like, as fast as the game's own settings say; F5 or the left stick's button looks ahead again. The
+  launcher has a setting to switch that off.
+- The game's menus and HUD hang in front of you as a large panel, with a large mouse cursor. F5 brings the panel back in
+  front of you when you have turned away from it.
+- The picture has the resolution your VR software asks for. If the game does not run smoothly, lower the resolution in
+  the launcher: at 70 % the graphics card draws 70 % of the pixels. It works with every headset.
+- The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
+  the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each machine keeps its
+  own place.
+- The view does not follow the bucket: the launcher switches off the game's options for it ("Cab follows the bucket"
+  and "Chase follows the bucket") each time it starts the game.
 
-To update, replace the folder; to remove the mod, delete it. Started from Steam, the game runs without the mod.
+The launcher has the settings: first person, the level horizon, whether the mouse and the gamepad turn the view in a
+cab, whether the driver's seat bounces, whether the driver is hidden in the cab, and the resolution. To update, unzip
+the new version over the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game
+runs without the mod.
 
 ## Acknowledgements
 

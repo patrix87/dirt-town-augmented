@@ -40,6 +40,33 @@ bool isRotation(const Matrix4 &matrix) {
 
 }  // namespace
 
+Vector3 placeOf(const GameCamera &camera) {
+    return {camera.position[0], camera.position[1], camera.position[2]};
+}
+
+Pose poseOf(const GameCamera &camera) {
+    return {.place = placeOf(camera), .turn = turnOf(camera)};
+}
+
+Rotation turnOf(const GameCamera &camera) {
+    return aboutUp(-static_cast<double>(camera.yaw)) * aboutRight(camera.pitch) * aboutBack(camera.roll);
+}
+
+void turnTo(GameCamera &camera, const Rotation &worldFromCamera) {
+    constexpr double kMaxPitch = 1.55;  // radians; straight up or down the game's yaw means nothing
+    const Vector3 ahead = rotate(worldFromCamera, kForward);
+    const double yaw = std::atan2(ahead.x, -ahead.z);
+    const double pitch = std::clamp(std::asin(std::clamp(ahead.y, -1.0, 1.0)), -kMaxPitch, kMaxPitch);
+    // How far the camera's right is above that of a level view.
+    const Rotation level = aboutUp(-yaw) * aboutRight(pitch);
+    const Vector3 right = rotate(worldFromCamera, {1.0, 0.0, 0.0});
+    const double roll =
+        std::atan2(dot(right, rotate(level, {0.0, 1.0, 0.0})), dot(right, rotate(level, {1.0, 0.0, 0.0})));
+    camera.yaw = static_cast<float>(yaw);
+    camera.pitch = static_cast<float>(pitch);
+    camera.roll = static_cast<float>(roll);
+}
+
 bool plausible(const GameCamera &camera) {
     constexpr float kSteepest = std::numbers::pi_v<float> * 0.5f + 0.01f;
     constexpr float kWidestDegrees = 179.0f;
@@ -142,6 +169,14 @@ std::size_t ViewReplacement::apply(std::span<float> block) const {
         }
         replaced++;
         place += kMatrixFloats;
+    }
+    return replaced;
+}
+
+std::size_t ViewReplacement::applyForPixels(std::span<float> block) const {
+    const std::size_t replaced = apply(block);
+    if (replaced != 0 && block.size() == kViewBlockFloats) {
+        std::ranges::copy(from_.viewProjection, block.begin());
     }
     return replaced;
 }

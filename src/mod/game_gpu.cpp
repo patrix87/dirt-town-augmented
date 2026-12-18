@@ -44,4 +44,12 @@ ID3D12Resource *textureResource(const SDL_GPUTexture *texture) {
     return static_cast<ID3D12Resource *>(pointerAt(pointerAt(texture, kActiveInContainer), kResourceInTexture));
 }
 
+// What the game shows on a screen has 8 bits per colour; what it works with before that has more.
+bool isPicture(const SDL_GPUTextureCreateInfo &info) {
+    return info.sample_count == SDL_GPU_SAMPLECOUNT_1 && (info.format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM ||
+                                                          info.format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB ||
+                                                          info.format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ||
+                                                          info.format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB);
+}
+
 }  // namespace dtvr

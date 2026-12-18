@@ -1,0 +1,166 @@
+// look_around_test.cpp - looking around with the mouse and a gamepad, in a cab and outside.
+#include "test.h"
+#include "stereo/game_camera.h"
+#include "stereo/look_around.h"
+#include "stereo/look_input.h"
+
+using dtvr::stereo::GameCamera;
+using dtvr::stereo::LookAround;
+using dtvr::stereo::LookInput;
+
+namespace {
+
+constexpr double kTolerance = 1e-4;
+constexpr double kFrameTime = 1.0 / 144.0;  // seconds
+constexpr double kStep = 0.01;              // radians the game turns its camera in a frame
+constexpr double kBend = 0.004;             // radians a bending loader turns it, about 33 degrees a second
+constexpr int kFrames = 50;
+constexpr int kAfter = 5;  // frames in which the game's camera comes to rest after the stick
+constexpr int kLong = 500;
+constexpr double kManyCounts = 10.0;  // of the mouse
+constexpr int kRest = 30;             // frames, until the game's camera is at rest for certain
+
+// The game in a cab.
+struct Cab {
+    LookAround look;
+    LookInput input;
+    double yaw = 0.0;
+    double pitch = -0.157;  // the game's camera looks down a little at rest
+    int count = 0;
+
+    void frames(int number, double turn, double tilt) {
+        for (int i = 0; i < number; i++) {
+            yaw += turn;
+            pitch += tilt;
+            GameCamera game;
+            game.yaw = static_cast<float>(yaw);
+            game.pitch = static_cast<float>(pitch);
+            count++;
+            look.update(game, GameCamera{}, input, 1.0 + count * kFrameTime);
+        }
+    }
+
+    double shownYaw() const {
+        return look.turned(GameCamera{}).yaw;
+    }
+
+    double shownPitch() const {
+        return look.turned(GameCamera{}).pitch;
+    }
+};
+
+}  // namespace
+
+TEST(view_turns_as_far_as_the_game_with_the_mouse) {
+    Cab cab;
+    cab.frames(1, 0.0, 0.0);
+    CHECK_NEAR(cab.shownPitch(), 0.0, kTolerance);
+    for (int i = 0; i < kFrames; i++) {
+        cab.input.mouseMoved(2.0, 1.0);
+        cab.frames(1, kStep, kStep * 0.5);
+    }
+    CHECK_NEAR(cab.shownYaw(), kFrames * kStep, kTolerance);
+    CHECK_NEAR(cab.shownPitch(), kFrames * kStep * 0.5, kTolerance);
+    cab.look.center();
+    CHECK_NEAR(cab.shownYaw(), 0.0, kTolerance);
+}
+
+TEST(view_turns_as_far_as_the_game_with_the_stick) {
+    Cab cab;
+    cab.frames(1, 0.0, 0.0);
+    cab.input.stickRight(1.0);
+    cab.input.stickRight(0.0);  // a second gamepad that nobody touches
+    cab.frames(kFrames, kStep, 0.0);
+    cab.input.stickRight(0.0);
+    cab.frames(kAfter, kStep, 0.0);
+    cab.frames(kRest, 0.0, 0.0);
+    CHECK_NEAR(cab.shownYaw(), (kFrames + kAfter) * kStep, kTolerance);
+}
+
+TEST(view_turns_with_the_d_pad) {
+    Cab cab;
+    cab.frames(1, 0.0, 0.0);
+    cab.input.sideButton(false);
+    cab.input.sideButton(true);  // the game reads each direction
+    cab.frames(kFrames, kStep, 0.0);
+    CHECK_NEAR(cab.shownYaw(), kFrames * kStep, kTolerance);
+}
+
+TEST(bending_loader_does_not_turn_the_view) {
+    Cab cab;
+    cab.frames(kRest, 0.0, 0.0);
+    cab.frames(kFrames, kBend, 0.0);
+    CHECK_NEAR(cab.shownYaw(), 0.0, kTolerance);
+}
+
+TEST(stick_on_the_bucket_does_not_turn_the_view) {
+    constexpr double kAtMost = 0.12;  // radians, 7 degrees, until it is clear what the stick does
+    Cab cab;
+    cab.frames(kRest, 0.0, 0.0);
+    cab.input.stickDown(1.0);
+    cab.frames(kLong, kBend, 0.0);
+    const double turned = cab.shownYaw();
+    CHECK_NEAR(turned, kAtMost, kAtMost);
+    cab.input.stickDown(0.0);
+    cab.input.stickRight(1.0);
+    cab.frames(kFrames, kBend, 0.0);  // still the bucket
+    CHECK_NEAR(cab.shownYaw(), turned, kAtMost);
+    cab.input.stickDown(1.0);
+    cab.frames(kFrames, kStep, -kStep * 0.5);  // the camera tilts: the stick looks around again
+    constexpr double kUntilClear = 0.07;       // radians
+    CHECK_NEAR(cab.shownPitch(), -kFrames * kStep * 0.5, kUntilClear);
+}
+
+TEST(left_stick_looks_ahead_once_for_each_push) {
+    LookInput input;
+    input.leftStickIn(true);
+    input.leftStickIn(false);  // a second gamepad
+    CHECK(input.looksAhead());
+    input.leftStickIn(true);
+    CHECK(!input.looksAhead());  // still in
+    input.leftStickIn(false);
+    CHECK(!input.looksAhead());
+    input.leftStickIn(true);
+    CHECK(input.looksAhead());
+}
+
+TEST(machine_that_pitches_does_not_tilt_the_view) {
+    constexpr double kLag = 0.05;  // radians the game's camera tilts by itself in a quarter of a second, 2.9 degrees
+    constexpr int kQuarter = 36;   // frames
+    constexpr int kSwings = 10;
+    Cab cab;
+    cab.frames(kRest, 0.0, 0.0);
+    cab.input.stickDown(1.0);
+    for (int i = 0; i < kSwings; i++) {
+        cab.frames(kQuarter, 0.0, (i % 2 == 0 ? kLag : -kLag) / kQuarter);
+    }
+    CHECK(!cab.input.stickLooks());
+    CHECK_NEAR(cab.shownPitch(), 0.0, kTolerance);  // what was followed at first is taken back
+    cab.frames(kFrames, 0.0, -kStep);
+    CHECK(cab.input.stickLooks());
+}
+
+TEST(stick_still_looks_around_where_the_camera_stops) {
+    constexpr int kToTheEnd = 110;  // frames, 63 degrees
+    Cab cab;
+    cab.frames(1, 0.0, 0.0);
+    cab.input.stickDown(1.0);
+    cab.frames(kToTheEnd, 0.0, -kStep);
+    cab.frames(kLong, 0.0, 0.0);  // the game's limit
+    CHECK(cab.input.stickLooks());
+}
+
+TEST(looking_sideways_does_not_tilt_the_view) {
+    Cab cab;
+    cab.frames(1, 0.0, 0.0);
+    for (int i = 0; i < kFrames; i++) {
+        cab.input.mouseMoved(kManyCounts, 1.0);  // a hand is not quite steady
+        cab.frames(1, kStep, kStep);
+    }
+    CHECK_NEAR(cab.shownYaw(), kFrames * kStep, kTolerance);
+    CHECK_NEAR(cab.shownPitch(), 0.0, kTolerance);
+    cab.frames(kRest, 0.0, 0.0);
+    cab.input.stickRight(1.0);
+    cab.frames(kFrames, 0.0, kStep);
+    CHECK_NEAR(cab.shownPitch(), 0.0, kTolerance);
+}

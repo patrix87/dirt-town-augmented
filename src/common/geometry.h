@@ -76,6 +76,40 @@ inline Rotation aboutBack(double angle) {
 
 constexpr Vector3 kForward{0.0, 0.0, -1.0};
 
+// The rotation that takes the axes to these three unit vectors, square to each other. The largest of its four parts
+// comes from the diagonal and gives the others: worked out of the diagonal too, a part near 0 would be off by the root
+// of the numbers' rounding, which is 0.06 degrees for the game's.
+inline Rotation rotationToAxes(const Vector3 &right, const Vector3 &above, const Vector3 &back) {
+    const double fourW = 1.0 + right.x + above.y + back.z;  // these are four times the square of each part
+    const double fourX = 1.0 + right.x - above.y - back.z;
+    const double fourY = 1.0 - right.x + above.y - back.z;
+    const double fourZ = 1.0 - right.x - above.y + back.z;
+    if (fourW >= fourX && fourW >= fourY && fourW >= fourZ) {
+        const double twice = std::sqrt(fourW);
+        const double share = 0.5 / twice;
+        return {(above.z - back.y) * share, (back.x - right.z) * share, (right.y - above.x) * share, twice * 0.5};
+    }
+    if (fourX >= fourY && fourX >= fourZ) {
+        const double twice = std::sqrt(fourX);
+        const double share = 0.5 / twice;
+        return {twice * 0.5, (right.y + above.x) * share, (back.x + right.z) * share, (above.z - back.y) * share};
+    }
+    if (fourY >= fourZ) {
+        const double twice = std::sqrt(fourY);
+        const double share = 0.5 / twice;
+        return {(right.y + above.x) * share, twice * 0.5, (above.z + back.y) * share, (back.x - right.z) * share};
+    }
+    const double twice = std::sqrt(fourZ);
+    const double share = 0.5 / twice;
+    return {(back.x + right.z) * share, (above.z + back.y) * share, twice * 0.5, (right.y - above.x) * share};
+}
+
+// Where something is, and how it is turned.
+struct Pose {
+    Vector3 place;
+    Rotation turn;
+};
+
 // Column by column, as the game keeps them: element (row, column) is at column * 4 + row.
 using Matrix4 = std::array<float, 16>;
 

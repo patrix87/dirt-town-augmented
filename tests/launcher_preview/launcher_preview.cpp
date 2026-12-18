@@ -28,7 +28,7 @@ struct RendererCloser {
     }
 };
 
-bool savePreview(const LauncherView &view, const char *file) {
+bool savePreview(LauncherView view, const char *file) {
     const int width = dtvr::launcher::kViewWidth * kScale;
     const int height = dtvr::launcher::kViewHeight * kScale;
     const std::unique_ptr<SDL_Surface, SurfaceCloser> surface(SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32));
@@ -58,9 +58,15 @@ bool savePreview(const LauncherView &view, const char *file) {
 }
 
 bool savePreviews() {
-    const LauncherView ready{
-        .status = {.gameFolder = "game", .steamRunning = true, .modPresent = true}, .version = "1.2.3", .problem = {}};
-    const LauncherView notReady{.status = {.gameFolder = {}, .steamRunning = false, .modPresent = true},
+    const LauncherView ready{.status = {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "1"},
+                                        .steamRunning = true,
+                                        .modPresent = true,
+                                        .vrRuntime = "SteamVR"},
+                             .settings = {.levelHorizon = true, .seatTravel = false},
+                             .version = "1.2.3",
+                             .problem = {}};
+    const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = true, .vrRuntime = {}},
+                                .settings = {.levelHorizon = true, .seatTravel = false},
                                 .version = "1.2.3",
                                 .problem = "could not start dirttown.exe (Windows error 5)"};
     return savePreview(ready, "launcher_ready.png") && savePreview(notReady, "launcher_not_ready.png");

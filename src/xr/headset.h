@@ -3,11 +3,16 @@
 // flat.
 #pragma once
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include "common/eye_view.h"
-#include "xr/eye_swapchain.h"
+#include "common/panel.h"
+#include "xr/graphics_timer.h"
 #include "xr/image_copier.h"
 #include "xr/openxr_d3d12.h"
+#include "xr/swapchain.h"
 
 namespace dtvr::xr {
 
@@ -18,8 +23,14 @@ struct ImageSize {
 
 using EyeViews = std::array<EyeView, 2>;  // left, right
 
-// The picture of each eye, all the same size, in the ALL_SHADER_RESOURCE state; drawn by work already on the queue.
+// Pictures for the headset are in the ALL_SHADER_RESOURCE state, and drawn by work already on the queue.
 using EyeImages = std::array<ID3D12Resource *, 2>;
+
+// A picture on a panel in the room, with premultiplied alpha.
+struct PanelImage {
+    ID3D12Resource *image = nullptr;
+    Panel panel;
+};
 
 class Headset {
   public:
@@ -46,12 +57,27 @@ class Headset {
         return inFrame_;
     }
 
-    // Ends it, with the eyes' pictures, or with none (nullptr).
-    void endFrame(const EyeImages *images);
+    // Ends it, with the eyes' pictures, or with none (nullptr), and panels in front of them, the last one in front of
+    // the others; at most kMostPanels.
+    void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
 
-    // Waits until the graphics card no longer reads pictures given to endFrame.
-    void finishCopies() const {
-        copier_.wait();
+    static constexpr std::size_t kMostPanels = 2;
+
+    // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
+    void workStarts() {
+        if (inFrame_) {
+            timer_.begin();
+        }
+    }
+
+    // How long the graphics card worked on a frame it has finished since the last call, milliseconds.
+    std::optional<double> graphicsMs() {
+        return timer_.take();
+    }
+
+    // How often the headset wants a frame, milliseconds; 0 before the first one.
+    double periodMs() const {
+        return periodMs_;
     }
 
     void stop();
@@ -68,8 +94,8 @@ class Headset {
     void handleState(XrSessionState sessionState);
     bool waitFrame();
     bool locateEyes();
-    bool showImages(const EyeImages &images);
-    void countFrame(bool picture);
+    bool copyPictures(const EyeImages *images, std::span<const PanelImage> panels);
+    bool endWithLayers(bool eyes, std::span<const PanelImage> panels);
     void stopAfterError();
     // Whether the call succeeded; logs it when it did not.
     bool check(XrResult result, const char *call) const;
@@ -81,18 +107,17 @@ class Headset {
     SpaceHandle room_;  // OpenXR's LOCAL space: origin at the head's starting place, metres, y up
     ImageSize eyeSize_;
     ImageCopier copier_;
-    std::array<EyeSwapchain, 2> eyes_;
+    GraphicsTimer timer_;
+    std::array<Swapchain, 2> eyes_;
+    std::array<Swapchain, kMostPanels> panels_;
     bool running_ = false;
 
     bool inFrame_ = false;
     XrTime displayTime_ = 0;
+    double periodMs_ = 0.0;
     std::array<XrView, 2> located_{};  // as OpenXR gave them
     EyeViews views_{};
-
-    // For the frame rate in the log.
-    std::uint64_t countedSinceMs_ = 0;  // GetTickCount64
-    std::uint32_t frames_ = 0;
-    std::uint32_t pictures_ = 0;
+    bool everLocated_ = false;
 };
 
 }  // namespace dtvr::xr

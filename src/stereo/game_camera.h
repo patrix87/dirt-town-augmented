@@ -23,6 +23,16 @@ struct alignas(32) GameCamera {
 
 constexpr std::size_t kGameCameraBytes = 56;  // what the game has of it
 
+// In the world, metres.
+Vector3 placeOf(const GameCamera &camera);
+
+// Both at once, see below.
+Pose poseOf(const GameCamera &camera);
+
+// The camera's direction and lean as a rotation from its own axes to the world's, and the other way round.
+Rotation turnOf(const GameCamera &camera);
+void turnTo(GameCamera &camera, const Rotation &worldFromCamera);
+
 // Whether the values make sense for a camera: what the memory behind a pointer is checked with.
 bool plausible(const GameCamera &camera);
 
@@ -64,6 +74,11 @@ class ViewReplacement {
     // view-projection and an object's place: it draws single objects (poles, wheels, the figure) with those. How many
     // it replaced.
     std::size_t apply(std::span<float> block) const;
+
+    // The same in the view block of a pixel shader, where the view-projection stays the game's. Pixels only use it to
+    // find the lights near them: the game sorts those into cells of its own view, which is not quite the eye's (found
+    // in all of its pixel shaders, 2026-12-17).
+    std::size_t applyForPixels(std::span<float> block) const;
 
   private:
     bool isDerived(std::span<const float> matrix) const;

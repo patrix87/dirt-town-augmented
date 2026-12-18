@@ -1,0 +1,72 @@
+// interface_mirror.h - the game's interface (menus, dialogs, HUD) as a picture of its own for the headset.
+// The game draws its interface last, with Dear ImGui, straight onto the image of its window. Every call of that is
+// repeated here at once, into commands of our own that draw on a transparent picture of the same size and format. So
+// the monitor keeps its interface, and nothing of the game's has to be recorded or understood. Everything runs on the
+// game's render thread, from its SDL calls (src/ui/interface_hooks.cpp).
+#pragma once
+#include <array>
+#include <cstddef>
+#include <span>
+#include "common/eye_view.h"
+#include "mod/sdl_table.h"
+#include "xr/headset.h"
+
+namespace dtvr::ui {
+
+class InterfaceMirror {
+  public:
+    // With SDL's own functions, without any hooks.
+    void start(SDL_GPUDevice *device, const SdlTable &sdl);
+    void stop();
+
+    // A new frame of the game; whether the headset wants a picture of it.
+    void beginFrame(bool wanted);
+
+    // The game got the image of its window, to be drawn by these commands.
+    void windowAcquired(SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture *image);
+
+    // The game began and ends drawing; gamePass is what it draws with.
+    void passStarted(SDL_GPURenderPass *gamePass, std::span<const SDL_GPUColorTargetInfo> targets, bool depth);
+    void passEnded(const SDL_GPURenderPass *gamePass);
+
+    // Where to repeat what the game does in a pass or with commands; nullptr when it is not its interface.
+    SDL_GPURenderPass *copyOf(const SDL_GPURenderPass *gamePass) const;
+    SDL_GPUCommandBuffer *copyOf(const SDL_GPUCommandBuffer *gameCommands) const;
+
+    // The game has submitted these commands.
+    void submitted(const SDL_GPUCommandBuffer *gameCommands);
+
+    // This frame's interface and cursor in the room, once submitted; none when the game drew no interface. Valid until
+    // the next frame.
+    std::span<const xr::PanelImage> panels(const TrackingOrigin &origin);
+
+  private:
+    bool onRenderThread() const;
+    void dropFrame();
+    bool prepare(const SDL_GPUTextureCreateInfo &window);
+    bool preparePicture(const SDL_GPUTextureCreateInfo &window);
+    bool prepareCursor();
+
+    SDL_GPUDevice *device_ = nullptr;  // nullptr: no headset, nothing is repeated
+    SDL_ThreadID thread_ = 0;
+    SdlTable sdl_;
+
+    SDL_GPUTexture *picture_ = nullptr;
+    SDL_GPUTextureCreateInfo pictureInfo_{};
+    SDL_GPUTexture *cursor_ = nullptr;
+    bool failed_ = false;       // logged; the headset gets no interface
+    bool cursorShown_ = false;  // once at least, and logged
+
+    // This frame.
+    bool wanted_ = false;
+    SDL_Window *window_ = nullptr;
+    SDL_GPUTexture *windowImage_ = nullptr;
+    SDL_GPUCommandBuffer *gameCommands_ = nullptr;
+    SDL_GPUCommandBuffer *commands_ = nullptr;  // ours, from the interface's first pass until they are submitted
+    SDL_GPURenderPass *gamePass_ = nullptr;
+    SDL_GPURenderPass *pass_ = nullptr;
+    bool submitted_ = false;
+    std::array<xr::PanelImage, xr::Headset::kMostPanels> panels_{};
+};
+
+}  // namespace dtvr::ui
