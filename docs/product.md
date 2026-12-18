@@ -202,6 +202,12 @@ In order. Each item is refined when it comes up, not before. The current sprint'
 7. **A machine known by its name.** The game's debug dump (F8) lists every machine with its class (`large_loader`,
    `excavator`, `dirtbike`) and whether the player is seated in it, so both are in its memory. Until then a machine is
    known by the meshes of its cab.
+8. **Getting in and out of a machine in one clean step.** Now the view goes through several stages, with a pause
+   between each: a large camera move to third person, back to first, the game's third person camera moving while the
+   player gets in, then the cab view, then the eye offset. Wanted: in the right view at the right place at once on
+   getting in, or else one smooth transition. That needs the machine and its seat known sooner: the mod waits 0.6 s
+   before pressing the key for the cab view, 0.1 s for the driver's eyes to settle, and a second before it knows the
+   machine and its offset. The machine's name and seat from the game's memory (item 7) could give all of it at once.
 
 Bugs, to fix later:
 
