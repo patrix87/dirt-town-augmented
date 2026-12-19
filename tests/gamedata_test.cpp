@@ -8,8 +8,12 @@
 #include <string_view>
 #include <vector>
 #include "gamedata/named_reader.h"
+#include "gamedata/player_places.h"
 
+using dtvr::gamedata::findPlayerPlaces;
 using dtvr::gamedata::findReader;
+using dtvr::gamedata::looksLikeName;
+using dtvr::gamedata::machineClass;
 using dtvr::gamedata::Program;
 
 namespace {
@@ -93,4 +97,69 @@ TEST(reader_must_be_the_same_for_every_name) {
     game.call(pitch, kOtherReader);
     CHECK(!findReader(game.program(), {"cab.share", "cab.pitch"}));
     CHECK(findReader(game.program(), {"cab.pitch"}) == kOtherReader);
+}
+
+namespace {
+
+// The game's check whether the player walks, build 27366926, at 0xcb9f80 in dirttown.exe.
+constexpr std::array<unsigned char, 89> kWalksCheck{
+    0x48, 0x83, 0xec, 0x28, 0x83, 0xb9, 0xf0, 0x54, 0x01, 0x00, 0x02, 0x74, 0x0b, 0x31, 0xc0, 0x48, 0x83, 0xc4,
+    0x28, 0xc3, 0x0f, 0x1f, 0x40, 0x00, 0x8b, 0x81, 0xec, 0x54, 0x01, 0x00, 0x85, 0xc0, 0x78, 0xeb, 0x4c, 0x8b,
+    0x81, 0x10, 0x51, 0x01, 0x00, 0x48, 0x8b, 0x91, 0x18, 0x51, 0x01, 0x00, 0x4c, 0x29, 0xc2, 0x48, 0xc1, 0xfa,
+    0x03, 0x48, 0x39, 0xd0, 0x73, 0xd1, 0x49, 0x8b, 0x14, 0xc0, 0x48, 0x85, 0xd2, 0x74, 0xc8, 0x48, 0x8b, 0x89,
+    0xf0, 0x1f, 0x01, 0x00, 0xe8, 0x4f, 0xc1, 0xfe, 0xff, 0x48, 0x85, 0xc0, 0x0f, 0x95, 0xc0, 0xeb, 0xb6};
+
+constexpr std::size_t kControls = 0x154f0;
+constexpr std::size_t kIndex = 0x154ec;
+constexpr std::size_t kMachines = 0x15110;
+
+// The check, copies times, in a code section between other bytes.
+std::vector<std::byte> codeWith(int copies) {
+    constexpr std::size_t kGap = 16;
+    std::vector<std::byte> bytes(kGap);
+    for (int copy = 0; copy < copies; ++copy) {
+        for (const unsigned char value : kWalksCheck) {
+            bytes.push_back(static_cast<std::byte>(value));
+        }
+        bytes.resize(bytes.size() + kGap);
+    }
+    return bytes;
+}
+
+Program programOf(const std::vector<std::byte> &bytes, bool code) {
+    return {.bytes = bytes, .sections = {{.begin = 0, .size = bytes.size(), .code = code}}};
+}
+
+}  // namespace
+
+TEST(player_places_are_read_from_the_games_check) {
+    const std::vector<std::byte> bytes = codeWith(1);
+    const auto places = findPlayerPlaces(programOf(bytes, true));
+    CHECK(places.has_value());
+    CHECK(places.has_value() && places->controls == kControls);
+    CHECK(places.has_value() && places->index == kIndex);
+    CHECK(places.has_value() && places->machines == kMachines);
+}
+
+TEST(player_places_only_in_code_found_once) {
+    CHECK(!findPlayerPlaces(programOf(codeWith(1), false)));
+    CHECK(!findPlayerPlaces(programOf(codeWith(2), true)));
+    CHECK(!findPlayerPlaces(programOf(codeWith(0), true)));
+}
+
+TEST(machine_class_is_the_name_without_its_number) {
+    CHECK(machineClass("large_loader_2") == "large_loader");
+    CHECK(machineClass("large_loader") == "large_loader");
+    CHECK(machineClass("dozer_10") == "dozer");
+    CHECK(machineClass("walker") == "walker");
+    CHECK(machineClass("loader_") == "loader_");
+    CHECK(machineClass("a_b2") == "a_b2");
+}
+
+TEST(machine_name_looks_like_one) {
+    CHECK(looksLikeName("large_loader_2"));
+    CHECK(!looksLikeName(""));
+    CHECK(!looksLikeName("Loader"));
+    CHECK(!looksLikeName("dozer\x01"));
+    CHECK(!looksLikeName(std::string_view("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl")));
 }

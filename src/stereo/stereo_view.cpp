@@ -26,6 +26,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     settings_ = settings;
     device_ = device;
     sdl_ = sdl;
+    playerMachine_.find();
     return headset_.start(queue);
 }
 
@@ -337,6 +338,7 @@ void StereoView::reportNoWalker(double now) {
 // What stands for the player's head in this frame.
 GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &call) {
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
+    playerMachine_.read(call.world);
     const bool inMachine = cabView_.update(*call.camera, now);
     gameCamera_ = poseOf(*call.camera);
     role_ = inMachine ? Role::driver : Role::walker;

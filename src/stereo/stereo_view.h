@@ -10,6 +10,7 @@
 #include <d3d12.h>
 #include "common/frame_times.h"
 #include "common/settings.h"
+#include "gamedata/player_machine.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
 #include "mod/sdl_table.h"
@@ -176,6 +177,7 @@ class StereoView {
     LookInput input_;
     LookAround look_;
     FigureFinder figures_;
+    gamedata::PlayerMachine playerMachine_;
     CabSignature signature_;
     std::optional<CabKey> machine_;    // the cab the player sits in, known by its meshes
     std::optional<CabKey> candidate_;  // in the last frame; a machine is known when two agree

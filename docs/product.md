@@ -178,6 +178,21 @@ itself, the keys; the walker needed its lean, the view behind a machine its own 
 person on foot, the cab view by itself and third person behind a machine work; the eye offset comes back in most
 machines, not all. Released as it is, at the product owner's word.
 
+### Sprint 11: a machine known by its name
+
+Branch: `sprint-11-machine-name`. Theme: stability and compatibility.
+
+**Goal:** the mod knows from the game's memory, at once and for certain, whether the player walks and which machine
+they are in, and keeps the eye offset for each kind of machine.
+
+Found: the game's own check whether the player walks reads, in its world (the object its renderer is given), what the
+player controls, its index and the machine list; a walker is a machine to the game. dirttown-vr-mod keeps these places
+in a table for each build; they moved in the staging build, so the mod finds them in that check's code instead. Each
+machine has its name at +8 (letters) and +16 (count), as the game's F8 dump reads it: `large_loader_2`, `walker`.
+
+Steps: [x] the player's machine read from the game's world and logged, [ ] the eye offset kept by the kind of machine,
+[ ] on foot and in a machine from the name, [ ] headset test.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no

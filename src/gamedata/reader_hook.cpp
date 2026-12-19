@@ -8,9 +8,7 @@
 #include "gamedata/named_reader.h"
 
 namespace dtvr::gamedata {
-namespace {
 
-// The game's program as Windows has loaded it.
 Program gameProgram() {
     const auto *image = reinterpret_cast<const std::byte *>(GetModuleHandleW(nullptr));
     const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(image);
@@ -24,8 +22,6 @@ Program gameProgram() {
     }
     return program;
 }
-
-}  // namespace
 
 bool replaceReader(std::initializer_list<std::string_view> names, void *with, void *&original) {
     const Program program = gameProgram();

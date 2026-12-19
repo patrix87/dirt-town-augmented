@@ -1,0 +1,33 @@
+// player_places.h - where the game's world keeps what the player controls, found in the game's own code.
+// The game asks whether the player walks with a short function that reads these places; its code, with the places left
+// out, stays the same when an update moves them (build 27366926 and the staging build 27489676 differ only there). The
+// idea is dirttown-vr-mod's, which keeps the places in a table for each build.
+#pragma once
+#include <cstddef>
+#include <optional>
+#include <string_view>
+#include "gamedata/named_reader.h"
+
+namespace dtvr::gamedata {
+
+// Bytes from the start of the game's world, the object the game's renderer is given.
+struct PlayerPlaces {
+    std::size_t controls = 0;  // int32: what the player controls; kControlsMachine for a machine
+    std::size_t index = 0;     // int32: which one, in the machine list
+    std::size_t machines = 0;  // the machine list: a pointer to the first machine pointer, then one past the last
+};
+
+// The value at controls when the player controls a machine. A walker is a machine to the game.
+constexpr int kControlsMachine = 2;
+
+// Nothing when the function is not found, or found more than once.
+std::optional<PlayerPlaces> findPlayerPlaces(const Program &program);
+
+// The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
+// a last "_" and the digits after it.
+std::string_view machineClass(std::string_view name);
+
+// Whether a text read from the game looks like a machine's name: 1 to 63 small letters, digits and "_".
+bool looksLikeName(std::string_view name);
+
+}  // namespace dtvr::gamedata
