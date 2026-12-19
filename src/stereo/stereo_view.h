@@ -172,7 +172,8 @@ class StereoView {
     FigureFinder figures_;
     gamedata::PlayerMachine playerMachine_;
     std::string machineKey_;  // the kind of machine the player controls, from its name; the eye offset's key
-    bool seated_ = false;     // in a machine, by the game's memory; not on foot
+    bool onFoot_ = false;     // by the game's memory
+    bool seated_ = false;     // in a machine, by the game's memory
     bool hasCab_ = false;     // and that machine has a cab view
 
     FrameTimes times_;

@@ -291,7 +291,8 @@ void StereoView::learnMachine(std::string_view name) {
     if (kind != machineKey_) {
         machineKey_ = kind;
     }
-    seated_ = !name.empty() && kind != kWalker;
+    onFoot_ = kind == kWalker;
+    seated_ = !name.empty() && !onFoot_;
     hasCab_ = seated_ && kind != kDirtBike;
 }
 
@@ -338,7 +339,8 @@ void StereoView::reportNoWalker(double now) {
 GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &call) {
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     learnMachine(playerMachine_.read(call.world));
-    const bool inMachine = cabView_.update(*call.camera, now);
+    // On foot by the game's memory, the cab is left in that frame; the camera alone tells it a moment later.
+    const bool inMachine = cabView_.update(*call.camera, now) && !onFoot_;
     gameCamera_ = poseOf(*call.camera);
     role_ = inMachine ? Role::driver : Role::walker;
     if (!inMachine) {
