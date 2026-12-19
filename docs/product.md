@@ -180,48 +180,17 @@ machines, not all. Released as it is, at the product owner's word.
 
 ## Product Backlog
 
-In order. Each item is refined when it comes up, not before. The current sprint's item is in "Current sprint".
+Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
+fixed order. The order of the items inside a theme is the order of work. Each item is refined when it comes up, not
+before. The current sprint's item is in "Current sprint".
 
-1. **Menus, dialogs and HUD in VR**, with a visible mouse cursor.
-2. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
-   has a button for it (LB, which its options can make a toggle). To look at first: whether the game's own controls page
-   can swap the two layers, as its settings have a name for each (`loader.orbit` with `pad` and `pad_alt`).
-3. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
-   sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
-   machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
-   stopping at walls. It needs the walker found (sprint 10). Later, as an option: the up and down movement smoothed,
-   only while the character moves. The game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`,
-   `chase.sight_clear`). The mod's earlier answer, a view that tilts only when the player does, did not help and is
-   gone.
-4. **Look up and down with the mouse and the stick in first person**, as an option. In first person on foot the view
-   now turns only to the sides with them, and up and down with the head.
-5. **First person on the dirt bike.** The rider leans with the bike, so the walker's view stops there; a view fixed to
-   the rider, as the cab's is to the seat, would do.
-6. **The cab view without pressing the game's key.** The mod presses C once after the player gets into a machine,
-   which the product owner finds a bit janky. Something better: the game's own view setting, if it can be found.
-7. **A machine known by its name.** The game's debug dump (F8) lists every machine with its class (`large_loader`,
-   `excavator`, `dirtbike`) and whether the player is seated in it, so both are in its memory. Until then a machine is
-   known by the meshes of its cab.
-8. **Getting in and out of a machine in one clean step.** Now the view goes through several stages, with a pause
-   between each: a large camera move to third person, back to first, the game's third person camera moving while the
-   player gets in, then the cab view, then the eye offset. Wanted: in the right view at the right place at once on
-   getting in, or else one smooth transition. That needs the machine and its seat known sooner: the mod waits 0.6 s
-   before pressing the key for the cab view, 0.1 s for the driver's eyes to settle, and a second before it knows the
-   machine and its offset. The machine's name and seat from the game's memory (item 7) could give all of it at once.
+Sources: the product owner's headset tests, and a first outside tester on 2026-12-18 (a streamer, Agathos_Deimon, with a
+weaker PC, comparing with Laffer's mod in the same places at the same resolution).
 
-Bugs, to fix later:
+### Performance
 
-- **The eye offset does not come back in every machine** (fifth headset test, 2026-12-17). Some cabs gave small keys
-  such as `132 3 0`, `228 228 0` and `456 3 0` next to full ones such as `16062 16062 2190`: their largest meshes are
-  not always among those found, so the key changes between visits. To look at: which meshes such cabs are drawn with,
-  or the machine's name from the game's memory (backlog item 7).
-
-- **Shadows in the headset** (seen in sprint 5, cause not known): they are wrong at some camera angles, when looking at
-  distant trees. The game has three shadow maps, one far away (`farShadow` in its shaders), and draws them for each eye,
-  fitted to a camera that sees more than its own. To find out: a picture of it, and whether both eyes show the same.
-
-Performance. The game writes its own times in its log when it closes (`gpu cost`, `tick cost`), for both eyes together. On
-an RTX 4090 at 2468 x 2740 pixels for each eye, graphics "ultra", on 2026-12-17, typical and slow (5 of 100) frames:
+The game writes its own times in its log when it closes (`gpu cost`, `tick cost`), for both eyes together. On an RTX
+4090 at 2468 x 2740 pixels for each eye, graphics "ultra", on 2026-12-17, typical and slow (5 of 100) frames:
 
 | | Graphics card | of it the scene | shadows | One step of the game's world, 60 a second |
 | --- | --- | --- | --- | --- |
@@ -229,13 +198,89 @@ an RTX 4090 at 2468 x 2740 pixels for each eye, graphics "ultra", on 2026-12-17,
 | Valley, on foot and driving | 6.1 to 10.5 ms, 12.3 | 5.0 to 8.0 ms | 0.3 to 0.7 ms | 2.7 to 4.9 ms, 9.6 |
 
 A frame at 144 Hz has 6.9 ms, at 120 Hz 8.3, at 90 Hz 11.1. So in Valley both the graphics card and the frames with a
-step of the world are over it at 144 Hz, and SteamVR halves the rate. To do, in this order:
+step of the world are over it at 144 Hz, and SteamVR halves the rate.
 
-1. Give the runtime the depth as well, so it can do better when a frame is late.
-2. Leave out the corners that the lenses never show. Put last by the product owner: they differ between headsets, and it
-   relies on each runtime to report them (OpenXR's visibility mask).
+The outside tester, big map, sitting in the excavator, then digging, medium settings, in SteamVR's frame times:
 
-Not worth it:
+| | Graphics card, still | Processor, still | Graphics card, digging | Processor, digging |
+| --- | --- | --- | --- | --- |
+| Laffer's mod | 8.8 to 9.1 ms | 7.2 to 7.4 ms | 10.0 to 10.2 ms | 12.6 to 12.8 ms |
+| Ours | 8.8 to 9.1 ms | 6.8 to 7.0 ms | 8.8 to 9.2 ms | 13.8 to 15 ms |
+
+1. **The view stutters when the cab turns**, more while streaming, hardly at all with Laffer's mod in the same place.
+   Felt in the headset and seen by viewers. To measure first: whether the seat is found a frame late for the view fixed
+   to the cab, or the frame comes late.
+2. **The processor's time while digging**, about 1.5 ms over Laffer's mod, though ours is better sitting still. To look
+   at: what our hook does for every draw (the figure and cab searches), and whether the game does work twice, once for
+   each eye, that it could do once.
+3. **Spikes for 20 to 30 s after a map loads**, on the graphics card and the processor. First: whether the flat game
+   has them too.
+4. Give the runtime the depth as well, so it can do better when a frame is late.
+5. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
+   to report them (OpenXR's visibility mask).
+
+### Stability and compatibility
+
+The mod knows the machine, the seat and the walker at once, every time. Now it guesses them from what the game draws,
+with waits between steps.
+
+1. **A machine known by its name.** The game's debug dump (F8) lists every machine with its class (`large_loader`,
+   `excavator`, `dirtbike`) and whether the player is seated in it, so both are in its memory. Until then a machine is
+   known by the meshes of its cab.
+2. **The eye offset does not come back in every machine** (fifth headset test, 2026-12-17). Some cabs gave small keys
+   such as `132 3 0`, `228 228 0` and `456 3 0` next to full ones such as `16062 16062 2190`: their largest meshes are
+   not always among those found, so the key changes between visits. Item 1 would end it.
+3. **Getting in and out of a machine in one clean step.** Now the view goes through several stages, with a pause
+   between each: a large camera move to third person, back to first, the game's third person camera moving while the
+   player gets in, then the cab view, then the eye offset. Wanted: in the right view at the right place at once on
+   getting in, or else one smooth transition. That needs the machine and its seat known sooner: the mod waits 0.6 s
+   before pressing the key for the cab view, 0.1 s for the driver's eyes to settle, and a second before it knows the
+   machine and its offset.
+4. **The cab view without pressing the game's key.** The mod presses C once after the player gets into a machine,
+   which the product owner finds a bit janky. Something better: the game's own view setting, if it can be found.
+5. **First person on the dirt bike.** The rider leans with the bike, so the walker's view stops there; a view fixed to
+   the rider, as the cab's is to the seat, would do.
+
+### Quality of life
+
+1. **The launcher stays open**, as an option: now it closes as soon as the game starts, so every game needs it opened
+   again. Wanted: it waits, out of the way, and comes back when the game closes.
+2. **Keys chosen in the launcher** for every key of the mod (recenter, horizon, first person, the six eye keys).
+3. **A countdown before recentering**, as an option, as in Laffer's mod: time to sit back and look ahead after pressing
+   the key.
+4. **A download with our own name.** The release zip is called as Laffer's (`DirtTownVR-v0.1.0.zip`); for example
+   `dirt-town-vr-v0.1.0.zip`, as the repository. The product owner agreed with the tester.
+5. **Look up and down with the mouse and the stick in first person**, as an option. In first person on foot the view
+   now turns only to the sides with them, and up and down with the head.
+6. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
+   has a button for it (LB, which its options can make a toggle). To look at first: whether the game's own controls page
+   can swap the two layers, as its settings have a name for each (`loader.orbit` with `pad` and `pad_alt`).
+7. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+   sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
+   machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
+   stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The
+   game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's
+   earlier answer, a view that tilts only when the player does, did not help and is gone.
+
+Watched, not planned: the game once started behind the launcher for the tester, and not the second time.
+
+### Quality
+
+The picture as good as the flat game's, in both eyes. The tester found it sharp, with clean outlines and grade sticks
+that look right: kept as it is.
+
+1. **Shadows in the headset** (seen in sprint 5, cause not known): they are wrong at some camera angles, when looking at
+   distant trees. The game has three shadow maps, one far away (`farShadow` in its shaders), and draws them for each eye,
+   fitted to a camera that sees more than its own. To find out: a picture of it, and whether both eyes show the same.
+2. **Flickering**, foliage first. The tester sees it in the flat game too. To find out: whether the headset makes it
+   worse, and whether the game smooths edges over frames in a way the two eyes break.
+3. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
+   draws them; if not, we draw something we should not.
+
+Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
+One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.
+
+Not worth it, for performance:
 
 - Shadows once for both eyes: at most 0.3 ms.
 - One copy of each eye's picture instead of two: calculated, not measured, 0.1 ms for both eyes on an RTX 4090 and
