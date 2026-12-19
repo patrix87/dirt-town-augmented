@@ -99,7 +99,7 @@ void StereoView::save() {
 // The player's own place for the view in this cab or on foot, kept for the next time.
 void StereoView::moveEyes(double now) {
     constexpr std::string_view kWalker = "walker";
-    const bool inCab = machine_ && seatView_.eyes();
+    const bool inCab = seatView_.eyes().has_value();
     if (!walkView_.walker() && !inCab) {
         return;
     }
@@ -217,9 +217,6 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     if (asking_ || eye_ != nullptr) {
         figures_.constants(floats);
     }
-    if (signing_) {
-        signature_.constants(floats);
-    }
     if (eye_ == nullptr) {
         return data;
     }
@@ -284,16 +281,14 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     }
 }
 
-// The machine is known when two frames give it the same signature, as a mesh may be drawn later than the first frame.
-void StereoView::learnMachine() {
-    const std::optional<CabKey> key = signature_.result();
-    if (!key || key != candidate_) {
-        candidate_ = key;
-        return;
+// The kind of machine the player controls, as its eye offset is kept: "large_loader" for "large_loader_2". When the
+// game's memory cannot be read, one offset for every machine.
+void StereoView::learnMachine(std::string_view name) {
+    constexpr std::string_view kAnyMachine = "machine";
+    const std::string_view kind = name.empty() ? kAnyMachine : gamedata::machineClass(name);
+    if (kind != machineKey_) {
+        machineKey_ = kind;
     }
-    machine_ = key;
-    machineKey_ = keyText(*key);
-    log::info("stereo: the machine's cab is drawn with meshes of {} indices", machineKey_);
 }
 
 // Once, a moment after the view is on the player's figure: how much of the figure was left out, which shows whether
@@ -338,7 +333,7 @@ void StereoView::reportNoWalker(double now) {
 // What stands for the player's head in this frame.
 GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &call) {
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
-    playerMachine_.read(call.world);
+    learnMachine(playerMachine_.read(call.world));
     const bool inMachine = cabView_.update(*call.camera, now);
     gameCamera_ = poseOf(*call.camera);
     role_ = inMachine ? Role::driver : Role::walker;
@@ -350,9 +345,6 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     const GameCamera camera = seatView_.camera(*call.camera, seat, now);
     if (seatView_.isFixed() != viewIsFixed_) {
         viewIsFixed_ = seatView_.isFixed();
-        fixedAt_ = now;
-        machine_.reset();
-        candidate_.reset();
         look_.leave();
         input_.restart();
         log::write(viewIsFixed_ ? "stereo: the view is fixed to the driver's seat"
@@ -469,15 +461,6 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     const EyeCamera eye = eyeCamera(*call.camera, *origin_, view, aspect);
     figures_.started(placeOf(eye.camera), role_, gameCamera_,
                      role_ == Role::walker ? walkView_.walker() : std::optional<Pose>());
-    const std::optional<Pose> &seat = seatView_.seat();
-    // A second after getting into the cab view: in the first frames the machine can still be drawn as from afar, with
-    // fewer and smaller meshes (the same loader gave 456 3 0 then, and 4932 4932 600 later).
-    constexpr double kSettled = 1.0;  // seconds
-    const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
-    signing_ = index == 1 && viewIsFixed_ && !machine_ && seat.has_value() && now - fixedAt_ >= kSettled;
-    if (signing_ && seat) {
-        signature_.begin(*seat, placeOf(eye.camera));
-    }
     target_ = nullptr;
     replacement_.reset();
     pictureScale_ = pictureScale(*call.camera, view);
@@ -485,9 +468,6 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     eye_ = &eye;
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
     eye_ = nullptr;
-    if (std::exchange(signing_, false)) {
-        learnMachine();
-    }
     if (!described_) {
         log::info("stereo: eye {}: {} matrices replaced, outlines {:.1f} pixels wide", index, replacements_,
                   outlineWidth_);

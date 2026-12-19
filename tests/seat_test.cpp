@@ -7,7 +7,6 @@
 #include <numbers>
 #include <optional>
 #include <span>
-#include "stereo/cab_signature.h"
 #include "stereo/figure_finder.h"
 #include "stereo/seat_view.h"
 
@@ -223,51 +222,4 @@ TEST(seat_view_keeps_the_eyes_back_in_a_cab_that_stood_still) {
     view.camera(cameraAt(kParked, {}), std::nullopt, later());
     view.camera(turnedHead, moved, later());  // the machine was driven from outside
     CHECK(!view.eyes());
-}
-
-TEST(cab_is_known_by_the_largest_meshes_that_move_with_the_seat) {
-    constexpr std::uint32_t kShell = 18432;
-    constexpr std::uint32_t kInside = 2106;
-    constexpr std::uint32_t kGlass = 960;
-    constexpr std::uint32_t kTerrain = 90000;
-    constexpr std::uint32_t kLever = 30000;
-    constexpr std::uint32_t kBolt = 36;
-    const Pose seat{.place = kParked, .turn = dtvr::aboutUp(1.0)};
-    const Vector3 eye = seat.place + rotate(seat.turn, kHead);
-    // The game draws relative to the eye: an object with its own axes and place, as floats.
-    constexpr std::size_t kObjectFloats = 60;
-    constexpr std::size_t kModelAt = 16;
-    using Block = std::array<float, kObjectFloats>;
-    const auto object = [&eye](const dtvr::Matrix4 &axes, const Vector3 &place) {
-        Block block{};
-        dtvr::Matrix4 model = axes;
-        const Vector3 relative = place - eye;
-        const std::array<float, 3> narrow{static_cast<float>(relative.x), static_cast<float>(relative.y),
-                                          static_cast<float>(relative.z)};
-        std::ranges::copy(narrow, model.end() - 4);
-        std::ranges::copy(model, block.begin() + kModelAt);
-        return block;
-    };
-    const dtvr::Matrix4 cabAxes = dtvr::rotationMatrix(seat.turn * dtvr::aboutUp(std::numbers::pi / 2.0));
-    const dtvr::Matrix4 leverAxes = dtvr::rotationMatrix(seat.turn * dtvr::aboutRight(0.3));
-    const Vector3 machineOrigin = seat.place + rotate(seat.turn, Vector3{0.0, -1.5, 2.0});
-    dtvr::stereo::CabSignature signature;
-    signature.begin(seat, eye);
-    const auto draw = [&signature](const Block &block, std::uint32_t elements) {
-        signature.objectStarts();
-        signature.constants(block);
-        signature.drawn(elements);
-    };
-    constexpr Vector3 kFarAway{30.0, -2.0, 0.0};
-    draw(object(dtvr::rotationMatrix({}), kParked + kFarAway), kTerrain);
-    draw(object(cabAxes, machineOrigin), kGlass);
-    draw(object(leverAxes, seat.place), kLever);  // turned apart from the seat
-    draw(object(cabAxes, machineOrigin), kShell);
-    draw(object(cabAxes, seat.place), kBolt);
-    draw(object(cabAxes, machineOrigin), kInside);
-    const auto key = signature.result();
-    CHECK(key == (dtvr::stereo::CabKey{kShell, kInside, kGlass}));
-    CHECK(dtvr::stereo::keyText(key.value_or(dtvr::stereo::CabKey{})) == "18432 2106 960");
-    signature.begin(seat, eye);
-    CHECK(!signature.result());
 }

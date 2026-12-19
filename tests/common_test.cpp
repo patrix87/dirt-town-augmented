@@ -77,8 +77,8 @@ TEST(frame_times_tell_where_the_time_goes) {
 }
 
 TEST(view_is_moved_in_each_cab_apart) {
-    constexpr std::string_view kLoader = "18432 2106 960";
-    constexpr std::string_view kExcavator = "9120 4410 300";
+    constexpr std::string_view kLoader = "large_loader";
+    constexpr std::string_view kExcavator = "excavator";
     constexpr dtvr::Vector3 kMoved{0.05, 0.0, -0.1};
     dtvr::Settings settings;
     settings.eyes.set(kLoader, kMoved);
@@ -91,6 +91,7 @@ TEST(view_is_moved_in_each_cab_apart) {
     settings.eyes.set("walker", {});
     CHECK(settings.eyes.text().empty());  // back at the driver's eyes
     // An older version's lines, a key that is no key, and an offset that is no place in a cab.
-    const std::string kOthers = "eyes 0.000 1.097 0.039 = 0 0.1 0\neyes A = 1 2 3\neyes 1 2 = 0 99 0\n";
+    const std::string kOthers =
+        "eyes 0.000 1.097 0.039 = 0 0.1 0\neyes 4932 4932 600 = 0 0.1 0\neyes A = 1 2 3\neyes walker = 0 99 0\n";
     CHECK(dtvr::parseSettings(kOthers).eyes.text().empty());
 }

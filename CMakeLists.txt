@@ -60,8 +60,6 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/look_input.cpp"
     "${SRC}/stereo/look_around.h"
     "${SRC}/stereo/look_around.cpp"
-    "${SRC}/stereo/cab_signature.h"
-    "${SRC}/stereo/cab_signature.cpp"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)

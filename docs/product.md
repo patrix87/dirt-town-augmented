@@ -190,7 +190,8 @@ player controls, its index and the machine list; a walker is a machine to the ga
 in a table for each build; they moved in the staging build, so the mod finds them in that check's code instead. Each
 machine has its name at +8 (letters) and +16 (count), as the game's F8 dump reads it: `large_loader_2`, `walker`.
 
-Steps: [x] the player's machine read from the game's world and logged, [ ] the eye offset kept by the kind of machine,
+Steps: [x] the player's machine read from the game's world and logged, [x] the eye offset kept by the kind of machine (the
+cab signature gone, and the offsets kept by it until now),
 [ ] on foot and in a machine from the name, [ ] headset test.
 
 ## Product Backlog

@@ -89,11 +89,12 @@ each part is built:
     (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod. The large loader's half
     turn to the side is in the game's code and stays, but the view does not follow it.
   - *The player* can move the view from there with the six keys above the arrows, and put it back by holding F5
-    (`src/stereo/eye_mover.cpp`). It is kept for each machine (`src/common/eye_offsets.h`), known by the meshes its cab
-    is drawn with: the three largest that keep their place and turn to the seat, in the right eye's picture a second
-    after getting into the cab view, the same in two frames (`src/stereo/cab_signature.cpp`). They do not depend on the
-    driver's head, whose place had been 1.8 cm apart in the same loader. In the first frames the machine can still be
-    drawn as from afar: the same loader gave 456 3 0 then, and 4932 4932 600 later. The log names them on getting in.
+    (`src/stereo/eye_mover.cpp`). It is kept for each kind of machine (`src/common/eye_offsets.h`), known by the name
+    of the machine the player controls in the game's world (`src/gamedata/player_machine.cpp`): `large_loader_2` is a
+    `large_loader`, as the game's F8 dump says. The game's own check whether the player walks reads that from the world
+    the renderer is given; the mod finds that check in the game's code (`src/gamedata/player_places.cpp`), so the places
+    may move with an update. The log names the machine on getting in. An earlier key, the largest meshes of the cab
+    seen from the seat, changed between visits to the same machine.
   - *The driver* is not drawn for the eyes, as an option: the game's draw calls between the constants of that figure and
     those of the next object are left out, in images of the scene's size only. So it keeps its shadow, and is in the
     mirrors. An object in the very place of the figure is part of it, as the game gives the joints with the first part
@@ -194,7 +195,6 @@ each part is built:
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/eye_offsets.h` | how far the player has moved the view in each machine's cab (unit tested) |
-| `src/stereo/cab_signature.h`, `src/stereo/cab_signature.cpp` | which machine the player sits in, by the largest meshes that move with the seat (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, summed up for the log (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |

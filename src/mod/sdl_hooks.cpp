@@ -218,35 +218,34 @@ SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const
     return state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
 }
 
-// Whether to leave out what the game draws now: it is only asked where the seat is, or it draws the driver. elements:
-// the indices or vertices it draws with, 0 when the call does not say.
-bool leavesOut(Uint32 elements) {
+// Whether to leave out what the game draws now: it is only asked where the seat is, or it draws the driver.
+bool leavesOut() {
     stereo::StereoView *view = activeView();
-    return view != nullptr && view->drawCall(elements);
+    return view != nullptr && view->drawCall();
 }
 
 void SDLCALL draw(SDL_GPURenderPass *pass, Uint32 vertices, Uint32 instances, Uint32 firstVertex,
                   Uint32 firstInstance) {
-    if (!leavesOut(vertices)) {
+    if (!leavesOut()) {
         state().sdl.SDL_DrawGPUPrimitives(pass, vertices, instances, firstVertex, firstInstance);
     }
 }
 
 void SDLCALL drawIndexed(SDL_GPURenderPass *pass, Uint32 indices, Uint32 instances, Uint32 firstIndex,
                          Sint32 vertexOffset, Uint32 firstInstance) {
-    if (!leavesOut(indices)) {
+    if (!leavesOut()) {
         state().sdl.SDL_DrawGPUIndexedPrimitives(pass, indices, instances, firstIndex, vertexOffset, firstInstance);
     }
 }
 
 void SDLCALL drawIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32 offset, Uint32 count) {
-    if (!leavesOut(0)) {
+    if (!leavesOut()) {
         state().sdl.SDL_DrawGPUPrimitivesIndirect(pass, buffer, offset, count);
     }
 }
 
 void SDLCALL drawIndexedIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32 offset, Uint32 count) {
-    if (!leavesOut(0)) {
+    if (!leavesOut()) {
         state().sdl.SDL_DrawGPUIndexedPrimitivesIndirect(pass, buffer, offset, count);
     }
 }
