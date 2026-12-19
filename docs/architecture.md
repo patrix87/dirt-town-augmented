@@ -72,8 +72,9 @@ each part is built:
     another order. If it finds nothing, it goes on asking the renderer. No address is built in, only that the turn is 64
     bytes before the place. Working the place out from the frames before was tried: the game's frames are not evenly
     long, and the cab jittered.
-  - *The view* (`src/stereo/seat_view.cpp`) takes its height above the seat from the driver just after getting in, as it
-    differs between machines, and keeps it.
+  - *The view* (`src/stereo/seat_view.cpp`) takes its height above the seat from the driver in the first 0.1 s after
+    getting in, as it differs between machines, and keeps it. The mod remembers it for each kind of machine while the
+    game runs, so the next time in that kind the view is in its place from the first frame, the player's offset too.
   - *Looking around* with the mouse, the gamepad or the arrow keys turns the view in its place
     (`src/stereo/look_around.cpp`), as an option. It turns as far as the game turns its own camera against the seat, so
     the game's sensitivity, inverted axes and limits count; but only while the player does it, and only in the direction

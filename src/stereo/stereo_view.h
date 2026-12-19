@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
+#include <vector>
 #include <d3d12.h>
 #include "common/frame_times.h"
 #include "common/settings.h"
@@ -127,6 +129,8 @@ class StereoView {
     void handleKeys(const xr::EyeViews &views);
     GameCamera steadyCamera(RenderFunction original, const RenderCall &call);
     void learnMachine(std::string_view name);
+    std::optional<Vector3> driverEyes() const;
+    void rememberDriverEyes();
     GameCamera cabCamera(const GameCamera &game, const GameCamera &seat, double now);
     GameCamera outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now);
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
@@ -175,6 +179,13 @@ class StereoView {
     bool onFoot_ = false;     // by the game's memory
     bool seated_ = false;     // in a machine, by the game's memory
     bool hasCab_ = false;     // and that machine has a cab view
+
+    struct DriverEyes {
+        std::string kind;
+        Vector3 eyes;  // in the seat's axes, metres
+    };
+
+    std::vector<DriverEyes> driverEyes_;  // for each kind of machine the player was in
 
     FrameTimes times_;
 

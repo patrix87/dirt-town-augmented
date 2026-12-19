@@ -165,7 +165,7 @@ TEST(seat_view_stays_above_the_seat) {
         const Vector3 head = i < kLooksAround ? kHead : kHeadAside;
         const Rotation look = dtvr::aboutUp(i < kLooksAround ? 0.0 : 2.0);
         const GameCamera shown =
-            view.camera(cameraAt(seat.place + rotate(seat.turn, head), seat.turn * look), seat, time);
+            view.camera(cameraAt(seat.place + rotate(seat.turn, head), seat.turn * look), seat, std::nullopt, time);
         CHECK(view.isFixed());
         CHECK_NEAR(distance(placeOf(shown), seat.place + rotate(seat.turn, kHead)), 0.0, kTolerance);
         CHECK_NEAR(angleBetween(turnOf(shown), seat.turn), 0.0, kTolerance);
@@ -177,49 +177,45 @@ TEST(seat_view_is_moved_in_the_axes_of_the_seat) {
     const Pose seat{.place = kParked, .turn = dtvr::aboutUp(1.0)};
     const GameCamera game = cameraAt(seat.place + rotate(seat.turn, kHead), seat.turn);
     SeatView view;
-    view.camera(game, seat, 0.0);
+    view.camera(game, seat, std::nullopt, 0.0);
     CHECK(!view.eyes());
-    view.camera(game, seat, 1.0);
+    view.camera(game, seat, std::nullopt, 1.0);
     CHECK(view.eyes().has_value());
     view.setOffset(kOffset);
     const Vector3 moved = seat.place + rotate(seat.turn, kHead + kOffset);
-    CHECK_NEAR(distance(placeOf(view.camera(game, seat, 1.0)), moved), 0.0, kTolerance);
+    CHECK_NEAR(distance(placeOf(view.camera(game, seat, std::nullopt, 1.0)), moved), 0.0, kTolerance);
 }
 
 TEST(seat_view_waits_for_the_head_to_settle) {
     constexpr double kSoon = 0.05;  // seconds
     const Pose seat{.place = kParked, .turn = {}};
     SeatView view;
-    view.camera(cameraAt(kParked + kHeadAtFirst, {}), seat, 0.0);
-    view.camera(cameraAt(kParked + kHead, {}), seat, kSoon);
-    const GameCamera shown = view.camera(cameraAt(kParked + kHeadAside, {}), seat, 1.0);
+    view.camera(cameraAt(kParked + kHeadAtFirst, {}), seat, std::nullopt, 0.0);
+    view.camera(cameraAt(kParked + kHead, {}), seat, std::nullopt, kSoon);
+    const GameCamera shown = view.camera(cameraAt(kParked + kHeadAside, {}), seat, std::nullopt, 1.0);
     CHECK_NEAR(distance(placeOf(shown), kParked + kHead), 0.0, kTolerance);
 }
 
 TEST(seat_view_is_the_game_camera_without_a_seat) {
     const GameCamera game = cameraAt(kParked, dtvr::aboutUp(1.0));
     SeatView view;
-    view.camera(game, Pose{.place = kParked - kHead, .turn = {}}, 0.0);
-    const GameCamera shown = view.camera(game, std::nullopt, 1.0);
+    view.camera(game, Pose{.place = kParked - kHead, .turn = {}}, std::nullopt, 0.0);
+    const GameCamera shown = view.camera(game, std::nullopt, std::nullopt, 1.0);
     CHECK(!view.isFixed());
     CHECK(shown.position == game.position && shown.yaw == game.yaw);
 }
 
-TEST(seat_view_keeps_the_eyes_back_in_a_cab_that_stood_still) {
+TEST(seat_view_starts_at_the_eyes_known_for_the_machine) {
+    constexpr Vector3 kOffset{0.0, 0.1, -0.05};
     const Pose seat{.place = kParked, .turn = dtvr::aboutUp(1.0)};
-    const Pose moved{.place = kParked + Vector3{0.0, 0.0, 1.0}, .turn = seat.turn};
-    SeatView view;
-    double time = 0.0;  // seconds, one a step
-    const auto later = [&time] {
-        return time += 1.0;
-    };
-    view.camera(cameraAt(seat.place + rotate(seat.turn, kHead), seat.turn), seat, later());
-    view.camera(cameraAt(seat.place + rotate(seat.turn, kHead), seat.turn), seat, later());
-    view.camera(cameraAt(kParked, {}), std::nullopt, later());  // a look from outside
     const GameCamera turnedHead = cameraAt(seat.place + rotate(seat.turn, kHeadAside), seat.turn);
-    view.camera(turnedHead, seat, later());
+    SeatView view;
+    view.setOffset(kOffset);  // before the first frame at the seat
+    const GameCamera shown = view.camera(turnedHead, seat, kHead, 0.0);
     CHECK(view.eyes() && distance(*view.eyes(), kHead) < kTolerance);
-    view.camera(cameraAt(kParked, {}), std::nullopt, later());
-    view.camera(turnedHead, moved, later());  // the machine was driven from outside
-    CHECK(!view.eyes());
+    CHECK_NEAR(distance(placeOf(shown), seat.place + rotate(seat.turn, kHead + kOffset)), 0.0, kTolerance);
+    view.camera(cameraAt(kParked, {}), std::nullopt, std::nullopt, 1.0);  // got out
+    const GameCamera again = view.camera(turnedHead, seat, std::nullopt, 2.0);
+    CHECK(!view.eyes());  // a kind of machine not known: the eyes settle first, the offset is there already
+    CHECK_NEAR(distance(placeOf(again), seat.place + rotate(seat.turn, kHeadAside + kOffset)), 0.0, kTolerance);
 }

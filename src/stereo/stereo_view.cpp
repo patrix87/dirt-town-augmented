@@ -99,7 +99,8 @@ void StereoView::save() {
 // The player's own place for the view in this cab or on foot, kept for the next time.
 void StereoView::moveEyes(double now) {
     constexpr std::string_view kWalker = "walker";
-    const bool inCab = seatView_.eyes().has_value();
+    // Seated by the game's memory, the offset is there from the first frame at the seat.
+    const bool inCab = seated_ || seatView_.eyes().has_value();
     if (!walkView_.walker() && !inCab) {
         return;
     }
@@ -296,6 +297,21 @@ void StereoView::learnMachine(std::string_view name) {
     hasCab_ = seated_ && kind != kDirtBike;
 }
 
+// Where the driver's eyes were found in this kind of machine before, in the seat's axes.
+std::optional<Vector3> StereoView::driverEyes() const {
+    const auto found = std::ranges::find(driverEyes_, machineKey_, &DriverEyes::kind);
+    return seated_ && found != driverEyes_.end() ? std::optional(found->eyes) : std::nullopt;
+}
+
+// Once they have settled in a kind of machine, for the next time in this game.
+void StereoView::rememberDriverEyes() {
+    const std::optional<Vector3> eyes = seatView_.eyes();
+    if (seated_ && eyes && !driverEyes()) {
+        driverEyes_.push_back({.kind = machineKey_, .eyes = *eyes});
+        log::info("stereo: the driver's eyes in a {} are {:.2f} m above the seat", machineKey_, eyes->y);
+    }
+}
+
 // Once, a moment after the view is on the player's figure: how much of the figure was left out, which shows whether
 // hiding it works in this game.
 void StereoView::reportHidden(double now) {
@@ -348,7 +364,8 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     }
     moveEyes(now);
     const std::optional<Pose> seat = inMachine ? figureNow(original, call, Role::driver, now) : std::nullopt;
-    const GameCamera camera = seatView_.camera(*call.camera, seat, now);
+    const GameCamera camera = seatView_.camera(*call.camera, seat, driverEyes(), now);
+    rememberDriverEyes();
     if (seatView_.isFixed() != viewIsFixed_) {
         viewIsFixed_ = seatView_.isFixed();
         look_.leave();
