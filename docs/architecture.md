@@ -115,10 +115,11 @@ each part is built:
   is not drawn for the eyes. The game's camera behind a machine is the walker's, so a driver is told apart by its lean:
   in the headset tests the walker leaned 0.0000 degrees, a parked loader's driver 0.26, 9 to 13 m ahead, and the rider
   of the dirt bike 0.14 and more, so first person stops on the bike. Until it is found, the log says every 10 seconds
-  what the search saw. When the walker is gone and the nearest figure is more than 7 m ahead, or the camera is in a cab,
-  for 0.6 seconds without the seat at the camera, the player has got into a machine and the view is behind it
-  (`src/stereo/cab_entry.cpp`): the mod then presses the game's key to change the view, C, once. Behind a machine the
-  renderer is asked for the seat four times a second, not each frame.
+  what the search saw. Whether the player walks or sits in a machine is read from the game's world
+  (`src/gamedata/player_machine.cpp`); seated, the walker is not looked for. When the player sits in a machine with a
+  cab, not the dirt bike, and the camera is not in its cab for 0.6 seconds (`src/stereo/cab_entry.cpp`), the mod
+  presses the game's key to change the view, C, once. Behind a machine the renderer is asked for the seat four times a
+  second, not each frame.
 - **In third person** the view is the game's camera.
 - **Level horizon:** an option; the camera loses its roll before the eyes are placed, and the view fixed to the seat its
   pitch too (`src/stereo/steady_camera.cpp`). A machine is told by the camera's near distance, and its cab view by the

@@ -285,10 +285,14 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
 // game's memory cannot be read, one offset for every machine.
 void StereoView::learnMachine(std::string_view name) {
     constexpr std::string_view kAnyMachine = "machine";
+    constexpr std::string_view kWalker = "walker";
+    constexpr std::string_view kDirtBike = "dirtbike";  // no cab view: its rider leans with it (backlog)
     const std::string_view kind = name.empty() ? kAnyMachine : gamedata::machineClass(name);
     if (kind != machineKey_) {
         machineKey_ = kind;
     }
+    seated_ = !name.empty() && kind != kWalker;
+    hasCab_ = seated_ && kind != kDirtBike;
 }
 
 // Once, a moment after the view is on the player's figure: how much of the figure was left out, which shows whether
@@ -376,11 +380,11 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     viewKey_.update(now);
     const bool walked = walkView_.walker().has_value();
     // Not from a menu: the main menu has figures too. A menu during the walk changes nothing.
-    const bool looks = settings_.firstPerson && !inMachine && (walked || inPlay());
+    const bool looks = settings_.firstPerson && !inMachine && !seated_ && (walked || inPlay());
     const GameCamera eyes =
         walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt);
     const bool walks = walkView_.walker().has_value();
-    if (settings_.firstPerson && !inMachine && !walks) {
+    if (settings_.firstPerson && !inMachine && !seated_ && !walks) {
         reportNoWalker(now);
     }
     if (walks != walked) {
@@ -391,7 +395,7 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
                       chest.aside);
         }
     }
-    const bool behindMachine = !walks && machineAhead_;
+    const bool behindMachine = hasCab_ && !inMachine;
     if (settings_.firstPerson && cabEntry_.update(walks, inMachine || behindMachine, viewIsFixed_, now) && inPlay()) {
         log::write("stereo: the player got into a machine; the mod changes to the cab view");
         viewKey_.press(settings_.viewKey, now);
@@ -441,12 +445,6 @@ std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderC
         constexpr double kAgain = 0.25;  // seconds
         askAgainAt_ = now + kAgain;
         walkerSearch_ = figures_.search();
-    }
-    if (role == Role::walker) {
-        // Behind a machine its driver is the nearest figure, 9 to 13 m ahead; the dirt bike's rider is 5.5 m ahead.
-        constexpr double kMachineAhead = 7.0;  // metres
-        const std::optional<ChestOffset> &nearest = figures_.search().nearest;
-        machineAhead_ = !figures_.found() && nearest && nearest->along > kMachineAhead;
     }
     return figures_.found();
 }

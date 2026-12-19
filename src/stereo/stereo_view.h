@@ -165,7 +165,6 @@ class StereoView {
     CabEntry cabEntry_;
     KeyPress viewKey_;
     double askAgainAt_ = 0.0;     // the renderer for the walker, seconds
-    bool machineAhead_ = false;   // no walker, and the nearest figure is as far as a machine's driver
     FigureSearch walkerSearch_;   // the last time the renderer was asked for the walker, in vain
     double noWalkerLogAt_ = 0.0;  // seconds
     LookInput input_;
@@ -173,6 +172,8 @@ class StereoView {
     FigureFinder figures_;
     gamedata::PlayerMachine playerMachine_;
     std::string machineKey_;  // the kind of machine the player controls, from its name; the eye offset's key
+    bool seated_ = false;     // in a machine, by the game's memory; not on foot
+    bool hasCab_ = false;     // and that machine has a cab view
 
     FrameTimes times_;
 

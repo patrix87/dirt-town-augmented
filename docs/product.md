@@ -192,7 +192,8 @@ machine has its name at +8 (letters) and +16 (count), as the game's F8 dump read
 
 Steps: [x] the player's machine read from the game's world and logged, [x] the eye offset kept by the kind of machine (the
 cab signature gone, and the offsets kept by it until now),
-[ ] on foot and in a machine from the name, [ ] headset test.
+[x] on foot and in a machine from the name (no more guess by the
+nearest figure; seated, no search for the walker), [ ] headset test.
 
 ## Product Backlog
 
