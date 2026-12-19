@@ -4,8 +4,9 @@
 namespace dtvr::stereo {
 
 bool CabEntry::update(bool walks, bool inMachine, bool atSeat, double now) {
-    // Seconds in the machine without the seat: the seat is found in a frame or two when the game is in the cab view.
-    constexpr double kSurely = 0.6;
+    // Seconds seated without the game's cab camera: when the game was in its cab view already, that camera came within
+    // 8 ms of the game's memory saying the player is seated (headset test of 2026-12-19, at 72 frames a second).
+    constexpr double kSurely = 0.1;
     if (walks) {
         walkedAt_ = now;
     }

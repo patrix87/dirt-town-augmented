@@ -190,10 +190,12 @@ player controls, its index and the machine list; a walker is a machine to the ga
 in a table for each build; they moved in the staging build, so the mod finds them in that check's code instead. Each
 machine has its name at +8 (letters) and +16 (count), as the game's F8 dump reads it: `large_loader_2`, `walker`.
 
-Steps: [x] the player's machine read from the game's world and logged, [x] the eye offset kept by the kind of machine (the
-cab signature gone, and the offsets kept by it until now),
-[x] on foot and in a machine from the name (no more guess by the
-nearest figure; seated, no search for the walker), [ ] headset test.
+Steps: [x] the player's machine read from the game's world and logged, [x] the eye offset kept by the kind of machine
+(the cab signature gone, and the offsets kept by it until now), [x] on foot and in a machine from the name (no more
+guess by the nearest figure; seated, no search for the walker), [x] headset test: every machine named, offsets back most
+of the time; getting out showed third person for 0.3 s, and the offset came in as a step, [x] first person at once on
+getting out, [x] the view and offset in place from the first frame at the seat, [x] the cab view asked after 0.1 s
+instead of 0.6, [ ] headset test.
 
 ## Product Backlog
 
