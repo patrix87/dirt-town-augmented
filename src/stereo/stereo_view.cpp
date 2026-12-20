@@ -106,7 +106,9 @@ void StereoView::moveEyes(double now) {
     }
     const std::string_view key = walkView_.walker() ? kWalker : std::string_view(machineKey_);
     Vector3 offset = settings_.eyes.at(key);
-    const EyeMover::Change change = eyeMover_.move(offset, now);
+    // Moved only where the player sees from the eyes: behind a machine the keys would move a view not shown.
+    const bool fromEyes = walkView_.walker().has_value() || viewIsFixed_;
+    const EyeMover::Change change = fromEyes ? eyeMover_.move(offset, now) : EyeMover::Change::none;
     if (change != EyeMover::Change::none) {
         settings_.eyes.set(key, offset);
     }

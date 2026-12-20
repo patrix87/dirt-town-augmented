@@ -32,7 +32,7 @@ In the headset:
   the launcher: at 70 % the graphics card draws 70 % of the pixels. It works with every headset.
 - The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
   the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each kind of machine
-  keeps its own place.
+  keeps its own place. In third person they do nothing.
 - The view does not follow the bucket: the launcher switches off the game's options for it ("Cab follows the bucket"
   and "Chase follows the bucket") each time it starts the game.
 
