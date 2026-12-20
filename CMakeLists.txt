@@ -281,7 +281,7 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher>")
 endif()
 
-# The release layout, the one place it is defined: cmake --install build --config Release --prefix dist/DirtTownVR
+# The release layout, the one place it is defined: cmake --install build --config Release --prefix dist/dirt-town-vr
 # gives the folder that CI uploads and a release zips.
 if(WIN32)
     install(FILES "$<TARGET_FILE:dtvr_launcher>" "${SDL3_DLL}" DESTINATION .)

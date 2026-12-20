@@ -46,12 +46,12 @@ jobs:
         run: python tools/smoke_test.py build/Release/mod
 
       - name: Release layout
-        run: cmake --install build --config Release --prefix dist/DirtTownVR
+        run: cmake --install build --config Release --prefix dist/dirt-town-vr
 
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: DirtTownVR-${{ env.VERSION }}-${{ github.sha }}
+          name: dirt-town-vr-${{ env.VERSION }}-${{ github.sha }}
           path: dist/
           if-no-files-found: error
 

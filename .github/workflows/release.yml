@@ -103,7 +103,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: DirtTownVR-${{ needs.plan.outputs.version }}-${{ github.sha }}
+          name: dirt-town-vr-${{ needs.plan.outputs.version }}-${{ github.sha }}
           path: dist
 
       - uses: actions/download-artifact@v8
@@ -111,13 +111,13 @@ jobs:
           name: release-notes
 
       - name: Package
-        run: cd dist && zip -r "../DirtTownVR-v$VERSION.zip" DirtTownVR
+        run: cd dist && zip -r "../dirt-town-vr-v$VERSION.zip" dirt-town-vr
 
       - name: Tag and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ inputs.prerelease && 'beta' || '' }}
         run: |
-          gh release create "v$VERSION" "DirtTownVR-v$VERSION.zip" --repo "$GITHUB_REPOSITORY" \
+          gh release create "v$VERSION" "dirt-town-vr-v$VERSION.zip" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Dirt Town VR v$VERSION${PRERELEASE:+ $PRERELEASE}" --notes-file notes.md \
             ${PRERELEASE:+--prerelease}

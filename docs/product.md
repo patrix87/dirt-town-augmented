@@ -272,23 +272,21 @@ still found from what the game draws first.
 2. **Keys chosen in the launcher** for every key of the mod (recenter, horizon, first person, the six eye keys).
 3. **A countdown before recentering**, as an option, as in Laffer's mod: time to sit back and look ahead after pressing
    the key.
-4. **A download with our own name.** The release zip is called as Laffer's (`DirtTownVR-v0.1.0.zip`); for example
-   `dirt-town-vr-v0.1.0.zip`, as the repository. The product owner agreed with the tester.
-5. **A better first person on foot:** the view tilts up and down with the mouse and the stick, as an option (it now
+4. **A better first person on foot:** the view tilts up and down with the mouse and the stick, as an option (it now
    turns only to the sides with them, and up and down with the head), and the tools point where the player looks
    (product owner, 2026-12-19). DirtTownVR tried aiming where the player looks and removed it (`docs/upstream.md`):
    read why first.
-6. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
+5. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
    has a button for it (LB, which its options can make a toggle). To look at first: whether the game's own controls page
    can swap the two layers, as its settings have a name for each (`loader.orbit` with `pad` and `pad_alt`).
-7. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+6. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
    stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The
    game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's
    earlier answer, a view that tilts only when the player does, did not help and is gone.
 
-8. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
+7. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
    rider's seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product

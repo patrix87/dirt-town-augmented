@@ -40,7 +40,7 @@ ctest --test-dir build -C Release --output-on-failure
 Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with
 SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash). The launcher's window is also drawn into
 `build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it.
-`cmake --install build --config Release --prefix dist/DirtTownVR` gives the release layout, defined once by the install
+`cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the install
 rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
 code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
