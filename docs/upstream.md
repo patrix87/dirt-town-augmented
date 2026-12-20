@@ -16,8 +16,36 @@ Read what is new, note what matters to us below, and update this table.
 
 | Mod | Reviewed up to |
 | --- | --- |
-| [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer | `2667499` (v1.0.23, 2026-12-16) |
-| [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by ecke101 | `5804c88` (1.6.0, 2026-12-15) |
+| [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer | `c94b53b` (v1.1.5, 2026-12-19) |
+| [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by ecke101 | `d12d481` (1.7.1, 2026-12-18) |
+
+## The game's memory
+
+- dirttown-vr-mod reads the game's world through a table for each build (`vr/game_builds.cpp`): the player's machine,
+  loaders, dozers, the equipped tool (world `+0xa58` in 27366926), and on a dozer its grade hold and tilt lock. It
+  calls the game's own functions too: whether the player walks, find the loader or dozer, select a tool. Its functions
+  are known by size and hash with their addresses blanked, which needs a new table after each game update (a script
+  of its own prepares one); ours are found by the shape of their code. Our notes: `docs/game-memory.md`.
+- dirttown-vr-mod knows a menu from play by Dear ImGui's `WantCaptureMouse` and `WantCaptureKeyboard`, and by the
+  pause menu's flag in the play screen's code; both mods tell the cab view from the chase view by the camera's near
+  distance, as we do. Neither reads the game's view mode.
+- DirtTownVR follows the game's run log (its path is in `%APPDATA%\Dirt Town\dirttown.log`) to know when a site is
+  loading (`site '...' loaded in`), and which tool is in hand.
+
+## Performance
+
+- DirtTownVR v1.0.35 (`4956d43`) removed a hitch every 3.3 s: a summary written every 300th frame. v1.0.36 (`9f25e14`)
+  removed GPU waits of about 5 ms a frame with more command allocators (3 to 16) and upload buffers (1 to 3). v1.0.32
+  copies from write-combined memory with streaming loads. Worth checking for the stutter items.
+- DirtTownVR v1.0.34 has its own horizontal and vertical field of view; a narrower one also renders fewer pixels.
+
+## Quality of life
+
+- DirtTownVR v1.1.3 to v1.1.5: cab body sway, "stay level on slopes", the cockpit always locked to the seat, a
+  launcher that updates itself with signed updates, French, German, Spanish and Italian.
+- dirttown-vr-mod 1.7.0 to 1.7.1: works with the Dirt Town Mod Loader's patched play screen (`mod_loader.hpp`), blocks
+  play controls while a menu has the input, reconnects OpenXR after an interrupted frame, supports staging build
+  27489676.
 
 ## Monitor
 
