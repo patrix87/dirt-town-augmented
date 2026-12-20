@@ -35,10 +35,11 @@ each part is built:
      The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
      smaller in the eye's wide view, and then to a third: the game's outline shader draws four lines beside things that
      are thin for that width, such as distant pickets, instead of an outline around them.
-  3. *The picture:* the last 8-bit image the renderer drew into is copied for the right eye, with SDL's own functions, in
-     the game's commands. The left eye is drawn last and the game draws nothing more into that image, so it is taken
-     from there as it is, when SDL leaves it in the state the copy needs (one copy of the full size less a frame).
-     Once the game has submitted its commands, both are copied into the images of the OpenXR runtime.
+  3. *The picture:* the last 8-bit image the renderer drew into is copied for each eye, with SDL's own functions, in the
+     game's commands, right after that eye is drawn. Once the game has submitted them, both are copied into the images of
+     the OpenXR runtime. The left eye cannot be taken from the game's image later instead: the game still works on that
+     image after its renderer returns (its FXAA, from the Medium settings), which then showed in one eye only (outside
+     tester, v0.2.0: distant poles and outlines flickering as if drawn in one eye).
   4. *The size:* the game sets the size of its scene with another function, which the renderer's caller calls just
      before it, every frame. It is found like the renderer: the functions called there are watched for 30 frames, and
      the one given the same renderer and a size of the window's shape is it. That is done in the main menu, also while

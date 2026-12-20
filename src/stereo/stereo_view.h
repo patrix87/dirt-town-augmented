@@ -215,9 +215,6 @@ class StereoView {
     std::array<float, kViewBlockFloats> replaced_{};  // constants with the eye's view
 
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
-    // The left eye's picture where the headset takes it from: the game's own image, as the left eye is drawn last,
-    // or a copy where that image is not in the state the headset copy expects.
-    SDL_GPUTexture *leftImage_ = nullptr;
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
 
     double pictureScale_ = 1.0;     // of the eye being drawn
