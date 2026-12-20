@@ -3,7 +3,7 @@
 A VR mod for **Dirt Town**: install it in one step and play the whole game in VR, on foot, in every machine and in the
 menus, with any PC VR headset that has an OpenXR runtime (SteamVR, Meta Quest Link, Virtual Desktop, Pimax, WMR).
 
-**Status: in development, not playable yet.** The plan and the order of the work are in `docs/product.md`. Releases,
+**Status: beta, playable; in development.** The plan and the order of the work are in `docs/product.md`. Releases,
 with what changed in each, are on the [releases page](https://github.com/patrix87/dirt-town-vr/releases).
 
 ## Using it
@@ -20,8 +20,9 @@ In the headset:
 
 - **F5** recenters the view.
 - **F7** switches between first and third person on foot. In first person, getting into a machine takes you to its cab
-  view: the mod presses the game's key to change the view for you. If you gave that key another letter in the game, set
-  it as `view_key` in `DirtTownVR.ini`, beside the mod.
+  view: the mod sets the game's view for you, whatever key changes it. Only if a game update stops that, the log says
+  so and the mod presses the game's key instead: if you gave that key another letter, set it as `view_key` in
+  `DirtTownVR.ini`, beside the mod.
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
   right stick if you like, as fast as the game's own settings say; F5 or the left stick's button looks ahead again. The
@@ -31,15 +32,21 @@ In the headset:
 - The picture has the resolution your VR software asks for. If the game does not run smoothly, lower the resolution in
   the launcher: at 70 % the graphics card draws 70 % of the pixels. It works with every headset.
 - The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
-  the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each machine keeps its
-  own place.
+  the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each kind of machine
+  keeps its own place. In third person they do nothing.
 - The view does not follow the bucket: the launcher switches off the game's options for it ("Cab follows the bucket"
   and "Chase follows the bucket") each time it starts the game.
 
 The launcher has the settings: first person, the level horizon, whether the mouse and the gamepad turn the view in a
 cab, whether the driver's seat bounces, whether the driver is hidden in the cab, and the resolution. To update, unzip
 the new version over the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game
-runs without the mod.
+runs without the mod. To report a problem, set `debug = on` in `DirtTownVR.ini`: the log, `DirtTownVR.log` beside the
+mod, then also tells where each frame's time goes and what the mod's searches saw.
+
+## Known issues
+
+- Shadows flicker at some camera angles. The game does it without the mod too, so the mod cannot fix it.
+- Trees far away shimmer: the game smooths no edges, which shows more in a headset.
 
 ## Acknowledgements
 

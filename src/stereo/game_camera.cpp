@@ -144,11 +144,22 @@ bool ViewReplacement::isDerived(std::span<const float> matrix) const {
 }
 
 std::size_t ViewReplacement::apply(std::span<float> block) const {
+    return apply(block, block);
+}
+
+std::size_t ViewReplacement::apply(std::span<const float> block, std::span<float> out) const {
+    // Read in block, written in out: the matrices replaced do not overlap the ones read after them (kViewAt is past a
+    // matrix), so reading the game's block is the same as reading the copy.
     const auto holds = [block](std::size_t place, const Matrix4 &matrix) {
         return place + kMatrixFloats <= block.size() && std::ranges::equal(block.subspan(place, kMatrixFloats), matrix);
     };
-    const auto put = [block](std::size_t place, const Matrix4 &matrix) {
-        std::ranges::copy(matrix, block.subspan(place).begin());
+    bool copied = out.data() == block.data();
+    const auto put = [block, out, &copied](std::size_t place, const Matrix4 &matrix) {
+        if (!copied) {
+            std::ranges::copy(block, out.begin());
+            copied = true;
+        }
+        std::ranges::copy(matrix, out.subspan(place).begin());
     };
     std::size_t replaced = 0;
     std::size_t place = 0;
@@ -174,9 +185,13 @@ std::size_t ViewReplacement::apply(std::span<float> block) const {
 }
 
 std::size_t ViewReplacement::applyForPixels(std::span<float> block) const {
-    const std::size_t replaced = apply(block);
+    return applyForPixels(block, block);
+}
+
+std::size_t ViewReplacement::applyForPixels(std::span<const float> block, std::span<float> out) const {
+    const std::size_t replaced = apply(block, out);
     if (replaced != 0 && block.size() == kViewBlockFloats) {
-        std::ranges::copy(from_.viewProjection, block.begin());
+        std::ranges::copy(from_.viewProjection, out.begin());
     }
     return replaced;
 }

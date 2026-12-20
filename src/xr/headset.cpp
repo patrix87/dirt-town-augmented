@@ -20,14 +20,14 @@ bool Headset::check(XrResult result, const char *call) const {
     return false;
 }
 
-bool Headset::start(ID3D12CommandQueue *queue) {
+bool Headset::start(ID3D12CommandQueue *queue, bool timed) {
     Microsoft::WRL::ComPtr<ID3D12Device> device;
     if (FAILED(queue->GetDevice(IID_PPV_ARGS(&device)))) {
         log::write("headset: the game's queue has no device; the game stays flat");
         return false;
     }
     if (createInstance() && findSystem() && checkGraphicsCard(device.Get()) && createSession(device.Get(), queue) &&
-        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && startCopier(device.Get(), queue) && findEyeSize()) {
+        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && startCopier(device.Get(), queue, timed) && findEyeSize()) {
         return true;
     }
     stop();
@@ -149,13 +149,16 @@ bool Headset::createSession(ID3D12Device *device, ID3D12CommandQueue *queue) {
     return true;
 }
 
-bool Headset::startCopier(ID3D12Device *device, ID3D12CommandQueue *queue) {
+bool Headset::startCopier(ID3D12Device *device, ID3D12CommandQueue *queue, bool timed) {
     const HRESULT result = copier_.start(device, queue);
     if (FAILED(result)) {
         log::info("headset: no Direct3D 12 command list (0x{:08x})", static_cast<unsigned int>(result));
     }
-    if (const HRESULT timed = timer_.start(device, queue); FAILED(timed)) {
-        log::info("headset: no times of the graphics card (0x{:08x})", static_cast<unsigned int>(timed));
+    if (!timed) {
+        return SUCCEEDED(result);
+    }
+    if (const HRESULT started = timer_.start(device, queue); FAILED(started)) {
+        log::info("headset: no times of the graphics card (0x{:08x})", static_cast<unsigned int>(started));
     }
     return SUCCEEDED(result);
 }

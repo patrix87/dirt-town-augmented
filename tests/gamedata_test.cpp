@@ -8,8 +8,12 @@
 #include <string_view>
 #include <vector>
 #include "gamedata/named_reader.h"
+#include "gamedata/player_places.h"
 
+using dtvr::gamedata::findPlayerPlaces;
 using dtvr::gamedata::findReader;
+using dtvr::gamedata::looksLikeName;
+using dtvr::gamedata::machineClass;
 using dtvr::gamedata::Program;
 
 namespace {
@@ -93,4 +97,145 @@ TEST(reader_must_be_the_same_for_every_name) {
     game.call(pitch, kOtherReader);
     CHECK(!findReader(game.program(), {"cab.share", "cab.pitch"}));
     CHECK(findReader(game.program(), {"cab.pitch"}) == kOtherReader);
+}
+
+namespace {
+
+// The game's check whether the player walks, build 27366926, at 0xcb9f80 in dirttown.exe.
+constexpr std::array<unsigned char, 89> kWalksCheck{
+    0x48, 0x83, 0xec, 0x28, 0x83, 0xb9, 0xf0, 0x54, 0x01, 0x00, 0x02, 0x74, 0x0b, 0x31, 0xc0, 0x48, 0x83, 0xc4,
+    0x28, 0xc3, 0x0f, 0x1f, 0x40, 0x00, 0x8b, 0x81, 0xec, 0x54, 0x01, 0x00, 0x85, 0xc0, 0x78, 0xeb, 0x4c, 0x8b,
+    0x81, 0x10, 0x51, 0x01, 0x00, 0x48, 0x8b, 0x91, 0x18, 0x51, 0x01, 0x00, 0x4c, 0x29, 0xc2, 0x48, 0xc1, 0xfa,
+    0x03, 0x48, 0x39, 0xd0, 0x73, 0xd1, 0x49, 0x8b, 0x14, 0xc0, 0x48, 0x85, 0xd2, 0x74, 0xc8, 0x48, 0x8b, 0x89,
+    0xf0, 0x1f, 0x01, 0x00, 0xe8, 0x4f, 0xc1, 0xfe, 0xff, 0x48, 0x85, 0xc0, 0x0f, 0x95, 0xc0, 0xeb, 0xb6};
+
+constexpr std::size_t kControls = 0x154f0;
+constexpr std::size_t kIndex = 0x154ec;
+constexpr std::size_t kMachines = 0x15110;
+
+// The check, copies times, in a code section between other bytes.
+std::vector<std::byte> codeWith(int copies) {
+    constexpr std::size_t kGap = 16;
+    std::vector<std::byte> bytes(kGap);
+    for (int copy = 0; copy < copies; ++copy) {
+        for (const unsigned char value : kWalksCheck) {
+            bytes.push_back(static_cast<std::byte>(value));
+        }
+        bytes.resize(bytes.size() + kGap);
+    }
+    return bytes;
+}
+
+Program programOf(const std::vector<std::byte> &bytes, bool code) {
+    return {.bytes = bytes, .sections = {{.begin = 0, .size = bytes.size(), .code = code}}};
+}
+
+}  // namespace
+
+TEST(player_places_are_read_from_the_games_check) {
+    const std::vector<std::byte> bytes = codeWith(1);
+    const auto places = findPlayerPlaces(programOf(bytes, true));
+    CHECK(places.has_value());
+    CHECK(places.has_value() && places->controls == kControls);
+    CHECK(places.has_value() && places->index == kIndex);
+    CHECK(places.has_value() && places->machines == kMachines);
+}
+
+TEST(player_places_only_in_code_found_once) {
+    CHECK(!findPlayerPlaces(programOf(codeWith(1), false)));
+    CHECK(!findPlayerPlaces(programOf(codeWith(2), true)));
+    CHECK(!findPlayerPlaces(programOf(codeWith(0), true)));
+}
+
+namespace {
+
+// Where the game gets the player into a machine and reads the view, build 27366926, at 0x1047694 in dirttown.exe:
+// mov edx, [rsi + 0x15500]; sub edx, 1; js.
+constexpr std::array<unsigned char, 15> kViewRead{0x8b, 0x96, 0x00, 0x55, 0x01, 0x00, 0x83, 0xea,
+                                                  0x01, 0x0f, 0x88, 0xf2, 0x2a, 0x00, 0x00};
+constexpr std::size_t kView = 0x15500;
+
+std::vector<std::byte> bytesOf(std::span<const unsigned char> values) {
+    std::vector<std::byte> bytes(16);
+    for (const unsigned char value : values) {
+        bytes.push_back(static_cast<std::byte>(value));
+    }
+    constexpr std::size_t kAfter = 48;  // bytes, more than the longest pattern looked at
+    bytes.resize(bytes.size() + kAfter);
+    return bytes;
+}
+
+}  // namespace
+
+TEST(view_place_is_read_where_the_player_gets_in) {
+    const std::vector<std::byte> bytes = bytesOf(kViewRead);
+    CHECK(findViewPlace(programOf(bytes, true), kControls) == kView);
+    CHECK(!findViewPlace(programOf(bytes, false), kControls));
+    CHECK(!findViewPlace(programOf(bytes, true), kView));  // not after controls
+    constexpr std::size_t kSubtracted = 7;
+    constexpr unsigned char kSubtractEcx = 0xe9;  // sub ecx, 1: another register than the one loaded
+    std::array<unsigned char, kViewRead.size()> other = kViewRead;
+    other.at(kSubtracted) = kSubtractEcx;
+    CHECK(!findViewPlace(programOf(bytesOf(other), true), kControls));
+}
+
+TEST(view_place_found_twice_must_agree) {
+    std::vector<std::byte> bytes = bytesOf(kViewRead);
+    const std::vector<std::byte> again = bytesOf(kViewRead);
+    bytes.insert(bytes.end(), again.begin(), again.end());
+    CHECK(findViewPlace(programOf(bytes, true), kControls) == kView);
+    std::array<unsigned char, kViewRead.size()> moved = kViewRead;
+    constexpr unsigned char kMoved = 0x08;  // [rsi + 0x15508]
+    moved.at(2) = kMoved;
+    const std::vector<std::byte> differing = bytesOf(moved);
+    bytes.insert(bytes.end(), differing.begin(), differing.end());
+    CHECK(!findViewPlace(programOf(bytes, true), kControls));
+}
+
+namespace {
+
+// The play screen's copy of the game's view from its record, build 27366926, at 0x910da0 in dirttown.exe:
+// cmp byte ptr [r12 + 0x34a25], 0; jne; mov eax, [r12 + 0x34a08]; add eax, 1.
+constexpr std::array<unsigned char, 26> kRecordCopy{0x41, 0x80, 0xbc, 0x24, 0x25, 0x4a, 0x03, 0x00, 0x00,
+                                                    0x0f, 0x85, 0x8b, 0xf3, 0xff, 0xff, 0x41, 0x8b, 0x84,
+                                                    0x24, 0x08, 0x4a, 0x03, 0x00, 0x83, 0xc0, 0x01};
+// The same with rbx, which needs neither a REX byte nor an index byte: cmp byte ptr [rbx + 0x34a25], 0; jne;
+// mov eax, [rbx + 0x34a08]; add eax, 1.
+constexpr std::array<unsigned char, 22> kRecordCopyRbx{0x80, 0xbb, 0x25, 0x4a, 0x03, 0x00, 0x00, 0x0f,
+                                                       0x85, 0x00, 0x00, 0x00, 0x00, 0x8b, 0x83, 0x08,
+                                                       0x4a, 0x03, 0x00, 0x83, 0xc0, 0x01};
+constexpr std::size_t kRecord = 0x34a00;
+
+}  // namespace
+
+TEST(view_record_is_found_where_the_play_screen_copies_it) {
+    CHECK(findViewRecord(programOf(bytesOf(kRecordCopy), true)) == kRecord);
+    CHECK(findViewRecord(programOf(bytesOf(kRecordCopyRbx), true)) == kRecord);
+    CHECK(!findViewRecord(programOf(bytesOf(kRecordCopy), false)));
+    std::vector<std::byte> twice = bytesOf(kRecordCopy);
+    const std::vector<std::byte> again = bytesOf(kRecordCopyRbx);
+    twice.insert(twice.end(), again.begin(), again.end());
+    CHECK(!findViewRecord(programOf(twice, true)));  // found once only
+    constexpr std::size_t kUnlessPlace = 4;
+    constexpr unsigned char kOtherPlace = 0x26;  // not the record's byte that must be 0
+    std::array<unsigned char, kRecordCopy.size()> other = kRecordCopy;
+    other.at(kUnlessPlace) = kOtherPlace;
+    CHECK(!findViewRecord(programOf(bytesOf(other), true)));
+}
+
+TEST(machine_class_is_the_name_without_its_number) {
+    CHECK(machineClass("large_loader_2") == "large_loader");
+    CHECK(machineClass("large_loader") == "large_loader");
+    CHECK(machineClass("dozer_10") == "dozer");
+    CHECK(machineClass("walker") == "walker");
+    CHECK(machineClass("loader_") == "loader_");
+    CHECK(machineClass("a_b2") == "a_b2");
+}
+
+TEST(machine_name_looks_like_one) {
+    CHECK(looksLikeName("large_loader_2"));
+    CHECK(!looksLikeName(""));
+    CHECK(!looksLikeName("Loader"));
+    CHECK(!looksLikeName("dozer\x01"));
+    CHECK(!looksLikeName(std::string_view("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl")));
 }

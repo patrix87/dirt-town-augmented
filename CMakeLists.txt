@@ -60,8 +60,6 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/look_input.cpp"
     "${SRC}/stereo/look_around.h"
     "${SRC}/stereo/look_around.cpp"
-    "${SRC}/stereo/cab_signature.h"
-    "${SRC}/stereo/cab_signature.cpp"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
@@ -75,10 +73,13 @@ add_library(dtvr_ui_layout STATIC
 target_link_libraries(dtvr_ui_layout PUBLIC dtvr_common)
 dtvr_defaults(dtvr_ui_layout)
 
-# Finding the functions the game reads its settings with (src/gamedata): the search is portable, the hooks are not.
+# Finding the functions the game reads its settings with, and where its world keeps the player (src/gamedata): the
+# search is portable, the hooks and reading are not.
 add_library(dtvr_gamedata_search STATIC
     "${SRC}/gamedata/named_reader.h"
-    "${SRC}/gamedata/named_reader.cpp")
+    "${SRC}/gamedata/named_reader.cpp"
+    "${SRC}/gamedata/player_places.h"
+    "${SRC}/gamedata/player_places.cpp")
 target_link_libraries(dtvr_gamedata_search PUBLIC dtvr_common)
 dtvr_defaults(dtvr_gamedata_search)
 
@@ -206,6 +207,8 @@ if(WIN32)
         "${SRC}/mod/game_gpu.cpp"
         "${SRC}/gamedata/reader_hook.h"
         "${SRC}/gamedata/reader_hook.cpp"
+        "${SRC}/gamedata/player_machine.h"
+        "${SRC}/gamedata/player_machine.cpp"
         "${SRC}/gamedata/flat_mirrors.h"
         "${SRC}/gamedata/flat_mirrors.cpp"
         "${SRC}/gamedata/bucket_follow.h"

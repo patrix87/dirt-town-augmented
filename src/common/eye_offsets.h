@@ -1,6 +1,6 @@
 // eye_offsets.h - how far the player has moved the view in each machine's cab and on foot, and the text of it in
-// DirtTownVR.ini. A machine is known by a key: the sizes of the meshes its cab is drawn with, such as "18432 2106 960",
-// or "walker" on foot. Machines of the same model share the offset. Vectors are in the seat's axes: x right, y up, -z
+// DirtTownVR.ini. A machine is known by a key: its kind, from its name in the game, such as "large_loader", or "walker"
+// on foot. Machines of the same kind share the offset. Vectors are in the seat's axes: x right, y up, -z
 // ahead, metres.
 #pragma once
 #include <algorithm>
@@ -72,13 +72,12 @@ class EyeOffsets {
         Vector3 offset;
     };
 
-    // Small letters, digits and single spaces between them.
+    // Small letters, digits and "_", as the game's names. Earlier versions' keys, sizes of meshes with spaces, are not.
     static bool isKey(std::string_view key) {
         const auto allowed = [](char letter) {
-            return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == ' ';
+            return (letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '_';
         };
-        return !key.empty() && key.size() <= kLongestKey && std::ranges::all_of(key, allowed) && key.front() != ' ' &&
-               key.back() != ' ' && key.find("  ") == std::string_view::npos;
+        return !key.empty() && key.size() <= kLongestKey && std::ranges::all_of(key, allowed);
     }
 
     std::vector<Machine>::const_iterator find(std::string_view key) const {

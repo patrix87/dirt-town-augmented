@@ -93,7 +93,7 @@ build.
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
-| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`) |
+| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
 each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of

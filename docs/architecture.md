@@ -35,8 +35,10 @@ each part is built:
      The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
      smaller in the eye's wide view, and then to a third: the game's outline shader draws four lines beside things that
      are thin for that width, such as distant pickets, instead of an outline around them.
-  3. *The picture:* the last 8-bit image the renderer drew into is copied for each eye, with SDL's own functions, in the
-     game's commands. Once the game has submitted them, both are copied into the images of the OpenXR runtime.
+  3. *The picture:* the last 8-bit image the renderer drew into is copied for the right eye, with SDL's own functions, in
+     the game's commands. The left eye is drawn last and the game draws nothing more into that image, so it is taken
+     from there as it is, when SDL leaves it in the state the copy needs (one copy of the full size less a frame).
+     Once the game has submitted its commands, both are copied into the images of the OpenXR runtime.
   4. *The size:* the game sets the size of its scene with another function, which the renderer's caller calls just
      before it, every frame. It is found like the renderer: the functions called there are watched for 30 frames, and
      the one given the same renderer and a size of the window's shape is it. That is done in the main menu, also while
@@ -59,8 +61,8 @@ each part is built:
   camera is not used for it: that one is on the driver's head, which the mouse turns and slides by up to 24 cm.
   - *The seat* is found through the driver the game draws (`src/stereo/figure_finder.cpp`). A figure comes with one
     matrix for the whole of it, then its joints; the head only moves joints, so the matrix is the place on the seat. The
-    driver is the figure whose head is at the game's camera. No name, shape or address of a machine is used, so new and
-    modded machines work too.
+    driver is the figure whose head is at the game's camera. Once found, its place is read from the game's memory. The
+    seat needs no name, shape or address of a machine, so new and modded machines work too.
   - *In time:* the game tells the seat's place while it draws, when the view is settled already. But it keeps the place
     and the turn of what it draws in a list in its memory, before it draws. So just after getting in, the mod learns
     where (`src/stereo/figure_memory.cpp`): its renderer runs once more in each frame, before the eyes, looking straight
@@ -72,8 +74,9 @@ each part is built:
     another order. If it finds nothing, it goes on asking the renderer. No address is built in, only that the turn is 64
     bytes before the place. Working the place out from the frames before was tried: the game's frames are not evenly
     long, and the cab jittered.
-  - *The view* (`src/stereo/seat_view.cpp`) takes its height above the seat from the driver just after getting in, as it
-    differs between machines, and keeps it.
+  - *The view* (`src/stereo/seat_view.cpp`) takes its height above the seat from the driver in the first 0.1 s after
+    getting in, as it differs between machines, and keeps it. The mod remembers it for each kind of machine while the
+    game runs, so the next time in that kind the view is in its place from the first frame, the player's offset too.
   - *Looking around* with the mouse, the gamepad or the arrow keys turns the view in its place
     (`src/stereo/look_around.cpp`), as an option. It turns as far as the game turns its own camera against the seat, so
     the game's sensitivity, inverted axes and limits count; but only while the player does it, and only in the direction
@@ -89,11 +92,12 @@ each part is built:
     (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod. The large loader's half
     turn to the side is in the game's code and stays, but the view does not follow it.
   - *The player* can move the view from there with the six keys above the arrows, and put it back by holding F5
-    (`src/stereo/eye_mover.cpp`). It is kept for each machine (`src/common/eye_offsets.h`), known by the meshes its cab
-    is drawn with: the three largest that keep their place and turn to the seat, in the right eye's picture a second
-    after getting into the cab view, the same in two frames (`src/stereo/cab_signature.cpp`). They do not depend on the
-    driver's head, whose place had been 1.8 cm apart in the same loader. In the first frames the machine can still be
-    drawn as from afar: the same loader gave 456 3 0 then, and 4932 4932 600 later. The log names them on getting in.
+    (`src/stereo/eye_mover.cpp`). It is kept for each kind of machine (`src/common/eye_offsets.h`), known by the name
+    of the machine the player controls in the game's world (`src/gamedata/player_machine.cpp`): `large_loader_2` is a
+    `large_loader`, as the game's F8 dump says. The game's own check whether the player walks reads that from the world
+    the renderer is given; the mod finds that check in the game's code (`src/gamedata/player_places.cpp`), so the places
+    may move with an update; `docs/game-memory.md` says how to find them again. The log names the machine on getting
+    in.
   - *The driver* is not drawn for the eyes, as an option: the game's draw calls between the constants of that figure and
     those of the next object are left out, in images of the scene's size only. So it keeps its shadow, and is in the
     mirrors. An object in the very place of the figure is part of it, as the game gives the joints with the first part
@@ -114,17 +118,24 @@ each part is built:
   is not drawn for the eyes. The game's camera behind a machine is the walker's, so a driver is told apart by its lean:
   in the headset tests the walker leaned 0.0000 degrees, a parked loader's driver 0.26, 9 to 13 m ahead, and the rider
   of the dirt bike 0.14 and more, so first person stops on the bike. Until it is found, the log says every 10 seconds
-  what the search saw. When the walker is gone and the nearest figure is more than 7 m ahead, or the camera is in a cab,
-  for 0.6 seconds without the seat at the camera, the player has got into a machine and the view is behind it
-  (`src/stereo/cab_entry.cpp`): the mod then presses the game's key to change the view, C, once. Behind a machine the
-  renderer is asked for the seat four times a second, not each frame.
+  what the search saw. Whether the player walks or sits in a machine is read from the game's world
+  (`src/gamedata/player_machine.cpp`); seated, the walker is not looked for. When the player sits in a machine with a
+  cab, not the dirt bike, and the game shows its chase view (`src/stereo/cab_entry.cpp`): at once by the game's
+  memory, which has the cab view the game remembers from the first frame; else after 0.1 seconds by the camera; the mod
+  then sets the game's own record of its view to the cab, as its key does (`src/gamedata/player_machine.cpp`), or, where
+  that record is not found or not as expected, presses the game's key to change the view, C, once. Behind a machine
+  the renderer is not asked for anything: seated, the walker is not looked for, and the seat only in the cab view.
 - **In third person** the view is the game's camera.
 - **Level horizon:** an option; the camera loses its roll before the eyes are placed, and the view fixed to the seat its
-  pitch too (`src/stereo/steady_camera.cpp`). A machine is told by the camera's near distance, and its cab view by the
-  seat at the camera.
+  pitch too (`src/stereo/steady_camera.cpp`). Whether the game shows its cab view or its chase view is read from the
+  game's world (`src/gamedata/player_machine.cpp`): the player's machine index plus one in the cab, 0 behind it. Where
+  that is not found, the camera's near distance tells it, and the seat at the camera.
 - **The window does not wait for the monitor** while the mod runs with a headset: SDL then shows its images as they come
   (`src/mod/sdl_hooks.cpp`). Otherwise the graphics card waits for the monitor on the same queue the headset's pictures
   go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.
+- **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod measures and logs what is
+  there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
+  left out. Without it none of that is done, not even the measuring.
 - **Timing:** every ten seconds the log has a line on where the time of a frame goes (`src/common/frame_times.h`): the
   graphics card, measured with two marks on the game's queue, before its first commands of a frame and after the mod's
   last ones (`src/xr/graphics_timer.cpp`); the processor, with the game's renderer apart from the rest; and the waits.
@@ -188,11 +199,12 @@ each part is built:
 | `src/gamedata/flat_mirrors.h`, `src/gamedata/flat_mirrors.cpp` | mirrors that show as much as a flat mirror does |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | keeping the driver's seat still |
 | `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
+| `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, found in the game's code (unit tested) |
+| `src/gamedata/player_machine.h`, `src/gamedata/player_machine.cpp` | the name of the machine the player controls, read from the game's world |
 | `src/common/geometry.h` | vectors, rotations and matrices |
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/eye_offsets.h` | how far the player has moved the view in each machine's cab (unit tested) |
-| `src/stereo/cab_signature.h`, `src/stereo/cab_signature.cpp` | which machine the player sits in, by the largest meshes that move with the seat (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, summed up for the log (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
@@ -229,6 +241,9 @@ each part is built:
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |
+| `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |
+| `tools/memory_watch.py` | watches the running game's memory while the player presses a key, to find what it changes (`docs/game-memory.md`) |
+| `tools/write_watch.py` | catches the game's code that writes a place in its memory, as a debugger (`docs/game-memory.md`) |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
 | `.github/workflows/build.yml` | CI: Windows build and tests, Linux tests, lint; also run by the release |

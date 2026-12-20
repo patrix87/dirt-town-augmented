@@ -178,6 +178,40 @@ itself, the keys; the walker needed its lean, the view behind a machine its own 
 person on foot, the cab view by itself and third person behind a machine work; the eye offset comes back in most
 machines, not all. Released as it is, at the product owner's word.
 
+### Sprint 11: a machine known by its name
+
+Branch: `sprint-11-machine-name`. Theme: stability and compatibility.
+
+**Goal:** the mod knows from the game's memory, at once and for certain, whether the player walks and which machine
+they are in, and keeps the eye offset for each kind of machine. The more the mod reads from the game, the less it
+guesses: simpler, faster, without visible transitions.
+
+Found: the game's own check whether the player walks reads, in its world (the object its renderer is given), what the
+player controls, its index and the machine list; a walker is a machine to the game. dirttown-vr-mod keeps these places
+in a table for each build; they moved in the staging build, so the mod finds them in that check's code instead. Each
+machine has its name at +8 (letters) and +16 (count), as the game's F8 dump reads it: `large_loader_2`, `walker`.
+
+Steps: [x] the player's machine read from the game's world and logged, [x] the eye offset kept by the kind of machine
+(the cab signature gone, and the offsets kept by it until now), [x] on foot and in a machine from the name (no more
+guess by the nearest figure; seated, no search for the walker), [x] headset test: every machine named, offsets back most
+of the time; getting out showed third person for 0.3 s, and the offset came in as a step, [x] first person at once on
+getting out, [x] the view and offset in place from the first frame at the seat, [x] the cab view asked after 0.1 s
+instead of 0.6, [x] how to find what the mod reads in the game's memory, written down (`docs/game-memory.md`,
+`tools/game_memory.py`), [x] headset test: every first frame right after the first visit of a kind; getting out 1 to 3
+frames late, [x] a guided watch of the game's memory (`tools/memory_watch.py`), [x] the view (chase or cab) read from
+memory: found by the watch at world +0x15500, the machine's index plus one in the cab, [ ] the walker and the seat read
+from the player's machine, [x] headset test: the view read in nine machines, 7 ms after each press; the game shows the
+cab view it remembers from the first frame, and the mod's press then threw the player out of it, [x] C pressed at once
+on the game's chase view, never on its cab view, [x] the eye keys do nothing in third person, [x] the game's record of
+its view found by watching its writes (world +0x34a00), and set by hand in the game: the cab view at once, [x] the mod
+sets that record instead of pressing C, so a rebound key does not matter, [x] headset test: the cab view set six times,
+shown 5 to 7 ms later, no key pressed; the remembered cab view kept; in the hauler the seat came 0.26 s late, [x] the
+seat asked each frame once the cab view is shown, [x] headset test: the seat at once in every machine, [x] audit of the
+work in each frame: uniform blocks copied only when changed, no figure work unseen, no camera check when the memory
+tells, fewer calls to Windows, [x] what exists only for the log behind a debug setting, [x] one pass over the game's
+code at start instead of twelve (about a second of searching while it loaded), [x] the left eye to the headset straight
+from the game's image: one full-size copy less a frame, [ ] headset test.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
@@ -221,25 +255,15 @@ The outside tester, big map, sitting in the excavator, then digging, medium sett
 
 ### Stability and compatibility
 
-The mod knows the machine, the seat and the walker at once, every time. Now it guesses them from what the game draws,
-with waits between steps.
+The mod knows the machine, the seat and the walker at once, every time. Since sprint 11 it reads from the game's memory
+which machine the player is in and which view the game shows, and sets the cab view itself; the seat and the walker are
+still found from what the game draws first.
 
-1. **A machine known by its name.** The game's debug dump (F8) lists every machine with its class (`large_loader`,
-   `excavator`, `dirtbike`) and whether the player is seated in it, so both are in its memory. Until then a machine is
-   known by the meshes of its cab.
-2. **The eye offset does not come back in every machine** (fifth headset test, 2026-12-17). Some cabs gave small keys
-   such as `132 3 0`, `228 228 0` and `456 3 0` next to full ones such as `16062 16062 2190`: their largest meshes are
-   not always among those found, so the key changes between visits. Item 1 would end it.
-3. **Getting in and out of a machine in one clean step.** Now the view goes through several stages, with a pause
-   between each: a large camera move to third person, back to first, the game's third person camera moving while the
-   player gets in, then the cab view, then the eye offset. Wanted: in the right view at the right place at once on
-   getting in, or else one smooth transition. That needs the machine and its seat known sooner: the mod waits 0.6 s
-   before pressing the key for the cab view, 0.1 s for the driver's eyes to settle, and a second before it knows the
-   machine and its offset.
-4. **The cab view without pressing the game's key.** The mod presses C once after the player gets into a machine,
-   which the product owner finds a bit janky. Something better: the game's own view setting, if it can be found.
-5. **First person on the dirt bike.** The rider leans with the bike, so the walker's view stops there; a view fixed to
-   the rider, as the cab's is to the seat, would do.
+1. **Getting out in one frame.** First person comes 1 to 3 frames after getting out, while the walker's place is found
+   again (headset test of 2026-12-19). Wanted: the walker's place read from its machine, which the mod knows now; the
+   places it reads today are in a list the game draws from (`docs/game-memory.md`).
+2. **The driver's eyes from the machine's data**, so the first boarding of each kind of machine needs no measuring
+   either (`docs/game-memory.md`).
 
 ### Quality of life
 
@@ -250,8 +274,10 @@ with waits between steps.
    the key.
 4. **A download with our own name.** The release zip is called as Laffer's (`DirtTownVR-v0.1.0.zip`); for example
    `dirt-town-vr-v0.1.0.zip`, as the repository. The product owner agreed with the tester.
-5. **Look up and down with the mouse and the stick in first person**, as an option. In first person on foot the view
-   now turns only to the sides with them, and up and down with the head.
+5. **A better first person on foot:** the view tilts up and down with the mouse and the stick, as an option (it now
+   turns only to the sides with them, and up and down with the head), and the tools point where the player looks
+   (product owner, 2026-12-19). DirtTownVR tried aiming where the player looks and removed it (`docs/upstream.md`):
+   read why first.
 6. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
    has a button for it (LB, which its options can make a toggle). To look at first: whether the game's own controls page
    can swap the two layers, as its settings have a name for each (`loader.orbit` with `pad` and `pad_alt`).
@@ -262,6 +288,12 @@ with waits between steps.
    game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's
    earlier answer, a view that tilts only when the player does, did not help and is gone.
 
+8. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
+   rider's seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
+
+Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
+owner, 2026-12-19).
+
 Watched, not planned: the game once started behind the launcher for the tester, and not the second time.
 
 ### Quality
@@ -269,13 +301,15 @@ Watched, not planned: the game once started behind the launcher for the tester, 
 The picture as good as the flat game's, in both eyes. The tester found it sharp, with clean outlines and grade sticks
 that look right: kept as it is.
 
-1. **Shadows in the headset** (seen in sprint 5, cause not known): they are wrong at some camera angles, when looking at
-   distant trees. The game has three shadow maps, one far away (`farShadow` in its shaders), and draws them for each eye,
-   fitted to a camera that sees more than its own. To find out: a picture of it, and whether both eyes show the same.
-2. **Flickering**, foliage first. The tester sees it in the flat game too. To find out: whether the headset makes it
-   worse, and whether the game smooths edges over frames in a way the two eyes break.
-3. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
+1. **Shimmering trees in the distance**, the foliage flickering the tester saw too. Thin leaves far away cover less than
+   a pixel, and the game smooths no edges. Ways: the samplers of the game's textures made anisotropic, which the mod
+   can ask for where the game creates them (cheap, for textures seen at a slant); or smoothing over frames (TAA), which
+   dirttown-vr-mod has, off by default (more work, and the two eyes must each keep their own history).
+2. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
    draws them; if not, we draw something we should not.
+
+Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the
+README says so.
 
 Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
 One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.

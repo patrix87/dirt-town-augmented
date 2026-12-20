@@ -7,9 +7,12 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
+#include <vector>
 #include <d3d12.h>
 #include "common/frame_times.h"
 #include "common/settings.h"
+#include "gamedata/player_machine.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
 #include "mod/sdl_table.h"
@@ -24,7 +27,6 @@
 #include "stereo/resize_finder.h"
 #include "stereo/figure_memory.h"
 #include "stereo/seat_view.h"
-#include "stereo/cab_signature.h"
 #include "stereo/steady_camera.h"
 #include "stereo/walk_view.h"
 #include "ui/interface_mirror.h"
@@ -74,7 +76,9 @@ class StereoView {
 
     // How long the game waited for that image, milliseconds.
     void windowWaited(double time) {
-        times_.add(FrameTimes::Part::window, time);
+        if (settings_.debug) {
+            times_.add(FrameTimes::Part::window, time);
+        }
     }
 
     // The game is about to submit commands.
@@ -91,18 +95,14 @@ class StereoView {
     // The game begins to give the shaders another object's constants.
     void objectStarts() {
         figures_.objectStarts();
-        signature_.objectStarts();
     }
 
     // The game gives shader constants: what to give the shaders instead, valid until the next call.
     // forPixels: they are for a pixel shader.
     std::span<const std::byte> constants(std::span<const std::byte> data, bool forPixels);
 
-    // The game draws now, with this many indices or vertices (0: not told). Whether to leave it out.
-    bool drawCall(std::uint32_t elements) {
-        if (signing_ && scenePass_ && !figures_.figure()) {
-            signature_.drawn(elements);
-        }
+    // The game draws now. Whether to leave it out.
+    bool drawCall() {
         return leavesOutDrawing();
     }
 
@@ -130,6 +130,9 @@ class StereoView {
     void endFrame();
     void handleKeys(const xr::EyeViews &views);
     GameCamera steadyCamera(RenderFunction original, const RenderCall &call);
+    void learnMachine(std::string_view name);
+    std::optional<Vector3> driverEyes() const;
+    void rememberDriverEyes();
     GameCamera cabCamera(const GameCamera &game, const GameCamera &seat, double now);
     GameCamera outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now);
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
@@ -141,12 +144,13 @@ class StereoView {
     bool worn() const;
     bool inPlay() const;
     double nowMs() const;
+    double timingNow() const;
+    void timed(FrameTimes::Part part, double before);
     void countTime();
     void moveEyes(double now);
     void save();
     void reportHidden(double now);
     void reportNoWalker(double now);
-    void learnMachine();
 
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
@@ -169,17 +173,23 @@ class StereoView {
     CabEntry cabEntry_;
     KeyPress viewKey_;
     double askAgainAt_ = 0.0;     // the renderer for the walker, seconds
-    double fixedAt_ = 0.0;        // when the view was last fixed to the seat, or left it, seconds
-    bool machineAhead_ = false;   // no walker, and the nearest figure is as far as a machine's driver
     FigureSearch walkerSearch_;   // the last time the renderer was asked for the walker, in vain
     double noWalkerLogAt_ = 0.0;  // seconds
     LookInput input_;
     LookAround look_;
     FigureFinder figures_;
-    CabSignature signature_;
-    std::optional<CabKey> machine_;    // the cab the player sits in, known by its meshes
-    std::optional<CabKey> candidate_;  // in the last frame; a machine is known when two agree
-    std::string machineKey_;           // its text
+    gamedata::PlayerMachine playerMachine_;
+    std::string machineKey_;  // the kind of machine the player controls, from its name; the eye offset's key
+    bool onFoot_ = false;     // by the game's memory
+    bool seated_ = false;     // in a machine, by the game's memory
+    bool hasCab_ = false;     // and that machine has a cab view
+
+    struct DriverEyes {
+        std::string kind;
+        Vector3 eyes;  // in the seat's axes, metres
+    };
+
+    std::vector<DriverEyes> driverEyes_;  // for each kind of machine the player was in
 
     FrameTimes times_;
 
@@ -205,6 +215,9 @@ class StereoView {
     std::array<float, kViewBlockFloats> replaced_{};  // constants with the eye's view
 
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
+    // The left eye's picture where the headset takes it from: the game's own image, as the left eye is drawn last,
+    // or a copy where that image is not in the state the headset copy expects.
+    SDL_GPUTexture *leftImage_ = nullptr;
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
 
     double pictureScale_ = 1.0;     // of the eye being drawn
@@ -212,12 +225,11 @@ class StereoView {
     std::size_t replacements_ = 0;  // matrices, in the eye being drawn
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
-    bool asking_ = false;          // the game's renderer runs only to tell where the seat is
-    bool signing_ = false;         // the meshes of the right eye's picture are looked at, for the cab's signature
-    bool scenePass_ = false;       // what the game draws now goes into an image of the scene's size
-    bool viewIsFixed_ = false;     // to the seat, in the last frame
-    bool described_ = false;       // the first stereo frame is in the log
-    std::size_t hiddenDraws_ = 0;  // of the player's figure, in this frame's eyes
+    bool asking_ = false;                   // the game's renderer runs only to tell where the seat is
+    bool scenePass_ = false;                // what the game draws now goes into an image of the scene's size
+    bool viewIsFixed_ = false;              // to the seat, in the last frame
+    bool described_ = false;                // the first stereo frame is in the log
+    std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
     std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
 };
 

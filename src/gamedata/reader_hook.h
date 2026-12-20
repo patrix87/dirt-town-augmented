@@ -3,8 +3,12 @@
 #pragma once
 #include <initializer_list>
 #include <string_view>
+#include "gamedata/named_reader.h"
 
 namespace dtvr::gamedata {
+
+// The game's program as Windows has loaded it.
+Program gameProgram();
 
 // Where the function that reads these settings is hooked; original is how to call it. False when that is not possible.
 bool replaceReader(std::initializer_list<std::string_view> names, void *with, void *&original);

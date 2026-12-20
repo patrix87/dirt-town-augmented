@@ -11,15 +11,18 @@ namespace dtvr::stereo {
 class SeatView {
   public:
     // The camera to draw a frame with. seat: in that frame, when the player is in a cab with a driver; without it, the
-    // camera is the game's own. now: seconds.
-    GameCamera camera(const GameCamera &game, const std::optional<Pose> &seat, double now);
+    // camera is the game's own. known: where the driver's eyes were in this kind of machine before, in the seat's axes;
+    // then the view is there from the first frame. now: seconds.
+    GameCamera camera(const GameCamera &game, const std::optional<Pose> &seat, const std::optional<Vector3> &known,
+                      double now);
 
     // Where the driver's eyes are in this cab, in the seat's axes, once that is settled.
     std::optional<Vector3> eyes() const {
         return settled_ ? std::optional(eyes_) : std::nullopt;
     }
 
-    // Moves the view from there, in the seat's axes: x right, y up, -z ahead, metres. Until the player leaves the cab.
+    // Moves the view from there, in the seat's axes: x right, y up, -z ahead, metres. Kept until it is set again, so it
+    // can be set before the player is at the seat.
     void setOffset(const Vector3 &offset) {
         offset_ = offset;
     }
@@ -36,7 +39,6 @@ class SeatView {
 
   private:
     std::optional<Pose> seat_;
-    std::optional<Pose> left_;         // the seat when the player last left a cab view
     std::optional<double> boardedAt_;  // when the player got into this cab
     Vector3 eyes_;                     // the driver's, in the seat's axes
     Vector3 offset_;                   // of the view from there
