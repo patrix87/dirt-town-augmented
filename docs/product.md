@@ -130,7 +130,19 @@ text in one file per language (`lang/en.txt` the English, built in as the fallba
 own, [x] French and German (the lint checks that they are complete), [x] key combos (Ctrl, Shift, Alt) and gamepad
 buttons for every action, one or one held and another pressed, none by default (product owner, 2026-12-20; VR
 controllers later, kept in mind), [x] the fake game and the smoke test on their own copies of the mod, so they keep the
-log of the last game for a report, [ ] headset test.
+log of the last game for a report, [x] the cursor's picture copied to the headset once, not in every frame, [ ] the seat
+and the walker read from the player's machine (its seat's body and eye), with no third run of the renderer and no search
+of memory, [ ] headset test.
+
+Added (product owner, 2026-12-20): every performance improvement left in the backlog, in this sprint, released tonight.
+Judged by the development team: the seat and the walker read from the machine is the one that removes real work in a
+frame; the cursor copied once is done. Left for after the release, with the reason: one copy fewer of the first eye
+(some 0.05 to 0.1 ms, but every SDL call that writes or reads the game's image in that eye would be redirected, the kind
+of change behind a one-eye flicker); the interface copied only when it changes (the game draws it anew in every frame,
+and telling a change costs about what the copy does); the renderer found in the game's code (only the first 60 frames,
+and fingerprints of code break with updates); the depth to the runtime (one more copy a frame, for runtimes that use it
+when a frame is late, not SteamVR's); the corners the lenses never show (a mask drawn into the game's own passes, a
+change too large for one evening).
 
 ## Product Backlog
 
