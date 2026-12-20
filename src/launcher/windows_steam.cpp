@@ -1,6 +1,7 @@
 // windows_steam.cpp - Steam's registry keys and starting the game's process.
 #include "launcher/windows_steam.h"
 #include <format>
+#include <utility>
 #include <windows.h>
 #include "common/utf8.h"
 
@@ -48,7 +49,29 @@ bool steamRunning() {
     return result == ERROR_SUCCESS && process != 0;
 }
 
-std::string startGame(const GameStart &start) {
+GameProcess::GameProcess(GameProcess &&other) noexcept : handle_(std::exchange(other.handle_, nullptr)) {}
+
+GameProcess &GameProcess::operator=(GameProcess &&other) noexcept {
+    if (this != &other) {
+        if (handle_ != nullptr) {
+            CloseHandle(handle_);
+        }
+        handle_ = std::exchange(other.handle_, nullptr);
+    }
+    return *this;
+}
+
+GameProcess::~GameProcess() {
+    if (handle_ != nullptr) {
+        CloseHandle(handle_);
+    }
+}
+
+bool GameProcess::running() const {
+    return handle_ != nullptr && WaitForSingleObject(handle_, 0) == WAIT_TIMEOUT;
+}
+
+std::string startGame(const GameStart &start, std::optional<GameProcess> &process) {
     for (const auto &[name, value] : start.environment) {  // the game inherits the launcher's environment
         if (SetEnvironmentVariableW(pathFromUtf8(name).c_str(), pathFromUtf8(value).c_str()) == 0) {
             return std::format("could not set {} (Windows error {})", name, GetLastError());
@@ -56,12 +79,13 @@ std::string startGame(const GameStart &start) {
     }
     STARTUPINFOW startup{};
     startup.cb = sizeof startup;
-    ProcessHandles process;
+    ProcessHandles started;
     std::wstring commandLine = L"\"" + start.executable.wstring() + L"\"";
     if (CreateProcessW(start.executable.c_str(), commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                       start.workingFolder.c_str(), &startup, &process.info) == 0) {
+                       start.workingFolder.c_str(), &startup, &started.info) == 0) {
         return std::format("could not start {} (Windows error {})", utf8(start.executable), GetLastError());
     }
+    process.emplace(std::exchange(started.info.hProcess, nullptr));  // the thread's handle is closed, this one kept
     return {};
 }
 

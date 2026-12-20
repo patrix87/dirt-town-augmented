@@ -2,6 +2,7 @@
 // saves a report when it does not work.
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -62,19 +63,42 @@ std::string saveReport(const LauncherStatus &status, const std::filesystem::path
     return SDL_OpenURL(dtvr::utf8(folder).c_str()) ? std::string() : "the report is " + dtvr::utf8(file);
 }
 
-// Shows the window until the player closes it or the game has started.
+// Starts the game; false when it did not start (view.problem says why).
+bool start(LauncherView &view, const std::filesystem::path &modDll, std::optional<GameProcess> &game) {
+    // The view in a cab does not follow the bucket with the mod; the one from outside does not either then. Not being
+    // able to switch them off is no reason not to play.
+    if (!view.status.game) {
+        return false;
+    }
+    stopBucketFollowing(gameDataFolder());
+    view.problem = startGame(planStart(view.status.game->folder, modDll), game);
+    return view.problem.empty();
+}
+
+// Shows the window until the player closes it or the game has started; with the option, it waits while the game runs
+// and comes back when it closes.
 void run(LauncherWindow &window, const std::filesystem::path &modDll) {
     const std::filesystem::path settingsFile = modDll.parent_path() / dtvr::kSettingsFile;
     LauncherView view{.status = currentStatus(modDll),
                       .settings = dtvr::loadSettings(settingsFile),
                       .version = DTVR_VERSION_TEXT,
-                      .problem = {}};
+                      .problem = {},
+                      .gameRunning = false,
+                      .choosingKey = {},
+                      .showTab = {}};
     Uint64 checked = SDL_GetTicks();
     LauncherAction action = LauncherAction::None;
+    std::optional<GameProcess> game;
     while (window.frame([&] { action = drawLauncher(view); })) {
         if (SDL_GetTicks() - checked >= kStatusEveryMs) {
             view.status = currentStatus(modDll);
             checked = SDL_GetTicks();
+        }
+        if (game && !game->running()) {
+            game.reset();
+            view.gameRunning = false;
+            view.settings = dtvr::loadSettings(settingsFile);  // the game may have changed some (F6, F7, the eyes)
+            window.restore();
         }
         if (action == LauncherAction::SaveSettings) {
             view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;  // the mod may have written them since
@@ -85,14 +109,12 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
         if (action == LauncherAction::SaveReport) {
             view.problem = saveReport(view.status, modDll);
         }
-        if (action == LauncherAction::Start && view.status.game) {
-            // The view in a cab does not follow the bucket with the mod; the one from outside does not either then.
-            // Not being able to switch them off is no reason not to play.
-            stopBucketFollowing(gameDataFolder());
-            view.problem = startGame(planStart(view.status.game->folder, modDll));
-            if (view.problem.empty()) {
+        if (action == LauncherAction::Start && !game && start(view, modDll, game)) {
+            if (!view.settings.launcherStaysOpen) {
                 return;
             }
+            view.gameRunning = true;
+            window.minimize();
         }
     }
 }

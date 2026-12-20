@@ -69,6 +69,15 @@ bool LauncherWindow::open(const char *title) {
     return true;
 }
 
+void LauncherWindow::minimize() {
+    SDL_MinimizeWindow(window_.get());
+}
+
+void LauncherWindow::restore() {
+    SDL_RestoreWindow(window_.get());
+    SDL_RaiseWindow(window_.get());
+}
+
 bool LauncherWindow::frame(const std::function<void()> &draw) {
     if (!handleEvents()) {
         return false;
