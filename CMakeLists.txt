@@ -129,10 +129,8 @@ if(WIN32)
         "${SRC}/launcher/windows_system.h"
         "${SRC}/launcher/windows_system.cpp"
         "${SRC}/launcher/windows_web.h"
-        "${SRC}/launcher/windows_web.cpp"
-        "${SRC}/launcher/windows_icon.h"
-        "${SRC}/launcher/windows_icon.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp shell32 gdi32)
+        "${SRC}/launcher/windows_web.cpp")
+    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 dtvr_defaults(dtvr_launcher_core)

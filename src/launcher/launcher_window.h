@@ -3,8 +3,6 @@
 #include <functional>
 #include <memory>
 
-#include "launcher/windows_icon.h"
-
 struct SDL_Window;
 struct SDL_Renderer;
 
@@ -23,9 +21,6 @@ class LauncherWindow {
     // Waits for input, or a short while without any, then draws one frame with draw(). False once the player has
     // closed the window.
     bool frame(const std::function<void()> &draw);
-
-    // The icon of the window and its taskbar button, instead of the launcher's own from its exe.
-    void setIcon(const IconImage &icon);
 
     // Out of the way while the game runs, and back in front when it has closed.
     void minimize();

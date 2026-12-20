@@ -231,8 +231,7 @@ each part is built:
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
 | `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the key the player presses to choose one of the mod's keys, from Dear ImGui's keys |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3 |
-| `src/launcher/windows_icon.h`, `src/launcher/windows_icon.cpp` | the installed game's icon, read at run time for the launcher's window, so the mod ships none of the game's art |
-| `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon in its exe, drawn by `tools/make_icon.py` |
+| `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |

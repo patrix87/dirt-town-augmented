@@ -20,7 +20,6 @@
 #include "launcher/steam_library.h"
 #include "launcher/vr_runtime.h"
 #include "launcher/windows_steam.h"
-#include "launcher/windows_icon.h"
 #include "launcher/windows_system.h"
 #include "launcher/windows_web.h"
 #include "dtvr_version.h"  // DTVR_VERSION_TEXT, written by CMake
@@ -172,14 +171,6 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                     .latest = askLatestRelease(),
                     .game = {},
                     .checked = SDL_GetTicks()};
-    // The game's own icon, read from the player's installed game: the mod does not ship the game's art.
-    constexpr int kIconSide = 64;  // pixels
-    if (session.view.status.game) {
-        if (const std::optional<IconImage> icon =
-                programIcon(session.view.status.game->folder / "dirttown.exe", kIconSide)) {
-            window.setIcon(*icon);
-        }
-    }
     LauncherAction action = LauncherAction::None;
     while (window.frame([&] { action = drawLauncher(session.view); })) {
         session.update(window);

@@ -1,7 +1,5 @@
 // launcher_window.cpp - opening, drawing and closing the launcher's window.
 #include "launcher/launcher_window.h"
-#include <cstdint>
-#include <vector>
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_sdl3.h>
 #include <backends/imgui_impl_sdlrenderer3.h>
@@ -47,7 +45,7 @@ LauncherWindow::~LauncherWindow() {
 }
 
 bool LauncherWindow::open(const char *title) {
-    // The icon in the launcher's exe (src/launcher/launcher.rc) for the window too, until setIcon gives another.
+    // The icon in the launcher's exe (src/launcher/launcher.rc) for its window and taskbar button too.
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -72,17 +70,6 @@ bool LauncherWindow::open(const char *title) {
     ImGui_ImplSDLRenderer3_Init(renderer_.get());
     imguiReady_ = true;
     return true;
-}
-
-void LauncherWindow::setIcon(const IconImage &icon) {
-    constexpr int kBytesPerPixel = 4;
-    std::vector<std::uint32_t> pixels = icon.pixels;  // SDL may keep a reference while it copies
-    SDL_Surface *surface = SDL_CreateSurfaceFrom(icon.side, icon.side, SDL_PIXELFORMAT_ARGB8888, pixels.data(),
-                                                 icon.side * kBytesPerPixel);
-    if (surface != nullptr) {
-        SDL_SetWindowIcon(window_.get(), surface);  // copies it
-        SDL_DestroySurface(surface);
-    }
 }
 
 void LauncherWindow::minimize() {
