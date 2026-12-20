@@ -141,6 +141,35 @@ TEST(player_places_are_read_from_the_games_check) {
     CHECK(places.has_value() && places->machines == kMachines);
 }
 
+namespace {
+
+// The same check in build 27535554 (2026-12-20), at 0xd145f0: the machine list is now its pointer and its count.
+constexpr std::array<unsigned char, 80> kCountedWalksCheck{
+    0x48, 0x83, 0xec, 0x28, 0x83, 0xb9, 0x60, 0x5b, 0x01, 0x00, 0x02, 0x74, 0x0b, 0x31, 0xc0, 0x48,
+    0x83, 0xc4, 0x28, 0xc3, 0x0f, 0x1f, 0x40, 0x00, 0x8b, 0x81, 0x5c, 0x5b, 0x01, 0x00, 0x85, 0xc0,
+    0x78, 0xeb, 0x48, 0x3b, 0x81, 0x68, 0x57, 0x01, 0x00, 0x73, 0xe2, 0x48, 0x8b, 0x91, 0x60, 0x57,
+    0x01, 0x00, 0x48, 0x8b, 0x14, 0xc2, 0x48, 0x85, 0xd2, 0x74, 0xd2, 0x48, 0x8b, 0x89, 0xb0, 0x25,
+    0x01, 0x00, 0xe8, 0x39, 0x8c, 0xfe, 0xff, 0x48, 0x85, 0xc0, 0x0f, 0x95, 0xc0, 0xeb, 0xc0, 0x90};
+
+}  // namespace
+
+TEST(player_places_are_read_from_the_updated_games_check) {
+    std::vector<std::byte> bytes(16);
+    for (const unsigned char value : kCountedWalksCheck) {
+        bytes.push_back(static_cast<std::byte>(value));
+    }
+    bytes.resize(bytes.size() + 16);
+    const auto places = findPlayerPlaces(programOf(bytes, true));
+    constexpr std::size_t kNewControls = 0x15b60;
+    constexpr std::size_t kNewIndex = 0x15b5c;
+    constexpr std::size_t kNewMachines = 0x15760;
+    CHECK(places.has_value());
+    CHECK(places.has_value() && places->controls == kNewControls && places->index == kNewIndex);
+    CHECK(places.has_value() && places->machines == kNewMachines && places->counted);
+    const auto old = findPlayerPlaces(programOf(codeWith(1), true));
+    CHECK(old.has_value() && !old->counted);
+}
+
 TEST(player_places_only_in_code_found_once) {
     CHECK(!findPlayerPlaces(programOf(codeWith(1), false)));
     CHECK(!findPlayerPlaces(programOf(codeWith(2), true)));

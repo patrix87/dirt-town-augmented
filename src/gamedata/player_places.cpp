@@ -18,12 +18,19 @@ constexpr std::array<int, 9> kFirst{0x83, 0xB9, kAny, kAny, kAny, kAny, 0x02, 0x
 constexpr std::size_t kControlsAt = 2;
 constexpr std::size_t kJumpAt = 8;  // the jump's distance, from the end of kFirst
 
-// second: mov eax, [rcx + index]; test eax, eax; js out; mov r8, [rcx + machines]; mov rdx, [rcx + machines + 8]
+// second, up to build 27366926: mov eax, [rcx + index]; test eax, eax; js out; mov r8, [rcx + machines];
+// mov rdx, [rcx + machines + 8], the list's begin and end.
 constexpr std::array<int, 24> kSecond{0x8B, 0x81, kAny, kAny, kAny, kAny, 0x85, 0xC0, 0x78, kAny, 0x4C, 0x8B,
                                       0x81, kAny, kAny, kAny, kAny, 0x48, 0x8B, 0x91, kAny, kAny, kAny, kAny};
 constexpr std::size_t kIndexAt = 2;
 constexpr std::size_t kFirstMachineAt = 13;
 constexpr std::size_t kEndMachineAt = 20;
+// second, from build 27535554 (2026-12-20): mov eax, [rcx + index]; test eax, eax; js out; cmp rax, [rcx + machines +
+// 8]; jae out; mov rdx, [rcx + machines], the list's pointer and count.
+constexpr std::array<int, 24> kCountedSecond{0x8B, 0x81, kAny, kAny, kAny, kAny, 0x85, 0xC0, 0x78, kAny, 0x48, 0x3B,
+                                             0x81, kAny, kAny, kAny, kAny, 0x73, kAny, 0x48, 0x8B, 0x91, kAny, kAny};
+constexpr std::size_t kCountAt = 13;
+constexpr std::size_t kCountedMachinesAt = 22;
 constexpr std::size_t kPointerBytes = 8;
 
 constexpr std::size_t kLongestName = 63;
@@ -54,6 +61,15 @@ std::optional<PlayerPlaces> placesAt(std::span<const std::byte> code, std::size_
         return std::nullopt;
     }
     const std::size_t second = place + kFirst.size() + std::to_integer<std::size_t>(code[place + kJumpAt]);
+    const std::size_t controls = number(code, place + kControlsAt);
+    if (matches(code, second, kCountedSecond) && second + kCountedMachinesAt + sizeof(std::uint32_t) <= code.size()) {
+        const std::uint32_t machines = number(code, second + kCountedMachinesAt);
+        if (number(code, second + kCountAt) != machines + kPointerBytes) {
+            return std::nullopt;
+        }
+        return PlayerPlaces{
+            .controls = controls, .index = number(code, second + kIndexAt), .machines = machines, .counted = true};
+    }
     if (!matches(code, second, kSecond)) {
         return std::nullopt;
     }
@@ -62,7 +78,7 @@ std::optional<PlayerPlaces> placesAt(std::span<const std::byte> code, std::size_
         return std::nullopt;
     }
     return PlayerPlaces{
-        .controls = number(code, place + kControlsAt), .index = number(code, second + kIndexAt), .machines = machines};
+        .controls = controls, .index = number(code, second + kIndexAt), .machines = machines, .counted = false};
 }
 
 // mov r32, [r64 + view]; sub that r32, 1; js  (build 27366926: 8B 96 00 55 01 00 83 EA 01 0F 88)

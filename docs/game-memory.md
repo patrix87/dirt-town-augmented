@@ -58,6 +58,10 @@ three. Its start, `83 B9 [controls] 02 74 [jump]`, jumps to `8B 81 [index] 85 C0
 [machines + 8]`; that pair is in the code once. In dirttown-vr-mod's staging build 27489676 the places are `0x1589c`
 (index) and `0x154a0` (machines), and the same pattern finds them.
 
+Build 27535554 (2026-12-20) moved them (controls `0x15b60`, index `0x15b5c`) and changed the list to a pointer and a
+count (`0x15760`, `0x15768`): the check's second half became `8B 81 [index] 85 C0 78 ?? 48 3B 81 [count] 73 ?? 48 8B 91
+[machines]`. The mod knows both shapes. The view (`0x15b70`) and its record (`0x35800`) were found again unchanged.
+
 To find it again: `disasm` the old build's check, `find` its first bytes with the places as `??`, and follow the jump.
 `tests/gamedata_test.cpp` holds the check's real bytes.
 

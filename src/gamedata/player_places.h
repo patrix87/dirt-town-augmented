@@ -15,7 +15,8 @@ namespace dtvr::gamedata {
 struct PlayerPlaces {
     std::size_t controls = 0;  // int32: what the player controls; kControlsMachine for a machine
     std::size_t index = 0;     // int32: which one, in the machine list
-    std::size_t machines = 0;  // the machine list: a pointer to the first machine pointer, then one past the last
+    std::size_t machines = 0;  // the machine list: a pointer to the first machine pointer, then the next 8 bytes:
+    bool counted = false;      // their count (build 27535554 on), or else one past the last pointer (before)
 };
 
 // The name of the player's own figure on foot: a machine to the game, as the dozer is.

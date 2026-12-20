@@ -94,11 +94,14 @@ std::string_view PlayerMachine::read(const void *world) {
     }
     const auto index = load<std::int32_t>(base + places_->index);
     const auto *first = loadPointer(base + places_->machines);
-    const auto *end = loadPointer(base + places_->machines + kPointerBytes);
-    if (index < 0 || first == nullptr || end <= first) {
+    if (index < 0 || first == nullptr) {
         return {};
     }
-    const auto count = static_cast<std::size_t>(end - first) / kPointerBytes;
+    // The list's pointer, then its count (build 27535554 on) or one past its last pointer (before).
+    const auto *end = loadPointer(base + places_->machines + kPointerBytes);
+    const std::size_t count = places_->counted ? load<std::size_t>(base + places_->machines + kPointerBytes)
+                              : end > first    ? static_cast<std::size_t>(end - first) / kPointerBytes
+                                               : 0;
     if (count > kMostMachines || static_cast<std::size_t>(index) >= count) {
         return {};
     }
