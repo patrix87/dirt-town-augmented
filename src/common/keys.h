@@ -1,11 +1,15 @@
-// keys.h - the mod's keys: what each does, its key, and the keys' names in the settings file.
+// keys.h - the mod's keys and gamepad buttons: what each action does, the key combo and the buttons the player gave it,
+// and their names in the settings file.
 // A key is its USB HID usage, which SDL's scancodes are (SDL_scancode.h): the same on every keyboard layout, as the mod
-// reads where a key is, not what it types. Pure code, for the mod, the launcher and the tests.
+// reads where a key is, not what it types. A button is SDL's number for it (SDL_GamepadButton), by its place on the
+// pad. Pure code, for the mod, the launcher and the tests.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include "common/texts.h"
 
@@ -30,7 +34,60 @@ constexpr int kPageUp = 75;
 constexpr int kDelete = 76;
 constexpr int kEnd = 77;
 constexpr int kPageDown = 78;
+constexpr int kLeftCtrl = 224;  // the modifiers, on each side
+constexpr int kLeftShift = 225;
+constexpr int kLeftAlt = 226;
+constexpr int kRightCtrl = 228;
+constexpr int kRightShift = 229;
+constexpr int kRightAlt = 230;
 }  // namespace key
+
+// Modifiers held with a key, either side's, as bits.
+namespace modifier {
+constexpr std::uint8_t kCtrl = 1;
+constexpr std::uint8_t kShift = 2;
+constexpr std::uint8_t kAlt = 4;
+}  // namespace modifier
+
+// A key, with the modifiers held for it.
+struct KeyCombo {
+    int key = 0;
+    std::uint8_t modifiers = 0;
+
+    constexpr bool operator==(const KeyCombo &) const = default;
+};
+
+// SDL's numbers of the gamepad buttons the mod knows, by their place: the names are those of an Xbox pad.
+namespace pad {
+constexpr int kNone = -1;
+constexpr int kButtonA = 0;  // SDL_GAMEPAD_BUTTON_SOUTH
+constexpr int kButtonB = 1;
+constexpr int kButtonX = 2;
+constexpr int kButtonY = 3;
+constexpr int kView = 4;  // SDL_GAMEPAD_BUTTON_BACK; 5 is the Guide button, Steam's or Windows'
+constexpr int kMenu = 6;
+constexpr int kLeftStick = 7;
+constexpr int kRightStick = 8;
+constexpr int kLB = 9;
+constexpr int kRB = 10;
+constexpr int kDPadUp = 11;
+constexpr int kDPadDown = 12;
+constexpr int kDPadLeft = 13;
+constexpr int kDPadRight = 14;
+constexpr int kButtons = 15;  // SDL's buttons 0 to 14, from A to the D-pad's right
+}  // namespace pad
+
+// One button, or one held and then another pressed. Nothing by default.
+struct PadCombo {
+    int held = pad::kNone;
+    int button = pad::kNone;
+
+    constexpr bool isSet() const {
+        return button != pad::kNone;
+    }
+
+    constexpr bool operator==(const PadCombo &) const = default;
+};
 
 // What the mod's keys do; their order is the launcher's.
 enum class KeyAction : std::uint8_t {
@@ -47,44 +104,65 @@ enum class KeyAction : std::uint8_t {
 constexpr std::size_t kKeyActions = 9;
 
 struct KeyActionInfo {
-    std::string_view setting;  // its name in the settings file
-    Text title;                // for the player
+    std::string_view setting;     // its key's name in the settings file
+    std::string_view padSetting;  // its buttons'
+    Text title;                   // for the player
     int defaultKey = 0;
 };
 
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
-    {.setting = "key_recenter", .title = Text::keyRecenter, .defaultKey = key::kF5},
-    {.setting = "key_horizon", .title = Text::keyHorizon, .defaultKey = key::kF6},
-    {.setting = "key_first_person", .title = Text::keyFirstPerson, .defaultKey = key::kF7},
-    {.setting = "key_eyes_ahead", .title = Text::keyEyesAhead, .defaultKey = key::kHome},
-    {.setting = "key_eyes_back", .title = Text::keyEyesBack, .defaultKey = key::kEnd},
-    {.setting = "key_eyes_left", .title = Text::keyEyesLeft, .defaultKey = key::kDelete},
-    {.setting = "key_eyes_right", .title = Text::keyEyesRight, .defaultKey = key::kPageDown},
-    {.setting = "key_eyes_up", .title = Text::keyEyesUp, .defaultKey = key::kPageUp},
-    {.setting = "key_eyes_down", .title = Text::keyEyesDown, .defaultKey = key::kInsert},
+    {.setting = "key_recenter", .padSetting = "pad_recenter", .title = Text::keyRecenter, .defaultKey = key::kF5},
+    {.setting = "key_horizon", .padSetting = "pad_horizon", .title = Text::keyHorizon, .defaultKey = key::kF6},
+    {.setting = "key_first_person",
+     .padSetting = "pad_first_person",
+     .title = Text::keyFirstPerson,
+     .defaultKey = key::kF7},
+    {.setting = "key_eyes_ahead",
+     .padSetting = "pad_eyes_ahead",
+     .title = Text::keyEyesAhead,
+     .defaultKey = key::kHome},
+    {.setting = "key_eyes_back", .padSetting = "pad_eyes_back", .title = Text::keyEyesBack, .defaultKey = key::kEnd},
+    {.setting = "key_eyes_left", .padSetting = "pad_eyes_left", .title = Text::keyEyesLeft, .defaultKey = key::kDelete},
+    {.setting = "key_eyes_right",
+     .padSetting = "pad_eyes_right",
+     .title = Text::keyEyesRight,
+     .defaultKey = key::kPageDown},
+    {.setting = "key_eyes_up", .padSetting = "pad_eyes_up", .title = Text::keyEyesUp, .defaultKey = key::kPageUp},
+    {.setting = "key_eyes_down", .padSetting = "pad_eyes_down", .title = Text::keyEyesDown, .defaultKey = key::kInsert},
 }};
 
 constexpr const KeyActionInfo &infoOf(KeyAction action) {
     return kKeyActionInfo.at(static_cast<std::size_t>(action));
 }
 
-// The key of each action.
+// The key combo and the buttons of each action.
 struct ModKeys {
-    std::array<int, kKeyActions> keys{};
+    std::array<KeyCombo, kKeyActions> keys{};
+    std::array<PadCombo, kKeyActions> pads{};
 
     constexpr ModKeys() {
         for (std::size_t i = 0; i < kKeyActions; i++) {
-            keys.at(i) = kKeyActionInfo.at(i).defaultKey;
+            keys.at(i).key = kKeyActionInfo.at(i).defaultKey;
         }
     }
 
-    constexpr int of(KeyAction action) const {
+    constexpr const KeyCombo &of(KeyAction action) const {
         return keys.at(static_cast<std::size_t>(action));
     }
 
-    constexpr void set(KeyAction action, int code) {
-        keys.at(static_cast<std::size_t>(action)) = code;
+    constexpr const PadCombo &padOf(KeyAction action) const {
+        return pads.at(static_cast<std::size_t>(action));
     }
+
+    constexpr void set(KeyAction action, KeyCombo combo) {
+        keys.at(static_cast<std::size_t>(action)) = combo;
+    }
+
+    constexpr void set(KeyAction action, PadCombo combo) {
+        pads.at(static_cast<std::size_t>(action)) = combo;
+    }
+
+    constexpr bool operator==(const ModKeys &) const = default;
 };
 
 namespace key_names {
@@ -153,12 +231,117 @@ constexpr std::optional<int> keyCode(std::string_view name) {
     return std::nullopt;
 }
 
-// Keys the game or Steam use themselves (2026-12-16): F1, F8 (the game's debug dump), F9 (recording), F12 (Steam's
-// screenshot). The launcher warns about them.
-constexpr bool gameUses(int code) {
+namespace key_names {
+
+struct NamedModifier {
+    std::string_view name;
+    std::uint8_t bit = 0;
+};
+
+constexpr std::array<NamedModifier, 3> kModifiers{{
+    {.name = "Ctrl", .bit = modifier::kCtrl},
+    {.name = "Shift", .bit = modifier::kShift},
+    {.name = "Alt", .bit = modifier::kAlt},
+}};
+
+constexpr char kJoin = '+';  // between the parts of a combo; no key's name has it
+
+}  // namespace key_names
+
+// Such as "Ctrl+Shift+F5"; empty for a key the mod does not know.
+inline std::string comboText(const KeyCombo &combo) {
+    const std::string_view key = keyName(combo.key);
+    if (key.empty()) {
+        return {};
+    }
+    std::string text;
+    for (const key_names::NamedModifier &named : key_names::kModifiers) {
+        if ((combo.modifiers & named.bit) != 0) {
+            text += std::string(named.name) + key_names::kJoin;
+        }
+    }
+    return text + std::string(key);
+}
+
+// The combo with this name; nothing for a name the mod does not know.
+constexpr std::optional<KeyCombo> keyCombo(std::string_view text) {
+    KeyCombo combo;
+    for (std::size_t join = text.find(key_names::kJoin); join != std::string_view::npos;
+         join = text.find(key_names::kJoin)) {
+        const std::string_view part = text.substr(0, join);
+        const auto named = std::find_if(key_names::kModifiers.begin(), key_names::kModifiers.end(),
+                                        [part](const key_names::NamedModifier &one) { return one.name == part; });
+        if (named == key_names::kModifiers.end()) {
+            return std::nullopt;
+        }
+        combo.modifiers = static_cast<std::uint8_t>(combo.modifiers | named->bit);
+        text.remove_prefix(join + 1);
+    }
+    const std::optional<int> key = keyCode(text);
+    if (!key) {
+        return std::nullopt;
+    }
+    combo.key = *key;
+    return combo;
+}
+
+namespace pad_names {
+
+constexpr std::array<std::string_view, pad::kButtons> kButtonNames{
+    "A",        "B",         "X",          "Y",  "View", "" /* the Guide button: Steam's or Windows' */,
+    "Menu",     "LeftStick", "RightStick", "LB", "RB",   "DPadUp",
+    "DPadDown", "DPadLeft",  "DPadRight",
+};
+
+constexpr std::string_view kNone = "none";
+
+}  // namespace pad_names
+
+// The name of a button the mod knows; empty for any other.
+constexpr std::string_view padButtonName(int button) {
+    return button >= 0 && button < pad::kButtons ? pad_names::kButtonNames.at(static_cast<std::size_t>(button))
+                                                 : std::string_view();
+}
+
+// Such as "View+DPadUp", or "none".
+inline std::string padText(const PadCombo &combo) {
+    if (!combo.isSet()) {
+        return std::string(pad_names::kNone);
+    }
+    const std::string button(padButtonName(combo.button));
+    return combo.held == pad::kNone ? button : std::string(padButtonName(combo.held)) + key_names::kJoin + button;
+}
+
+// The combo with this name, "none" too; nothing for a name the mod does not know, or a button with itself.
+constexpr std::optional<PadCombo> padCombo(std::string_view text) {
+    if (text == pad_names::kNone) {
+        return PadCombo{};
+    }
+    const auto button = [](std::string_view name) {
+        const auto found = std::find(pad_names::kButtonNames.begin(), pad_names::kButtonNames.end(), name);
+        return name.empty() || found == pad_names::kButtonNames.end()
+                   ? pad::kNone
+                   : static_cast<int>(found - pad_names::kButtonNames.begin());
+    };
+    const std::size_t join = text.find(key_names::kJoin);
+    const PadCombo combo{.held = join == std::string_view::npos ? pad::kNone : button(text.substr(0, join)),
+                         .button = button(join == std::string_view::npos ? text : text.substr(join + 1))};
+    const bool heldKnown = join == std::string_view::npos || combo.held != pad::kNone;
+    if (combo.button == pad::kNone || !heldKnown || combo.held == combo.button) {
+        return std::nullopt;
+    }
+    return combo;
+}
+
+// Keys the game or Steam use themselves (2026-12-16), with any modifier: F1, F8 (the game's debug dump), F9
+// (recording), F12 (Steam's screenshot); and Shift+Tab (Steam's overlay). The launcher warns about them.
+constexpr bool gameUses(const KeyCombo &combo) {
     constexpr int kF8 = 65;
     constexpr int kF9 = 66;
-    return code == key::kF1 || code == kF8 || code == kF9 || code == key::kF12;
+    constexpr int kTab = 43;
+    const int code = combo.key;
+    return code == key::kF1 || code == kF8 || code == kF9 || code == key::kF12 ||
+           (code == kTab && combo.modifiers == modifier::kShift);
 }
 
 }  // namespace dtvr

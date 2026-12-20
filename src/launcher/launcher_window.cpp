@@ -48,7 +48,7 @@ bool LauncherWindow::open(const char *title) {
     // The icon in the launcher's exe (src/launcher/launcher.rc) for its window and taskbar button too.
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
     SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         return false;
     }
     const float reported = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());

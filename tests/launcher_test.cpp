@@ -8,12 +8,14 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "common/mod_input.h"
 #include "common/text_file.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
 #include "launcher/key_values.h"
 #include "launcher/language_files.h"
+#include "launcher/pad_capture.h"
 #include "launcher/launcher_status.h"
 #include "launcher/release_check.h"
 #include "launcher/report.h"
@@ -170,6 +172,19 @@ TEST(language_chosen_by_player_then_windows) {
     CHECK(dtvr::chosenLanguage("", "fr-CA", available) == "fr");
     CHECK(dtvr::chosenLanguage("it", "ja-JP", available) == "en");
     CHECK(dtvr::chosenLanguage("", "", available) == "en");
+}
+
+TEST(pad_combo_chosen_when_the_buttons_are_let_go) {
+    dtvr::launcher::PadCapture capture;
+    constexpr std::uint32_t kView = dtvr::mod_input::bit(dtvr::pad::kView);
+    constexpr std::uint32_t kUp = dtvr::mod_input::bit(dtvr::pad::kDPadUp);
+    CHECK(!capture.update(kView));        // held: maybe for a combo
+    CHECK(!capture.update(kView | kUp));  // the second
+    CHECK(!capture.update(kView));
+    CHECK((capture.update(0) == dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp}));
+    CHECK(!capture.update(kUp));
+    CHECK((capture.update(0) == dtvr::PadCombo{.button = dtvr::pad::kDPadUp}));
+    CHECK(!capture.update(0));  // nothing pressed
 }
 
 TEST(texts_filled_in) {

@@ -186,6 +186,8 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                              .problem = {},
                              .gameRunning = false,
                              .choosingKey = {},
+                             .choosingPad = false,
+                             .padCapture = {},
                              .update = {},
                              .texts = {},
                              .languages = {}},

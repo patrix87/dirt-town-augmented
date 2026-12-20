@@ -1,6 +1,7 @@
-// key_capture.cpp - from Dear ImGui's keys to the mod's: both name where a key is on the keyboard.
+// key_capture.cpp - from Dear ImGui's keys and gamepad buttons to the mod's: both name where a key or a button is.
 #include "launcher/key_capture.h"
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <imgui.h>
 #include "common/keys.h"
@@ -39,6 +40,38 @@ constexpr std::array<KeyPair, 22> kOthers{{
     {.imgui = ImGuiKey_KeypadEnter, .code = 88},
 }};
 
+// Dear ImGui's gamepad buttons, by SDL's numbers for them (src/common/keys.h): the Guide button has none.
+struct ButtonPair {
+    ImGuiKey imgui = ImGuiKey_None;
+    int button = 0;
+};
+
+constexpr std::array<ButtonPair, 14> kButtons{{
+    {.imgui = ImGuiKey_GamepadFaceDown, .button = pad::kButtonA},
+    {.imgui = ImGuiKey_GamepadFaceRight, .button = pad::kButtonB},
+    {.imgui = ImGuiKey_GamepadFaceLeft, .button = pad::kButtonX},
+    {.imgui = ImGuiKey_GamepadFaceUp, .button = pad::kButtonY},
+    {.imgui = ImGuiKey_GamepadBack, .button = pad::kView},
+    {.imgui = ImGuiKey_GamepadStart, .button = pad::kMenu},
+    {.imgui = ImGuiKey_GamepadL3, .button = pad::kLeftStick},
+    {.imgui = ImGuiKey_GamepadR3, .button = pad::kRightStick},
+    {.imgui = ImGuiKey_GamepadL1, .button = pad::kLB},
+    {.imgui = ImGuiKey_GamepadR1, .button = pad::kRB},
+    {.imgui = ImGuiKey_GamepadDpadUp, .button = pad::kDPadUp},
+    {.imgui = ImGuiKey_GamepadDpadDown, .button = pad::kDPadDown},
+    {.imgui = ImGuiKey_GamepadDpadLeft, .button = pad::kDPadLeft},
+    {.imgui = ImGuiKey_GamepadDpadRight, .button = pad::kDPadRight},
+}};
+
+std::uint8_t modifiersHeld() {
+    const ImGuiIO &inputs = ImGui::GetIO();
+    unsigned held = 0U;
+    held |= inputs.KeyCtrl ? modifier::kCtrl : 0U;
+    held |= inputs.KeyShift ? modifier::kShift : 0U;
+    held |= inputs.KeyAlt ? modifier::kAlt : 0U;
+    return static_cast<std::uint8_t>(held);
+}
+
 // A key in a run of Dear ImGui's keys that are in the same order as the mod's codes.
 std::optional<int> pressedIn(ImGuiKey first, int count, int firstCode) {
     for (int i = 0; i < count; i++) {
@@ -49,9 +82,7 @@ std::optional<int> pressedIn(ImGuiKey first, int count, int firstCode) {
     return std::nullopt;
 }
 
-}  // namespace
-
-std::optional<int> pressedModKey() {
+std::optional<int> pressedKey() {
     constexpr int kLetters = 26;
     constexpr int kDigits = 9;  // 1 to 9; Dear ImGui has 0 first, the mod's codes last
     constexpr int kFunctionKeys = 12;
@@ -79,6 +110,29 @@ std::optional<int> pressedModKey() {
         }
     }
     return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<KeyCombo> pressedModKey() {
+    if (const std::optional<int> key = pressedKey()) {
+        return KeyCombo{.key = *key, .modifiers = modifiersHeld()};
+    }
+    return std::nullopt;
+}
+
+std::uint32_t padButtonsDown() {
+    std::uint32_t down = 0;
+    for (const ButtonPair &pair : kButtons) {
+        if (ImGui::IsKeyDown(pair.imgui)) {
+            down |= 1U << static_cast<unsigned>(pair.button);
+        }
+    }
+    return down;
+}
+
+bool clearPressed() {
+    return ImGui::IsKeyPressed(ImGuiKey_Backspace, false) || ImGui::IsKeyPressed(ImGuiKey_Delete, false);
 }
 
 bool escapePressed() {

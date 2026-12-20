@@ -31,13 +31,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     sdl_ = sdl;
     playerMachine_.find();
     figures_.noteSearches(settings_.debug);
-    const auto hotkey = [this](KeyAction action) {
-        return Hotkey(static_cast<SDL_Scancode>(settings_.keys.of(action)));
-    };
-    recenterKey_ = hotkey(KeyAction::recenter);
-    horizonKey_ = hotkey(KeyAction::horizon);
-    firstPersonKey_ = hotkey(KeyAction::firstPerson);
-    eyeMover_.useKeys(settings_.keys);
+    padButtons_ = padButtonsUsed(settings_.keys);
     walkView_.lookUpAndDown(settings_.lookUpOnFoot);
     if (settings_.debug) {
         startFrameTable();
@@ -92,23 +86,32 @@ const xr::EyeViews *StereoView::beginFrame() {
 void StereoView::handleKeys(const xr::EyeViews &views) {
     // On foot and outside a machine the left stick's button does something else.
     const bool looksAhead = input_.looksAhead() && viewIsFixed_;
-    const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
-    if (recenterKey_.pressed(keys) || looksAhead || !origin_) {
+    held_ = actionsDown(settings_.keys,
+                        {.keys = sdl_.SDL_GetKeyboardState(nullptr), .buttons = pad_.down(sdl_, padButtons_)});
+    if (recenterKey_.pressed(held_.has(KeyAction::recenter)) || looksAhead || !origin_) {
         origin_ = originAt(views[0], views[1]);
         look_.center();
         walkView_.level();
         log::write("stereo: recentered");
     }
-    if (firstPersonKey_.pressed(keys)) {
+    if (firstPersonKey_.pressed(held_.has(KeyAction::firstPerson))) {
         settings_.firstPerson = !settings_.firstPerson;
         log::write(settings_.firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
         save();
     }
-    if (horizonKey_.pressed(keys)) {
+    if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
         settings_.levelHorizon = !settings_.levelHorizon;
         log::write(settings_.levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
         save();
     }
+}
+
+bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
+    pad_.seen(sdl_, gamepad);
+    if (button < 0 || button >= pad::kButtons || (padButtons_ & (1U << static_cast<unsigned>(button))) == 0) {
+        return false;  // in none of the player's combos: at once, for every other button the game reads
+    }
+    return hiddenFromGame(settings_.keys, button, pad_.down(sdl_, padButtons_));
 }
 
 void StereoView::save() {
@@ -128,8 +131,7 @@ void StereoView::moveEyes(double now) {
     Vector3 offset = settings_.eyes.at(key);
     // Moved only where the player sees from the eyes: behind a machine the keys would move a view not shown.
     const bool fromEyes = walkView_.walker().has_value() || viewIsFixed_;
-    const EyeMover::Change change =
-        fromEyes ? eyeMover_.move(offset, sdl_.SDL_GetKeyboardState(nullptr), now) : EyeMover::Change::none;
+    const EyeMover::Change change = fromEyes ? eyeMover_.move(offset, held_, now) : EyeMover::Change::none;
     if (change != EyeMover::Change::none) {
         settings_.eyes.set(key, offset);
     }

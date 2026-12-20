@@ -6,6 +6,7 @@
 #include <imgui.h>
 #include "common/keys.h"
 #include "launcher/key_capture.h"
+#include "launcher/pad_capture.h"
 
 namespace dtvr::launcher {
 namespace {
@@ -93,10 +94,11 @@ bool drawTitle(const LauncherView &view) {
     return drawLink(label.c_str(), kYellow);
 }
 
-constexpr float kLabelShare = 0.62f;  // of a column's width: a key's name or a slider beside it
+constexpr float kLabelShare = 0.62f;    // of a column's width: a slider or a list beside its name
+constexpr float kChoiceWidth = 130.0f;  // pixels at 100 %: a key combo's or gamepad buttons' button
 
 std::string keyOf(const Settings &settings, KeyAction action) {
-    return std::string(keyName(settings.keys.of(action)));
+    return comboText(settings.keys.of(action));
 }
 
 // A text with the key of an action in it, as {key}.
@@ -120,15 +122,15 @@ bool drawViewOptions(Settings &settings, const Texts &texts) {
     return changed;
 }
 
-// What else this key is: a key of the game or Steam, or of another of the mod's actions. Empty when it is nothing else.
-std::string clashOf(const Settings &settings, const Texts &texts, KeyAction action) {
-    const int code = settings.keys.of(action);
-    if (gameUses(code)) {
+// What else this action's key combo is: one of the game or Steam, or another action's. Empty when it is nothing else.
+std::string keyClash(const Settings &settings, const Texts &texts, KeyAction action) {
+    const KeyCombo &combo = settings.keys.of(action);
+    if (gameUses(combo)) {
         return withKey(texts, Text::keyGameUses, settings, action);
     }
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const auto other = static_cast<KeyAction>(i);
-        if (other != action && settings.keys.of(other) == code) {
+        if (other != action && settings.keys.of(other) == combo) {
             return texts.of(Text::keyUsedTwice, {{.name = "key", .value = keyOf(settings, action)},
                                                  {.name = "action", .value = texts.of(infoOf(other).title)}});
         }
@@ -136,47 +138,122 @@ std::string clashOf(const Settings &settings, const Texts &texts, KeyAction acti
     return {};
 }
 
-// One row: what the key does, the key; pressed, the next key the player presses becomes it.
-bool drawKeyRow(LauncherView &view, KeyAction action) {
-    const bool choosing = view.choosingKey == action;
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(view.texts.of(infoOf(action).title).c_str());
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x * kLabelShare);
-    const std::string label = (choosing ? view.texts.of(Text::pressAKey) : keyOf(view.settings, action)) + "##" +
-                              std::string(infoOf(action).setting);
-    const bool clashes = !clashOf(view.settings, view.texts, action).empty();
+// The same for its gamepad buttons, which only the mod's own actions can share.
+std::string padClash(const Settings &settings, const Texts &texts, KeyAction action) {
+    const PadCombo &combo = settings.keys.padOf(action);
+    for (std::size_t i = 0; i < kKeyActions; i++) {
+        const auto other = static_cast<KeyAction>(i);
+        if (combo.isSet() && other != action && settings.keys.padOf(other) == combo) {
+            return texts.of(Text::keyUsedTwice, {{.name = "key", .value = padText(combo)},
+                                                 {.name = "action", .value = texts.of(infoOf(other).title)}});
+        }
+    }
+    return {};
+}
+
+constexpr std::string_view kNoButton = "-";  // an action without gamepad buttons
+
+// A button that shows a key combo or gamepad buttons, yellow while the player chooses them, red when they clash.
+bool drawChoice(const std::string &shown, const std::string &name, bool choosing, bool clashes) {
     ImGui::PushStyleColor(ImGuiCol_Button, choosing ? kYellow : kButton);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, choosing ? kYellowHovered : kButtonHovered);
     ImGui::PushStyleColor(ImGuiCol_Text, choosing ? kBackground : (clashes ? kRed : kText));
-    if (ImGui::Button(label.c_str(), {-1.0f, 0.0f})) {
-        view.choosingKey = choosing ? std::nullopt : std::optional(action);
-    }
+    const bool pressed = ImGui::Button((shown + "##" + name).c_str(), {-1.0f, 0.0f});
     ImGui::PopStyleColor(3);
-    if (!choosing) {
-        return false;
-    }
+    return pressed;
+}
+
+// While the player chooses: the key combo or the buttons they press, Escape to keep what there was. Whether it changed.
+bool choose(LauncherView &view, KeyAction action) {
     if (escapePressed()) {
         view.choosingKey.reset();
-    } else if (const std::optional<int> code = pressedModKey()) {
-        view.settings.keys.set(action, *code);
-        view.choosingKey.reset();
-        return true;
+        return false;
     }
-    return false;
+    if (!view.choosingPad) {
+        const std::optional<KeyCombo> combo = pressedModKey();
+        if (combo) {
+            view.settings.keys.set(action, *combo);
+            view.choosingKey.reset();
+        }
+        return combo.has_value();
+    }
+    std::optional<PadCombo> combo = view.padCapture.update(padButtonsDown());
+    if (clearPressed()) {
+        combo = PadCombo{};
+    }
+    if (combo) {
+        view.settings.keys.set(action, *combo);
+        view.choosingKey.reset();
+    }
+    return combo.has_value();
+}
+
+// One row: what the action does, its key combo, its gamepad buttons. Pressing one, the player chooses it anew.
+bool drawKeyRow(LauncherView &view, KeyAction action) {
+    const bool chosen = view.choosingKey == action;
+    const Texts &texts = view.texts;
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextWrapped("%s", texts.of(infoOf(action).title).c_str());
+    ImGui::TableNextColumn();
+    const bool choosingKey = chosen && !view.choosingPad;
+    if (drawChoice(choosingKey ? texts.of(Text::pressAKey) : keyOf(view.settings, action),
+                   std::string(infoOf(action).setting), choosingKey, !keyClash(view.settings, texts, action).empty())) {
+        view.choosingKey = choosingKey ? std::nullopt : std::optional(action);
+        view.choosingPad = false;
+    }
+    ImGui::TableNextColumn();
+    const bool choosingPad = chosen && view.choosingPad;
+    const PadCombo &pad = view.settings.keys.padOf(action);
+    if (drawChoice(choosingPad ? texts.of(Text::pressButtons) : (pad.isSet() ? padText(pad) : std::string(kNoButton)),
+                   std::string(infoOf(action).padSetting), choosingPad,
+                   !padClash(view.settings, texts, action).empty())) {
+        view.choosingKey = choosingPad ? std::nullopt : std::optional(action);
+        view.choosingPad = true;
+        view.padCapture = {};
+    }
+    return chosen && choose(view, action);
+}
+
+// Under the keys: how to choose buttons while the player does, otherwise the first clash.
+void drawKeyNote(const LauncherView &view) {
+    if (view.choosingKey && view.choosingPad) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kFaintText);
+        ImGui::TextWrapped("%s", view.texts.of(Text::padHint).c_str());
+        ImGui::PopStyleColor();
+        return;
+    }
+    for (std::size_t i = 0; i < kKeyActions; i++) {
+        const auto action = static_cast<KeyAction>(i);
+        std::string clash = keyClash(view.settings, view.texts, action);
+        if (clash.empty()) {
+            clash = padClash(view.settings, view.texts, action);
+        }
+        if (!clash.empty()) {
+            ImGui::TextColored(kRed, "%s", clash.c_str());
+            return;  // one at a time, to keep the window's size
+        }
+    }
 }
 
 bool drawKeys(LauncherView &view) {
     bool changed = false;
-    for (std::size_t i = 0; i < kKeyActions; i++) {
-        changed = drawKeyRow(view, static_cast<KeyAction>(i)) || changed;
-    }
-    for (std::size_t i = 0; i < kKeyActions; i++) {
-        const auto action = static_cast<KeyAction>(i);
-        if (const std::string clash = clashOf(view.settings, view.texts, action); !clash.empty()) {
-            ImGui::TextColored(kRed, "%s", clash.c_str());
-            break;  // one at a time, to keep the window's size
+    if (ImGui::BeginTable("keys", 3)) {
+        ImGui::TableSetupColumn("action", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("keyboard", ImGuiTableColumnFlags_WidthFixed, scaled(kChoiceWidth));
+        ImGui::TableSetupColumn("gamepad", ImGuiTableColumnFlags_WidthFixed, scaled(kChoiceWidth));
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(1);
+        ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::keyboard).c_str());
+        ImGui::TableSetColumnIndex(2);
+        ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::gamepad).c_str());
+        for (std::size_t i = 0; i < kKeyActions; i++) {
+            changed = drawKeyRow(view, static_cast<KeyAction>(i)) || changed;
         }
+        ImGui::EndTable();
     }
+    drawKeyNote(view);
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Button, kButton);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
@@ -259,6 +336,9 @@ bool drawOptions(LauncherView &view) {
     if (!ImGui::BeginTable("options", 2)) {
         return false;
     }
+    constexpr float kOptionsShare = 0.44f;  // of the width; the keys have three columns
+    ImGui::TableSetupColumn("options", ImGuiTableColumnFlags_WidthStretch, kOptionsShare);
+    ImGui::TableSetupColumn("keys", ImGuiTableColumnFlags_WidthStretch, 1.0f - kOptionsShare);
     ImGui::TableNextColumn();
     drawHeading(view.texts.of(Text::headingView));
     changed = drawViewOptions(view.settings, view.texts) || changed;

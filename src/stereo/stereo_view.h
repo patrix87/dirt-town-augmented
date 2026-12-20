@@ -13,10 +13,12 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 #include "common/frame_times.h"
+#include "common/mod_input.h"
 #include "common/settings.h"
 #include "gamedata/player_machine.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
+#include "mod/pad_buttons.h"
 #include "mod/sdl_table.h"
 #include "stereo/figure_finder.h"
 #include "stereo/cab_entry.h"
@@ -72,6 +74,10 @@ class StereoView {
     LookInput &lookInput() {
         return input_;
     }
+
+    // The game reads a button of its gamepad: whether to tell it the button is up, as the player presses it with a
+    // held one for one of the mod's actions.
+    bool hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button);
 
     // The game asks for its next window image, with the command buffer that will show it.
     void windowRequested(SDL_GPUCommandBuffer *commands);
@@ -166,9 +172,7 @@ class StereoView {
     std::optional<TrackingOrigin> origin_;
 
     Settings settings_;
-    Hotkey recenterKey_{SDL_SCANCODE_F5};
-    Hotkey horizonKey_{SDL_SCANCODE_F6};
-    Hotkey firstPersonKey_{SDL_SCANCODE_F7};
+    PadButtons pad_;
     CabView cabView_;
     SeatView seatView_;
     EyeMover eyeMover_;
@@ -251,6 +255,11 @@ class StereoView {
     const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
     // Where the headset takes the eye drawn last from, held until it has: the game may release its texture first.
     Microsoft::WRL::ComPtr<ID3D12Resource> lastEyeImage_;
+    std::uint32_t padButtons_ = 0;  // the buttons of the player's combos; none: no gamepad is read
+    ActionsDown held_;              // the mod's actions held in this frame
+    Hotkey recenterKey_;
+    Hotkey horizonKey_;
+    Hotkey firstPersonKey_;
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;                   // the game's renderer runs only to tell where the seat is

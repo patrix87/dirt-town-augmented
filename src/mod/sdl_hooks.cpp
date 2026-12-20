@@ -91,8 +91,9 @@ Sint16 SDLCALL getGamepadAxis(SDL_Gamepad *gamepad, SDL_GamepadAxis axis) {
 }
 
 bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
-    const bool down = state().sdl.SDL_GetGamepadButton(gamepad, button);
+    bool down = state().sdl.SDL_GetGamepadButton(gamepad, button);
     if (stereo::StereoView *view = activeView(); view != nullptr) {
+        down = !view->hidesButton(gamepad, button) && down;  // asked for every button: it notes the gamepad too
         if (button == SDL_GAMEPAD_BUTTON_DPAD_LEFT || button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
             view->lookInput().sideButton(down);
         } else if (button == SDL_GAMEPAD_BUTTON_DPAD_UP || button == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {

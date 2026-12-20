@@ -58,6 +58,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/eye_view.h"
     "${SRC}/common/eye_offsets.h"
     "${SRC}/common/keys.h"
+    "${SRC}/common/mod_input.h"
     "${SRC}/common/frame_times.h"
     "${SRC}/common/geometry.h"
     "${SRC}/common/log_line.h"
@@ -132,7 +133,9 @@ add_library(dtvr_launcher_core STATIC
     "${SRC}/launcher/release_check.h"
     "${SRC}/launcher/release_check.cpp"
     "${SRC}/launcher/language_files.h"
-    "${SRC}/launcher/language_files.cpp")
+    "${SRC}/launcher/language_files.cpp"
+    "${SRC}/launcher/pad_capture.h"
+    "${SRC}/launcher/pad_capture.cpp")
 if(WIN32)
     target_sources(dtvr_launcher_core PRIVATE
         "${SRC}/launcher/windows_steam.h"
@@ -232,6 +235,8 @@ if(WIN32)
         "${SRC}/mod/hotkey.cpp"
         "${SRC}/mod/key_press.h"
         "${SRC}/mod/key_press.cpp"
+        "${SRC}/mod/pad_buttons.h"
+        "${SRC}/mod/pad_buttons.cpp"
         "${SRC}/mod/log.h"
         "${SRC}/mod/log.cpp"
         "${SRC}/mod/module_paths.h"

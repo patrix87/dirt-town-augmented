@@ -67,6 +67,8 @@ bool savePreviews() {
                              .problem = {},
                              .gameRunning = false,
                              .choosingKey = {},
+                             .choosingPad = false,
+                             .padCapture = {},
                              .update = {},
                              .texts = dtvr::launcher::englishTexts(),
                              .languages = {{.code = "en", .name = "English"}}};
@@ -76,11 +78,17 @@ bool savePreviews() {
                                 .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
                                 .gameRunning = false,
                                 .choosingKey = {},
+                                .choosingPad = false,
+                                .padCapture = {},
                                 .update = {},
                                 .texts = dtvr::launcher::englishTexts(),
                                 .languages = {}};
     LauncherView keys = ready;
-    keys.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::key::kF5);  // the same key twice, to show it
+    keys.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
+    keys.settings.keys.set(dtvr::KeyAction::horizon, dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
+    keys.settings.keys.set(dtvr::KeyAction::recenter,
+                           dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
+    keys.settings.keys.set(dtvr::KeyAction::firstPerson, dtvr::PadCombo{.button = dtvr::pad::kLeftStick});
     keys.gameRunning = true;
     keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
     return savePreview(ready, "launcher_ready.png") && savePreview(notReady, "launcher_not_ready.png") &&

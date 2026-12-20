@@ -144,8 +144,13 @@ each part is built:
   last ones (`src/xr/graphics_timer.cpp`); the processor, with the game's renderer apart from the rest; and the waits.
 - **Settings:** `DirtTownVR.ini` beside the mod, read when the game starts. The launcher writes it, and the mod when the
   player changes a setting in the game (`src/common/settings.h`). The mod's keys are kept there by their place on the
-  keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout; the mod reads them
-  from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame.
+  keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
+  Ctrl, Shift or Alt held for it; the mod reads them from SDL's keyboard state, which the game's window fills, with no
+  call to Windows in a frame. Each action can also have gamepad buttons, none by default: one, or one held and another
+  pressed. The mod reads them on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave
+  some, and tells the game a combo's second button is up while its first is held. Which actions are down is pure code
+  (`src/common/mod_input.h`): the combo with the most modifiers or a held button wins, so a plain key still works with
+  Shift held to run.
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -170,7 +175,8 @@ each part is built:
 | `src/mod/dllmain.cpp` | the DLL entry point; starts nothing (Windows calls it under the loader lock) |
 | `src/mod/sdl_entry.cpp` | `SDL_DYNAPI_entry`: where the game loads the mod; starts the log, has the real SDL fill the table |
 | `src/mod/real_sdl.h`, `src/mod/real_sdl.cpp` | loading the real SDL and its two functions the mod needs |
-| `src/mod/hotkey.h`, `src/mod/hotkey.cpp` | a key of the mod on the keyboard |
+| `src/mod/hotkey.h`, `src/mod/hotkey.cpp` | a press of one of the mod's actions, and whether the game's window has the keyboard |
+| `src/mod/pad_buttons.h`, `src/mod/pad_buttons.cpp` | the buttons of the gamepad the game plays with, for the mod's actions |
 | `src/mod/key_press.h`, `src/mod/key_press.cpp` | pressing a key of the keyboard for the player |
 | `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownVR.log`: timestamped, flushed per line, any thread |
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
@@ -197,7 +203,7 @@ each part is built:
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset (unit tested) |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |
-| `src/stereo/eye_mover.h`, `src/stereo/eye_mover.cpp` | the keys that move the view in a cab |
+| `src/stereo/eye_mover.h`, `src/stereo/eye_mover.cpp` | the actions that move the view in a cab |
 | `src/stereo/figure_memory.h`, `src/stereo/figure_memory.cpp` | the player's own figure from the game's memory, before the game draws |
 | `src/stereo/walk_view.h`, `src/stereo/walk_view.cpp` | first person on foot (unit tested) |
 | `src/stereo/cab_entry.h`, `src/stereo/cab_entry.cpp` | when to ask the game for the cab view (unit tested) |
@@ -215,7 +221,8 @@ each part is built:
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/eye_offsets.h` | how far the player has moved the view in each machine's cab (unit tested) |
-| `src/common/keys.h` | the mod's keys: what each does, its key, and the keys' names in the settings file (unit tested) |
+| `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
+| `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, summed up for the log (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
@@ -236,7 +243,8 @@ each part is built:
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
 | `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
-| `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the key the player presses to choose one of the mod's keys, from Dear ImGui's keys |
+| `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the key combo or the gamepad buttons the player presses to choose an action's, from Dear ImGui's |
+| `src/launcher/pad_capture.h`, `src/launcher/pad_capture.cpp` | a gamepad combo from the buttons pressed and let go (unit tested) |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3 |
 | `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |

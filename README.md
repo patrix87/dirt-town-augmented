@@ -41,8 +41,11 @@ The launcher has every setting on one page:
 
 - **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; horizon
   lock; the mouse and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
-- **Keys:** every key of the mod. Press one, then the key you want; Escape keeps the old one. A key the game or Steam
-  uses, or one used twice, shows in red. **Reset keybinds** puts them all back.
+- **Keys:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want, with
+  Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one and
+  press another (the game does not see the second while the first is held); Backspace takes them away. Actions have no
+  buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset keybinds**
+  puts them all back.
 - **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether the
   launcher stays open while you play, and comes back when the game closes; a detailed log for problem reports; the
   language, Windows' own by default.

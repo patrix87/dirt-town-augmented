@@ -22,7 +22,8 @@ end of the backlog.
 
 ### Nice to have (later releases)
 
-- VR motion controllers.
+- VR motion controllers, for the mod's actions too: their bindings beside the keyboard's and the gamepad's
+  (`src/common/keys.h`), read through OpenXR actions.
 - A world scale, and a camera the player can fly around with.
 - Linux through Proton. The mod stays a Windows DLL there; keep the launcher portable when it costs little.
 - Foveated rendering.
@@ -126,7 +127,8 @@ from the launcher, [x] the launcher on one page, its wording the product owner's
 "Reset keybinds" as plain buttons, [x] an icon: our goggles, in the exe and in the window (none of the game's art
 shipped), [x] local builds show the last release and the commits since ("0.2.0+28, local build"), [x] the launcher's
 text in one file per language (`lang/en.txt` the English, built in as the fallback), chosen in the launcher or Windows'
-own, [ ] French and German, [ ] headset test.
+own, [ ] French and German, [x] key combos (Ctrl, Shift, Alt) and gamepad buttons for every action, one or one held
+and another pressed, none by default (product owner, 2026-12-20; VR controllers later, kept in mind), [ ] headset test.
 
 ## Product Backlog
 

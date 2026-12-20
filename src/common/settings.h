@@ -90,12 +90,17 @@ inline void readSwitch(std::string_view value, bool &setting) {
     }
 }
 
-// One of the mod's keys, by its name; a name the mod does not know keeps the key it had.
+// One of the mod's key combos or gamepad buttons, by its name; a name the mod does not know keeps what it had.
 inline void readModKey(std::string_view name, std::string_view value, ModKeys &keys) {
     for (std::size_t i = 0; i < kKeyActions; i++) {
+        const auto action = static_cast<KeyAction>(i);
         if (kKeyActionInfo.at(i).setting == name) {
-            if (const std::optional<int> code = keyCode(value)) {
-                keys.set(static_cast<KeyAction>(i), *code);
+            if (const std::optional<KeyCombo> combo = keyCombo(value)) {
+                keys.set(action, *combo);
+            }
+        } else if (kKeyActionInfo.at(i).padSetting == name) {
+            if (const std::optional<PadCombo> combo = padCombo(value)) {
+                keys.set(action, *combo);
             }
         }
     }
@@ -104,8 +109,9 @@ inline void readModKey(std::string_view name, std::string_view value, ModKeys &k
 inline std::string modKeysText(const ModKeys &keys) {
     std::string text;
     for (std::size_t i = 0; i < kKeyActions; i++) {
-        text += std::string(kKeyActionInfo.at(i).setting) + " = " +
-                std::string(keyName(keys.of(static_cast<KeyAction>(i)))) + "\n";
+        const auto action = static_cast<KeyAction>(i);
+        text += std::string(kKeyActionInfo.at(i).setting) + " = " + comboText(keys.of(action)) + "\n" +
+                std::string(kKeyActionInfo.at(i).padSetting) + " = " + padText(keys.padOf(action)) + "\n";
     }
     return text;
 }
