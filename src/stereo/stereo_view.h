@@ -149,6 +149,7 @@ class StereoView {
     void timed(FrameTimes::Part part, double before);
     void countTime();
     void startFrameTable();
+    void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
     void moveEyes(double now);
     void save();
     void reportHidden(double now);
@@ -227,12 +228,14 @@ class StereoView {
 
     struct Scan {
         std::size_t frames = 0;
-        std::size_t blocks = 0;   // uniform blocks looked through for the view's matrices
-        std::size_t floats = 0;   // in them
-        std::size_t changed = 0;  // of the blocks
+        std::size_t blocks = 0;       // uniform blocks looked through for the view's matrices
+        std::size_t floats = 0;       // in them
+        std::size_t changed = 0;      // of the blocks
+        std::size_t laterPasses = 0;  // the game's, into the eyes' image after its renderer
     };
 
-    Scan scan_;  // since the last timing line, with the debug setting
+    Scan scan_;                                 // since the last timing line, with the debug setting
+    const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;                   // the game's renderer runs only to tell where the seat is

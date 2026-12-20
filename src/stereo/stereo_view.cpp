@@ -205,6 +205,8 @@ void StereoView::countTime() {
         log::info("stereo: in a frame, {:.0f} uniform blocks looked through, {:.0f} floats, {:.0f} changed",
                   static_cast<double>(scan_.blocks) / frames, static_cast<double>(scan_.floats) / frames,
                   static_cast<double>(scan_.changed) / frames);
+        log::info("stereo: in a frame, {:.1f} of the game's passes into the eyes' image after its renderer",
+                  static_cast<double>(scan_.laterPasses) / frames);
         scan_ = {};
         // With the log's line, every ten seconds: one write for some 1500 frames.
         frameTable_ << times_.takeRows();
@@ -249,6 +251,7 @@ void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count
     if (targets == nullptr || count == 0 || targets->texture == nullptr) {
         return;
     }
+    countLaterPass(std::span(targets, count));
     const SDL_GPUTextureCreateInfo &info = textureInfo(targets->texture);
     if (isPicture(info)) {
         target_ = targets->texture;
@@ -257,6 +260,18 @@ void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count
         log::info("stereo: the game draws into {} x {}, format {}", info.width, info.height,
                   static_cast<int>(info.format));
     }
+}
+
+// With the debug setting: the game drawing into the image the eyes were copied from, after its renderer has returned.
+// The headset cannot take an eye from that image later in the frame (sprint 12), and this tells what the game still
+// does to it, such as its FXAA.
+void StereoView::countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets) {
+    if (!settings_.debug || eye_ != nullptr || asking_ || eyeImage_ == nullptr) {
+        return;
+    }
+    const bool intoEyes = std::ranges::any_of(
+        targets, [this](const SDL_GPUColorTargetInfo &target) { return target.texture == eyeImage_; });
+    scan_.laterPasses += intoEyes ? 1 : 0;
 }
 
 std::span<const std::byte> StereoView::constants(std::span<const std::byte> data, bool forPixels) {
@@ -566,6 +581,7 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index) {
     if (target_ == nullptr || !prepareEyeTextures(textureInfo(target_))) {
         return false;
     }
+    eyeImage_ = target_;
     SDL_GPUCopyPass *pass = sdl_.SDL_BeginGPUCopyPass(commands);
     const SDL_GPUTextureLocation from{.texture = target_, .mip_level = 0, .layer = 0, .x = 0, .y = 0, .z = 0};
     const SDL_GPUTextureLocation into{
