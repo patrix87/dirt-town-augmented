@@ -27,6 +27,10 @@ machine and the objects they point to. A place that takes two values in turn, on
 `refs` and `disasm` find the code that writes it, for a pattern. The mod's log gives the addresses it starts from:
 the player's machine and the world (`the player controls ...`), and where the walker and the seat are read.
 
+`tools/write_watch.py` then finds the code that changes it: it attaches to the game as a debugger, has the processor
+watch the place (a debug register in every thread), and records each instruction that writes it, with the return
+addresses on the stack, while the player presses the key. The game only stops for a moment at each write.
+
 Keep the old exe before a game update (Steam's `steamapps/common/Dirt Town/dirttown.exe`, with its build from
 `steamapps/appmanifest_5275590.acf`): comparing the same function in both builds shows what moved.
 
