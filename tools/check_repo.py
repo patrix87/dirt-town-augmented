@@ -1,5 +1,5 @@
-"""Repository checks the compiler and clang-tidy cannot do: CMake source lists, file headers, documentation drift
-and text hygiene. Run from anywhere: python tools/check_repo.py. Exit code 1 when a check fails.
+"""Repository checks the compiler and clang-tidy cannot do: CMake source lists, file headers, documentation drift,
+complete translations and text hygiene. Run from anywhere: python tools/check_repo.py. Exit code 1 when a check fails.
 """
 
 import pathlib
@@ -9,7 +9,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE_SUFFIXES = {".cpp", ".h", ".asm"}
-TEXT_SUFFIXES = SOURCE_SUFFIXES | {".py", ".yml", ".json", ".md", ".toml"}
+TEXT_SUFFIXES = SOURCE_SUFFIXES | {".py", ".yml", ".json", ".md", ".toml", ".txt"}
 TEXT_NAMES = {
     "CMakeLists.txt",
     ".clang-format",
@@ -21,6 +21,8 @@ TEXT_NAMES = {
     "pre-commit",
 }
 DOCS_WITH_PATHS = ("AGENTS.md", "README.md", "docs/architecture.md", "docs/product.md", "docs/upstream.md")
+LANGUAGES = ROOT / "lang"  # the launcher's text, one file per language; en.txt is the model
+PLACEHOLDER = re.compile(r"\{[a-z_]+\}")  # words the launcher fills in, such as {key}
 REPO_PATH = re.compile(r"^(src|tools|tests|docs|\.github)/")  # an inline code span that names a repository path
 
 errors = []
@@ -103,6 +105,35 @@ def check_docs(files):
                 fail(doc, f"names {ref}, which does not exist")
 
 
+def language_texts(path):
+    """A language file's texts: name -> words, as the launcher reads them (notes and lines without '=' skipped)."""
+    texts = {}
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        name, equals, words = line.partition("=")
+        if not line.startswith("#") and equals:
+            texts[name.strip()] = words.strip()
+    return texts
+
+
+def check_languages():
+    """Every translation gives every text of lang/en.txt, names no other, and keeps the same words in braces: a
+    missing line would show in English, a lost {key} would leave the key out."""
+    english = language_texts(LANGUAGES / "en.txt")
+    for path in sorted(LANGUAGES.glob("*.txt")):
+        if path.name == "en.txt":
+            continue
+        texts = language_texts(path)
+        for name in english.keys() - texts.keys():
+            fail(rel(path), f"no text for {name}")
+        for name in texts.keys() - english.keys():
+            fail(rel(path), f"{name} is not a text of en.txt")
+        for name in english.keys() & texts.keys():
+            if not texts[name]:
+                fail(rel(path), f"{name} has no words")
+            elif sorted(PLACEHOLDER.findall(texts[name])) != sorted(PLACEHOLDER.findall(english[name])):
+                fail(rel(path), f"{name} does not keep the words in braces of en.txt")
+
+
 def main():
     errors.clear()
     files = repo_files()
@@ -110,6 +141,7 @@ def main():
     check_headers(files)
     check_cmake_lists(files)
     check_docs(files)
+    check_languages()
     for error in errors:
         print(error)
     print(f"check_repo: {len(errors)} problem(s)" if errors else "check_repo: ok")

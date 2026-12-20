@@ -367,7 +367,7 @@ if(DTVR_BUILD_TESTS)
         dtvr_defaults(dtvr_launcher_preview)
         add_custom_command(TARGET dtvr_launcher_preview POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
-        add_test(NAME dtvr_launcher_preview COMMAND dtvr_launcher_preview
+        add_test(NAME dtvr_launcher_preview COMMAND dtvr_launcher_preview "${CMAKE_SOURCE_DIR}/lang"
                  WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
 
         # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime, once with a
