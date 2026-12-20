@@ -1,0 +1,69 @@
+# Der Text des Launchers auf Deutsch, übersetzt aus en.txt. Wörter in geschweiften Klammern, wie {key}, füllt der
+# Launcher aus: bitte beibehalten. Eine fehlende Zeile wird auf Englisch angezeigt. Zeilen mit # sind Notizen.
+
+language_name = Deutsch
+
+# The title
+version = Version {version}
+update_available = Update verfügbar: v{version}
+
+# The checklist
+ready_to_play = Bereit für VR mit {runtime}
+game_installed = Dirt Town ist installiert
+game_missing = Dirt Town wurde nicht gefunden: über Steam installieren
+steam_running = Steam läuft
+steam_not_running = Steam läuft nicht: starten und anmelden
+mod_ready = Die Mod ist bereit
+mod_files_missing = Dateien fehlen: die ganze Mod erneut entpacken
+vr_runtime = VR läuft über {runtime}
+vr_missing = Keine VR-Software eingerichtet: SteamVR oder die Software des Headsets in deren Einstellungen als OpenXR-Runtime festlegen
+
+# View
+heading_view = Ansicht
+first_person_view = Ego-Perspektive ({key})
+look_up_on_foot = Vertikale Kamerabewegung zu Fuß erlauben
+horizon_lock = Horizont fixieren ({key})
+mouse_look = In der Kabine mit Maus und Controller umsehen
+hide_driver = Fahrer in der Kabine ausblenden
+seat_bounces = Federung des Fahrersitzes aktivieren
+
+# More
+heading_more = Mehr
+resolution = Auflösung
+dominant_eye = Dominantes Auge:
+left_eye = Links
+right_eye = Rechts
+keep_open = Launcher geöffnet lassen
+detailed_log = Ausführliches Protokoll für Fehlerberichte
+language = Sprache
+same_as_windows = Wie das Betriebssystem
+
+# Keys
+heading_keys = Tasten
+key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
+key_horizon = Horizont fixieren an/aus
+key_first_person = Ego-Perspektive an/aus
+key_eyes_ahead = Kopf nach vorne versetzen
+key_eyes_back = Kopf nach hinten versetzen
+key_eyes_left = Kopf nach links versetzen
+key_eyes_right = Kopf nach rechts versetzen
+key_eyes_up = Kopf nach oben versetzen
+key_eyes_down = Kopf nach unten versetzen
+keyboard = Tastatur
+gamepad = Controller
+press_a_key = Taste drücken...
+press_buttons = Drücken...
+pad_hint = Eine Taste drücken, oder eine halten und eine andere drücken; das Spiel sieht die zweite nicht. Rücktaste löscht, Esc behält die bisherige.
+key_game_uses = {key}: wird auch vom Spiel oder von Steam benutzt
+key_used_twice = {key}: auch {action}
+reset_keybinds = Tastenbelegung zurücksetzen
+
+# Buttons
+start_game = Dirt Town VR starten
+game_running = Dirt Town läuft
+save_report = Probleme? Bericht speichern
+
+# Problems: {why} and {file} are Windows' own words and a file's place
+game_did_not_start = Dirt Town ist nicht gestartet: {why}
+could_not_write = {file} konnte nicht geschrieben werden
+report_saved = Bericht gespeichert: {file}

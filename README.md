@@ -57,9 +57,10 @@ To report a problem, tick the detailed log, play until it happens, then press **
 `DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the mod's searches saw, and
 `DirtTownVR-frames.csv` beside it has the times of every frame.
 
-To translate the launcher, copy `mod/lang/en.txt` to a file named after your language, such as `mod/lang/it.txt`, and
-change the words after each `=`; keep words in braces, such as `{key}`, which the launcher fills in. It shows up in the
-launcher's list of languages at once. Send it to us to have it in the next version.
+The launcher is in English, French and German: it follows Windows' language, or the one chosen under **Language**.
+To translate it, copy `mod/lang/en.txt` to a file named after your language, such as `mod/lang/it.txt`, and change the
+words after each `=`; keep words in braces, such as `{key}`, which the launcher fills in. It shows up in the launcher's
+list of languages at once. Send it to us to have it in the next version.
 
 ## Known issues
 

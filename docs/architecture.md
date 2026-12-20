@@ -165,8 +165,9 @@ each part is built:
 - **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
   `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
   text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
-  of it, such as `fr.txt`; what it lacks stays English. The launcher shows the player's choice, else Windows' own
-  language, else English (`src/launcher/language_files.cpp`). The report for support stays in English.
+  of it, such as `fr.txt` and `de.txt`; what it lacks stays English, and the lint checks that ours lack nothing. The
+  launcher shows the player's choice, else Windows' own language, else English (`src/launcher/language_files.cpp`).
+  The report for support stays in English. The preview draws each translation, to see that its words fit.
 
 ## Source map
 
