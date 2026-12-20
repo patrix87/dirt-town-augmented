@@ -59,11 +59,30 @@ void drawStatus(const LauncherStatus &status) {
     }
 }
 
-void drawTitle(const std::string &version) {
+// A button that looks like text, for the smaller actions.
+bool drawLink(const char *label, const ImVec4 &colour) {
+    ImGui::PushStyleColor(ImGuiCol_Button, kBackground);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kRaised);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, kBackground);
+    ImGui::PushStyleColor(ImGuiCol_Text, colour);
+    const bool pressed = ImGui::Button(label);
+    ImGui::PopStyleColor(4);
+    return pressed;
+}
+
+// The title, the version, and a newer one when it is out. Whether the player asked to see it.
+bool drawTitle(const LauncherView &view) {
     ImGui::PushFont(nullptr, kTitleSize);
     ImGui::TextUnformatted("Dirt Town VR");
     ImGui::PopFont();
-    ImGui::TextColored(kFaintText, "Version %s", version.c_str());
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(kFaintText, "Version %s", view.version.c_str());
+    if (!view.update) {
+        return false;
+    }
+    ImGui::SameLine();
+    const std::string label = "Update available: v" + view.update->version;
+    return drawLink(label.c_str(), kYellow);
 }
 
 constexpr float kSliderShare = 0.6f;  // of the window's width; its name is beside it
@@ -219,14 +238,16 @@ LauncherAction drawButtons(bool canStartGame, bool running) {
     ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - ImGui::GetFrameHeight() -
                          style.ItemSpacing.y - height);
     const bool start = drawStartButton(canStartGame, running, height);
-    ImGui::PushStyleColor(ImGuiCol_Button, kBackground);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kRaised);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, kBackground);
-    ImGui::PushStyleColor(ImGuiCol_Text, kFaintText);
-    const bool report = ImGui::Button("Something wrong? Save a report", {-1.0f, 0.0f});
-    ImGui::PopStyleColor(4);
+    const bool report = drawLink("Something wrong? Save a report", kFaintText);
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize("The mod's folder").x -
+                    ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetCursorPosX() -
+                    ImGui::GetStyle().WindowPadding.x);
+    const bool folder = drawLink("The mod's folder", kFaintText);
     if (start) {
         return LauncherAction::Start;
+    }
+    if (folder) {
+        return LauncherAction::OpenFolder;
     }
     return report ? LauncherAction::SaveReport : LauncherAction::None;
 }
@@ -278,7 +299,7 @@ LauncherAction drawLauncher(LauncherView &view) {
     ImGui::SetNextWindowSize(viewport->Size);
     // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
     ImGui::Begin("launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
-    drawTitle(view.version);
+    const bool openUpdate = drawTitle(view);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f)});
     drawStatus(view.status);
     if (!view.problem.empty()) {
@@ -290,6 +311,9 @@ LauncherAction drawLauncher(LauncherView &view) {
     const bool changed = drawOptions(view);
     const LauncherAction action = drawButtons(canStart(view.status), view.gameRunning);
     ImGui::End();
+    if (openUpdate) {
+        return LauncherAction::OpenUpdate;
+    }
     return changed ? LauncherAction::SaveSettings : action;
 }
 

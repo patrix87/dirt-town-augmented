@@ -227,6 +227,8 @@ each part is built:
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
 | `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title, the checklist in one line when ready, the options in tabs (view, keys, more), error text and buttons, with Dear ImGui |
+| `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
+| `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
 | `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the key the player presses to choose one of the mod's keys, from Dear ImGui's keys |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3 |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |

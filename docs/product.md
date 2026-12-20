@@ -120,7 +120,9 @@ Steps: [x] the mod's keys in the settings, [x] the mod reads them, [x] looking u
 (relative to the game's camera's tilt when the walk began, or at the last recentering), [x] the launcher kept open while
 the game runs, as an option, [x] the launcher's new look: the checklist in one line when ready, the options in tabs
 (View, Keys, More), each key chosen by pressing it, clashes in red, [x] the dominant eye as a setting: the monitor shows
-it, drawn last (right by default), [ ] headset test.
+it, drawn last (right by default), [x] "Update available" beside the version when a newer release is out (one request to
+GitHub's public API at start, out of the window's way; never for a local build), opening its page, [x] the mod's folder
+from the launcher, [ ] headset test.
 
 ## Product Backlog
 
@@ -138,8 +140,7 @@ Proposed order of the next sprints (development team, 2026-12-19; for the produc
    one frame.
 2. **Quality:** the shadows around the eyes with the sun to the side, smoothing edges (the game's FXAA in each eye, then
    SMAA, DLAA some day), the white lines on the beach.
-3. **Quality of life:** "update available" and the mod's folder in the launcher, a message in the headset when a key
-   changes something, the monitor's picture in its own shape.
+3. **Quality of life:** a message in the headset when a key changes something, the monitor's picture in its own shape.
 4. **Stability:** the driver's eyes from the machine's data, the controls the game forgets (with the tester's logs).
 
 ### Performance
@@ -240,8 +241,6 @@ still found from what the game draws first.
 
 More for the launcher (product owner, 2026-12-20):
 
-- **"Update available"**, shown only when a newer release is out; clicked, it opens the release on GitHub.
-- **A button that opens the mod's folder**, with its log.
 - Smoothing edges, once it is there (Quality, item 1): DLAA some day.
 - Not wanted: an option for the bucket cameras, eye positions to see or put back. Maybe later: the interface panel's
   size and distance (the layout is fine now).

@@ -12,6 +12,7 @@
 #include "launcher/game_start.h"
 #include "launcher/key_values.h"
 #include "launcher/launcher_status.h"
+#include "launcher/release_check.h"
 #include "launcher/report.h"
 #include "launcher/steam_library.h"
 #include "launcher/vr_runtime.h"
@@ -133,6 +134,22 @@ TEST(launcher_starts_only_when_everything_is_ready) {
         const auto lines = dtvr::launcher::statusLines(status);
         CHECK(std::ranges::count(lines, false, &dtvr::launcher::StatusLine::ready) == 1);
     }
+}
+
+TEST(newer_release_read_from_github) {
+    const auto release = dtvr::launcher::parseLatestRelease(
+        R"({"url": "x", "html_url": "https://github.com/patrix87/dirt-town-vr/releases/tag/v0.3.0",)"
+        R"( "id": 1, "tag_name": "v0.3.0", "name": "Dirt Town VR v0.3.0"})");
+    CHECK(release.has_value() && release->version == "0.3.0");
+    CHECK(release.has_value() && release->page.ends_with("/v0.3.0"));
+    CHECK(!dtvr::launcher::parseLatestRelease(R"({"tag_name": "v0.3", "html_url": "https://github.com/x"})"));
+    CHECK(!dtvr::launcher::parseLatestRelease(R"({"tag_name": "v1.0.0", "html_url": "https://evil.example/"})"));
+    CHECK(!dtvr::launcher::parseLatestRelease("not json"));
+    CHECK(dtvr::launcher::isNewer("0.3.0", "0.2.0"));
+    CHECK(dtvr::launcher::isNewer("0.10.0", "0.9.1"));  // numbers, not text
+    CHECK(!dtvr::launcher::isNewer("0.2.0", "0.2.0"));
+    CHECK(!dtvr::launcher::isNewer("0.1.0", "0.2.0"));
+    CHECK(!dtvr::launcher::isNewer("0.3.0", "0.0.0"));  // a local build
 }
 
 TEST(runtime_named_as_in_its_manifest) {

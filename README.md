@@ -47,10 +47,12 @@ The launcher has the settings, in three tabs:
 - **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether the
   launcher stays open while you play, and comes back when the game closes; a detailed log for a problem report.
 
-To update, unzip the new version over the old one, which keeps them; to remove the mod, delete its folder. Started from
-Steam, the game runs without the mod. To report a problem, tick the detailed log, play until it happens, then press
-**Save a report**: the log, `DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the
-mod's searches saw, and `DirtTownVR-frames.csv` beside it has the times of every frame.
+When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
+**The mod's folder**, at the bottom, opens the folder with the mod and its log. To update, unzip the new version over
+the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game runs without the mod.
+To report a problem, tick the detailed log, play until it happens, then press **Save a report**: the log,
+`DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the mod's searches saw, and
+`DirtTownVR-frames.csv` beside it has the times of every frame.
 
 ## Known issues
 

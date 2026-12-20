@@ -100,14 +100,18 @@ add_library(dtvr_launcher_core STATIC
     "${SRC}/launcher/report.h"
     "${SRC}/launcher/report.cpp"
     "${SRC}/launcher/game_options.h"
-    "${SRC}/launcher/game_options.cpp")
+    "${SRC}/launcher/game_options.cpp"
+    "${SRC}/launcher/release_check.h"
+    "${SRC}/launcher/release_check.cpp")
 if(WIN32)
     target_sources(dtvr_launcher_core PRIVATE
         "${SRC}/launcher/windows_steam.h"
         "${SRC}/launcher/windows_steam.cpp"
         "${SRC}/launcher/windows_system.h"
-        "${SRC}/launcher/windows_system.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE advapi32)
+        "${SRC}/launcher/windows_system.cpp"
+        "${SRC}/launcher/windows_web.h"
+        "${SRC}/launcher/windows_web.cpp")
+    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 dtvr_defaults(dtvr_launcher_core)

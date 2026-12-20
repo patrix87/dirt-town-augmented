@@ -6,6 +6,7 @@
 #include <string>
 #include "common/settings.h"
 #include "launcher/launcher_status.h"
+#include "launcher/release_check.h"
 
 namespace dtvr::launcher {
 
@@ -28,6 +29,7 @@ struct LauncherView {
     bool gameRunning = false;              // started from here, with the launcher kept open
     std::optional<KeyAction> choosingKey;  // the key the player is choosing in the Keys tab
     std::optional<OptionsTab> showTab;     // brought to the front in the next frame, then nothing
+    std::optional<Release> update;         // a newer release, when one is out
 };
 
 // Sets the font and the colours, once, for this display scale (1 = 100 %).
@@ -38,6 +40,8 @@ enum class LauncherAction : std::uint8_t {
     SaveSettings,
     Start,       // the game
     SaveReport,  // for somebody who can help
+    OpenUpdate,  // the newer release's page
+    OpenFolder,  // the mod's folder, with its log
 };
 
 // Draws the whole window; what the player asked for.
