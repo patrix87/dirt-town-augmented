@@ -101,7 +101,10 @@ Not read yet. Each one would replace a guess the mod makes now; in order of valu
 - **The walker and the seat.** The walker's place and the seat's place are now found by the figures the game draws and
   by a search of memory (`src/stereo/figure_finder.cpp`, `src/stereo/figure_memory.cpp`). The player's machine is
   known now (above), but the places the mod reads the figures at are not in its object: they are in a list the game
-  draws from. To look for: the same place in the machine's object.
+  draws from. The game's F8 dump has a machine's place from one of the machine's own functions: the call at
+  `0x111879c` in build 27366926 (`call qword ptr [rax + 0xe0]`, the machine's table of functions in `rax`), which
+  writes four doubles (x, y, z and one more, as the game's camera keeps its place) before the dump prints `position`.
+  Next: call or read the same with the player in the game, and compare with the walker's place the mod reads now.
 - **The driver's eyes, from the machine's data.** Measured now from the game's camera at the first boarding
   (`src/stereo/seat_view.cpp`). Each machine's file has its own `eye` (three numbers, in the
   machine's frame), from the seat of its model, as the official modding examples show (`eye = [0.0, 1.753, 0.4935]`

@@ -84,7 +84,11 @@ shaders).
 
 Steps: [x] each eye copied right after it is drawn again (the left eye taken from the game's image showed the game's
 FXAA in one eye only), [x] each frame's times in a file with `debug = on` (`DirtTownVR-frames.csv`), [x] a guided
-session for them (`tools/profile_session.py`), [ ] the work known from the code (Performance items), [ ] headset test.
+session for them (`tools/profile_session.py`), [x] the per-draw hooks looked at: a few nanoseconds, left as they are,
+[x] how much uniform data the mod looks through in a frame, in the log with `debug = on`, [x] where the game has a
+machine's place: one of the machine's own functions, from its F8 dump (to use with the product owner in the game), [x]
+the tester's feedback in the backlog: smoothing edges (FXAA, SMAA, FSR, DLSS), forgotten controls, Windows Defender, [ ]
+headset test and the guided session.
 
 ## Product Backlog
 
@@ -113,27 +117,34 @@ start, the log's timing). Known from the code now, in order of cost:
 1. **No search of the game's memory for the seat and the walker.** Until the mod has found where the game keeps them,
    it reads 4 MB of the game's memory in each frame, and calls the game's renderer once more in each frame to see them:
    after each map loads, and the first time in each kind of machine. Reading their places from the player's machine,
-   which the mod knows now, ends both, and gets the player out of a machine in one frame (Stability, item 1).
-2. **Nothing in each of the game's draws when nothing is hidden.** Every draw call goes through the mod's hooks (which
-   thread, which view, whether it is the player's figure). A flag set once a frame can let them pass straight through
-   when no figure is hidden and the renderer is not asked.
-3. **The view's matrices looked for only where they can be.** Each of the game's uniform pushes, thousands per eye, is
-   scanned for them; the blocks that carry them have known sizes.
-4. **Keys from SDL's keyboard state**, which the mod reads anyway, instead of about ten calls to Windows in each frame.
-5. **The interface panel copied only when the interface changed**, and the cursor's picture only once: now both go to
+   which the mod knows now, ends both, and gets the player out of a machine in one frame (Stability, item 1). The game
+   has the machine's place through one of the machine's own functions (`docs/game-memory.md`).
+2. **The view's matrices looked for only where they can be.** Each of the game's uniform pushes, thousands per eye, is
+   scanned for them; the blocks that carry them have known sizes. Probably the mod's largest steady work in a frame:
+   with `debug = on` the log now says how many blocks and floats it looks through in a frame (sprint 12), which
+   decides whether this is worth its risk (a block missed is an object drawn for the wrong eye).
+3. **Keys from SDL's keyboard state**, which the mod reads anyway, instead of about ten calls to Windows in each frame:
+   a few microseconds.
+4. **The interface panel copied only when the interface changed**, and the cursor's picture only once: now both go to
    the headset in every frame.
-6. **The game's renderer and its resize found by their code**, as the player's places are, instead of watching the
+5. **The game's renderer and its resize found by their code**, as the player's places are, instead of watching the
    game's calls for 60 and 30 frames at start, which reads memory at every call of every candidate.
-7. Give the runtime the depth as well, so it can do better when a frame is late.
-8. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
+6. Give the runtime the depth as well, so it can do better when a frame is late.
+7. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
    to report them (OpenXR's visibility mask).
+
+Looked at and left (sprint 12): each of the game's draws goes through the mod's hooks, but that is a read of the
+thread's number (no call to Windows) and a flag, a few nanoseconds; a pass-through flag would save tens of
+microseconds a frame.
 
 Felt in the headset, cause not known from the code; to look at again once the items above are done:
 
 - **The view stutters when the cab turns**, more while streaming, hardly at all with Laffer's mod in the same place
-  (outside tester, v0.1.0).
+  (outside tester, v0.1.0; still there in v0.2.0). `tools/profile_session.py` shows in which step frames come late,
+  and whose time it is.
 - **The processor's time while digging**, about 1.5 ms over Laffer's mod, though ours was better sitting still (outside
-  tester, v0.1.0). Items 1 to 3 are the mod's work in each draw.
+  tester, v0.1.0); no better in v0.2.0, perhaps worse. Items 1 and 2 are the mod's work in each frame. The tester's
+  `DirtTownVR.log` with `debug = on` would show the mod's part.
 - **Spikes for 20 to 30 s after a map loads**, on the graphics card and the processor (outside tester). Item 1 runs
   then.
 
@@ -151,6 +162,15 @@ still found from what the game draws first.
    which the mod knows now; the places it reads today are in a list the game draws from (`docs/game-memory.md`).
 2. **The driver's eyes from the machine's data**, so the first boarding of each kind of machine needs no measuring
    either (`docs/game-memory.md`).
+3. **Controls the game forgets when started through the launcher** (outside tester, v0.1.0 and v0.2.0): some bindings,
+   such as the throttle and brake axes of every machine, need binding again. The launcher only changes the three
+   "follows the bucket" lines of `settings.machine.toml`, so not that. A guess: with the mod the game's SDL calls go to
+   our SDL, which may name some devices (a wheel, pedals) otherwise than the SDL inside the game, so the game does not
+   match them to its saved bindings. The game's log names each device it opens: the tester's, with and without the
+   mod, would tell.
+4. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by
+   its machine learning on what the program does, as it once did for UEVR). Not seen on the product owner's Windows 11.
+   First: submit the zip to Microsoft as a false positive; later: signing the launcher and the mod.
 
 ### Quality of life
 
@@ -183,9 +203,17 @@ The picture as good as the flat game's, in both eyes. The tester found it sharp,
 that look right: kept as it is.
 
 1. **Shimmering trees in the distance**, the foliage flickering the tester saw too. Thin leaves far away cover less than
-   a pixel, and the game smooths no edges. Ways: the samplers of the game's textures made anisotropic, which the mod
-   can ask for where the game creates them (cheap, for textures seen at a slant); or smoothing over frames (TAA), which
-   dirttown-vr-mod has, off by default (more work, and the two eyes must each keep their own history).
+   a pixel. The game smooths edges with FXAA from its Medium settings (`fxaa_fs` in its shaders; the tester saw jagged
+   edges on Low). Ways, in order:
+   1. Each eye with the game's FXAA: first, find whether the eyes get it at all, or only the game's window.
+   2. SMAA for each eye: better edges than FXAA, from one frame, so no ghosting and no motion vectors.
+   3. Later, behind the same inputs: FSR 3.1 (every graphics card, open source) and DLSS or DLAA (NVIDIA RTX), as
+      smoothing over frames or to draw fewer pixels. They need the depth, a small shift of the camera each frame and a
+      motion for every pixel, which the game does not make (only what stands still could be worked out), and a history
+      for each eye. FSR 4 only runs on AMD's RX 9000 cards. dirttown-vr-mod has its own smoothing over frames (TAA),
+      off by default.
+   4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
+      slant, less for thin leaves).
 2. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
    draws them; if not, we draw something we should not.
 
