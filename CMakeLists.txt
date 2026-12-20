@@ -262,7 +262,9 @@ if(WIN32)
     # What the launcher's window shows, apart from the window, so the preview can draw it too.
     add_library(dtvr_launcher_view STATIC
         "${SRC}/launcher/launcher_view.h"
-        "${SRC}/launcher/launcher_view.cpp")
+        "${SRC}/launcher/launcher_view.cpp"
+        "${SRC}/launcher/key_capture.h"
+        "${SRC}/launcher/key_capture.cpp")
     target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core imgui)
     dtvr_defaults(dtvr_launcher_view)
 

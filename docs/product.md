@@ -110,9 +110,10 @@ Decided (product owner, 2026-12-20): keys chosen in the launcher; an option to l
 stick on foot; an option to keep the launcher open while the game runs, back when it closes; a nicer look; the
 development team proposes what else should be set there.
 
-Steps: [ ] the mod's keys in the settings, [ ] the mod reads them, [ ] looking up and down on foot, as an option, [ ]
-the launcher kept open while the game runs, as an option, [ ] the launcher's new look: the checklist summed up, the
-options in groups, the keys, [ ] headset test.
+Steps: [x] the mod's keys in the settings, [x] the mod reads them, [x] looking up and down on foot, as an option
+(relative to the game's camera's tilt when the walk began, or at the last recentering), [x] the launcher kept open while
+the game runs, as an option, [x] the launcher's new look: the checklist in one line when ready, the options in tabs
+(View, Keys, More), each key chosen by pressing it, clashes in red, [ ] headset test.
 
 ## Product Backlog
 

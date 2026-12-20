@@ -119,6 +119,7 @@ TEST(game_start_names_the_mod_and_the_steam_app) {
 TEST(launcher_starts_only_when_everything_is_ready) {
     const dtvr::launcher::LauncherStatus ready = readyStatus();
     CHECK(dtvr::launcher::canStart(ready));
+    CHECK(dtvr::launcher::readyText(ready) == "Ready to play in VR with SteamVR");
     auto noGame = ready;
     noGame.game.reset();
     auto noSteam = ready;

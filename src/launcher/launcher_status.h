@@ -25,4 +25,7 @@ std::vector<StatusLine> statusLines(const LauncherStatus &status);
 // Whether every line is ready, so the game can be started.
 bool canStart(const LauncherStatus &status);
 
+// The checklist in one line, once every line is ready: which VR software will show the game.
+std::string readyText(const LauncherStatus &status);
+
 }  // namespace dtvr::launcher

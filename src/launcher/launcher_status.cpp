@@ -25,4 +25,8 @@ bool canStart(const LauncherStatus &status) {
     return std::ranges::all_of(statusLines(status), &StatusLine::ready);
 }
 
+std::string readyText(const LauncherStatus &status) {
+    return "Ready to play in VR with " + status.vrRuntime.value_or("your VR software");
+}
+
 }  // namespace dtvr::launcher

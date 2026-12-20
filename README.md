@@ -16,7 +16,7 @@ If something does not work, press **Save a report** in the launcher. It writes `
 launcher, with the mod's log, your versions of Windows and the game, your graphics card and your VR software. Your user
 folder's name is left out. Read it, then add it to your bug report.
 
-In the headset:
+In the headset (the keys are those the mod starts with; the launcher's Keys tab changes them):
 
 - **F5** recenters the view.
 - **F7** switches between first and third person on foot. In first person, getting into a machine takes you to its cab
@@ -37,12 +37,20 @@ In the headset:
 - The view does not follow the bucket: the launcher switches off the game's options for it ("Cab follows the bucket"
   and "Chase follows the bucket") each time it starts the game.
 
-The launcher has the settings: first person, the level horizon, whether the mouse and the gamepad turn the view in a
-cab, whether the driver's seat bounces, whether the driver is hidden in the cab, and the resolution. To update, unzip
-the new version over the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game
-runs without the mod. To report a problem, set `debug = on` in `DirtTownVR.ini`: the log, `DirtTownVR.log` beside the
-mod, then also tells where each frame's time goes and what the mod's searches saw, and `DirtTownVR-frames.csv` beside
-it has the times of every frame.
+The launcher has the settings, in three tabs:
+
+- **View:** first person, also on foot; on foot, whether the mouse and the stick also look up and down; the level
+  horizon; whether the mouse and the gamepad turn the view in a cab; whether the driver is hidden in the cab; whether
+  the driver's seat bounces.
+- **Keys:** every key of the mod. Press one, then the key you want; Escape keeps the old one. A key the game or Steam
+  uses, or one used twice, shows in red.
+- **More:** the resolution; whether the launcher stays open while you play, and comes back when the game closes; a
+  detailed log for a problem report.
+
+To update, unzip the new version over the old one, which keeps them; to remove the mod, delete its folder. Started from
+Steam, the game runs without the mod. To report a problem, tick the detailed log, play until it happens, then press
+**Save a report**: the log, `DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the
+mod's searches saw, and `DirtTownVR-frames.csv` beside it has the times of every frame.
 
 ## Known issues
 

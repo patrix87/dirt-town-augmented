@@ -64,12 +64,25 @@ bool savePreviews() {
                                         .vrRuntime = "SteamVR"},
                              .settings = {.levelHorizon = true, .seatTravel = false},
                              .version = "1.2.3",
-                             .problem = {}};
+                             .problem = {},
+                             .gameRunning = false,
+                             .choosingKey = {},
+                             .showTab = {}};
     const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = true, .vrRuntime = {}},
                                 .settings = {.levelHorizon = true, .seatTravel = false},
                                 .version = "1.2.3",
-                                .problem = "could not start dirttown.exe (Windows error 5)"};
-    return savePreview(ready, "launcher_ready.png") && savePreview(notReady, "launcher_not_ready.png");
+                                .problem = "could not start dirttown.exe (Windows error 5)",
+                                .gameRunning = false,
+                                .choosingKey = {},
+                                .showTab = {}};
+    LauncherView keys = ready;
+    keys.showTab = dtvr::launcher::OptionsTab::keys;
+    keys.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::key::kF5);  // the same key twice, to show it
+    keys.gameRunning = true;
+    LauncherView more = ready;
+    more.showTab = dtvr::launcher::OptionsTab::more;
+    return savePreview(ready, "launcher_ready.png") && savePreview(notReady, "launcher_not_ready.png") &&
+           savePreview(keys, "launcher_keys.png") && savePreview(more, "launcher_more.png");
 }
 
 }  // namespace

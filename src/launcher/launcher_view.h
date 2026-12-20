@@ -2,6 +2,7 @@
 // Needs a current Dear ImGui context; knows nothing of the window it is drawn in.
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 #include "common/settings.h"
 #include "launcher/launcher_status.h"
@@ -9,14 +10,24 @@
 namespace dtvr::launcher {
 
 // The size of the launcher's content, in pixels at a display scale of 100 %.
-constexpr int kViewWidth = 460;
-constexpr int kViewHeight = 540;
+constexpr int kViewWidth = 520;
+constexpr int kViewHeight = 640;
+
+// The options' tabs.
+enum class OptionsTab : std::uint8_t {
+    view,
+    keys,
+    more,
+};
 
 struct LauncherView {
     LauncherStatus status;
     Settings settings;  // the player changes them here
     std::string version;
-    std::string problem;  // what went wrong last; empty when there is nothing to say
+    std::string problem;                   // what went wrong last; empty when there is nothing to say
+    bool gameRunning = false;              // started from here, with the launcher kept open
+    std::optional<KeyAction> choosingKey;  // the key the player is choosing in the Keys tab
+    std::optional<OptionsTab> showTab;     // brought to the front in the next frame, then nothing
 };
 
 // Sets the font and the colours, once, for this display scale (1 = 100 %).
