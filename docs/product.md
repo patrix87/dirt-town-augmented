@@ -183,7 +183,8 @@ machines, not all. Released as it is, at the product owner's word.
 Branch: `sprint-11-machine-name`. Theme: stability and compatibility.
 
 **Goal:** the mod knows from the game's memory, at once and for certain, whether the player walks and which machine
-they are in, and keeps the eye offset for each kind of machine.
+they are in, and keeps the eye offset for each kind of machine. The more the mod reads from the game, the less it
+guesses: simpler, faster, without visible transitions.
 
 Found: the game's own check whether the player walks reads, in its world (the object its renderer is given), what the
 player controls, its index and the machine list; a walker is a machine to the game. dirttown-vr-mod keeps these places
@@ -195,7 +196,8 @@ Steps: [x] the player's machine read from the game's world and logged, [x] the e
 guess by the nearest figure; seated, no search for the walker), [x] headset test: every machine named, offsets back most
 of the time; getting out showed third person for 0.3 s, and the offset came in as a step, [x] first person at once on
 getting out, [x] the view and offset in place from the first frame at the seat, [x] the cab view asked after 0.1 s
-instead of 0.6, [ ] headset test.
+instead of 0.6, [x] how to find what the mod reads in the game's memory, written down (`docs/game-memory.md`,
+`tools/game_memory.py`), [ ] the view (chase or cab) read from memory, [ ] headset test.
 
 ## Product Backlog
 

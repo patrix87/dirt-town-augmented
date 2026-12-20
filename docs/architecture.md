@@ -94,8 +94,8 @@ each part is built:
     of the machine the player controls in the game's world (`src/gamedata/player_machine.cpp`): `large_loader_2` is a
     `large_loader`, as the game's F8 dump says. The game's own check whether the player walks reads that from the world
     the renderer is given; the mod finds that check in the game's code (`src/gamedata/player_places.cpp`), so the places
-    may move with an update. The log names the machine on getting in. An earlier key, the largest meshes of the cab
-    seen from the seat, changed between visits to the same machine.
+    may move with an update; `docs/game-memory.md` says how to find them again. The log names the machine on getting
+    in. An earlier key, the largest meshes of the cab seen from the seat, changed between visits to the same machine.
   - *The driver* is not drawn for the eyes, as an option: the game's draw calls between the constants of that figure and
     those of the next object are left out, in images of the scene's size only. So it keeps its shadow, and is in the
     mirrors. An object in the very place of the figure is part of it, as the game gives the joints with the first part
@@ -233,6 +233,7 @@ each part is built:
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |
+| `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
 | `.github/workflows/build.yml` | CI: Windows build and tests, Linux tests, lint; also run by the release |

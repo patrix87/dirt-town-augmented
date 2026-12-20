@@ -6,3 +6,6 @@ pymarkdownlnt==0.9.42
 ruff==0.17.7
 pyright==1.1.414
 actionlint-py==1.7.12.25
+# The packages of tools/game_memory.py, so pyright checks it:
+pefile==2024.8.26
+capstone==5.0.9
