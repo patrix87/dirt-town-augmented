@@ -2,6 +2,7 @@
 // "walker" on foot. Known at once and for certain, where the drawing only lets the mod guess.
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,11 +20,21 @@ class PlayerMachine {
     // nothing (in the menus) or the game's memory does not look as expected (then once in the log, and never again).
     std::string_view read(const void *world);
 
+    // After read: whether the game shows its cab view of the player's machine, or its chase view; nothing when that is
+    // not known, on foot, or when the game's memory did not look as expected (then once in the log).
+    std::optional<bool> cabView() const {
+        return cabView_;
+    }
+
   private:
     std::string_view readName(const std::byte *machine);
+    void readView(const std::byte *world, std::int32_t index);
     void giveUp(std::string_view why);
 
     std::optional<PlayerPlaces> places_;
+    std::optional<std::size_t> view_;  // the game's view, in the world
+    std::optional<bool> cabView_;
+    std::optional<bool> lastCab_;      // the view last logged
     const void *world_ = nullptr;      // the world last checked
     const std::byte *text_ = nullptr;  // where the name last read was in the game's memory
     std::size_t size_ = 0;             // and its length, bytes

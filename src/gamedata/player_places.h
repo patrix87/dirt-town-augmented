@@ -23,6 +23,14 @@ constexpr int kControlsMachine = 2;
 // Nothing when the function is not found, or found more than once.
 std::optional<PlayerPlaces> findPlayerPlaces(const Program &program);
 
+// Where the world keeps the game's view, as bytes from its start: an int32, the player's machine index plus one in its
+// cab view, 0 in the chase view. Found in the code that gets the player into a machine, which loads it, takes one off
+// and jumps when below zero; that load is the only one so, with its place this little after controls (0x10 in build
+// 27366926, found by watching the memory while the player pressed C: docs/game-memory.md). Nothing when the loads
+// found differ or there is none.
+std::optional<std::size_t> findViewPlace(const Program &program, std::size_t controls);
+constexpr std::size_t kMostViewAfterControls = 0x40;
+
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.
 std::string_view machineClass(std::string_view name);

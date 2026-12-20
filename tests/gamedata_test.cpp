@@ -147,6 +147,50 @@ TEST(player_places_only_in_code_found_once) {
     CHECK(!findPlayerPlaces(programOf(codeWith(0), true)));
 }
 
+namespace {
+
+// Where the game gets the player into a machine and reads the view, build 27366926, at 0x1047694 in dirttown.exe:
+// mov edx, [rsi + 0x15500]; sub edx, 1; js.
+constexpr std::array<unsigned char, 15> kViewRead{0x8b, 0x96, 0x00, 0x55, 0x01, 0x00, 0x83, 0xea,
+                                                  0x01, 0x0f, 0x88, 0xf2, 0x2a, 0x00, 0x00};
+constexpr std::size_t kView = 0x15500;
+
+std::vector<std::byte> bytesOf(std::span<const unsigned char> values) {
+    std::vector<std::byte> bytes(16);
+    for (const unsigned char value : values) {
+        bytes.push_back(static_cast<std::byte>(value));
+    }
+    bytes.resize(bytes.size() + 16);
+    return bytes;
+}
+
+}  // namespace
+
+TEST(view_place_is_read_where_the_player_gets_in) {
+    const std::vector<std::byte> bytes = bytesOf(kViewRead);
+    CHECK(findViewPlace(programOf(bytes, true), kControls) == kView);
+    CHECK(!findViewPlace(programOf(bytes, false), kControls));
+    CHECK(!findViewPlace(programOf(bytes, true), kView));  // not after controls
+    constexpr std::size_t kSubtracted = 7;
+    constexpr unsigned char kSubtractEcx = 0xe9;  // sub ecx, 1: another register than the one loaded
+    std::array<unsigned char, kViewRead.size()> other = kViewRead;
+    other.at(kSubtracted) = kSubtractEcx;
+    CHECK(!findViewPlace(programOf(bytesOf(other), true), kControls));
+}
+
+TEST(view_place_found_twice_must_agree) {
+    std::vector<std::byte> bytes = bytesOf(kViewRead);
+    const std::vector<std::byte> again = bytesOf(kViewRead);
+    bytes.insert(bytes.end(), again.begin(), again.end());
+    CHECK(findViewPlace(programOf(bytes, true), kControls) == kView);
+    std::array<unsigned char, kViewRead.size()> moved = kViewRead;
+    constexpr unsigned char kMoved = 0x08;  // [rsi + 0x15508]
+    moved.at(2) = kMoved;
+    const std::vector<std::byte> differing = bytesOf(moved);
+    bytes.insert(bytes.end(), differing.begin(), differing.end());
+    CHECK(!findViewPlace(programOf(bytes, true), kControls));
+}
+
 TEST(machine_class_is_the_name_without_its_number) {
     CHECK(machineClass("large_loader_2") == "large_loader");
     CHECK(machineClass("large_loader") == "large_loader");

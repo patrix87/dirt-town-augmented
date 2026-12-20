@@ -198,8 +198,9 @@ of the time; getting out showed third person for 0.3 s, and the offset came in a
 getting out, [x] the view and offset in place from the first frame at the seat, [x] the cab view asked after 0.1 s
 instead of 0.6, [x] how to find what the mod reads in the game's memory, written down (`docs/game-memory.md`,
 `tools/game_memory.py`), [x] headset test: every first frame right after the first visit of a kind; getting out 1 to 3
-frames late, [x] a guided watch of the game's memory (`tools/memory_watch.py`), [ ] the view (chase or cab) read from
-memory, [ ] the walker and the seat read from the player's machine, [ ] headset test.
+frames late, [x] a guided watch of the game's memory (`tools/memory_watch.py`), [x] the view (chase or cab) read from
+memory: found by the watch at world +0x15500, the machine's index plus one in the cab, [ ] the walker and the seat read
+from the player's machine, [ ] headset test.
 
 ## Product Backlog
 

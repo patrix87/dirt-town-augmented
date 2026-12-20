@@ -118,13 +118,14 @@ each part is built:
   of the dirt bike 0.14 and more, so first person stops on the bike. Until it is found, the log says every 10 seconds
   what the search saw. Whether the player walks or sits in a machine is read from the game's world
   (`src/gamedata/player_machine.cpp`); seated, the walker is not looked for. When the player sits in a machine with a
-  cab, not the dirt bike, and the camera is not in its cab for 0.1 seconds (`src/stereo/cab_entry.cpp`), the mod
+  cab, not the dirt bike, and the view is not the cab's for 0.1 seconds (`src/stereo/cab_entry.cpp`), the mod
   presses the game's key to change the view, C, once. Behind a machine the renderer is asked for the seat four times a
   second, not each frame.
 - **In third person** the view is the game's camera.
 - **Level horizon:** an option; the camera loses its roll before the eyes are placed, and the view fixed to the seat its
-  pitch too (`src/stereo/steady_camera.cpp`). A machine is told by the camera's near distance, and its cab view by the
-  seat at the camera.
+  pitch too (`src/stereo/steady_camera.cpp`). Whether the game shows its cab view or its chase view is read from the
+  game's world (`src/gamedata/player_machine.cpp`): the player's machine index plus one in the cab, 0 behind it. Where
+  that is not found, the camera's near distance tells it, and the seat at the camera.
 - **The window does not wait for the monitor** while the mod runs with a headset: SDL then shows its images as they come
   (`src/mod/sdl_hooks.cpp`). Otherwise the graphics card waits for the monitor on the same queue the headset's pictures
   go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.

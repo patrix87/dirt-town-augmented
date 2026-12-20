@@ -17,7 +17,8 @@ namespace {
 constexpr std::size_t kNameAt = 8;
 constexpr std::size_t kNameSizeAt = 16;
 constexpr std::size_t kPointerBytes = 8;
-constexpr std::size_t kMostMachines = 100000;  // far more than a map has; more means the list is not one
+constexpr std::size_t kMostMachines = 100000;   // far more than a map has; more means the list is not one
+constexpr std::string_view kWalker = "walker";  // the player on foot: a machine to the game, without a view of its own
 
 template <class Value>
 Value load(const std::byte *place) {
@@ -57,17 +58,25 @@ bool PlayerMachine::find() {
     }
     log::info("the player's machine is at {:#x}, {:#x} and {:#x} in the game's world", places_->controls,
               places_->index, places_->machines);
+    view_ = findViewPlace(gameProgram(), places_->controls);
+    if (view_) {
+        log::info("the game's view is at {:#x} in the game's world", *view_);
+    } else {
+        log::write("the game's view was not found in its code; the cab view is known by the camera");
+    }
     return true;
 }
 
 std::string_view PlayerMachine::read(const void *world) {
+    cabView_.reset();
     if (!places_ || world == nullptr) {
         return {};
     }
     const auto *base = static_cast<const std::byte *>(world);
     if (world != world_) {
-        const std::size_t first = std::min({places_->controls, places_->index, places_->machines});
-        const std::size_t last = std::max({places_->controls, places_->index, places_->machines + kPointerBytes});
+        const std::size_t view = view_.value_or(places_->controls);
+        const std::size_t first = std::min({places_->controls, places_->index, places_->machines, view});
+        const std::size_t last = std::max({places_->controls, places_->index, places_->machines + kPointerBytes, view});
         if (!readable(base + first, last + kPointerBytes - first)) {
             giveUp("the game's world");
             return {};
@@ -93,7 +102,37 @@ std::string_view PlayerMachine::read(const void *world) {
         return {};
     }
     const auto *machine = loadPointer(slot);
-    return machine == nullptr ? std::string_view() : readName(machine);
+    if (machine == nullptr) {
+        return {};
+    }
+    const std::string_view name = readName(machine);
+    if (!name.empty() && name != kWalker) {
+        readView(base, index);
+    } else {
+        lastCab_.reset();  // the view is logged again at the next machine, to see when the game changes it
+    }
+    return name;
+}
+
+// The game's view of the machine the player sits in: its index plus one in the cab view, 0 in the chase view, nothing
+// else (build 27366926, while the player pressed C: docs/game-memory.md).
+void PlayerMachine::readView(const std::byte *world, std::int32_t index) {
+    if (!view_) {
+        return;
+    }
+    const auto view = load<std::int32_t>(world + *view_);
+    if (view != 0 && view != index + 1) {
+        log::info("the game's view is {} in machine {}, not as the mod expects; the cab view is known by the camera",
+                  view, index);
+        view_.reset();
+        return;
+    }
+    const bool cab = view != 0;
+    if (cab != lastCab_) {
+        log::info("the game shows its {} view", cab ? "cab" : "chase");
+        lastCab_ = cab;
+    }
+    cabView_ = cab;
 }
 
 std::string_view PlayerMachine::readName(const std::byte *machine) {

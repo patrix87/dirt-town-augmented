@@ -55,6 +55,21 @@ three. Its start, `83 B9 [controls] 02 74 [jump]`, jumps to `8B 81 [index] 85 C0
 To find it again: `disasm` the old build's check, `find` its first bytes with the places as `??`, and follow the jump.
 `tests/gamedata_test.cpp` holds the check's real bytes.
 
+### The game's view
+
+`findViewPlace` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/player_machine.cpp` reads it: an int32 in
+the world, `0x15500` in build 27366926, 0x10 after controls. It holds the player's machine index plus one in the cab
+view, and 0 in the chase view; the mod reads it only in a machine, and stops when it holds anything else.
+
+How it was found: `tools/memory_watch.py` while the product owner pressed C six times in a large loader (index 1): the
+place took 2 and 0 in turn, once at each press, and nothing else in the world did. `find "?? ?? 00 55 01 00"` then
+showed what reads and writes it (31 places); the code that gets the player into a machine loads it, takes one off and
+jumps when below zero (`8B 96 [view] 83 EA 01 0F 88`, at `0x1047694`), and no other load of that shape has a place so
+near controls. Written by the replay code (`0x975fc0`) and set to 0 on getting in (`0x104bd34`), read by the renderer.
+
+To find it again: the same `find` on the new exe with the new controls place, or a new watch; the unit test holds the
+bytes of the load.
+
 ### Setting readers
 
 `src/gamedata/named_reader.cpp` finds the functions the game reads its settings with, by the setting names they are
@@ -65,20 +80,15 @@ the cab's following of the bucket (`src/gamedata/bucket_follow.cpp`). `docs/arch
 
 Not read yet. Each one would replace a guess the mod makes now; in order of value.
 
-- **The view: chase or cab.** The C key is the action `player.camera` ("Change view", group `CAMERA`) in the game's
-  key table: entries of 0x68 bytes from about `0x1c40000` in build 27366926, each a name, a title, a text and a group.
-  The replay editor's texts (`view chase`, `clip view cab: '{0}' is a player on foot`) lead to the replay's own view in
-  functions `0x9682d0` and `0x96cb80`, not the player's. Next: find the mode by watching memory while C is pressed.
-  It would replace the camera's near distance (`src/stereo/steady_camera.cpp`) and pressing C for the player
-  (`src/stereo/cab_entry.cpp`, `src/mod/key_press.cpp`).
 - **The walker and the seat.** The walker's place and the seat's place are now found by the figures the game draws and
   by a search of memory (`src/stereo/figure_finder.cpp`, `src/stereo/figure_memory.cpp`). The player's machine is
-  known now (above); its place and the seat are probably at fixed offsets in it.
-- **The driver's eyes.** The eye height in each machine is measured from the game's camera at the first boarding
-  (`src/stereo/seat_view.cpp`); the game must keep it in the machine's data.
-- **Changing the view without a key.** Once the mode is found, the mod can write it, or call the function the C key
-  calls, instead of pressing C for the player; a rebound key would then not matter.
-- **The driver's eyes, from the machine's data.** Each machine's file has its own `eye` (three numbers, in the
+  known now (above), but the places the mod reads the figures at are not in its object: they are in a list the game
+  draws from. To look for: the same place in the machine's object.
+- **Changing the view without a key.** The mod could write the view (above), or call the function the C key calls,
+  instead of pressing C for the player; a rebound key would then not matter. The code that writes the view sets more
+  places beside it (`0x15520` to `0x15540`), so a write needs that code read first.
+- **The driver's eyes, from the machine's data.** Measured now from the game's camera at the first boarding
+  (`src/stereo/seat_view.cpp`). Each machine's file has its own `eye` (three numbers, in the
   machine's frame), from the seat of its model, as the official modding examples show (`eye = [0.0, 1.753, 0.4935]`
   for the wheel loader); hence a different height in each. With the machine's place, the eyes are known without
   measuring. (`figure.sit_eye`, also three numbers, is the walker's own setting, in the code that reads `figure.*`.)

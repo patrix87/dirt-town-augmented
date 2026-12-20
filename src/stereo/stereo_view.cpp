@@ -355,8 +355,9 @@ void StereoView::reportNoWalker(double now) {
 GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &call) {
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     learnMachine(playerMachine_.read(call.world));
-    // On foot by the game's memory, the cab is left in that frame; the camera alone tells it a moment later.
-    const bool inMachine = cabView_.update(*call.camera, now) && !onFoot_;
+    // The game's own view when its memory tells it; else the camera, which tells it a moment later and with doubt.
+    const bool cameraInCab = cabView_.update(*call.camera, now);
+    const bool inMachine = playerMachine_.cabView().value_or(cameraInCab) && !onFoot_;
     gameCamera_ = poseOf(*call.camera);
     role_ = inMachine ? Role::driver : Role::walker;
     if (!inMachine) {
