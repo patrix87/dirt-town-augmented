@@ -216,7 +216,9 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     if (view && headset_.running()) {
         finder_.viewUploaded();
     }
-    if (asking_ || eye_ != nullptr) {
+    // In the eyes, the figures are only needed to hide the player's own and check its place: in first person and at the
+    // seat. Behind a machine, in third person and in the menus, the game's thousands of blocks are left alone.
+    if (asking_ || (eye_ != nullptr && (viewIsFixed_ || walkView_.walker().has_value()))) {
         figures_.constants(floats);
     }
     if (eye_ == nullptr) {
@@ -229,8 +231,8 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
         return data;
     }
     const std::span copy = std::span(replaced_).first(floats.size());
-    std::ranges::copy(floats, copy.begin());
-    const std::size_t replaced = forPixels ? replacement_->applyForPixels(copy) : replacement_->apply(copy);
+    const std::size_t replaced =
+        forPixels ? replacement_->applyForPixels(floats, copy) : replacement_->apply(floats, copy);
     if (view && replaced != 0) {
         outlineWidth_ = outlineWidth(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_);
         copy[kOutlineWidthAt] = static_cast<float>(outlineWidth_);
@@ -356,8 +358,8 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     learnMachine(playerMachine_.read(call.world));
     // The game's own view when its memory tells it; else the camera, which tells it a moment later and with doubt.
-    const bool cameraInCab = cabView_.update(*call.camera, now);
-    const bool inMachine = playerMachine_.cabView().value_or(cameraInCab) && !onFoot_;
+    const std::optional<bool> gameShowsCab = playerMachine_.cabView();
+    const bool inMachine = (gameShowsCab ? *gameShowsCab : cabView_.update(*call.camera, now)) && !onFoot_;
     gameCamera_ = poseOf(*call.camera);
     role_ = inMachine ? Role::driver : Role::walker;
     if (!inMachine) {

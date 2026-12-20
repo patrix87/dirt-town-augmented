@@ -40,10 +40,12 @@ class PlayerMachine {
     std::optional<std::size_t> record_;  // the game's own record of it, in the world
     std::int32_t index_ = -1;            // the player's machine, last read
     std::optional<bool> cabView_;
-    std::optional<bool> lastCab_;      // the view last logged
-    const void *world_ = nullptr;      // the world last checked
-    const std::byte *text_ = nullptr;  // where the name last read was in the game's memory
-    std::size_t size_ = 0;             // and its length, bytes
+    std::optional<bool> lastCab_;         // the view last logged
+    const void *world_ = nullptr;         // the world last checked
+    const std::byte *slot_ = nullptr;     // the machine list's slot last checked
+    const std::byte *machine_ = nullptr;  // the machine last checked
+    const std::byte *text_ = nullptr;     // where the name last read was in the game's memory
+    std::size_t size_ = 0;                // and its length, bytes
     std::string name_;
 };
 

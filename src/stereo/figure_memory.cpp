@@ -14,6 +14,8 @@
 namespace dtvr::stereo {
 namespace {
 
+constexpr std::size_t kPartBytes = std::size_t{4} << 20U;  // memory searched in a frame
+
 constexpr int kConfirmed = 20;       // frames
 constexpr double kSamePlace = 1e-4;  // metres
 
@@ -128,14 +130,16 @@ void FigureMemory::leave() {
 
 // A part of the memory in each frame, with the figure of that frame: all of it at once takes an eighth of a second.
 void FigureMemory::search(const Pose &figure) {
-    constexpr std::size_t kPartBytes = std::size_t{4} << 20U;
     constexpr std::uint64_t kEnd = 0x7FFF'FFFF'0000;  // of a program's memory
     constexpr int kMostSearches = 3;
     if (searches_ >= kMostSearches) {
         return;
     }
+    // Regions looked at in a frame, data or not: the regions without data took no part of kPartBytes, so a game with
+    // many of them could ask Windows thousands of times in one frame.
+    constexpr int kMostRegions = 256;
     std::size_t left = kPartBytes;
-    while (left > 0) {
+    for (int regions = 0; left > 0 && regions < kMostRegions; regions++) {
         MEMORY_BASIC_INFORMATION region{};
         // NOLINTNEXTLINE(performance-no-int-to-ptr): the next address to look at
         const auto *const next = reinterpret_cast<const void *>(searchedTo_);
@@ -160,8 +164,13 @@ void FigureMemory::search(const Pose &figure) {
 }
 
 void FigureMemory::searchPart(std::uint64_t from, std::size_t size, const Pose &figure) {
-    part_.resize(size / sizeof(double));
-    const std::size_t count = readMemory(from, part_.data(), part_.size() * sizeof(double)) / sizeof(double);
+    // Made once at its largest: growing it again would fill it with zeros in every frame of a search.
+    constexpr std::size_t kPartDoubles = kPartBytes / sizeof(double);
+    if (part_.size() < kPartDoubles) {
+        part_.resize(kPartDoubles);
+    }
+    const std::size_t wanted = std::min(size, kPartBytes) / sizeof(double) * sizeof(double);
+    const std::size_t count = readMemory(from, part_.data(), wanted) / sizeof(double);
     for (std::size_t i = 0; i < count; i++) {
         if (std::fabs(part_[i] - figure.place.x) < kSamePlace) {
             const std::uint64_t address = from + i * sizeof(double);

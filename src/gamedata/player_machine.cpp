@@ -103,10 +103,12 @@ std::string_view PlayerMachine::read(const void *world) {
         return {};
     }
     const std::byte *slot = first + (static_cast<std::size_t>(index) * kPointerBytes);
-    if (!readable(slot, kPointerBytes)) {
+    // Checked when it moves only, as the world: each check is a call to Windows.
+    if (slot != slot_ && !readable(slot, kPointerBytes)) {
         giveUp("the game's machine list");
         return {};
     }
+    slot_ = slot;
     const auto *machine = loadPointer(slot);
     if (machine == nullptr) {
         return {};
@@ -143,10 +145,11 @@ void PlayerMachine::readView(const std::byte *world, std::int32_t index) {
 }
 
 std::string_view PlayerMachine::readName(const std::byte *machine) {
-    if (!readable(machine, kNameSizeAt + kPointerBytes)) {
+    if (machine != machine_ && !readable(machine, kNameSizeAt + kPointerBytes)) {
         giveUp("a machine");
         return {};
     }
+    machine_ = machine;
     const auto *text = loadPointer(machine + kNameAt);
     const auto size = load<std::size_t>(machine + kNameSizeAt);
     if (text == text_ && size == size_) {
@@ -199,6 +202,8 @@ void PlayerMachine::giveUp(std::string_view why) {
     log::info("{} is not as the mod expects; every machine has one eye offset, and the camera tells the cab view", why);
     places_.reset();
     text_ = nullptr;
+    slot_ = nullptr;
+    machine_ = nullptr;
     size_ = 0;
     name_.clear();
 }

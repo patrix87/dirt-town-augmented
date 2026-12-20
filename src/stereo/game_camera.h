@@ -75,10 +75,15 @@ class ViewReplacement {
     // it replaced.
     std::size_t apply(std::span<float> block) const;
 
+    // The same into out, which takes a copy of block at the first replacement only: most of the game's blocks have
+    // nothing to replace, and are left as they are, uncopied. out: as large as block, not the same memory.
+    std::size_t apply(std::span<const float> block, std::span<float> out) const;
+
     // The same in the view block of a pixel shader, where the view-projection stays the game's. Pixels only use it to
     // find the lights near them: the game sorts those into cells of its own view, which is not quite the eye's (found
     // in all of its pixel shaders, 2026-12-17).
     std::size_t applyForPixels(std::span<float> block) const;
+    std::size_t applyForPixels(std::span<const float> block, std::span<float> out) const;
 
   private:
     bool isDerived(std::span<const float> matrix) const;

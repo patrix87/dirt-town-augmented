@@ -179,6 +179,22 @@ TEST(view_block_is_recognised_and_replaced) {
     CHECK(block[kInverseAt * 2] == kFiller && block.back() == kFiller);  // the rest of the block is untouched
 }
 
+TEST(blocks_without_the_view_are_not_copied) {
+    const auto mine = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5));
+    const auto other = matricesOf(dtvr::stereo::eyeCamera(gameCamera(2.0f), {}, eyeAt({}, {}), 1.5));
+    constexpr float kUntouched = -7.0f;
+    const std::vector<float> block(dtvr::stereo::kViewBlockFloats, kFiller);
+    std::vector<float> out(block.size(), kUntouched);
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(block, out) == 0);
+    CHECK(std::ranges::all_of(out, [](float value) { return value == kUntouched; }));
+    std::vector<float> withView = block;
+    std::ranges::copy(mine.viewProjection, withView.begin());
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(withView, out) == 1);
+    CHECK(out.back() == kFiller &&
+          std::ranges::equal(std::span(out).first(other.viewProjection.size()), other.viewProjection));
+    CHECK(std::ranges::equal(std::span(withView).first(mine.viewProjection.size()), mine.viewProjection));
+}
+
 TEST(pixels_find_their_lights_in_the_view_of_the_game) {
     const auto mine = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5));
     const auto other = matricesOf(dtvr::stereo::eyeCamera(gameCamera(2.0f), {}, eyeAt({}, {}), 1.5));
