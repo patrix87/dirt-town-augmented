@@ -149,7 +149,7 @@ Continuous integration and delivery:
   when the product owner asks, merged by the development team once CI has passed on the branch.
 - CI runs on every push to the branch. The product owner reviews the pull request and merges it once CI passes.
 - **Merging is releasing**, once the product owner switches releases on (the repository variable `DTVR_RELEASES` set
-  to `on`; it stays off until the mod is playable in VR). `.github/workflows/release.yml` runs every check again,
+  to `on`, since the first beta on 2026-12-18). `.github/workflows/release.yml` runs every check again,
   builds with the new version, tags the merge commit `vX.Y.Z` and publishes a GitHub release with the zip.
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
   `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
