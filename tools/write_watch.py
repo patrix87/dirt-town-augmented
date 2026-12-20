@@ -188,6 +188,38 @@ def report(debugger: Debugger, log: pathlib.Path) -> None:
     print(f"write_watch: {len(lines)} different write(s), written to {out}")
 
 
+PROCESS_VM_WRITE_AND_OPERATION = 0x0020 | 0x0008 | 0x0010  # PROCESS_VM_WRITE, PROCESS_VM_OPERATION, PROCESS_VM_READ
+VIEW_COPY = 0x15500  # the world's copy of the game's view, each frame (build 27366926: docs/game-memory.md)
+
+
+def try_setting(pid: int, world: int, setting: str, key: str) -> None:
+    """After one more press of the key, one byte of the world set as the game would, to see the game follow it."""
+    place_text, value_text = setting.split("=")
+    place, value = int(place_text, 16), int(value_text)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.WriteProcessMemory.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+        ctypes.c_void_p,
+    ]
+    process = memory_watch.Process(pid)
+    memory_watch.say(f"Now press {key} once more, then do nothing.")
+    user32 = ctypes.WinDLL("user32")
+    while not memory_watch.key_down(user32, ord(key.upper())):
+        time.sleep(0.01)
+    time.sleep(2 * memory_watch.SETTLED)
+    before = process.read(world + VIEW_COPY, 4), process.read(world + place, 1)
+    handle = kernel.OpenProcess(PROCESS_VM_WRITE_AND_OPERATION, False, pid)
+    written = handle and kernel.WriteProcessMemory(handle, world + place, bytes([value]), 1, None)
+    time.sleep(memory_watch.SETTLED)
+    after = process.read(world + VIEW_COPY, 4), process.read(world + place, 1)
+    print(f"write_watch: set {place:#x} to {value}: {bool(written)}; view copy and byte before {before}, after {after}")
+    memory_watch.say("Set. Did the view change?")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
@@ -196,6 +228,7 @@ def main() -> int:
     parser.add_argument("--key", default="C", help="the key the player presses (a letter)")
     parser.add_argument("--presses", type=int, default=4, help="how many times")
     parser.add_argument("--log", type=pathlib.Path, default=memory_watch.LOG, help="the mod's log")
+    parser.add_argument("--then-set", help="PLACE=VALUE: one byte of the world set after one more press, as 0x34a04=1")
     args = parser.parse_args()
     pid = memory_watch.game_pid()
     if pid is None:
@@ -212,8 +245,11 @@ def main() -> int:
         watch(debugger, args.key, args.presses)
     finally:
         debugger.let_go()
-    memory_watch.say("Done. Thank you.")
     report(debugger, args.log)
+    if args.then_set:
+        try_setting(pid, world, args.then_set, args.key)
+    else:
+        memory_watch.say("Done. Thank you.")
     return 0
 
 
