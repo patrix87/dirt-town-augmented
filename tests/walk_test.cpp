@@ -63,6 +63,24 @@ TEST(walk_view_is_level_at_the_eyes) {
     CHECK(eyes.yaw == game.yaw && eyes.pitch == 0.0f);
 }
 
+TEST(walking_view_tilts_with_the_game_only_as_an_option) {
+    constexpr float kDown = -0.3f;  // radians: the game's camera behind the walker looks down
+    constexpr float kTilt = 0.2f;
+    constexpr float kClose = 1e-6f;
+    const Pose walker{};
+    GameCamera game{};
+    game.pitch = kDown;
+    dtvr::stereo::WalkView view;
+    CHECK(view.camera(game, walker).pitch == 0.0f);
+    view.lookUpAndDown(true);
+    view.level();
+    CHECK_NEAR(view.camera(game, walker).pitch, 0.0f, kClose);  // where the walk began is level
+    game.pitch = kDown + kTilt;
+    CHECK_NEAR(view.camera(game, walker).pitch, kTilt, kClose);
+    view.lookUpAndDown(false);
+    CHECK(view.camera(game, walker).pitch == 0.0f);
+}
+
 TEST(view_is_changed_once_after_getting_into_a_machine) {
     constexpr double kSoon = 0.3;  // seconds
     constexpr double kLater = 1.0;

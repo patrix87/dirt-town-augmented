@@ -38,6 +38,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     horizonKey_ = hotkey(KeyAction::horizon);
     firstPersonKey_ = hotkey(KeyAction::firstPerson);
     eyeMover_.useKeys(settings_.keys);
+    walkView_.lookUpAndDown(settings_.lookUpOnFoot);
     if (settings_.debug) {
         startFrameTable();
     }
@@ -95,6 +96,7 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
     if (recenterKey_.pressed(keys) || looksAhead || !origin_) {
         origin_ = originAt(views[0], views[1]);
         look_.center();
+        walkView_.level();
         log::write("stereo: recentered");
     }
     if (firstPersonKey_.pressed(keys)) {

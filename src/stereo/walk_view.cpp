@@ -1,16 +1,22 @@
 // walk_view.cpp - the camera at the walker's eyes.
 #include "stereo/walk_view.h"
+#include <algorithm>
 
 namespace dtvr::stereo {
 
 GameCamera WalkView::camera(const GameCamera &game, const std::optional<Pose> &walker) {
-    constexpr float kNear = 0.1f;  // metres; the game's 0.3 would cut open what the player stands at
+    constexpr float kNear = 0.1f;       // metres; the game's 0.3 would cut open what the player stands at
+    constexpr float kMostPitch = 1.4f;  // radians, 80 degrees up or down
     walker_ = walker;
     if (!walker) {
+        levelPitch_.reset();
         return game;
     }
+    if (!levelPitch_) {
+        levelPitch_ = game.pitch;
+    }
     GameCamera eyes = game;
-    eyes.pitch = 0.0f;
+    eyes.pitch = looksUp_ ? std::clamp(game.pitch - *levelPitch_, -kMostPitch, kMostPitch) : 0.0f;
     eyes.roll = 0.0f;
     eyes.nearM = kNear;
     const Vector3 place = walker->place + rotate(turnOf(eyes), kEyes + offset_);
