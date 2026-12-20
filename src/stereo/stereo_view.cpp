@@ -416,7 +416,8 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
         }
     }
     const bool behindMachine = hasCab_ && !inMachine;
-    if (settings_.firstPerson && cabEntry_.update(walks, inMachine || behindMachine, viewIsFixed_, now) && inPlay()) {
+    if (settings_.firstPerson &&
+        cabEntry_.update(walks, inMachine || behindMachine, viewIsFixed_, playerMachine_.cabView(), now) && inPlay()) {
         log::write("stereo: the player got into a machine; the mod changes to the cab view");
         viewKey_.press(settings_.viewKey, now);
     }

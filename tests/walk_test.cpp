@@ -67,17 +67,31 @@ TEST(view_is_changed_once_after_getting_into_a_machine) {
     constexpr double kSoon = 0.3;  // seconds
     constexpr double kLater = 1.0;
     dtvr::stereo::CabEntry entry;
-    CHECK(!entry.update(false, true, false, 0.0));  // never walked
-    CHECK(!entry.update(true, false, false, 0.0));
-    CHECK(!entry.update(false, true, false, kSoon));
-    CHECK(entry.update(false, true, false, kSoon + kLater));
-    CHECK(!entry.update(false, true, false, kLater + kLater));
+    CHECK(!entry.update(false, true, false, std::nullopt, 0.0));  // never walked
+    CHECK(!entry.update(true, false, false, std::nullopt, 0.0));
+    CHECK(!entry.update(false, true, false, std::nullopt, kSoon));
+    CHECK(entry.update(false, true, false, std::nullopt, kSoon + kLater));
+    CHECK(!entry.update(false, true, false, std::nullopt, kLater + kLater));
     // The game goes to the cab view by itself.
-    CHECK(!entry.update(true, false, false, 0.0));
-    CHECK(!entry.update(false, true, true, kSoon));
-    CHECK(!entry.update(false, true, false, kSoon + kLater));
+    CHECK(!entry.update(true, false, false, std::nullopt, 0.0));
+    CHECK(!entry.update(false, true, true, std::nullopt, kSoon));
+    CHECK(!entry.update(false, true, false, std::nullopt, kSoon + kLater));
     // On the dirt bike, which is no machine to the game's camera, the walker may be lost: no change of view.
-    CHECK(!entry.update(true, false, false, 0.0));
-    CHECK(!entry.update(false, false, false, kLater));
-    CHECK(!entry.update(false, false, false, kLater + kLater));
+    CHECK(!entry.update(true, false, false, std::nullopt, 0.0));
+    CHECK(!entry.update(false, false, false, std::nullopt, kLater));
+    CHECK(!entry.update(false, false, false, std::nullopt, kLater + kLater));
+}
+
+TEST(view_is_changed_at_once_when_the_game_tells_its_view) {
+    constexpr double kFrame = 0.007;  // seconds
+    dtvr::stereo::CabEntry entry;
+    // The game shows its chase view in the first frame seated: the key at once.
+    CHECK(!entry.update(true, false, false, std::nullopt, 0.0));
+    CHECK(entry.update(false, true, false, false, kFrame));
+    CHECK(!entry.update(false, true, false, false, 2 * kFrame));
+    // The game shows the cab view it remembers: never the key, though the view is not at the seat yet.
+    CHECK(!entry.update(true, false, false, std::nullopt, 1.0));
+    CHECK(!entry.update(false, true, false, true, 1.0 + kFrame));
+    CHECK(!entry.update(false, true, false, true, 2.0));
+    CHECK(!entry.update(false, true, false, false, 2.0 + kFrame));  // the player pressed C for the chase view
 }

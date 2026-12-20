@@ -118,7 +118,8 @@ each part is built:
   of the dirt bike 0.14 and more, so first person stops on the bike. Until it is found, the log says every 10 seconds
   what the search saw. Whether the player walks or sits in a machine is read from the game's world
   (`src/gamedata/player_machine.cpp`); seated, the walker is not looked for. When the player sits in a machine with a
-  cab, not the dirt bike, and the view is not the cab's for 0.1 seconds (`src/stereo/cab_entry.cpp`), the mod
+  cab, not the dirt bike, and the game shows its chase view (`src/stereo/cab_entry.cpp`): at once by the game's
+  memory, which has the cab view the game remembers from the first frame; else after 0.1 seconds by the camera; the mod
   presses the game's key to change the view, C, once. Behind a machine the renderer is asked for the seat four times a
   second, not each frame.
 - **In third person** the view is the game's camera.
