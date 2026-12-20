@@ -131,6 +131,9 @@ each part is built:
 - **The window does not wait for the monitor** while the mod runs with a headset: SDL then shows its images as they come
   (`src/mod/sdl_hooks.cpp`). Otherwise the graphics card waits for the monitor on the same queue the headset's pictures
   go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.
+- **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod measures and logs what is
+  there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
+  left out. Without it none of that is done, not even the measuring.
 - **Timing:** every ten seconds the log has a line on where the time of a frame goes (`src/common/frame_times.h`): the
   graphics card, measured with two marks on the game's queue, before its first commands of a frame and after the mod's
   last ones (`src/xr/graphics_timer.cpp`); the processor, with the game's renderer apart from the rest; and the waits.

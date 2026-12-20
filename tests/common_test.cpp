@@ -26,10 +26,12 @@ TEST(settings_survive_their_file) {
                                  .hideDriver = false,
                                  .firstPerson = false,
                                  .viewKey = 'V',
-                                 .resolution = 70};
+                                 .resolution = 70,
+                                 .debug = !dtvr::kDebugBuild};
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
     CHECK(read.levelHorizon && read.seatTravel && !read.mouseLook);
     CHECK(!read.hideDriver && !read.firstPerson && read.viewKey == 'V' && read.resolution == 70);
+    CHECK(read.debug == !dtvr::kDebugBuild);
 }
 
 TEST(resolution_is_a_share_of_the_pixels) {

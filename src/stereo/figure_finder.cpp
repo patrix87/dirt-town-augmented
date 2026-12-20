@@ -147,8 +147,10 @@ void FigureFinder::constants(std::span<const float> data) {
     if (figure_) {
         lastFigure_ = figure_;
         std::ranges::copy(model, lastFigureAt_.begin());
-        note(*figure_);
-    } else {
+        if (noting_) {
+            note(*figure_);
+        }
+    } else if (noting_) {
         search_.unknown++;
         const auto length = [&model](std::size_t index) {
             const Vector3 axis = column(model, index);

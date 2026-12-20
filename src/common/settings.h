@@ -17,6 +17,12 @@ namespace dtvr {
 
 constexpr const char *kSettingsFile = "DirtTownVR.ini";
 
+#ifdef NDEBUG
+constexpr bool kDebugBuild = false;
+#else
+constexpr bool kDebugBuild = true;
+#endif
+
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
     bool seatTravel = false;    // the driver's seat bounces, as in the game
@@ -25,7 +31,10 @@ struct Settings {
     bool firstPerson = true;    // on foot, and in a machine from the start
     char viewKey = 'C';         // the game's key to change the view, to get into the cab view
     int resolution = 100;       // percent of the pixels the headset asks for
-    EyeOffsets eyes{};          // where the player has moved the view in each cab
+    // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
+    // finding out why, not for playing. On in debug builds.
+    bool debug = kDebugBuild;
+    EyeOffsets eyes{};  // where the player has moved the view in each cab
 };
 
 constexpr int kLeastResolution = 40;  // percent
@@ -48,6 +57,7 @@ constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
+constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
 
@@ -111,6 +121,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readKey(value, settings.viewKey);
         } else if (name == settings_text::kResolution) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
+        } else if (name == settings_text::kDebug) {
+            settings_text::readSwitch(value, settings.debug);
         }
     }
     return settings;
@@ -128,7 +140,8 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kHideDriver, settings.hideDriver) +
            line(settings_text::kFirstPerson, settings.firstPerson) +
            text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
-           text(settings_text::kResolution, std::to_string(settings.resolution)) + settings.eyes.text();
+           text(settings_text::kResolution, std::to_string(settings.resolution)) +
+           line(settings_text::kDebug, settings.debug) + settings.eyes.text();
 }
 
 // The defaults when there is no file yet.

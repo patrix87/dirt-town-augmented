@@ -76,7 +76,9 @@ class StereoView {
 
     // How long the game waited for that image, milliseconds.
     void windowWaited(double time) {
-        times_.add(FrameTimes::Part::window, time);
+        if (settings_.debug) {
+            times_.add(FrameTimes::Part::window, time);
+        }
     }
 
     // The game is about to submit commands.
@@ -142,6 +144,8 @@ class StereoView {
     bool worn() const;
     bool inPlay() const;
     double nowMs() const;
+    double timingNow() const;
+    void timed(FrameTimes::Part part, double before);
     void countTime();
     void moveEyes(double now);
     void save();

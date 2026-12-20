@@ -40,7 +40,8 @@ In the headset:
 The launcher has the settings: first person, the level horizon, whether the mouse and the gamepad turn the view in a
 cab, whether the driver's seat bounces, whether the driver is hidden in the cab, and the resolution. To update, unzip
 the new version over the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game
-runs without the mod.
+runs without the mod. To report a problem, set `debug = on` in `DirtTownVR.ini`: the log, `DirtTownVR.log` beside the
+mod, then also tells where each frame's time goes and what the mod's searches saw.
 
 ## Acknowledgements
 

@@ -76,6 +76,11 @@ class FigureFinder {
         return found_;
     }
 
+    // Whether what each search saw is kept, for the log: some sums for every figure of every eye.
+    void noteSearches(bool noting) {
+        noting_ = noting;
+    }
+
     const FigureSearch &search() const {
         return search_;
     }
@@ -97,6 +102,7 @@ class FigureFinder {
     std::array<float, kModelFloats> lastFigureAt_{};  // its object's own matrix
     double off_ = 0.0;                                // how far the one found is from where it should be, metres
     FigureSearch search_;
+    bool noting_ = false;
 };
 
 }  // namespace dtvr::stereo

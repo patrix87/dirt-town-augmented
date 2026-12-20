@@ -27,7 +27,8 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     device_ = device;
     sdl_ = sdl;
     playerMachine_.find();
-    return headset_.start(queue);
+    figures_.noteSearches(settings_.debug);
+    return headset_.start(queue, settings_.debug);
 }
 
 void StereoView::stop() {
@@ -59,9 +60,9 @@ void StereoView::windowRequested(SDL_GPUCommandBuffer *commands) {
 const xr::EyeViews *StereoView::beginFrame() {
     if (!asked_) {
         asked_ = true;  // once, also when the headset wants no picture: it makes the game wait each time
-        const double before = nowMs();
+        const double before = timingNow();
         views_ = headset_.beginFrame();
-        times_.add(FrameTimes::Part::headset, nowMs() - before);
+        timed(FrameTimes::Part::headset, before);
         if (views_ != nullptr) {
             wornMs_ = nowMs();
             handleKeys(*views_);
@@ -132,7 +133,7 @@ void StereoView::submitted(SDL_GPUCommandBuffer *commands) {
 }
 
 void StereoView::endFrame() {
-    const double before = nowMs();
+    const double before = timingNow();
     const auto panels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
     if (sceneSubmitted_) {
         const xr::EyeImages images{textureResource(eyeTextures_[0]), textureResource(eyeTextures_[1])};
@@ -140,7 +141,7 @@ void StereoView::endFrame() {
     } else {
         headset_.endFrame(nullptr, panels);
     }
-    times_.add(FrameTimes::Part::headset, nowMs() - before);
+    timed(FrameTimes::Part::headset, before);
     countTime();
     asked_ = false;
     views_ = nullptr;
@@ -167,7 +168,21 @@ double StereoView::nowMs() const {
     return static_cast<double>(sdl_.SDL_GetTicksNS()) * kMsPerNs;
 }
 
+// The time now for the log's timing, milliseconds; nothing is measured without the debug setting.
+double StereoView::timingNow() const {
+    return settings_.debug ? nowMs() : 0.0;
+}
+
+void StereoView::timed(FrameTimes::Part part, double before) {
+    if (settings_.debug) {
+        times_.add(part, nowMs() - before);
+    }
+}
+
 void StereoView::countTime() {
+    if (!settings_.debug) {
+        return;
+    }
     while (const std::optional<double> time = headset_.graphicsMs()) {
         times_.addGraphics(*time);
     }
@@ -268,7 +283,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const GameCamera camera = steadyCamera(original, call);
     RenderCall steady = call;
     steady.camera = &camera;
-    const double before = nowMs();
+    const double before = timingNow();
     hiddenDraws_ = 0;
     // The left eye last: the game then shows it in its window.
     const bool right = drawEye(original, steady, (*views)[1], 1);
@@ -276,7 +291,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
         (role_ == Role::driver ? seatMemory_ : walkerMemory_).check(*figures_.found());
     }
     const bool left = drawEye(original, steady, (*views)[0], 0);
-    times_.add(FrameTimes::Part::drawing, nowMs() - before);
+    timed(FrameTimes::Part::drawing, before);
     reportHidden(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     followRenderers(call.renderer);
     if (right && left) {
@@ -318,6 +333,9 @@ void StereoView::rememberDriverEyes() {
 // hiding it works in this game.
 void StereoView::reportHidden(double now) {
     constexpr double kAfter = 1.0;  // seconds; the figure is first asked from the renderer
+    if (!settings_.debug) {
+        return;
+    }
     const bool onFigure = viewIsFixed_ || walkView_.walker().has_value();
     if (!onFigure) {
         reportHiddenAt_.reset();
@@ -335,6 +353,9 @@ void StereoView::reportHidden(double now) {
 // Every few seconds while first person finds no walker on foot: what the search saw, to know why.
 void StereoView::reportNoWalker(double now) {
     constexpr double kEvery = 10.0;  // seconds
+    if (!settings_.debug) {
+        return;
+    }
     if (now < noWalkerLogAt_) {
         return;
     }
@@ -463,11 +484,11 @@ std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderC
         return std::nullopt;
     }
     figures_.started(gameCamera_.place, role, gameCamera_, last);
-    const double before = nowMs();
+    const double before = timingNow();
     asking_ = true;
     original(call.renderer, call.commands, call.world, &from, call.time, call.commands);
     asking_ = false;
-    times_.add(FrameTimes::Part::seat, nowMs() - before);
+    timed(FrameTimes::Part::seat, before);
     if (figures_.found()) {
         memory.learn(*figures_.found());
     } else {

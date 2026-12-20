@@ -36,7 +36,8 @@ class Headset {
   public:
     // Connects to the headset. False when there is none: no OpenXR runtime, no headset, or one on another graphics
     // card. Starting SteamVR can take several seconds.
-    bool start(ID3D12CommandQueue *queue);
+    // timed: the graphics card's time of each frame is measured, for the log (two more submissions a frame).
+    bool start(ID3D12CommandQueue *queue, bool timed);
 
     // The size each eye should be drawn at: the runtime's, with its own resolution setting in it.
     ImageSize eyeSize() const {
@@ -83,7 +84,7 @@ class Headset {
     bool checkGraphicsCard(ID3D12Device *device);
     bool findEyeSize();
     bool createSession(ID3D12Device *device, ID3D12CommandQueue *queue);
-    bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue);
+    bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue, bool timed);
     bool createSpace(XrReferenceSpaceType type, SpaceHandle &space);
     void handleEvents();
     void handleState(XrSessionState sessionState);
