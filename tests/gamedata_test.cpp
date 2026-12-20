@@ -160,7 +160,8 @@ std::vector<std::byte> bytesOf(std::span<const unsigned char> values) {
     for (const unsigned char value : values) {
         bytes.push_back(static_cast<std::byte>(value));
     }
-    bytes.resize(bytes.size() + 16);
+    constexpr std::size_t kAfter = 48;  // bytes, more than the longest pattern looked at
+    bytes.resize(bytes.size() + kAfter);
     return bytes;
 }
 
@@ -189,6 +190,37 @@ TEST(view_place_found_twice_must_agree) {
     const std::vector<std::byte> differing = bytesOf(moved);
     bytes.insert(bytes.end(), differing.begin(), differing.end());
     CHECK(!findViewPlace(programOf(bytes, true), kControls));
+}
+
+namespace {
+
+// The play screen's copy of the game's view from its record, build 27366926, at 0x910da0 in dirttown.exe:
+// cmp byte ptr [r12 + 0x34a25], 0; jne; mov eax, [r12 + 0x34a08]; add eax, 1.
+constexpr std::array<unsigned char, 26> kRecordCopy{0x41, 0x80, 0xbc, 0x24, 0x25, 0x4a, 0x03, 0x00, 0x00,
+                                                    0x0f, 0x85, 0x8b, 0xf3, 0xff, 0xff, 0x41, 0x8b, 0x84,
+                                                    0x24, 0x08, 0x4a, 0x03, 0x00, 0x83, 0xc0, 0x01};
+// The same with rbx, which needs neither a REX byte nor an index byte: cmp byte ptr [rbx + 0x34a25], 0; jne;
+// mov eax, [rbx + 0x34a08]; add eax, 1.
+constexpr std::array<unsigned char, 22> kRecordCopyRbx{0x80, 0xbb, 0x25, 0x4a, 0x03, 0x00, 0x00, 0x0f,
+                                                       0x85, 0x00, 0x00, 0x00, 0x00, 0x8b, 0x83, 0x08,
+                                                       0x4a, 0x03, 0x00, 0x83, 0xc0, 0x01};
+constexpr std::size_t kRecord = 0x34a00;
+
+}  // namespace
+
+TEST(view_record_is_found_where_the_play_screen_copies_it) {
+    CHECK(findViewRecord(programOf(bytesOf(kRecordCopy), true)) == kRecord);
+    CHECK(findViewRecord(programOf(bytesOf(kRecordCopyRbx), true)) == kRecord);
+    CHECK(!findViewRecord(programOf(bytesOf(kRecordCopy), false)));
+    std::vector<std::byte> twice = bytesOf(kRecordCopy);
+    const std::vector<std::byte> again = bytesOf(kRecordCopyRbx);
+    twice.insert(twice.end(), again.begin(), again.end());
+    CHECK(!findViewRecord(programOf(twice, true)));  // found once only
+    constexpr std::size_t kUnlessPlace = 4;
+    constexpr unsigned char kOtherPlace = 0x26;  // not the record's byte that must be 0
+    std::array<unsigned char, kRecordCopy.size()> other = kRecordCopy;
+    other.at(kUnlessPlace) = kOtherPlace;
+    CHECK(!findViewRecord(programOf(bytesOf(other), true)));
 }
 
 TEST(machine_class_is_the_name_without_its_number) {

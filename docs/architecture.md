@@ -120,8 +120,9 @@ each part is built:
   (`src/gamedata/player_machine.cpp`); seated, the walker is not looked for. When the player sits in a machine with a
   cab, not the dirt bike, and the game shows its chase view (`src/stereo/cab_entry.cpp`): at once by the game's
   memory, which has the cab view the game remembers from the first frame; else after 0.1 seconds by the camera; the mod
-  presses the game's key to change the view, C, once. Behind a machine the renderer is asked for the seat four times a
-  second, not each frame.
+  then sets the game's own record of its view to the cab, as its key does (`src/gamedata/player_machine.cpp`), or, where
+  that record is not found or not as expected, presses the game's key to change the view, C, once. Behind a machine
+  the renderer is asked for the seat four times a second, not each frame.
 - **In third person** the view is the game's camera.
 - **Level horizon:** an option; the camera loses its roll before the eyes are placed, and the view fixed to the seat its
   pitch too (`src/stereo/steady_camera.cpp`). Whether the game shows its cab view or its chase view is read from the

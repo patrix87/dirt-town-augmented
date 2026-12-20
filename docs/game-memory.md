@@ -71,15 +71,20 @@ showed what reads and writes it (31 places); the code that gets the player into 
 jumps when below zero (`8B 96 [view] 83 EA 01 0F 88`, at `0x1047694`), and no other load of that shape has a place so
 near controls. Written by the replay code (`0x975fc0`) and set to 0 on getting in (`0x104bd34`), read by the renderer.
 
-That place is a copy: `tools/write_watch.py` caught two writes of it in every frame, by the play screen (`0x91013c`)
-and by a function of the view (`0x8e75f9`). Both copy it from the game's own record of the view, also in the world, at
-`+0x34a00` in build 27366926: an int32 kind (1 for a machine), a byte that is 1 for the cab view (`+0x34a04`), the
-machine's index (`+0x34a08`, int32) and a byte that must be 0 (`+0x34a25`). The copy is the index plus one when the
-kind and the byte are 1 and that last byte is 0, else 0 (`cmp byte ptr [r12 + 0x34a25], 0; mov eax, [r12 + 0x34a08];
-add eax, 1`, at `0x910da0`).
+That place is a copy: `tools/write_watch.py` caught two writes of it in every frame, by the play screen (`0x91013c`) and
+by a function of the view (`0x8e75f9`). Both copy it from the game's own record of the view, also in the world, at
+`+0x34a00` in build 27366926: an int32 kind (1 for the cab view, 0 for the chase view), a byte that is 1 for a machine
+(`+0x34a04`), the machine's index (`+0x34a08`, int32) and a byte that must be 0 (`+0x34a25`). The copy is the index plus
+one when the kind and the byte are 1 and that last byte is 0, else 0 (`cmp byte ptr [r12 + 0x34a25], 0; mov eax, [r12 +
+0x34a08]; add eax, 1`, at `0x910da0`).
 
-To find it again: the same `find` on the new exe with the new controls place, or a new watch; the unit test holds the
-bytes of the load.
+The mod sets the record's kind to 1 for the cab view instead of pressing the game's key (`findViewRecord` in
+`src/gamedata/player_places.cpp`, `PlayerMachine::showCab`): only when the record holds the player's machine, its byte
+at +4 is 1 and the one at +0x25 is 0, as in the test where that write gave the cab view at once, with nothing amiss.
+A watch of writes to +0x34a04 while the player pressed C caught none: the key changes the kind only.
+
+To find it again: the same `find` on the new exe with the new controls place, or a new watch; the unit tests hold the
+bytes of the load and of the play screen's copy, `0x910da0`.
 
 ### Setting readers
 
@@ -95,9 +100,6 @@ Not read yet. Each one would replace a guess the mod makes now; in order of valu
   by a search of memory (`src/stereo/figure_finder.cpp`, `src/stereo/figure_memory.cpp`). The player's machine is
   known now (above), but the places the mod reads the figures at are not in its object: they are in a list the game
   draws from. To look for: the same place in the machine's object.
-- **Changing the view without a key.** The cab byte of the game's record (above) is what the key changes; the mod
-  could set it instead of pressing C, so a rebound key would not matter. To check first: what the game's key does
-  besides (`python tools/write_watch.py --place 0x34a04 --then-set 0x34a04=1` watches it, then sets the byte once).
 - **The driver's eyes, from the machine's data.** Measured now from the game's camera at the first boarding
   (`src/stereo/seat_view.cpp`). Each machine's file has its own `eye` (three numbers, in the
   machine's frame), from the seat of its model, as the official modding examples show (`eye = [0.0, 1.753, 0.4935]`

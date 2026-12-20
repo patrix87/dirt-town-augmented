@@ -20,8 +20,9 @@ In the headset:
 
 - **F5** recenters the view.
 - **F7** switches between first and third person on foot. In first person, getting into a machine takes you to its cab
-  view: the mod presses the game's key to change the view for you. If you gave that key another letter in the game, set
-  it as `view_key` in `DirtTownVR.ini`, beside the mod.
+  view: the mod sets the game's view for you, whatever key changes it. Only if a game update stops that, the log says
+  so and the mod presses the game's key instead: if you gave that key another letter, set it as `view_key` in
+  `DirtTownVR.ini`, beside the mod.
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
   right stick if you like, as fast as the game's own settings say; F5 or the left stick's button looks ahead again. The

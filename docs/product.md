@@ -202,7 +202,9 @@ frames late, [x] a guided watch of the game's memory (`tools/memory_watch.py`), 
 memory: found by the watch at world +0x15500, the machine's index plus one in the cab, [ ] the walker and the seat read
 from the player's machine, [x] headset test: the view read in nine machines, 7 ms after each press; the game shows the
 cab view it remembers from the first frame, and the mod's press then threw the player out of it, [x] C pressed at once
-on the game's chase view, never on its cab view, [ ] headset test.
+on the game's chase view, never on its cab view, [x] the eye keys do nothing in third person, [x] the game's record of
+its view found by watching its writes (world +0x34a00), and set by hand in the game: the cab view at once, [x] the mod
+sets that record instead of pressing C, so a rebound key does not matter, [ ] headset test.
 
 ## Product Backlog
 

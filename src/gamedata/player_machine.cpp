@@ -58,7 +58,14 @@ bool PlayerMachine::find() {
     }
     log::info("the player's machine is at {:#x}, {:#x} and {:#x} in the game's world", places_->controls,
               places_->index, places_->machines);
-    view_ = findViewPlace(gameProgram(), places_->controls);
+    const Program program = gameProgram();
+    view_ = findViewPlace(program, places_->controls);
+    record_ = findViewRecord(program);
+    if (record_) {
+        log::info("the game's record of its view is at {:#x} in the game's world", *record_);
+    } else {
+        log::write("the game's record of its view was not found; the mod presses the game's key for the cab view");
+    }
     if (view_) {
         log::info("the game's view is at {:#x} in the game's world", *view_);
     } else {
@@ -106,6 +113,7 @@ std::string_view PlayerMachine::read(const void *world) {
         return {};
     }
     const std::string_view name = readName(machine);
+    index_ = index;
     if (!name.empty() && name != kWalker) {
         readView(base, index);
     } else {
@@ -162,6 +170,30 @@ std::string_view PlayerMachine::readName(const std::byte *machine) {
     log::info("the player controls {}, at {:#x} in a world at {:#x}", name_, reinterpret_cast<std::uintptr_t>(machine),
               reinterpret_cast<std::uintptr_t>(world_));
     return name_;
+}
+
+bool PlayerMachine::showCab(void *world) {
+    if (!record_ || world != world_ || !cabView_ || index_ < 0) {
+        return false;
+    }
+    auto *record = static_cast<std::byte *>(world) + *record_;
+    if (!readable(record, ViewRecord::kUnlessAt + 1)) {
+        log::write("the game's record of its view cannot be read; the mod presses the game's key for the cab view");
+        record_.reset();
+        return false;
+    }
+    // The record is the player's machine, waiting for its kind (headset test of 2026-12-19: kind 0, then 1 with the
+    // cab view at once). Anything else: the game is not as the mod expects, and its key is safer.
+    const bool expected = load<std::int32_t>(record + ViewRecord::kIndexAt) == index_ &&
+                          std::to_integer<int>(record[ViewRecord::kTargetAt]) == 1 &&
+                          std::to_integer<int>(record[ViewRecord::kUnlessAt]) == 0;
+    if (!expected) {
+        log::write("the game's record of its view is not as the mod expects; the mod presses the game's key instead");
+        record_.reset();
+        return false;
+    }
+    std::memcpy(record, &ViewRecord::kCabKind, sizeof ViewRecord::kCabKind);
+    return true;
 }
 
 void PlayerMachine::giveUp(std::string_view why) {

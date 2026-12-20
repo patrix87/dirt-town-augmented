@@ -93,6 +93,74 @@ std::optional<std::size_t> viewAt(std::span<const std::byte> code, std::size_t p
     return view > controls && view <= controls + kMostViewAfterControls ? std::optional(view) : std::nullopt;
 }
 
+// The place of a ModRM operand with a base register and a 32-bit place, [r + place] or [r + i * s + place]: where its
+// four bytes start, and the register of the ModRM's middle field. modrm: the ModRM byte's position.
+struct Operand {
+    std::size_t placeAt = 0;
+    unsigned middle = 0;
+};
+
+std::optional<Operand> operandAt(std::span<const std::byte> code, std::size_t modrm) {
+    const auto value = std::to_integer<unsigned>(code[modrm]);
+    if ((value & kModMask) != kBaseAndPlace) {
+        return std::nullopt;
+    }
+    const std::size_t indexByte = (value & kRegisterMask) == kIndexByte ? 1 : 0;
+    return Operand{.placeAt = modrm + 1 + indexByte, .middle = (value >> kRegisterShift) & kRegisterMask};
+}
+
+bool isRex(std::byte value) {
+    constexpr unsigned kRexFirst = 0x40;
+    constexpr unsigned kRexLast = 0x4F;
+    const auto number = std::to_integer<unsigned>(value);
+    return number >= kRexFirst && number <= kRexLast;
+}
+
+std::size_t afterRex(std::span<const std::byte> code, std::size_t place) {
+    return isRex(code[place]) ? place + 1 : place;
+}
+
+// The record, when its copy's code begins at this byte of a section, with or without a REX byte:
+// cmp byte [r + unless], 0; jne rel32; mov r32, [r + index]; add that r32, 1.
+constexpr std::size_t kLongestCopy = 40;  // bytes, more than the longest form
+
+std::optional<std::size_t> recordAt(std::span<const std::byte> code, std::size_t place) {
+    constexpr unsigned kCompareByte = 0x80;
+    constexpr unsigned kCompare = 7;  // 80 /7
+    constexpr std::array<int, 3> kZeroJumpIfNot{0x00, 0x0F, 0x85};
+    constexpr std::size_t kJumpBytes = 4;
+    constexpr unsigned kArithmetic = 0x83;    // with a byte
+    constexpr unsigned kAddImmediate = 0xC0;  // 83 /0 on a register
+    constexpr std::array<int, 1> kOne{0x01};
+    if (place + kLongestCopy > code.size()) {
+        return std::nullopt;
+    }
+    std::size_t next = afterRex(code, place);
+    const std::optional<Operand> compared =
+        std::to_integer<unsigned>(code[next]) == kCompareByte ? operandAt(code, next + 1) : std::nullopt;
+    if (!compared || compared->middle != kCompare || !matches(code, compared->placeAt + 4, kZeroJumpIfNot)) {
+        return std::nullopt;
+    }
+    next = afterRex(code, compared->placeAt + 4 + kZeroJumpIfNot.size() + kJumpBytes);
+    const std::optional<Operand> loaded =
+        std::to_integer<unsigned>(code[next]) == kLoad ? operandAt(code, next + 1) : std::nullopt;
+    if (!loaded) {
+        return std::nullopt;
+    }
+    next = afterRex(code, loaded->placeAt + 4);
+    if (std::to_integer<unsigned>(code[next]) != kArithmetic ||
+        std::to_integer<unsigned>(code[next + 1]) != (kAddImmediate | loaded->middle) ||
+        !matches(code, next + 2, kOne)) {
+        return std::nullopt;
+    }
+    const std::size_t unless = number(code, compared->placeAt);
+    const std::size_t index = number(code, loaded->placeAt);
+    if (index < ViewRecord::kIndexAt || unless != index - ViewRecord::kIndexAt + ViewRecord::kUnlessAt) {
+        return std::nullopt;
+    }
+    return index - ViewRecord::kIndexAt;
+}
+
 }  // namespace
 
 std::optional<PlayerPlaces> findPlayerPlaces(const Program &program) {
@@ -129,6 +197,26 @@ std::optional<std::size_t> findViewPlace(const Program &program, std::size_t con
         }
     }
     return found;
+}
+
+std::optional<std::size_t> findViewRecord(const Program &program) {
+    std::optional<std::size_t> found;
+    int count = 0;
+    for (const Section &section : program.sections) {
+        if (!section.code || section.begin + section.size > program.bytes.size()) {
+            continue;
+        }
+        const std::span<const std::byte> code = program.bytes.subspan(section.begin, section.size);
+        for (std::size_t place = 0; place + kLongestCopy <= code.size(); ++place) {
+            if (const std::optional<std::size_t> record = recordAt(code, place)) {
+                // The same code seen from its REX byte and from the byte after it is one match.
+                place = afterRex(code, place);
+                found = record;
+                ++count;
+            }
+        }
+    }
+    return count == 1 ? found : std::nullopt;
 }
 
 std::string_view machineClass(std::string_view name) {

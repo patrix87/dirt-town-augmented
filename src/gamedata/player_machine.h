@@ -26,13 +26,19 @@ class PlayerMachine {
         return cabView_;
     }
 
+    // After read, in a machine: asks the game for its cab view as its key does, by setting its record of the view. The
+    // same world as read's. False when that cannot be done here; then the key has to be pressed.
+    bool showCab(void *world);
+
   private:
     std::string_view readName(const std::byte *machine);
     void readView(const std::byte *world, std::int32_t index);
     void giveUp(std::string_view why);
 
     std::optional<PlayerPlaces> places_;
-    std::optional<std::size_t> view_;  // the game's view, in the world
+    std::optional<std::size_t> view_;    // the game's view, in the world
+    std::optional<std::size_t> record_;  // the game's own record of it, in the world
+    std::int32_t index_ = -1;            // the player's machine, last read
     std::optional<bool> cabView_;
     std::optional<bool> lastCab_;      // the view last logged
     const void *world_ = nullptr;      // the world last checked

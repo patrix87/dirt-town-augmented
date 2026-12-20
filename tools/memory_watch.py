@@ -239,12 +239,13 @@ def report(session: Session, found: list[tuple[str, int, list[tuple[int, int]]]]
 
 
 def wait_in_machine(log: pathlib.Path) -> tuple[str, int, int]:
+    """Silent until the player walks in a map, as the menus and the loading take a while; then asks for a machine."""
     said = False
     while True:
         now = player(log)
         if now is not None and now[0] != "walker":
             return now
-        if not said:
+        if now is not None and not said:
             say("Get in a machine, and sit still.")
             said = True
         time.sleep(0.5)

@@ -4,6 +4,7 @@
 // idea is dirttown-vr-mod's, which keeps the places in a table for each build.
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include "gamedata/named_reader.h"
@@ -30,6 +31,20 @@ std::optional<PlayerPlaces> findPlayerPlaces(const Program &program);
 // found differ or there is none.
 std::optional<std::size_t> findViewPlace(const Program &program, std::size_t controls);
 constexpr std::size_t kMostViewAfterControls = 0x40;
+
+// The game's own record of its view, in the world: the place above is a copy of it, made each frame. The game shows its
+// cab view when the record's kind is kCabKind, its byte at kTargetAt is 1 and its byte at kUnlessAt is 0; its key sets
+// the kind (0 for the chase view). Found in the play screen's code that makes the copy: `cmp byte [r + record + 0x25],
+// 0; jne; mov r32, [r + record + 8]; add r32, 1` (build 27366926: record 0x34a00, at 0x910da0; docs/game-memory.md).
+// Nothing when that code is not found once.
+std::optional<std::size_t> findViewRecord(const Program &program);
+
+struct ViewRecord {
+    static constexpr std::size_t kTargetAt = 4;     // byte
+    static constexpr std::size_t kIndexAt = 8;      // int32: the machine viewed, in the machine list
+    static constexpr std::size_t kUnlessAt = 0x25;  // byte
+    static constexpr std::int32_t kCabKind = 1;     // int32 at the record's start
+};
 
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.
