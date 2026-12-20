@@ -126,7 +126,8 @@ TEST(launcher_starts_only_when_everything_is_ready) {
     const dtvr::launcher::LauncherStatus ready = readyStatus();
     CHECK(dtvr::launcher::canStart(ready));
     const dtvr::Texts english = dtvr::launcher::englishTexts();
-    CHECK(dtvr::launcher::readyText(ready, english) == "Ready to play in VR with SteamVR");
+    CHECK(dtvr::launcher::readyText(ready, english) ==
+          english.of(dtvr::Text::readyToPlay, {{.name = "runtime", .value = "SteamVR"}}));
     auto noGame = ready;
     noGame.game.reset();
     auto noSteam = ready;
@@ -159,10 +160,11 @@ TEST(translation_over_english) {
         << "\xEF\xBB\xBF# notes\nlanguage_name = Français\nstart_game = Lancer Dirt Town\nnot_a_text = x\n";
     const dtvr::Texts french = dtvr::launcher::loadTexts(folder, "fr");
     CHECK(french.of(dtvr::Text::startGame) == "Lancer Dirt Town");
-    CHECK(french.of(dtvr::Text::saveReport) == "Something wrong? Save a report");  // missing: English
+    const dtvr::Texts english = dtvr::launcher::englishTexts();  // compared with, so lang/en.txt can be reworded
+    CHECK(french.of(dtvr::Text::saveReport) == english.of(dtvr::Text::saveReport));  // missing: English
     const auto files = dtvr::launcher::languageFiles(folder);
     CHECK(files.size() == 2 && files[0].code == "en" && files[1].name == "Français");
-    CHECK(dtvr::launcher::loadTexts(folder, "de").of(dtvr::Text::startGame) == "Start Dirt Town");
+    CHECK(dtvr::launcher::loadTexts(folder, "de").of(dtvr::Text::startGame) == english.of(dtvr::Text::startGame));
     fs::remove_all(folder);
 }
 
