@@ -13,6 +13,7 @@ a candidate; they are printed and written to memory_watch.txt beside the log.
 import argparse
 import ctypes
 import pathlib
+import pickle
 import re
 import subprocess
 import sys
@@ -96,13 +97,16 @@ def game_pid() -> int | None:
 
 
 def player(log: pathlib.Path) -> tuple[str, int, int] | None:
-    """The machine the player controls now, its address and the world's, from the mod's log."""
+    """The machine the player controls now, its address and the world's, from the mod's log; only in a world where the
+    player has walked, as the main menu's scene has machines too but no walker."""
     lines = re.findall(
         r"the player controls (\S+), at (0x[0-9a-f]+) in a world at (0x[0-9a-f]+)", log.read_text("utf-8")
     )
     if not lines:
         return None
     name, machine, world = lines[-1]
+    if not any(walked == "walker" and place == world for walked, _, place in lines):
+        return None
     return name, int(machine, 16), int(world, 16)
 
 
@@ -178,32 +182,36 @@ def value_at(data: bytes | None, offset: int) -> int | None:
     return None if data is None or offset >= len(data) else data[offset]
 
 
-def states(session: Session, index: int, offset: int) -> list[int] | None:
-    """The byte's value before the first press and after each press, if it stayed still between presses."""
+def states(session: Session, index: int, offset: int) -> list[tuple[int, int]] | None:
+    """The byte's value before the first press and after each press, with the presses before it, if it stayed still
+    between presses. A press too soon after the one before leaves no still moment: that one is skipped."""
     bounds = [*session.presses, float("inf")]
-    result: list[int] = []
+    result: list[tuple[int, int]] = []
     start = session.pictures[0].when
-    for end in bounds:
-        quiet = [p for p in session.pictures if start <= p.when < end]
-        values = {value_at(p.data[index], offset) for p in quiet}
-        if len(values) != 1 or None in values:
+    for pressed, end in enumerate(bounds):
+        values = {value_at(p.data[index], offset) for p in session.pictures if start <= p.when < end}
+        if len(values) > 1 or None in values:
             return None
-        result.append(values.pop() or 0)
+        if values:
+            result.append((values.pop() or 0, pressed))
         start = end + SETTLED
     return result
 
 
-def toggles(values: list[int]) -> bool:
-    changed = all(a != b for a, b in zip(values, values[1:], strict=False))
-    return changed and all(a == b for a, b in zip(values, values[2:], strict=False))
+def toggles(values: list[tuple[int, int]]) -> bool:
+    """Two values in turn: a new one after an odd number of presses, the same after an even one."""
+    if len(values) < 3 or len({value for value, _ in values}) != 2:
+        return False
+    pairs = zip(values, values[1:], strict=False)
+    return all((a != b) == ((after - before) % 2 == 1) for (a, before), (b, after) in pairs)
 
 
-def candidates(session: Session) -> list[tuple[str, int, list[int]]]:
+def candidates(session: Session) -> list[tuple[str, int, list[tuple[int, int]]]]:
     first = session.pictures[0]
     after = [p for p in session.pictures if p.when >= session.presses[0] + SETTLED]
     if not after:
         return []
-    found: list[tuple[str, int, list[int]]] = []
+    found: list[tuple[str, int, list[tuple[int, int]]]] = []
     for index, region in enumerate(session.regions):
         before, later = first.data[index], after[0].data[index]
         if before is None or later is None or before == later:
@@ -215,7 +223,7 @@ def candidates(session: Session) -> list[tuple[str, int, list[int]]]:
     return found
 
 
-def report(session: Session, found: list[tuple[str, int, list[int]]], log: pathlib.Path) -> None:
+def report(session: Session, found: list[tuple[str, int, list[tuple[int, int]]]], log: pathlib.Path) -> None:
     lines = [f"{len(session.presses)} presses, {len(session.pictures)} pictures, {len(session.regions)} objects"]
     lines += [
         f"{name}{offset:#x} at {r.address + offset:#x}: {values}"
@@ -258,6 +266,8 @@ def main() -> int:
     print(f"memory_watch: {name} at {machine:#x}, world at {world:#x}, {len(session.regions)} objects watched")
     say(f"Ready. Sit still, and press {args.key} {args.presses} times, waiting a moment after each.")
     watch(process, session, args.key, args.presses)
+    with args.log.with_name("memory_watch.pickle").open("wb") as kept:  # to look again without the game
+        pickle.dump(session, kept)
     report(session, candidates(session), args.log)
     return 0
 
