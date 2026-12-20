@@ -119,7 +119,9 @@ std::string_view PlayerMachine::readName(const std::byte *machine) {
     text_ = text;
     size_ = size;
     name_ = std::move(name);
-    log::info("the player controls {}", name_);
+    // The addresses, to find the machine's other values in the game's memory (docs/game-memory.md).
+    log::info("the player controls {}, at {:#x} in a world at {:#x}", name_, reinterpret_cast<std::uintptr_t>(machine),
+              reinterpret_cast<std::uintptr_t>(world_));
     return name_;
 }
 

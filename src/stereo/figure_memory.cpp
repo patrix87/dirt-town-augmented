@@ -62,6 +62,7 @@ bool holdsData(const MEMORY_BASIC_INFORMATION &region) {
 std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::optional<Pose> &last) {
     const bool checked = std::exchange(checked_, false);
     std::optional<Pose> best;
+    std::uint64_t bestAddress = 0;
     for (Place &place : places_) {
         place.figure = figureAt(place.address);
         // A place with the figure of the frame before is right too while nothing moves. It shows as soon as something
@@ -69,10 +70,12 @@ std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::option
         const bool trusted = place.moving >= kConfirmed || (place.right >= kConfirmed && checked);
         if (!best && trusted && place.figure && offRole(role_, *place.figure, gameCamera, last)) {
             best = place.figure;
+            bestAddress = place.address;
         }
     }
     if (best && !std::exchange(reading_, true)) {
-        log::info("stereo: the {} is read from the game's memory", nameOf(role_));
+        // The address, to compare with the player's machine in the log (docs/game-memory.md).
+        log::info("stereo: the {} is read from the game's memory, at {:#x}", nameOf(role_), bestAddress);
     }
     return best;
 }
