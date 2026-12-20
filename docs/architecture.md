@@ -137,8 +137,8 @@ each part is built:
 - **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod measures and logs what is
   there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
   left out, and each frame's times in `DirtTownVR-frames.csv` beside the log (one row a frame, written with the log's
-  timing line every ten seconds). Without it none of that is done, not even the
-  measuring.
+  timing line every ten seconds; `tools/profile_session.py` sums them up by step). Without it none of that is done, not
+  even the measuring.
 - **Timing:** every ten seconds the log has a line on where the time of a frame goes (`src/common/frame_times.h`): the
   graphics card, measured with two marks on the game's queue, before its first commands of a frame and after the mod's
   last ones (`src/xr/graphics_timer.cpp`); the processor, with the game's renderer apart from the rest; and the waits.
@@ -247,6 +247,7 @@ each part is built:
 | `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |
 | `tools/memory_watch.py` | watches the running game's memory while the player presses a key, to find what it changes (`docs/game-memory.md`) |
 | `tools/write_watch.py` | catches the game's code that writes a place in its memory, as a debugger (`docs/game-memory.md`) |
+| `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
 | `.github/workflows/build.yml` | CI: Windows build and tests, Linux tests, lint; also run by the release |

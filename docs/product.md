@@ -83,8 +83,8 @@ flags v0.1.0 (`Behavior:Win32/DefenseEvasion.A!ml`); the game smooths edges from
 shaders).
 
 Steps: [x] each eye copied right after it is drawn again (the left eye taken from the game's image showed the game's
-FXAA in one eye only), [ ] each frame's times in a file with `debug = on`, [ ] a guided session for them, [ ] the work
-known from the code (Performance items), [ ] headset test.
+FXAA in one eye only), [x] each frame's times in a file with `debug = on` (`DirtTownVR-frames.csv`), [x] a guided
+session for them (`tools/profile_session.py`), [ ] the work known from the code (Performance items), [ ] headset test.
 
 ## Product Backlog
 
