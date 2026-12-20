@@ -206,7 +206,11 @@ on the game's chase view, never on its cab view, [x] the eye keys do nothing in 
 its view found by watching its writes (world +0x34a00), and set by hand in the game: the cab view at once, [x] the mod
 sets that record instead of pressing C, so a rebound key does not matter, [x] headset test: the cab view set six times,
 shown 5 to 7 ms later, no key pressed; the remembered cab view kept; in the hauler the seat came 0.26 s late, [x] the
-seat asked each frame once the cab view is shown, [ ] headset test.
+seat asked each frame once the cab view is shown, [x] headset test: the seat at once in every machine, [x] audit of the
+work in each frame: uniform blocks copied only when changed, no figure work unseen, no camera check when the memory
+tells, fewer calls to Windows, [x] what exists only for the log behind a debug setting, [x] one pass over the game's
+code at start instead of twelve (about a second of searching while it loaded), [x] the left eye to the headset straight
+from the game's image: one full-size copy less a frame, [ ] headset test.
 
 ## Product Backlog
 
@@ -248,10 +252,6 @@ The outside tester, big map, sitting in the excavator, then digging, medium sett
 4. Give the runtime the depth as well, so it can do better when a frame is late.
 5. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
    to report them (OpenXR's visibility mask).
-6. **One full-size copy less in each frame.** Each eye's picture is copied once out of the game's image and once more
-   into the headset's: four copies of the full size a frame. The left eye is drawn last, so it could go to the headset
-   straight from the game's image, if the game does not draw into it again first (audit of 2026-12-19).
-7. **One search of the game's code at start instead of twelve**, about 150 ms while the game loads (the same audit).
 
 ### Stability and compatibility
 
