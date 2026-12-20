@@ -127,11 +127,14 @@ weaker PC, comparing with Laffer's mod in the same places at the same resolution
 
 Proposed order of the next sprints (development team, 2026-12-19; for the product owner to decide):
 
-1. **Performance:** the work known from the code (items 1 to 6), item 1 first as it also gets the player out of a
-   machine in one frame; then a look in the headset at the stutter when the cab turns.
-2. **Quality:** anisotropic filtering for the shimmering trees, and the white lines on the beach.
-3. **Quality of life:** the launcher stays open, and keys chosen in the launcher.
-4. **Stability:** the driver's eyes from the machine's data.
+1. **Performance:** the seat and the walker read from the player's machine (item 1): the machine keeps its parts' places
+   and turns, and the seat is its `cab_seat` part; no third run of the renderer and no search, and out of a machine in
+   one frame.
+2. **Quality:** the shadows around the eyes with the sun to the side, smoothing edges (the game's FXAA in each eye, then
+   SMAA, DLAA some day), the white lines on the beach.
+3. **Quality of life:** "update available" and the mod's folder in the launcher, a message in the headset when a key
+   changes something, the monitor's picture in its own shape.
+4. **Stability:** the driver's eyes from the machine's data, the controls the game forgets (with the tester's logs).
 
 ### Performance
 
@@ -141,29 +144,36 @@ frame that does not need to. The game's renderer runs twice a frame, once for ea
 mod needs to know is read from the game's memory, not worked out from what the game draws. Measuring comes after, for
 what is left. What runs now, and what it should be:
 
-1. **The renderer a third time, for the seat or the walker, and the memory search for their place.** Until the mod
-   has found where the game keeps them, it calls the game's renderer once more in a frame (every frame for half a
-   second in a cab, then four times a second) and reads 4 MB of the game's memory in each frame: after each map loads,
-   the first time in each kind of machine, and wherever the driver is not drawn where the mod looks. Wanted: their
-   places read from the game's memory through a known path from the player's machine, with no renderer call and no
-   search at all. That also gets the player out of a machine in one frame (Stability, item 1). Next: a session with
-   the product owner to find the path (`docs/game-memory.md`).
-2. **Four copies of the full picture a frame.** Each eye is copied out of the game's image after it is drawn, then into
-   the headset's image. Wanted: two, with the right eye drawn into an image of the mod's own (given to the game's last
-   pass in its place), which then needs no copy of its own; the left eye stays in the game's image, which its window
-   shows.
-3. **Each of the game's uniform pushes scanned for the view's matrices**, thousands for each eye. Wanted: a check at
-   the places where they can be, once known: with `debug = on` the log says how much is looked through and where the
-   matrices are found (sprint 12).
-4. **The player's figure looked for in each push** in first person and in a cab, to leave it out of the eyes. Wanted:
+1. **The renderer a third time, for the seat or the walker, and the memory search for their place.** Until the mod has
+   found where the game keeps them, it calls the game's renderer once more in a frame (every frame for half a second in
+   a cab, then four times a second) and reads 4 MB of the game's memory in each frame: after each map loads, the first
+   time in each kind of machine, and wherever the driver is not drawn where the mod looks. Found in sprint 12: the
+   places it reads now are entries of the game's draw list, rebuilt each frame (0x120 bytes an entry, the place at
+   +0x40; the list at world +0x16cb0, its count at +0x16cb8), so no fixed path leads to them; the player's machine keeps
+   its parts' places (doubles) and turns itself, the way the game's F8 dump reads them (place at +0x40 of a part).
+   Wanted: the seat as the machine's `cab_seat` part, and the walker as its own machine's, read directly, with no
+   renderer call and no search, which also gets the player out of a machine in one frame (Stability, item 1).
+2. **Three copies of the full picture a frame.** The eye drawn first is copied out of the game's image, then both into
+   the headset's images; the dominant eye, drawn last, is taken from the game's image (sprint 12). Wanted: two, with the
+   eye drawn first drawn into an image of the mod's own (given to the game's last pass in its place).
+3. **The player's figure looked for in each push** in first person and in a cab, to leave it out of the eyes. Wanted:
    one matrix compared with the place read from memory (with item 1).
-5. **The interface panel copied to the headset in every frame**, and the cursor's picture too. Wanted: the panel only
+4. **The interface panel copied to the headset in every frame**, and the cursor's picture too. Wanted: the panel only
    when the interface was drawn anew, the cursor once.
-6. **The game's renderer and its resize found by watching its calls** for 60 and 30 frames at start, with a memory read
+5. **The game's renderer and its resize found by watching its calls** for 60 and 30 frames at start, with a memory read
    at every call of every candidate. Wanted: found in its code, as the player's places are.
-7. Give the runtime the depth as well, so it can do better when a frame is late.
-8. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
+6. Give the runtime the depth as well, so it can do better when a frame is late.
+7. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
    to report them (OpenXR's visibility mask).
+
+Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): sitting 0.4 % of the frames late,
+turning the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most
+of it the game's own drawing; the renderer was never asked for the seat. While digging, a frame is late every two or
+three, at the rhythm of the game's 60 steps of its world a second: in those frames the game's own work outside the
+renderer reaches 8.6 ms, more than a frame at 144 Hz (6.9 ms). So that stutter is the game's; 120 or 90 Hz gives each
+frame 8.3 or 11.1 ms. The view's matrices are looked for in some 550 uniform blocks and 50 000 floats a frame, tens of
+microseconds: not worth narrowing (they are at places 0, 16, 48 and 100 of the 532-float view block, and at 0 of the
+20- and 60-float ones).
 
 Done in sprint 12: the keys from SDL's keyboard state (about thirty calls to Windows a frame before), the seat asked in
 every frame only for half a second. Looked at and left: each of the game's draws goes through the mod's hooks, a read
@@ -259,11 +269,16 @@ that look right: kept as it is.
       off by default.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
-2. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
+2. **Shadows that lighten or vanish around the eyes**: standing in a truck's shadow with the sun 90 degrees to the left or
+   right, the shadow turns lighter or goes (product owner, 2026-12-20; terrain not tried). A lead: the pixel shaders
+   keep the game's view-projection, which they need to find the lights near a pixel; if its shadows also choose their
+   map or fade by that view, they follow the game's camera instead of the eye, most of all with the sun to the side,
+   where the eye stands beside the game's camera across the light. To read first: the game's shadow shaders.
+3. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
    draws them; if not, we draw something we should not.
 
 Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the
-README says so.
+README says so. So do distant grade sticks and some vehicle outlines (product owner and outside tester, 2026-12-20).
 
 Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
 One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.
