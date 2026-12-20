@@ -4,6 +4,7 @@
 #pragma once
 #include <array>
 #include <cstddef>
+#include <fstream>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -147,6 +148,7 @@ class StereoView {
     double timingNow() const;
     void timed(FrameTimes::Part part, double before);
     void countTime();
+    void startFrameTable();
     void moveEyes(double now);
     void save();
     void reportHidden(double now);
@@ -192,6 +194,8 @@ class StereoView {
     std::vector<DriverEyes> driverEyes_;  // for each kind of machine the player was in
 
     FrameTimes times_;
+    std::ofstream frameTable_;  // each frame's times, with the debug setting
+    static constexpr const char *kFrameTableFile = "DirtTownVR-frames.csv";
 
     // This frame.
     const xr::EyeViews *views_ = nullptr;

@@ -136,7 +136,9 @@ each part is built:
   go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.
 - **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod measures and logs what is
   there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
-  left out. Without it none of that is done, not even the measuring.
+  left out, and each frame's times in `DirtTownVR-frames.csv` beside the log (one row a frame, written with the log's
+  timing line every ten seconds). Without it none of that is done, not even the
+  measuring.
 - **Timing:** every ten seconds the log has a line on where the time of a frame goes (`src/common/frame_times.h`): the
   graphics card, measured with two marks on the game's queue, before its first commands of a frame and after the mod's
   last ones (`src/xr/graphics_timer.cpp`); the processor, with the game's renderer apart from the rest; and the waits.

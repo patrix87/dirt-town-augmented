@@ -1,12 +1,15 @@
-// frame_times.h - where the time of a frame goes, summed up for the log.
+// frame_times.h - where the time of a frame goes, summed up for the log, and frame by frame for a table.
 #pragma once
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace dtvr {
 
@@ -27,15 +30,38 @@ class FrameTimes {
     // What the graphics card spent on a frame, some frames later.
     void addGraphics(double time) {
         graphics_.add(time);
+        graphicsNow_ += time;
     }
 
-    // At the end of each frame, with the time now and how often the headset wants a frame. Every ten seconds, a line
-    // for the log.
-    std::optional<std::string> endFrame(double nowMs, double periodMs) {
+    // Each frame's times are also kept as lines of a table (comma-separated, under kRowsHeader), until taken: to find
+    // the frames that come late, which the averages hide. Their room is made once.
+    void keepRows() {
+        constexpr std::size_t kRoom = std::size_t{256} << 10U;  // bytes: 10 s at 144 Hz takes about 90 KB
+        keepingRows_ = true;
+        rows_.reserve(kRoom);
+    }
+
+    // The rows since the last time, then none.
+    std::string takeRows() {
+        std::string taken = std::move(rows_);
+        rows_.clear();
+        rows_.reserve(taken.capacity());
+        return taken;
+    }
+
+    // In each row: the time of day of the frame's end, then its parts, milliseconds. The graphics card's time is the
+    // one that arrived in that frame, for a frame a few before.
+    static constexpr std::string_view kRowsHeader =
+        "day_ms,frame_ms,processor_ms,headset_ms,window_ms,drawing_ms,seat_ms,graphics_ms\n";
+
+    // At the end of each frame, with the time now and how often the headset wants a frame, and the time of day for the
+    // rows. Every ten seconds, a line for the log.
+    std::optional<std::string> endFrame(double nowMs, double periodMs, double dayMs = 0.0) {
         constexpr double kReportEveryMs = 10'000.0;
         if (frameStartMs_) {
-            addFrame(nowMs - *frameStartMs_);
+            addFrame(nowMs - *frameStartMs_, dayMs);
         }
+        graphicsNow_ = 0.0;
         frameStartMs_ = nowMs;
         parts_ = {};
         if (!reportedMs_) {
@@ -91,13 +117,19 @@ class FrameTimes {
         std::size_t count_ = 0;
     };
 
-    void addFrame(double time) {
+    void addFrame(double time, double dayMs) {
         frames_++;
         for (std::size_t i = 0; i < kParts; i++) {
             sums_.at(i) += parts_.at(i);
         }
         const double waiting = part(parts_, Part::headset) + part(parts_, Part::window);
-        processor_.add(std::max(time - waiting, 0.0));
+        const double processor = std::max(time - waiting, 0.0);
+        processor_.add(processor);
+        if (keepingRows_) {
+            std::format_to(std::back_inserter(rows_), "{:.0f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f}\n",
+                           dayMs, time, processor, part(parts_, Part::headset), part(parts_, Part::window),
+                           part(parts_, Part::drawing), part(parts_, Part::seat), graphicsNow_);
+        }
     }
 
     static double part(const std::array<double, kParts> &times, Part which) {
@@ -127,6 +159,9 @@ class FrameTimes {
     std::optional<double> frameStartMs_;
     std::optional<double> reportedMs_;
     int frames_ = 0;
+    double graphicsNow_ = 0.0;  // the graphics card's times that came in this frame
+    bool keepingRows_ = false;
+    std::string rows_;
 };
 
 }  // namespace dtvr

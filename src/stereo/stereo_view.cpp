@@ -2,6 +2,8 @@
 // and the interface to the headset once the game has sent its commands to the graphics card.
 #include "stereo/stereo_view.h"
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
 #include <limits>
 #include <numbers>
 #include <string>
@@ -28,6 +30,9 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     sdl_ = sdl;
     playerMachine_.find();
     figures_.noteSearches(settings_.debug);
+    if (settings_.debug) {
+        startFrameTable();
+    }
     return headset_.start(queue, settings_.debug);
 }
 
@@ -186,9 +191,26 @@ void StereoView::countTime() {
     while (const std::optional<double> time = headset_.graphicsMs()) {
         times_.addGraphics(*time);
     }
-    if (const std::optional<std::string> line = times_.endFrame(nowMs(), headset_.periodMs())) {
+    const auto day = std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch());
+    if (const std::optional<std::string> line = times_.endFrame(nowMs(), headset_.periodMs(), day.count())) {
         log::write(*line);
+        // With the log's line, every ten seconds: one write for some 1500 frames.
+        frameTable_ << times_.takeRows();
+        frameTable_.flush();
     }
+}
+
+// The table of each frame's times beside the log, for the debug setting (tools/profile_session.py reads it).
+void StereoView::startFrameTable() {
+    const std::filesystem::path file = modFolder() / kFrameTableFile;
+    frameTable_.open(file, std::ios::binary);  // replaces the last session's
+    if (!frameTable_) {
+        log::info("stereo: no table of the frames' times at {}", file.string());
+        return;
+    }
+    frameTable_ << FrameTimes::kRowsHeader;
+    times_.keepRows();
+    log::info("stereo: each frame's times go to {}", file.string());
 }
 
 // Whether the game draws the player's own figure now, for an eye, and the view is from its head. Only in images of the

@@ -69,8 +69,22 @@ no-VR launcher for SimHub players).
 
 Kept up to date during the sprint, so work can resume after an interruption: the goal, the decisions, the steps done.
 
-None open. Sprint 11 was merged and released as v0.2.0 on 2026-12-19. The next sprint starts from the proposed order at
-the top of the Product Backlog, once the product owner has chosen.
+### Sprint 12: performance
+
+Branch: `sprint-12-performance`. Theme: performance. Built while the product owner is away (2026-12-20), tested after.
+
+**Goal:** the mod does no work it does not need in a frame, and where a frame's time goes is known, frame by frame,
+with a session that shows whether the stutter when the cab turns is the mod's or the game's.
+
+Feedback of the outside tester on v0.2.0 (2026-12-20): distant grade poles and vehicle outlines flicker as if drawn in
+one eye, new since v0.1.0; the stutter is still there, and the frame times are no better, perhaps worse while digging;
+some controls (throttle and brake axes) need binding again when the game starts through the launcher; Windows Defender
+flags v0.1.0 (`Behavior:Win32/DefenseEvasion.A!ml`); the game smooths edges from its Medium settings (FXAA, in its
+shaders).
+
+Steps: [x] each eye copied right after it is drawn again (the left eye taken from the game's image showed the game's
+FXAA in one eye only), [ ] each frame's times in a file with `debug = on`, [ ] a guided session for them, [ ] the work
+known from the code (Performance items), [ ] headset test.
 
 ## Product Backlog
 

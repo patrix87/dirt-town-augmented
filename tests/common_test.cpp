@@ -78,6 +78,25 @@ TEST(frame_times_tell_where_the_time_goes) {
     CHECK(says("Waiting for the headset 3.0 ms"));
 }
 
+TEST(frame_times_keep_each_frame_as_a_row) {
+    constexpr double kPeriod = 10.0;  // milliseconds
+    constexpr double kDay = 1'700'000'000'000.0;
+    constexpr double kWaiting = 3.0;
+    constexpr double kSeat = 1.5;
+    dtvr::FrameTimes times;
+    times.keepRows();
+    for (int i = 0; i <= 2; i++) {
+        times.add(dtvr::FrameTimes::Part::headset, kWaiting);
+        times.add(dtvr::FrameTimes::Part::seat, kSeat);
+        static_cast<void>(times.endFrame(i * kPeriod, kPeriod, kDay + i * kPeriod));
+    }
+    const std::string rows = times.takeRows();
+    CHECK(rows == "1700000000010,10.000,7.000,3.000,0.000,0.000,1.500,0.000\n"
+                  "1700000000020,10.000,7.000,3.000,0.000,0.000,1.500,0.000\n");
+    CHECK(times.takeRows().empty());
+    CHECK(dtvr::FrameTimes::kRowsHeader.starts_with("day_ms,frame_ms,processor_ms"));
+}
+
 TEST(view_is_moved_in_each_cab_apart) {
     constexpr std::string_view kLoader = "large_loader";
     constexpr std::string_view kExcavator = "excavator";
