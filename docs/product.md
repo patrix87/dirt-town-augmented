@@ -301,13 +301,15 @@ Watched, not planned: the game once started behind the launcher for the tester, 
 The picture as good as the flat game's, in both eyes. The tester found it sharp, with clean outlines and grade sticks
 that look right: kept as it is.
 
-1. **Shadows in the headset** (seen in sprint 5, cause not known): they are wrong at some camera angles, when looking at
-   distant trees. The game has three shadow maps, one far away (`farShadow` in its shaders), and draws them for each eye,
-   fitted to a camera that sees more than its own. To find out: a picture of it, and whether both eyes show the same.
-2. **Flickering**, foliage first. The tester sees it in the flat game too. To find out: whether the headset makes it
-   worse, and whether the game smooths edges over frames in a way the two eyes break.
-3. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
+1. **Shimmering trees in the distance**, the foliage flickering the tester saw too. Thin leaves far away cover less than
+   a pixel, and the game smooths no edges. Ways: the samplers of the game's textures made anisotropic, which the mod
+   can ask for where the game creates them (cheap, for textures seen at a slant); or smoothing over frames (TAA), which
+   dirttown-vr-mod has, off by default (more work, and the two eyes must each keep their own history).
+2. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
    draws them; if not, we draw something we should not.
+
+Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the
+README says so.
 
 Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
 One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.

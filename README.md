@@ -43,6 +43,11 @@ the new version over the old one, which keeps them; to remove the mod, delete it
 runs without the mod. To report a problem, set `debug = on` in `DirtTownVR.ini`: the log, `DirtTownVR.log` beside the
 mod, then also tells where each frame's time goes and what the mod's searches saw.
 
+## Known issues
+
+- Shadows flicker at some camera angles. The game does it without the mod too, so the mod cannot fix it.
+- Trees far away shimmer: the game smooths no edges, which shows more in a headset.
+
 ## Acknowledgements
 
 This mod builds on two earlier Dirt Town VR mods. They showed what works and how; their ideas are reimplemented here,
