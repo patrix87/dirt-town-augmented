@@ -39,6 +39,10 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
 void StereoView::stop() {
     headset_.stop();
     releaseEyeTextures();
+    if (frameTable_.is_open()) {
+        frameTable_ << times_.takeRows();  // the frames since the last timing line
+        frameTable_.close();
+    }
 }
 
 void StereoView::windowRequested(SDL_GPUCommandBuffer *commands) {
@@ -191,9 +195,17 @@ void StereoView::countTime() {
     while (const std::optional<double> time = headset_.graphicsMs()) {
         times_.addGraphics(*time);
     }
+    scan_.frames++;
     const auto day = std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch());
     if (const std::optional<std::string> line = times_.endFrame(nowMs(), headset_.periodMs(), day.count())) {
         log::write(*line);
+        // How much of the game's uniform data was looked through for the view's matrices: the mod's own work in
+        // each of the game's pushes, to know whether looking only where they can be is worth it.
+        const double frames = std::max<double>(static_cast<double>(scan_.frames), 1.0);
+        log::info("stereo: in a frame, {:.0f} uniform blocks looked through, {:.0f} floats, {:.0f} changed",
+                  static_cast<double>(scan_.blocks) / frames, static_cast<double>(scan_.floats) / frames,
+                  static_cast<double>(scan_.changed) / frames);
+        scan_ = {};
         // With the log's line, every ten seconds: one write for some 1500 frames.
         frameTable_ << times_.takeRows();
         frameTable_.flush();
@@ -275,6 +287,11 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
         copy[kOutlineWidthAt] = static_cast<float>(outlineWidth_);
     }
     replacements_ += replaced;
+    if (settings_.debug) {
+        scan_.blocks++;
+        scan_.floats += floats.size();
+        scan_.changed += replaced == 0 ? 0 : 1;
+    }
     return replaced == 0 ? data : std::as_bytes(copy);
 }
 

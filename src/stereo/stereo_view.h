@@ -224,6 +224,15 @@ class StereoView {
     double pictureScale_ = 1.0;     // of the eye being drawn
     double outlineWidth_ = 0.0;     // the last one, in pixels
     std::size_t replacements_ = 0;  // matrices, in the eye being drawn
+
+    struct Scan {
+        std::size_t frames = 0;
+        std::size_t blocks = 0;   // uniform blocks looked through for the view's matrices
+        std::size_t floats = 0;   // in them
+        std::size_t changed = 0;  // of the blocks
+    };
+
+    Scan scan_;  // since the last timing line, with the debug setting
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;                   // the game's renderer runs only to tell where the seat is
