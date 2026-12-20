@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include <d3d12.h>
+#include <wrl/client.h>
 #include "common/frame_times.h"
 #include "common/settings.h"
 #include "gamedata/player_machine.h"
@@ -248,7 +249,8 @@ class StereoView {
 
     Scan scan_;                                 // since the last timing line, with the debug setting
     const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
-    SDL_GPUTexture *lastEyeImage_ = nullptr;    // where the headset takes the eye drawn last from
+    // Where the headset takes the eye drawn last from, held until it has: the game may release its texture first.
+    Microsoft::WRL::ComPtr<ID3D12Resource> lastEyeImage_;
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;                   // the game's renderer runs only to tell where the seat is

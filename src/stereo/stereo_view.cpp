@@ -159,10 +159,11 @@ void StereoView::endFrame() {
     if (sceneSubmitted_) {
         const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
         const auto image = [&](std::size_t eye) {
-            return textureResource(eye == last && lastEyeImage_ != nullptr ? lastEyeImage_ : eyeTextures_.at(eye));
+            return eye == last && lastEyeImage_ ? lastEyeImage_.Get() : textureResource(eyeTextures_.at(eye));
         };
         const xr::EyeImages images{image(0), image(1)};
         headset_.endFrame(&images, panels);
+        lastEyeImage_.Reset();  // the headset's copy holds it now, as long as the graphics card needs it
     } else {
         headset_.endFrame(nullptr, panels);
     }
@@ -644,11 +645,13 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index) {
     eyeImage_ = target_;
     // The eye drawn last stays in the game's image, which the game draws nothing more into before the headset takes it
     // (0 passes in a frame, sprint 12): no copy of its own, one full-size copy less in each frame. Only when SDL leaves
-    // that image in the state the headset's copy expects, as for a texture that can be sampled.
+    // that image in the state the headset's copy expects, as for a texture that can be sampled. The image's Direct3D
+    // resource is held from here: the game may release its texture before the frame goes to the headset, as when it
+    // leaves a site for the main menu (a crash, 2026-12-20).
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const bool sampled = (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
     if (index == last) {
-        lastEyeImage_ = sampled ? target_ : eyeTextures_.at(index);
+        lastEyeImage_ = textureResource(sampled ? target_ : eyeTextures_.at(index));
         if (sampled) {
             return true;
         }
@@ -690,7 +693,7 @@ bool StereoView::prepareEyeTextures(const SDL_GPUTextureCreateInfo &like) {
 }
 
 void StereoView::releaseEyeTextures() {
-    lastEyeImage_ = nullptr;
+    lastEyeImage_.Reset();
     for (SDL_GPUTexture *&texture : eyeTextures_) {
         if (texture != nullptr) {
             sdl_.SDL_ReleaseGPUTexture(device_, texture);
