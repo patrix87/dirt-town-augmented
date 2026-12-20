@@ -37,4 +37,17 @@ EyeMover::Change EyeMover::move(Vector3 &offset, const bool *keys, double now) {
     return Change::moving;
 }
 
+void EyeMover::useKeys(const ModKeys &keys) {
+    const auto hotkey = [&keys](KeyAction action) {
+        return Hotkey(static_cast<SDL_Scancode>(keys.of(action)));
+    };
+    ahead_ = hotkey(KeyAction::eyesAhead);
+    back_ = hotkey(KeyAction::eyesBack);
+    left_ = hotkey(KeyAction::eyesLeft);
+    right_ = hotkey(KeyAction::eyesRight);
+    up_ = hotkey(KeyAction::eyesUp);
+    down_ = hotkey(KeyAction::eyesDown);
+    reset_ = hotkey(KeyAction::recenter);  // held for a second: the eyes back at their place
+}
+
 }  // namespace dtvr::stereo

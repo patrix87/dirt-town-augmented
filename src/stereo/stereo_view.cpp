@@ -31,6 +31,13 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     sdl_ = sdl;
     playerMachine_.find();
     figures_.noteSearches(settings_.debug);
+    const auto hotkey = [this](KeyAction action) {
+        return Hotkey(static_cast<SDL_Scancode>(settings_.keys.of(action)));
+    };
+    recenterKey_ = hotkey(KeyAction::recenter);
+    horizonKey_ = hotkey(KeyAction::horizon);
+    firstPersonKey_ = hotkey(KeyAction::firstPerson);
+    eyeMover_.useKeys(settings_.keys);
     if (settings_.debug) {
         startFrameTable();
     }

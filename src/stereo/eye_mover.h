@@ -1,10 +1,12 @@
 // eye_mover.h - the keys that move the view in a cab, the six above the arrows, which keyboards without a numeric
-// keypad have too: Home and End ahead and back, Delete and Page Down to the left and right, Page Up and Insert up and
-// down. F5 held for a second puts the view back where the driver's eyes are; pressed, it only recenters.
+// keypad have too, by default: Home and End ahead and back, Delete and Page Down to the left and right, Page Up and
+// Insert up and down. The recentering key (F5) held for a second puts the view back where the driver's eyes are;
+// pressed, it only recenters. The player can choose other keys (src/common/keys.h).
 #pragma once
 #include <cstdint>
 #include <optional>
 #include "common/geometry.h"
+#include "common/keys.h"
 #include "mod/hotkey.h"
 
 namespace dtvr::stereo {
@@ -21,6 +23,9 @@ class EyeMover {
     // seconds.
     Change move(Vector3 &offset, const bool *keys, double now);
 
+    // The player's keys, from the settings.
+    void useKeys(const ModKeys &keys);
+
   private:
     Hotkey ahead_{SDL_SCANCODE_HOME};
     Hotkey back_{SDL_SCANCODE_END};
@@ -29,7 +34,7 @@ class EyeMover {
     Hotkey up_{SDL_SCANCODE_PAGEUP};
     Hotkey down_{SDL_SCANCODE_INSERT};
     Hotkey reset_{SDL_SCANCODE_F5};
-    std::optional<double> resetFrom_;  // when F5 went down, seconds
+    std::optional<double> resetFrom_;  // when the recentering key went down, seconds
     double before_ = 0.0;              // seconds
     bool moving_ = false;
 };
