@@ -51,7 +51,7 @@ The launcher has every setting on one page:
   language, Windows' own by default.
 
 When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
-**Open mods folder**, at the bottom, opens the folder with the mod and its log. To update, unzip the new version over
+The mod, its settings and its log are in the `mod` folder beside the launcher. To update, unzip the new version over
 the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game runs without the mod.
 To report a problem, tick the detailed log, play until it happens, then press **Save a report**: the log,
 `DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the mod's searches saw, and

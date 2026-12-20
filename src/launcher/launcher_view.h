@@ -41,7 +41,6 @@ enum class LauncherAction : std::uint8_t {
     Start,       // the game
     SaveReport,  // for somebody who can help
     OpenUpdate,  // the newer release's page
-    OpenFolder,  // the mod's folder, with its log
 };
 
 // Draws the whole window; what the player asked for.

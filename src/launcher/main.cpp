@@ -144,9 +144,6 @@ struct Session {
                     SDL_OpenURL(view.update->page.c_str());
                 }
                 break;
-            case LauncherAction::OpenFolder:
-                SDL_OpenURL(dtvr::utf8(modDll.parent_path()).c_str());
-                break;
             case LauncherAction::SaveSettings:
                 view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;  // the mod may have written them since
                 chooseTexts(view, modDll.parent_path() / kLanguageFolder);   // the player may have chosen another

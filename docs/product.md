@@ -122,13 +122,13 @@ Steps: [x] the mod's keys in the settings, [x] the mod reads them, [x] looking u
 the game runs, as an option, [x] the launcher's new look: the checklist in one line when ready, the options in tabs
 (View, Keys, More), each key chosen by pressing it, clashes in red, [x] the dominant eye as a setting: the monitor shows
 it, drawn last (right by default), [x] "Update available" beside the version when a newer release is out (one request to
-GitHub's public API at start, out of the window's way; never for a local build), opening its page, [x] the mod's folder
-from the launcher, [x] the launcher on one page, its wording the product owner's, larger buttons, "Open mods folder" and
-"Reset keybinds" as plain buttons, [x] an icon: our goggles, in the exe and in the window (none of the game's art
+GitHub's public API at start, out of the window's way; never for a local build), opening its page, [x] the launcher on
+one page, its wording the product owner's, larger buttons, "Reset keybinds" as a plain button, no button for the mod's
+folder (product owner, 2026-12-20), [x] an icon: our goggles, in the exe and in the window (none of the game's art
 shipped), [x] local builds show the last release and the commits since ("0.2.0+28, local build"), [x] the launcher's
 text in one file per language (`lang/en.txt` the English, built in as the fallback), chosen in the launcher or Windows'
-own, [ ] French and German, [x] key combos (Ctrl, Shift, Alt) and gamepad buttons for every action, one or one held
-and another pressed, none by default (product owner, 2026-12-20; VR controllers later, kept in mind), [ ] headset test.
+own, [ ] French and German, [x] key combos (Ctrl, Shift, Alt) and gamepad buttons for every action, one or one held and
+another pressed, none by default (product owner, 2026-12-20; VR controllers later, kept in mind), [ ] headset test.
 
 ## Product Backlog
 

@@ -159,7 +159,7 @@ TEST(translation_over_english) {
         << "\xEF\xBB\xBF# notes\nlanguage_name = Français\nstart_game = Lancer Dirt Town\nnot_a_text = x\n";
     const dtvr::Texts french = dtvr::launcher::loadTexts(folder, "fr");
     CHECK(french.of(dtvr::Text::startGame) == "Lancer Dirt Town");
-    CHECK(french.of(dtvr::Text::openModsFolder) == "Open mods folder");  // missing: English
+    CHECK(french.of(dtvr::Text::saveReport) == "Something wrong? Save a report");  // missing: English
     const auto files = dtvr::launcher::languageFiles(folder);
     CHECK(files.size() == 2 && files[0].code == "en" && files[1].name == "Français");
     CHECK(dtvr::launcher::loadTexts(folder, "de").of(dtvr::Text::startGame) == "Start Dirt Town");

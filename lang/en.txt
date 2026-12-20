@@ -64,7 +64,6 @@ reset_keybinds = Reset keybinds
 start_game = Start Dirt Town
 game_running = Dirt Town is running
 save_report = Something wrong? Save a report
-open_mods_folder = Open mods folder
 
 # Problems: {why} and {file} are Windows' own words and a file's place
 game_did_not_start = Dirt Town did not start: {why}

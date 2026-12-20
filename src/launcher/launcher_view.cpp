@@ -365,7 +365,7 @@ float smallButtonHeight() {
     return ImGui::GetFontSize() + scaled(kTallPadding) * 2.0f;
 }
 
-// A plain button, half the width it is given.
+// A plain button, as wide as it is given; -1: the whole width.
 bool drawSmallButton(const std::string &label, float width) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x, scaled(kTallPadding)});
     ImGui::PushStyleColor(ImGuiCol_Button, kButton);
@@ -377,22 +377,16 @@ bool drawSmallButton(const std::string &label, float width) {
     return pressed;
 }
 
-// At the bottom of the window, over its whole width: the one to start, and under it the report and the mod's folder.
+// At the bottom of the window, over its whole width: the one to start, and under it the report.
 LauncherAction drawButtons(const LauncherView &view) {
     const ImGuiStyle &style = ImGui::GetStyle();
     const float height = scaled(kButtonHeight);
     ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - smallButtonHeight() - style.ItemSpacing.y -
                          height);
     const bool start = drawStartButton(view, height);
-    const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
-    const bool report = drawSmallButton(view.texts.of(Text::saveReport), half);
-    ImGui::SameLine();
-    const bool folder = drawSmallButton(view.texts.of(Text::openModsFolder), half);
+    const bool report = drawSmallButton(view.texts.of(Text::saveReport), -1.0f);
     if (start) {
         return LauncherAction::Start;
-    }
-    if (folder) {
-        return LauncherAction::OpenFolder;
     }
     return report ? LauncherAction::SaveReport : LauncherAction::None;
 }
