@@ -4,7 +4,6 @@
 #pragma once
 #include <cstdint>
 #include <optional>
-#include <windows.h>
 #include "common/geometry.h"
 #include "mod/hotkey.h"
 
@@ -18,17 +17,18 @@ class EyeMover {
         done,  // the last key was let go, or the place was reset
     };
 
-    // For each frame in a cab: moves this offset, in the seat's axes. now: seconds.
-    Change move(Vector3 &offset, double now);
+    // For each frame in a cab: moves this offset, in the seat's axes. keys: SDL's keyboard state of this frame. now:
+    // seconds.
+    Change move(Vector3 &offset, const bool *keys, double now);
 
   private:
-    Hotkey ahead_{VK_HOME};
-    Hotkey back_{VK_END};
-    Hotkey left_{VK_DELETE};
-    Hotkey right_{VK_NEXT};
-    Hotkey up_{VK_PRIOR};
-    Hotkey down_{VK_INSERT};
-    Hotkey reset_{VK_F5};
+    Hotkey ahead_{SDL_SCANCODE_HOME};
+    Hotkey back_{SDL_SCANCODE_END};
+    Hotkey left_{SDL_SCANCODE_DELETE};
+    Hotkey right_{SDL_SCANCODE_PAGEDOWN};
+    Hotkey up_{SDL_SCANCODE_PAGEUP};
+    Hotkey down_{SDL_SCANCODE_INSERT};
+    Hotkey reset_{SDL_SCANCODE_F5};
     std::optional<double> resetFrom_;  // when F5 went down, seconds
     double before_ = 0.0;              // seconds
     bool moving_ = false;

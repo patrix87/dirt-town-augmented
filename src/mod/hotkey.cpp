@@ -1,4 +1,4 @@
-// hotkey.cpp - asking Windows for the key, so the game does not have to pass it on.
+// hotkey.cpp - the mod's keys from SDL's keyboard state, and whether the game's window has the keyboard.
 #include "mod/hotkey.h"
 #include <utility>
 #include <windows.h>
@@ -11,13 +11,12 @@ bool gameHasKeyboard() {
     return process == GetCurrentProcessId();
 }
 
-bool Hotkey::down() const {
-    constexpr unsigned int kDown = 0x8000;
-    return (static_cast<unsigned int>(GetAsyncKeyState(key_)) & kDown) != 0 && gameHasKeyboard();
+bool Hotkey::down(const bool *keys) const {
+    return keys != nullptr && keys[key_];
 }
 
-bool Hotkey::pressed() {
-    const bool isDown = down();
+bool Hotkey::pressed(const bool *keys) {
+    const bool isDown = down(keys);
     return !std::exchange(held_, isDown) && isDown;
 }
 

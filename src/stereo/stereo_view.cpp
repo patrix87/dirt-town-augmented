@@ -83,17 +83,18 @@ const xr::EyeViews *StereoView::beginFrame() {
 void StereoView::handleKeys(const xr::EyeViews &views) {
     // On foot and outside a machine the left stick's button does something else.
     const bool looksAhead = input_.looksAhead() && viewIsFixed_;
-    if (recenterKey_.pressed() || looksAhead || !origin_) {
+    const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
+    if (recenterKey_.pressed(keys) || looksAhead || !origin_) {
         origin_ = originAt(views[0], views[1]);
         look_.center();
         log::write("stereo: recentered");
     }
-    if (firstPersonKey_.pressed()) {
+    if (firstPersonKey_.pressed(keys)) {
         settings_.firstPerson = !settings_.firstPerson;
         log::write(settings_.firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
         save();
     }
-    if (horizonKey_.pressed()) {
+    if (horizonKey_.pressed(keys)) {
         settings_.levelHorizon = !settings_.levelHorizon;
         log::write(settings_.levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
         save();
@@ -117,7 +118,8 @@ void StereoView::moveEyes(double now) {
     Vector3 offset = settings_.eyes.at(key);
     // Moved only where the player sees from the eyes: behind a machine the keys would move a view not shown.
     const bool fromEyes = walkView_.walker().has_value() || viewIsFixed_;
-    const EyeMover::Change change = fromEyes ? eyeMover_.move(offset, now) : EyeMover::Change::none;
+    const EyeMover::Change change =
+        fromEyes ? eyeMover_.move(offset, sdl_.SDL_GetKeyboardState(nullptr), now) : EyeMover::Change::none;
     if (change != EyeMover::Change::none) {
         settings_.eyes.set(key, offset);
     }

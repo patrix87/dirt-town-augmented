@@ -6,13 +6,13 @@
 
 namespace dtvr::stereo {
 
-EyeMover::Change EyeMover::move(Vector3 &offset, double now) {
+EyeMover::Change EyeMover::move(Vector3 &offset, const bool *keys, double now) {
     constexpr double kSpeed = 0.10;     // metres per second; 0.15 was too fast to place it well
     constexpr double kFarthest = 0.6;   // metres, each way: still in the cab
     constexpr double kLongFrame = 0.1;  // seconds
     const double step = kSpeed * std::clamp(now - std::exchange(before_, now), 0.0, kLongFrame);
     constexpr double kHeld = 1.0;  // seconds; a press is for recentering
-    if (!reset_.down()) {
+    if (!reset_.down(keys)) {
         resetFrom_.reset();
     } else if (!resetFrom_) {
         resetFrom_ = now;
@@ -23,8 +23,8 @@ EyeMover::Change EyeMover::move(Vector3 &offset, double now) {
         moving_ = false;
         return Change::done;
     }
-    const auto way = [](const Hotkey &more, const Hotkey &less) {
-        return (more.down() ? 1.0 : 0.0) - (less.down() ? 1.0 : 0.0);
+    const auto way = [keys](const Hotkey &more, const Hotkey &less) {
+        return (more.down(keys) ? 1.0 : 0.0) - (less.down(keys) ? 1.0 : 0.0);
     };
     const Vector3 direction{way(right_, left_), way(up_, down_), way(back_, ahead_)};
     if (dot(direction, direction) == 0.0) {

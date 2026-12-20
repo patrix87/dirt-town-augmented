@@ -164,9 +164,9 @@ class StereoView {
     std::optional<TrackingOrigin> origin_;
 
     Settings settings_;
-    Hotkey recenterKey_{VK_F5};
-    Hotkey horizonKey_{VK_F6};
-    Hotkey firstPersonKey_{VK_F7};
+    Hotkey recenterKey_{SDL_SCANCODE_F5};
+    Hotkey horizonKey_{SDL_SCANCODE_F6};
+    Hotkey firstPersonKey_{SDL_SCANCODE_F7};
     CabView cabView_;
     SeatView seatView_;
     EyeMover eyeMover_;
