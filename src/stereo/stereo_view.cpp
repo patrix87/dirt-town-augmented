@@ -98,13 +98,12 @@ void StereoView::save() {
 
 // The player's own place for the view in this cab or on foot, kept for the next time.
 void StereoView::moveEyes(double now) {
-    constexpr std::string_view kWalker = "walker";
     // Seated by the game's memory, the offset is there from the first frame at the seat.
     const bool inCab = seated_ || seatView_.eyes().has_value();
     if (!walkView_.walker() && !inCab) {
         return;
     }
-    const std::string_view key = walkView_.walker() ? kWalker : std::string_view(machineKey_);
+    const std::string_view key = walkView_.walker() ? gamedata::kWalkerName : std::string_view(machineKey_);
     Vector3 offset = settings_.eyes.at(key);
     // Moved only where the player sees from the eyes: behind a machine the keys would move a view not shown.
     const bool fromEyes = walkView_.walker().has_value() || viewIsFixed_;
@@ -288,13 +287,12 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
 // game's memory cannot be read, one offset for every machine.
 void StereoView::learnMachine(std::string_view name) {
     constexpr std::string_view kAnyMachine = "machine";
-    constexpr std::string_view kWalker = "walker";
     constexpr std::string_view kDirtBike = "dirtbike";  // no cab view: its rider leans with it (backlog)
     const std::string_view kind = name.empty() ? kAnyMachine : gamedata::machineClass(name);
     if (kind != machineKey_) {
         machineKey_ = kind;
     }
-    onFoot_ = kind == kWalker;
+    onFoot_ = kind == gamedata::kWalkerName;
     seated_ = !name.empty() && !onFoot_;
     hasCab_ = seated_ && kind != kDirtBike;
 }

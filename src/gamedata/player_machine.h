@@ -12,9 +12,9 @@ namespace dtvr::gamedata {
 
 class PlayerMachine {
   public:
-    // Once, before the first frame: finds the places in the game's code. False when they are not found; then read
-    // gives nothing.
-    bool find();
+    // Once, before the first frame: finds the places in the game's code, and says in the log what was not found; then
+    // read gives nothing, or no view.
+    void find();
 
     // On the render thread, with the world the game's renderer is given. The name, or empty when the player controls
     // nothing (in the menus) or the game's memory does not look as expected (then once in the log, and never again).

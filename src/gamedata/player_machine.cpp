@@ -17,8 +17,7 @@ namespace {
 constexpr std::size_t kNameAt = 8;
 constexpr std::size_t kNameSizeAt = 16;
 constexpr std::size_t kPointerBytes = 8;
-constexpr std::size_t kMostMachines = 100000;   // far more than a map has; more means the list is not one
-constexpr std::string_view kWalker = "walker";  // the player on foot: a machine to the game, without a view of its own
+constexpr std::size_t kMostMachines = 100000;  // far more than a map has; more means the list is not one
 
 template <class Value>
 Value load(const std::byte *place) {
@@ -50,11 +49,12 @@ bool readable(const void *place, std::size_t bytes) {
 
 }  // namespace
 
-bool PlayerMachine::find() {
+void PlayerMachine::find() {
     places_ = findPlayerPlaces(gameProgram());
     if (!places_) {
-        log::write("the game's check whether the player walks was not found; machines are known by their cabs");
-        return false;
+        log::write("the game's check whether the player walks was not found; every machine has one eye offset, and the "
+                   "camera tells the cab view");
+        return;
     }
     log::info("the player's machine is at {:#x}, {:#x} and {:#x} in the game's world", places_->controls,
               places_->index, places_->machines);
@@ -71,7 +71,6 @@ bool PlayerMachine::find() {
     } else {
         log::write("the game's view was not found in its code; the cab view is known by the camera");
     }
-    return true;
 }
 
 std::string_view PlayerMachine::read(const void *world) {
@@ -114,7 +113,7 @@ std::string_view PlayerMachine::read(const void *world) {
     }
     const std::string_view name = readName(machine);
     index_ = index;
-    if (!name.empty() && name != kWalker) {
+    if (!name.empty() && name != kWalkerName) {
         readView(base, index);
     } else {
         lastCab_.reset();  // the view is logged again at the next machine, to see when the game changes it
@@ -197,7 +196,7 @@ bool PlayerMachine::showCab(void *world) {
 }
 
 void PlayerMachine::giveUp(std::string_view why) {
-    log::info("{} is not as the mod expects; machines are known by their cabs", why);
+    log::info("{} is not as the mod expects; every machine has one eye offset, and the camera tells the cab view", why);
     places_.reset();
     text_ = nullptr;
     size_ = 0;

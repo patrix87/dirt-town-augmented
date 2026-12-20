@@ -18,6 +18,9 @@ struct PlayerPlaces {
     std::size_t machines = 0;  // the machine list: a pointer to the first machine pointer, then one past the last
 };
 
+// The name of the player's own figure on foot: a machine to the game, as the dozer is.
+constexpr std::string_view kWalkerName = "walker";
+
 // The value at controls when the player controls a machine. A walker is a machine to the game.
 constexpr int kControlsMachine = 2;
 

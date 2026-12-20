@@ -52,11 +52,6 @@ class Headset {
     // nullptr when no picture is wanted now. Valid until the next frame.
     const EyeViews *beginFrame();
 
-    // Whether a frame was begun and not ended.
-    bool inFrame() const {
-        return inFrame_;
-    }
-
     // Ends it, with the eyes' pictures, or with none (nullptr), and panels in front of them, the last one in front of
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
