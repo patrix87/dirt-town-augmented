@@ -248,6 +248,10 @@ The outside tester, big map, sitting in the excavator, then digging, medium sett
 4. Give the runtime the depth as well, so it can do better when a frame is late.
 5. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
    to report them (OpenXR's visibility mask).
+6. **One full-size copy less in each frame.** Each eye's picture is copied once out of the game's image and once more
+   into the headset's: four copies of the full size a frame. The left eye is drawn last, so it could go to the headset
+   straight from the game's image, if the game does not draw into it again first (audit of 2026-12-19).
+7. **One search of the game's code at start instead of twelve**, about 150 ms while the game loads (the same audit).
 
 ### Stability and compatibility
 
