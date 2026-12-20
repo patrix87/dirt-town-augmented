@@ -97,6 +97,23 @@ keyboard state, not thirty calls to Windows a frame, [x] where the view's matric
 with `debug = on`, [x] a spoken session that finds the path to the seat and the walker (`tools/pointer_path.py`), [ ]
 headset test and the two sessions (frame times, pointer path).
 
+### Sprint 13: the launcher
+
+Branch: `sprint-13-launcher`, on top of sprint 12, which waits for the product owner's headset test and its two
+guided sessions (`tools/pointer_path.py`, then `tools/profile_session.py`, with `debug = on`, already set in
+`build/Release/mod/DirtTownVR.ini`). Theme: quality of life. Built while the product owner is away (2026-12-20).
+
+**Goal:** every option of the mod in the launcher, its keys chosen there, and a launcher that is clear for every
+player, with SteamVR or another VR software, and can stay open while the game runs.
+
+Decided (product owner, 2026-12-20): keys chosen in the launcher; an option to look up and down with the mouse and the
+stick on foot; an option to keep the launcher open while the game runs, back when it closes; a nicer look; the
+development team proposes what else should be set there.
+
+Steps: [ ] the mod's keys in the settings, [ ] the mod reads them, [ ] looking up and down on foot, as an option, [ ]
+the launcher kept open while the game runs, as an option, [ ] the launcher's new look: the checklist summed up, the
+options in groups, the keys, [ ] headset test.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
