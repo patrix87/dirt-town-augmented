@@ -222,15 +222,20 @@ still found from what the game draws first.
 4. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
    rider's seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
 
-More for the launcher, proposed by the development team (2026-12-20), for the product owner to choose:
+More for the launcher (product owner, 2026-12-20):
 
-- Whether the launcher switches the game's bucket cameras off (now always): some players may like them in third person.
-- The interface panel's size and distance, and the cursor's size.
-- Smoothing edges (Quality, item 1), once it is there: off, the game's FXAA, SMAA.
-- The eye positions kept for each machine: see them, and put one or all back.
-- A notice when a new version is out, with its download (Essential: the launcher updates the mod).
-- A button that opens the mod's folder, with its log.
-- Recentering with a countdown (item 1), once the headset can show it.
+- **"Update available"**, shown only when a newer release is out; clicked, it opens the release on GitHub.
+- **A button that opens the mod's folder**, with its log.
+- Smoothing edges, once it is there (Quality, item 1): DLAA some day.
+- Not wanted: an option for the bucket cameras, eye positions to see or put back. Maybe later: the interface panel's
+  size and distance (the layout is fine now).
+
+More for the headset (product owner, 2026-12-20):
+
+- **A message in the headset when a key changes something**, such as "First person: on". The mod draws nothing of its
+  own in the headset yet; the countdown before recentering (item 1) needs the same.
+- **The monitor's picture not stretched**, with black bars if needed, and no other render: the eye's image shown in
+  its own shape inside the game's window.
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
 owner, 2026-12-19).
