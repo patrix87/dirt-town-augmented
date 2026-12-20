@@ -157,7 +157,11 @@ void StereoView::endFrame() {
     const double before = timingNow();
     const auto panels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
     if (sceneSubmitted_) {
-        const xr::EyeImages images{textureResource(eyeTextures_[0]), textureResource(eyeTextures_[1])};
+        const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+        const auto image = [&](std::size_t eye) {
+            return textureResource(eye == last && lastEyeImage_ != nullptr ? lastEyeImage_ : eyeTextures_.at(eye));
+        };
+        const xr::EyeImages images{image(0), image(1)};
         headset_.endFrame(&images, panels);
     } else {
         headset_.endFrame(nullptr, panels);
@@ -638,6 +642,17 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index) {
         return false;
     }
     eyeImage_ = target_;
+    // The eye drawn last stays in the game's image, which the game draws nothing more into before the headset takes it
+    // (0 passes in a frame, sprint 12): no copy of its own, one full-size copy less in each frame. Only when SDL leaves
+    // that image in the state the headset's copy expects, as for a texture that can be sampled.
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    const bool sampled = (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
+    if (index == last) {
+        lastEyeImage_ = sampled ? target_ : eyeTextures_.at(index);
+        if (sampled) {
+            return true;
+        }
+    }
     SDL_GPUCopyPass *pass = sdl_.SDL_BeginGPUCopyPass(commands);
     const SDL_GPUTextureLocation from{.texture = target_, .mip_level = 0, .layer = 0, .x = 0, .y = 0, .z = 0};
     const SDL_GPUTextureLocation into{
@@ -675,6 +690,7 @@ bool StereoView::prepareEyeTextures(const SDL_GPUTextureCreateInfo &like) {
 }
 
 void StereoView::releaseEyeTextures() {
+    lastEyeImage_ = nullptr;
     for (SDL_GPUTexture *&texture : eyeTextures_) {
         if (texture != nullptr) {
             sdl_.SDL_ReleaseGPUTexture(device_, texture);
