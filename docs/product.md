@@ -87,8 +87,9 @@ FXAA in one eye only), [x] each frame's times in a file with `debug = on` (`Dirt
 session for them (`tools/profile_session.py`), [x] the per-draw hooks looked at: a few nanoseconds, left as they are,
 [x] how much uniform data the mod looks through in a frame, in the log with `debug = on`, [x] where the game has a
 machine's place: one of the machine's own functions, from its F8 dump (to use with the product owner in the game), [x]
-the tester's feedback in the backlog: smoothing edges (FXAA, SMAA, FSR, DLSS), forgotten controls, Windows Defender, [ ]
-headset test and the guided session.
+the tester's feedback in the backlog: smoothing edges (FXAA, SMAA, FSR, DLSS), forgotten controls, Windows Defender, [x]
+how often the game draws into the eyes' image after its renderer, in the log with `debug = on` (whether its FXAA is the
+cause), [ ] headset test and the guided session.
 
 ## Product Backlog
 
