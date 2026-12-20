@@ -21,6 +21,12 @@ The game's own texts are the anchors: messages, setting names and key names chan
 holds pointers, not code, so a key's text has no `refs`; look for its address stored as a pointer instead (the table
 of keys is below).
 
+`tools/memory_watch.py` finds a value the code does not show: with the game running with the mod, it speaks the
+steps, watches the key the player presses again and again, and compares pictures of the game's world, the player's
+machine and the objects they point to. A place that takes two values in turn, once at each press, is a candidate; then
+`refs` and `disasm` find the code that writes it, for a pattern. The mod's log gives the addresses it starts from:
+the player's machine and the world (`the player controls ...`), and where the walker and the seat are read.
+
 Keep the old exe before a game update (Steam's `steamapps/common/Dirt Town/dirttown.exe`, with its build from
 `steamapps/appmanifest_5275590.acf`): comparing the same function in both builds shows what moved.
 
@@ -72,8 +78,10 @@ Not read yet. Each one would replace a guess the mod makes now; in order of valu
   (`src/stereo/seat_view.cpp`); the game must keep it in the machine's data.
 - **Changing the view without a key.** Once the mode is found, the mod can write it, or call the function the C key
   calls, instead of pressing C for the player; a rebound key would then not matter.
-- **The driver's eyes, from a setting.** The game reads a setting `figure.sit_eye`; it may be the eye height above the
-  seat that the mod measures now. The setting readers the mod already hooks can tell its value.
+- **The driver's eyes, from the machine's data.** Each machine's file has its own `eye` (three numbers, in the
+  machine's frame), from the seat of its model, as the official modding examples show (`eye = [0.0, 1.753, 0.4935]`
+  for the wheel loader); hence a different height in each. With the machine's place, the eyes are known without
+  measuring. (`figure.sit_eye`, also three numbers, is the walker's own setting, in the code that reads `figure.*`.)
 - **In play or in a menu.** dirttown-vr-mod reads Dear ImGui's `WantCaptureMouse` and `WantCaptureKeyboard`, and the
   pause menu's flag in the play screen's code. The mod guesses from SDL's cursor now (`StereoView::inPlay`).
 

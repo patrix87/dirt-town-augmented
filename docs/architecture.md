@@ -234,6 +234,7 @@ each part is built:
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |
 | `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |
+| `tools/memory_watch.py` | watches the running game's memory while the player presses a key, to find what it changes (`docs/game-memory.md`) |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
 | `.github/workflows/build.yml` | CI: Windows build and tests, Linux tests, lint; also run by the release |

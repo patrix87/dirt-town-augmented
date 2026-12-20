@@ -197,7 +197,9 @@ guess by the nearest figure; seated, no search for the walker), [x] headset test
 of the time; getting out showed third person for 0.3 s, and the offset came in as a step, [x] first person at once on
 getting out, [x] the view and offset in place from the first frame at the seat, [x] the cab view asked after 0.1 s
 instead of 0.6, [x] how to find what the mod reads in the game's memory, written down (`docs/game-memory.md`,
-`tools/game_memory.py`), [ ] the view (chase or cab) read from memory, [ ] headset test.
+`tools/game_memory.py`), [x] headset test: every first frame right after the first visit of a kind; getting out 1 to 3
+frames late, [x] a guided watch of the game's memory (`tools/memory_watch.py`), [ ] the view (chase or cab) read from
+memory, [ ] the walker and the seat read from the player's machine, [ ] headset test.
 
 ## Product Backlog
 
@@ -271,8 +273,10 @@ with waits between steps.
    the key.
 4. **A download with our own name.** The release zip is called as Laffer's (`DirtTownVR-v0.1.0.zip`); for example
    `dirt-town-vr-v0.1.0.zip`, as the repository. The product owner agreed with the tester.
-5. **Look up and down with the mouse and the stick in first person**, as an option. In first person on foot the view
-   now turns only to the sides with them, and up and down with the head.
+5. **A better first person on foot:** the view tilts up and down with the mouse and the stick, as an option (it now
+   turns only to the sides with them, and up and down with the head), and the tools point where the player looks
+   (product owner, 2026-12-19). DirtTownVR tried aiming where the player looks and removed it (`docs/upstream.md`):
+   read why first.
 6. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
    has a button for it (LB, which its options can make a toggle). To look at first: whether the game's own controls page
    can swap the two layers, as its settings have a name for each (`loader.orbit` with `pad` and `pad_alt`).
