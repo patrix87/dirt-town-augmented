@@ -48,46 +48,56 @@ std::optional<std::size_t> calledAfter(const Program &program, std::size_t place
     return std::nullopt;
 }
 
-// The functions this name is given to; the same one once for each call.
-std::vector<std::size_t> readersOf(const Program &program, std::string_view name) {
-    std::vector<std::size_t> readers;
+}  // namespace
+
+std::vector<NamedCall> namedCalls(const Program &program) {
+    std::vector<NamedCall> calls;
     for (const Section &section : program.sections) {
         if (!section.code || section.size < kLoadNameBytes) {
             continue;
         }
         const std::span code = program.bytes.subspan(section.begin, section.size);
-        auto found = std::ranges::search(code, kLoadName);
-        while (!found.empty()) {
-            const auto place = static_cast<std::size_t>(found.data() - program.bytes.data());
-            if (readable(program, place, kLoadNameBytes) &&
-                isName(program, target(program, place + kLoadName.size()), name)) {
-                if (const auto reader = calledAfter(program, place + kLoadNameBytes)) {
-                    readers.push_back(*reader);
-                }
+        // Each lea rdx starts with this byte: the library's find goes through the code many bytes at a time.
+        for (auto found = std::ranges::find(code, kLoadName[0]); found != code.end();
+             found = std::ranges::find(found + 1, code.end(), kLoadName[0])) {
+            const std::size_t place = section.begin + static_cast<std::size_t>(found - code.begin());
+            if (!readable(program, place, kLoadNameBytes) ||
+                !std::ranges::equal(program.bytes.subspan(place, kLoadName.size()), kLoadName)) {
+                continue;
             }
-            found = std::ranges::search(code.subspan(place + 1 - section.begin), kLoadName);
+            if (const auto function = calledAfter(program, place + kLoadNameBytes)) {
+                calls.push_back({.text = target(program, place + kLoadName.size()), .function = *function});
+            }
         }
     }
-    return readers;
+    return calls;
 }
 
-}  // namespace
-
-std::optional<std::size_t> findReader(const Program &program, std::initializer_list<std::string_view> names) {
+std::optional<std::size_t> findReader(const Program &program, std::span<const NamedCall> calls,
+                                      std::initializer_list<std::string_view> names) {
     std::optional<std::size_t> reader;
     for (const std::string_view name : names) {
-        const std::vector<std::size_t> found = readersOf(program, name);
-        if (found.empty()) {
-            return std::nullopt;
-        }
-        for (const std::size_t place : found) {
-            if (reader.value_or(place) != place) {
+        bool given = false;
+        for (const NamedCall &call : calls) {
+            if (!isName(program, call.text, name)) {
+                continue;
+            }
+            if (reader.value_or(call.function) != call.function) {
                 return std::nullopt;
             }
-            reader = place;
+            reader = call.function;
+            given = true;
+        }
+        if (!given) {
+            return std::nullopt;
         }
     }
     return reader;
+}
+
+std::optional<std::size_t> findReader(const Program &program, std::initializer_list<std::string_view> names) {
+    const std::vector<NamedCall> calls = namedCalls(program);
+    return findReader(program, calls, names);
 }
 
 }  // namespace dtvr::gamedata

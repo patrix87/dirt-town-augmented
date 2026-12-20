@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <vector>
 #include <windows.h>
 #include <MinHook.h>
 #include "gamedata/named_reader.h"
@@ -23,9 +24,19 @@ Program gameProgram() {
     return program;
 }
 
+namespace {
+
+// Made at the first search, on the game's first SDL call, and kept: the code does not change while the game runs.
+const std::vector<NamedCall> &gameNamedCalls() {
+    static const std::vector<NamedCall> kCalls = namedCalls(gameProgram());
+    return kCalls;
+}
+
+}  // namespace
+
 bool replaceReader(std::initializer_list<std::string_view> names, void *with, void *&original) {
     const Program program = gameProgram();
-    const std::optional<std::size_t> place = findReader(program, names);
+    const std::optional<std::size_t> place = findReader(program, gameNamedCalls(), names);
     if (!place) {
         return false;
     }

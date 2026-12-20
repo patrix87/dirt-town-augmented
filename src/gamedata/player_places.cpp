@@ -1,5 +1,6 @@
 // player_places.cpp - finding the game's check whether the player walks, and the places it reads.
 #include "gamedata/player_places.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -120,12 +121,13 @@ std::size_t afterRex(std::span<const std::byte> code, std::size_t place) {
     return isRex(code[place]) ? place + 1 : place;
 }
 
+constexpr unsigned kCompareByte = 0x80;  // cmp with a byte
+
 // The record, when its copy's code begins at this byte of a section, with or without a REX byte:
 // cmp byte [r + unless], 0; jne rel32; mov r32, [r + index]; add that r32, 1.
 constexpr std::size_t kLongestCopy = 40;  // bytes, more than the longest form
 
 std::optional<std::size_t> recordAt(std::span<const std::byte> code, std::size_t place) {
-    constexpr unsigned kCompareByte = 0x80;
     constexpr unsigned kCompare = 7;  // 80 /7
     constexpr std::array<int, 3> kZeroJumpIfNot{0x00, 0x0F, 0x85};
     constexpr std::size_t kJumpBytes = 4;
@@ -161,61 +163,63 @@ std::optional<std::size_t> recordAt(std::span<const std::byte> code, std::size_t
     return index - ViewRecord::kIndexAt;
 }
 
+// Calls visit(code, place) for each place in the code sections where this byte is and length bytes follow, until it
+// says false. The library's find goes through the code many bytes at a time: a search of every byte took most of a
+// second at the game's start (log of 2026-12-19).
+template <class Visit>
+void eachPlace(const Program &program, std::byte first, std::size_t length, Visit visit) {
+    for (const Section &section : program.sections) {
+        if (!section.code || section.begin + section.size > program.bytes.size() || section.size < length) {
+            continue;
+        }
+        const std::span<const std::byte> code = program.bytes.subspan(section.begin, section.size);
+        const auto last = code.end() - static_cast<std::ptrdiff_t>(length);
+        for (auto found = std::find(code.begin(), last, first); found != last;
+             found = std::find(found + 1, last, first)) {
+            if (!visit(code, static_cast<std::size_t>(found - code.begin()))) {
+                return;
+            }
+        }
+    }
+}
+
 }  // namespace
 
 std::optional<PlayerPlaces> findPlayerPlaces(const Program &program) {
     std::optional<PlayerPlaces> found;
     int count = 0;
-    for (const Section &section : program.sections) {
-        if (!section.code || section.begin + section.size > program.bytes.size()) {
-            continue;
+    eachPlace(program, std::byte{kFirst[0]}, kFirst.size(), [&](std::span<const std::byte> code, std::size_t place) {
+        if (const std::optional<PlayerPlaces> places = placesAt(code, place)) {
+            found = places;
+            ++count;
         }
-        const std::span<const std::byte> code = program.bytes.subspan(section.begin, section.size);
-        for (std::size_t place = 0; place + kFirst.size() <= code.size(); ++place) {
-            if (const std::optional<PlayerPlaces> places = placesAt(code, place)) {
-                found = places;
-                ++count;
-            }
-        }
-    }
+        return true;
+    });
     return count == 1 ? found : std::nullopt;
 }
 
 std::optional<std::size_t> findViewPlace(const Program &program, std::size_t controls) {
     std::optional<std::size_t> found;
-    for (const Section &section : program.sections) {
-        if (!section.code || section.begin + section.size > program.bytes.size()) {
-            continue;
-        }
-        const std::span<const std::byte> code = program.bytes.subspan(section.begin, section.size);
-        for (std::size_t place = 0; place + kViewLength <= code.size(); ++place) {
-            const std::optional<std::size_t> view = viewAt(code, place, controls);
-            if (view && found && *found != *view) {
-                return std::nullopt;
-            }
-            found = view ? view : found;
-        }
-    }
-    return found;
+    bool agree = true;
+    eachPlace(program, std::byte{kLoad}, kViewLength, [&](std::span<const std::byte> code, std::size_t place) {
+        const std::optional<std::size_t> view = viewAt(code, place, controls);
+        agree = !view || !found || *found == *view;
+        found = view ? view : found;
+        return agree;
+    });
+    return agree ? found : std::nullopt;
 }
 
 std::optional<std::size_t> findViewRecord(const Program &program) {
     std::optional<std::size_t> found;
     int count = 0;
-    for (const Section &section : program.sections) {
-        if (!section.code || section.begin + section.size > program.bytes.size()) {
-            continue;
+    eachPlace(program, std::byte{kCompareByte}, kLongestCopy, [&](std::span<const std::byte> code, std::size_t place) {
+        if (const std::optional<std::size_t> record = recordAt(code, place)) {
+            found = record;
+            ++count;
         }
-        const std::span<const std::byte> code = program.bytes.subspan(section.begin, section.size);
-        for (std::size_t place = 0; place + kLongestCopy <= code.size(); ++place) {
-            if (const std::optional<std::size_t> record = recordAt(code, place)) {
-                // The same code seen from its REX byte and from the byte after it is one match.
-                place = afterRex(code, place);
-                found = record;
-                ++count;
-            }
-        }
-    }
+        return true;
+    });
     return count == 1 ? found : std::nullopt;
 }
 
