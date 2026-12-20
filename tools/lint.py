@@ -139,7 +139,8 @@ def run_python():
     ok = True
     for name, command in (
         ("ruff", ["ruff", "check", "--output-format", "concise", "--quiet"]),
-        ("pyright", ["pyright"]),
+        # The packages the lint itself runs with, not those of whichever Python is first on the PATH.
+        ("pyright", ["pyright", "--pythonpath", sys.executable]),
         ("unittest", ["unittest", "discover", "--start-directory", "tools", "--pattern", "test_*.py", "--quiet"]),
     ):
         result = subprocess.run([sys.executable, "-m", *command], cwd=ROOT, capture_output=True, text=True)
