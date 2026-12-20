@@ -6,7 +6,7 @@ name: Release
 # AGENTS.md.
 #
 # Releases are switched on by the repository variable DTVR_RELEASES = on (Settings > Secrets and variables > Actions >
-# Variables). Until the mod is playable in VR it is unset, and merges are not released.
+# Variables). It is on since the first beta, 2026-12-18; without it merges are not released.
 #
 # A release can also be started by hand (Actions > Release > Run workflow, on main), for a merge pushed without a pull
 # request: it builds the head of main, with the bump asked for, notes from a commit's message (by default the head's),

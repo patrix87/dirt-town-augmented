@@ -7,39 +7,18 @@ in every machine and in the menus. When a game update breaks it, the fix ships i
 
 ## Scope
 
-### Essential (first release)
+### Done (v0.1.0 and v0.2.0)
 
-- Launcher: finds the game, installs and updates the mod, checks the OpenXR runtime, launches, collects logs.
-- OpenXR only, on the game's D3D12 device. This covers SteamVR, Meta Quest Link, Virtual Desktop, Pimax and WMR.
-- Per-eye resolution follows the runtime's recommended size, so the runtime's own render scale (SteamVR's resolution
-  setting and the like) is the one control, as in ecke101's mod.
-- Stereo rendering, with the game culling for what the headset sees (no missing edges, no world vanishing on turns).
-- Head tracking and recenter.
-- Camera modes the player can choose from, and a still seat (see "Camera modes").
-- On foot: comfortable with gamepad or keyboard and mouse; no fake input sent to the game.
-- Menus, dialogs and the game HUD readable in VR, with a large mouse cursor visible in the headset. Laffer's mod is the
-  reference for both; in ecke101's mod the cursor cannot be seen.
-- Desktop mirror: one eye, cheap, good enough to stream.
-- Update resilience: game hooks are found at runtime, and a failure names what was not found in the log.
+A launcher that finds the game, checks the VR software and starts the game with the mod; OpenXR on the game's own
+graphics device, at the resolution the runtime asks for; stereo with the game culling for the headset; head tracking
+and recentering; the view fixed to the cab's seat, with a level horizon as an option (F6) and the seat's bounce off;
+first person on foot (F7) and the cab view on getting in; menus, dialogs and the HUD on a panel with a large cursor; the
+left eye in the game's window; hooks found at runtime, with the log naming what was not found. Details in "Done" at the
+end of the backlog.
 
-#### Camera modes
+### Essential, still open
 
-How the view moves with the game's camera; the head always moves freely on top of it. Tilting forward and back is pitch,
-left and right is roll.
-
-| Mode | Third person | First person (in the cab) |
-| --- | --- | --- |
-| Native | as in the flat game | as in the flat game |
-| Horizon locked | as in the flat game, but no roll | no pitch and no roll |
-| Cab locked | as in the flat game | fixed to the cab |
-
-Separate options, for every mode:
-
-- **Seat travel:** on (the driver's seat bounces, as in the game) or off.
-- **Camera follows the bucket:** the game's own options, for the cab and for third person. They are on in the game by
-  default, which is nauseating in a headset. To decide: whether the mod switches them off for new players.
-
-Cab locked with seat travel off is the default. Until the player can choose, the mod always works like that.
+- The launcher updates the mod: it finds a new release and installs it, keeping the settings.
 
 ### Nice to have (later releases)
 
@@ -49,8 +28,9 @@ Cab locked with seat travel off is the default. Until the player can choose, the
 - Foveated rendering.
 - Flat mode switch: a key that switches between VR and the normal flat game, with the flat game still shown in the
   headset (on a virtual screen) as well as on the monitor.
-- Right stick controls the machine by default (the game's alternate control layer), not the camera.
+- A native camera mode: the game's own cab camera, moving with the driver's head, as in the flat game.
 - SimHub motion and force feedback, probably as a separate mod.
+- The monitor's picture while the headset is worn (now the left eye, stretched).
 
 ### Out
 
@@ -62,8 +42,9 @@ no-VR launcher for SimHub players).
 - The product owner is Patrick; Claude is the development team.
 - A session is a sprint: one sprint goal, one done increment, on its own branch.
 - Continuous delivery: merging an increment's pull request into `main` releases it, with a new version and the pull
-  request's description as release notes (see "Branches and releases" in `AGENTS.md`). Releases start once the mod is
-  playable in VR.
+  request's description as release notes (see "Branches and releases" in `AGENTS.md`). Releases are on since the first
+  beta (2026-12-18); a pull request labelled `release:skip` is merged without one. The download is
+  `dirt-town-vr-vX.Y.Z.zip`, with our own name everywhere.
 - QA: the product owner tests in game and in the headset (Windows 11, Valve Index, SteamVR); the development team
   starts the game only when asked, and says what to check for each test.
 - Test platform: Windows 11 with a Valve Index on SteamVR. Other headsets and runtimes are supported through OpenXR
@@ -81,136 +62,15 @@ no-VR launcher for SimHub players).
 - Functions stay under 80 lines and complexity 25; files are split by concern.
 - Docs change in the same commit: `README.md` for players, `docs/architecture.md` for developers. No dead code.
 - One topic per commit, and no AI attribution anywhere.
-- A pull request whose description tells players what changed, merged into `main` by the product owner, which releases
-  it.
+- A pull request whose description tells players what changed, merged into `main` by the product owner or at their
+  word, which releases it.
 
 ## Current sprint
 
-Kept up to date during the sprint, so work can resume after an interruption. While an increment waits for its headset
-test, the next one is built on a branch on top of it, with work that can be tested without a headset.
+Kept up to date during the sprint, so work can resume after an interruption: the goal, the decisions, the steps done.
 
-### Sprint 6: interface, waiting for the headset test
-
-Branch: `sprint-6-ui`. The build to test is in `dist/headset-test`, with sprints 7 and 8 in it.
-
-**Goal:** the game's menus, dialogs and HUD can be read and used in the headset, with a mouse cursor that is easy to
-see.
-
-Decided: the monitor keeps its interface, and the headset shows the same on a panel fixed in the room, as Laffer's mod
-does. In play that panel also has the HUD. Size and distance are set after the first headset test.
-
-Steps: [x] how the game draws its interface and both mods show it, [x] the interface on a panel, [x] a large mouse
-cursor in front of it, [x] headset test: the interface is good, the cursor far too large, [x] a cursor of the size and
-shape of Laffer's, [ ] the product owner's look at it.
-
-### Sprint 7: launcher
-
-Branch: `sprint-7-launcher`, on top of sprint 6.
-
-**Goal:** the launcher says which VR software will show the game, or that none is set up, and saves one file with all we
-need when a player has a problem.
-
-Steps: [x] OpenXR runtime in the checklist, [x] the report with the mod's log, [ ] the product owner's look at it.
-
-### Sprint 8: level horizon
-
-Branch: `sprint-8-camera`, on top of sprint 7.
-
-**Goal:** the player can choose a view that stays level, and a driver's seat that bounces, and the choice is kept.
-
-Decided: F5 recenters (F7 until sprint 7) and F6 switches the horizon in the game. The game is known to use F1, F8 (debug
-dump) and F9 (record), Steam F12 (screenshot) and Shift+Tab. The seat is an option in the launcher only, as the game
-reads it once, when it loads its machines. Not built: a Native mode apart from Cab locked. The mod uses the game's own
-cab camera, so the two are the same until the cab view is held still against the mouse and the bucket, which needs the
-cab's own place and turn.
-
-Steps: [x] settings file, [x] level horizon and F6, [x] options in the launcher, [ ] headset test: F6 on a slope in a
-cab, on foot and in third person: in a cab the view slides when the mouse moves up and down, see sprint 9, [x] thinner
-outlines, as distant pickets still had lines beside them, [ ] the product owner's look at them.
-
-### Sprint 9: a view fixed to the cab
-
-Branch: `sprint-9-cab`, on top of sprint 8.
-
-**Goal:** in a cab, the view stays where the driver's eyes are and looks where the cab does, whatever the driver's body or
-the bucket do. The mouse turns it around that fixed point, when the player wants so.
-
-Decided:
-
-- The cab is where the driver's seat is, found through the driver the game draws (the product owner's idea). How, and why
-  it does not depend on the machine, is in `docs/architecture.md`.
-- The view does not follow the bucket, in a loader or an excavator, with the game's options on or off.
-- The eyes' place is above the seat, and has nothing to do with the driver's head, apart from the height, taken on
-  getting in. When the driver cannot be found, the view is the game's camera.
-- Level horizon is the same place with the cab's heading only.
-- The mouse and the right stick turn the view in a cab around the eyes, as far as they turn the game's camera, as an
-  option, on by default. F5 looks ahead again, and so does pushing in the left stick, as in the game.
-- Outside a cab, the view tilts only when the player tilts it, not when the game avoids the ground.
-
-Recorded on 2026-12-16 (branch `spike-seat`, not to be merged), in seven machines: the seat's place moved 0.0 mm while
-parked, also while the mouse moved; the game's camera breathed by 1 mm and moved by up to 24 cm with the mouse; a
-bending loader turned it by up to 20 degrees from the cab.
-
-Steps: [x] recordings, [x] a first version that worked the seat's place out from the frames before: it jittered, [x] a
-second one, with the game's camera and its settings for the head: the camera still moved by 11 cm to each side, [x] a
-third that asks the game's renderer for the seat before each frame: flawless in the headset, but it costs 0.3 to 1 ms of
-each frame on a fast PC, [x] the seat read from the game's memory, where it was right before the drawing in all of 2000
-frames, [x] headset tests of that with several machines and in Valley: pretty good, [x] looking around with the gamepad,
-[x] a camera on foot that does not tilt by itself, [ ] headset test: on foot against walls while turning, and the bucket
-with the right stick.
-
-### Sprint 10: fixes and wishes
-
-Branch: `sprint-10-fixes`, on top of sprint 9, whose end is the tag `good-sprint-9`.
-
-**Goal:** the flaws and wishes that came up during sprint 9, one commit each, then one test of all of them.
-
-Decided: a Native mode waits. The lenses' corners come last. A first person view, also on foot, matters more.
-
-Steps: [x] the world stays when tracking is lost, [x] no extra drawing while parked, [x] a resolution setting, [x] the
-driver hidden in the cab, [x] keys to move the view in each cab, [x] lights whole in both eyes, [x] mirrors right up
-close, [x] first person on foot, and the cab view after getting into a machine, [x] headset test: on foot the walker was
-never found, the driver stayed whole, the cab view did not come by itself, the view stayed still with the bucket, [x]
-the camera behind the player that tilted only with the player removed, [x] keys above the arrows instead of the keypad,
-[x] the launcher switches the bucket cameras off, [x] every part of the driver hidden (a guess) and logged, [x] the
-walker search logged, [x] second to fourth headset tests: the driver hidden, the walker found on foot, the cab view by
-itself, the keys; the walker needed its lean, the view behind a machine its own camera, [x] fifth headset test: first
-person on foot, the cab view by itself and third person behind a machine work; the eye offset comes back in most
-machines, not all. Released as it is, at the product owner's word.
-
-### Sprint 11: a machine known by its name
-
-Branch: `sprint-11-machine-name`. Theme: stability and compatibility.
-
-**Goal:** the mod knows from the game's memory, at once and for certain, whether the player walks and which machine
-they are in, and keeps the eye offset for each kind of machine. The more the mod reads from the game, the less it
-guesses: simpler, faster, without visible transitions.
-
-Found: the game's own check whether the player walks reads, in its world (the object its renderer is given), what the
-player controls, its index and the machine list; a walker is a machine to the game. dirttown-vr-mod keeps these places
-in a table for each build; they moved in the staging build, so the mod finds them in that check's code instead. Each
-machine has its name at +8 (letters) and +16 (count), as the game's F8 dump reads it: `large_loader_2`, `walker`.
-
-Steps: [x] the player's machine read from the game's world and logged, [x] the eye offset kept by the kind of machine
-(the cab signature gone, and the offsets kept by it until now), [x] on foot and in a machine from the name (no more
-guess by the nearest figure; seated, no search for the walker), [x] headset test: every machine named, offsets back most
-of the time; getting out showed third person for 0.3 s, and the offset came in as a step, [x] first person at once on
-getting out, [x] the view and offset in place from the first frame at the seat, [x] the cab view asked after 0.1 s
-instead of 0.6, [x] how to find what the mod reads in the game's memory, written down (`docs/game-memory.md`,
-`tools/game_memory.py`), [x] headset test: every first frame right after the first visit of a kind; getting out 1 to 3
-frames late, [x] a guided watch of the game's memory (`tools/memory_watch.py`), [x] the view (chase or cab) read from
-memory: found by the watch at world +0x15500, the machine's index plus one in the cab, [ ] the walker and the seat read
-from the player's machine, [x] headset test: the view read in nine machines, 7 ms after each press; the game shows the
-cab view it remembers from the first frame, and the mod's press then threw the player out of it, [x] C pressed at once
-on the game's chase view, never on its cab view, [x] the eye keys do nothing in third person, [x] the game's record of
-its view found by watching its writes (world +0x34a00), and set by hand in the game: the cab view at once, [x] the mod
-sets that record instead of pressing C, so a rebound key does not matter, [x] headset test: the cab view set six times,
-shown 5 to 7 ms later, no key pressed; the remembered cab view kept; in the hauler the seat came 0.26 s late, [x] the
-seat asked each frame once the cab view is shown, [x] headset test: the seat at once in every machine, [x] audit of the
-work in each frame: uniform blocks copied only when changed, no figure work unseen, no camera check when the memory
-tells, fewer calls to Windows, [x] what exists only for the log behind a debug setting, [x] one pass over the game's
-code at start instead of twelve (about a second of searching while it loaded), [x] the left eye to the headset straight
-from the game's image: one full-size copy less a frame, [ ] headset test.
+None open. Sprint 11 was merged and released as v0.2.0 on 2026-12-19. The next sprint starts from the proposed order at
+the top of the Product Backlog, once the product owner has chosen.
 
 ## Product Backlog
 
@@ -221,37 +81,50 @@ before. The current sprint's item is in "Current sprint".
 Sources: the product owner's headset tests, and a first outside tester on 2026-12-18 (a streamer, Agathos_Deimon, with a
 weaker PC, comparing with Laffer's mod in the same places at the same resolution).
 
+Proposed order of the next sprints (development team, 2026-12-19; for the product owner to decide):
+
+1. **Performance:** the work known from the code (items 1 to 6), item 1 first as it also gets the player out of a
+   machine in one frame; then a look in the headset at the stutter when the cab turns.
+2. **Quality:** anisotropic filtering for the shimmering trees, and the white lines on the beach.
+3. **Quality of life:** the launcher stays open, and keys chosen in the launcher.
+4. **Stability:** the driver's eyes from the machine's data.
+
 ### Performance
 
-The game writes its own times in its log when it closes (`gpu cost`, `tick cost`), for both eyes together. On an RTX
-4090 at 2468 x 2740 pixels for each eye, graphics "ultra", on 2026-12-17, typical and slow (5 of 100) frames:
+The mod uses no more of the processor and the graphics card than its task needs (product owner, 2026-12-19): work known
+from reading the code to be more than needed is done first, and measuring or profiling only comes after, for what is
+left. Sprint 11 removed much (the copy of each uniform block, figure work unseen, a full-size copy, twelve searches at
+start, the log's timing). Known from the code now, in order of cost:
 
-| | Graphics card | of it the scene | shadows | One step of the game's world, 60 a second |
-| --- | --- | --- | --- | --- |
-| Test map | 5.4 to 6.3 ms, 8.1 | 4.0 to 4.7 ms | 0.4 to 0.5 ms | 2.7 to 5.7 ms, 8.2 |
-| Valley, on foot and driving | 6.1 to 10.5 ms, 12.3 | 5.0 to 8.0 ms | 0.3 to 0.7 ms | 2.7 to 4.9 ms, 9.6 |
-
-A frame at 144 Hz has 6.9 ms, at 120 Hz 8.3, at 90 Hz 11.1. So in Valley both the graphics card and the frames with a
-step of the world are over it at 144 Hz, and SteamVR halves the rate.
-
-The outside tester, big map, sitting in the excavator, then digging, medium settings, in SteamVR's frame times:
-
-| | Graphics card, still | Processor, still | Graphics card, digging | Processor, digging |
-| --- | --- | --- | --- | --- |
-| Laffer's mod | 8.8 to 9.1 ms | 7.2 to 7.4 ms | 10.0 to 10.2 ms | 12.6 to 12.8 ms |
-| Ours | 8.8 to 9.1 ms | 6.8 to 7.0 ms | 8.8 to 9.2 ms | 13.8 to 15 ms |
-
-1. **The view stutters when the cab turns**, more while streaming, hardly at all with Laffer's mod in the same place.
-   Felt in the headset and seen by viewers. To measure first: whether the seat is found a frame late for the view fixed
-   to the cab, or the frame comes late.
-2. **The processor's time while digging**, about 1.5 ms over Laffer's mod, though ours is better sitting still. To look
-   at: what our hook does for every draw (the figure and cab searches), and whether the game does work twice, once for
-   each eye, that it could do once.
-3. **Spikes for 20 to 30 s after a map loads**, on the graphics card and the processor. First: whether the flat game
-   has them too.
-4. Give the runtime the depth as well, so it can do better when a frame is late.
-5. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
+1. **No search of the game's memory for the seat and the walker.** Until the mod has found where the game keeps them,
+   it reads 4 MB of the game's memory in each frame, and calls the game's renderer once more in each frame to see them:
+   after each map loads, and the first time in each kind of machine. Reading their places from the player's machine,
+   which the mod knows now, ends both, and gets the player out of a machine in one frame (Stability, item 1).
+2. **Nothing in each of the game's draws when nothing is hidden.** Every draw call goes through the mod's hooks (which
+   thread, which view, whether it is the player's figure). A flag set once a frame can let them pass straight through
+   when no figure is hidden and the renderer is not asked.
+3. **The view's matrices looked for only where they can be.** Each of the game's uniform pushes, thousands per eye, is
+   scanned for them; the blocks that carry them have known sizes.
+4. **Keys from SDL's keyboard state**, which the mod reads anyway, instead of about ten calls to Windows in each frame.
+5. **The interface panel copied only when the interface changed**, and the cursor's picture only once: now both go to
+   the headset in every frame.
+6. **The game's renderer and its resize found by their code**, as the player's places are, instead of watching the
+   game's calls for 60 and 30 frames at start, which reads memory at every call of every candidate.
+7. Give the runtime the depth as well, so it can do better when a frame is late.
+8. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
    to report them (OpenXR's visibility mask).
+
+Felt in the headset, cause not known from the code; to look at again once the items above are done:
+
+- **The view stutters when the cab turns**, more while streaming, hardly at all with Laffer's mod in the same place
+  (outside tester, v0.1.0).
+- **The processor's time while digging**, about 1.5 ms over Laffer's mod, though ours was better sitting still (outside
+  tester, v0.1.0). Items 1 to 3 are the mod's work in each draw.
+- **Spikes for 20 to 30 s after a map loads**, on the graphics card and the processor (outside tester). Item 1 runs
+  then.
+
+For reference, the game's own times (its log, `gpu cost` and `tick cost`) on an RTX 4090 in Valley before sprint 11:
+6.1 to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the world; a frame at 144 Hz has 6.9 ms.
 
 ### Stability and compatibility
 
@@ -260,8 +133,8 @@ which machine the player is in and which view the game shows, and sets the cab v
 still found from what the game draws first.
 
 1. **Getting out in one frame.** First person comes 1 to 3 frames after getting out, while the walker's place is found
-   again (headset test of 2026-12-19). Wanted: the walker's place read from its machine, which the mod knows now; the
-   places it reads today are in a list the game draws from (`docs/game-memory.md`).
+   again (headset test of 2026-12-19). The same work as Performance item 1: the walker's place read from its machine,
+   which the mod knows now; the places it reads today are in a list the game draws from (`docs/game-memory.md`).
 2. **The driver's eyes from the machine's data**, so the first boarding of each kind of machine needs no measuring
    either (`docs/game-memory.md`).
 
@@ -276,17 +149,13 @@ still found from what the game draws first.
    turns only to the sides with them, and up and down with the head), and the tools point where the player looks
    (product owner, 2026-12-19). DirtTownVR tried aiming where the player looks and removed it (`docs/upstream.md`):
    read why first.
-5. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
-   has a button for it (LB, which its options can make a toggle). To look at first: whether the game's own controls page
-   can swap the two layers, as its settings have a name for each (`loader.orbit` with `pad` and `pad_alt`).
-6. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+5. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
    stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The
    game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's
    earlier answer, a view that tilts only when the player does, did not help and is gone.
-
-7. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
+6. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
    rider's seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
@@ -315,17 +184,6 @@ One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false 
 Not worth it, for performance:
 
 - Shadows once for both eyes: at most 0.3 ms.
-- One copy of each eye's picture instead of two: calculated, not measured, 0.1 ms for both eyes on an RTX 4090 and
-  0.3 ms on an RTX 3060, for a risk that the two eyes are treated differently.
-
-Left to the game's developers:
-
-- **A loader's cab view moves with the bucket**, with the game's "Cab follows the bucket" on or off, and also without
-  the mod; an excavator's does not. The option (read at game+0x8efe4f) only decides whether the bucket is added to the
-  view, by `cab.follow_share`, and the mod setting that share to 0 did not help. The cab may tilt on its tyres. The
-  view fixed to the cab (sprint 9) ends this in the headset. The half turn is in the game's code, not a number it reads.
-  In the official mod format it is an option, `face_between`: the example loader without that line would be a loader
-  whose view does not turn, as a separate machine.
 
 Done:
 
@@ -340,7 +198,25 @@ Done:
   headset. Tested with a Valve Index.
 - **The headset's resolution and the cab's camera** (sprint 5): each eye has the resolution SteamVR asks for, outlines
   keep their width, the view leans with the cab and the driver's seat stays still. Tested with a Valve Index.
+- **The interface in the headset** (sprint 6): menus, dialogs and the HUD on a panel fixed in the room, with a mouse
+  cursor of the size and shape of Laffer's.
+- **Launcher checks** (sprint 7): which VR software will show the game, and one report file for a player's problem.
+- **Level horizon and settings** (sprint 8): F5 recenters, F6 levels the horizon, a settings file, the options in the
+  launcher, thinner outlines.
+- **A view fixed to the cab** (sprint 9): the eyes above the driver's seat whatever the driver or the bucket do, the
+  seat read from the game's memory, looking around with the mouse and the right stick.
+- **Fixes and wishes** (sprint 10): the world kept when tracking is lost, a resolution setting, the driver hidden, eye
+  keys for each machine, lights and mirrors right, first person on foot (F7) and the cab view on getting in. Released
+  as the first beta, v0.1.0, on 2026-12-18 (its release was removed when v0.2.0 came).
+- **The game's memory, and performance** (sprint 11): which machine the player is in and which view the game shows,
+  read at once from the game's memory, and the cab view set without a key; the eye offset kept for each kind of
+  machine; first person at once on getting out. Less work in each frame, what only feeds the log behind `debug = on`,
+  one search of the game's code at start, one full-size copy less a frame. Tools and notes to find the game's places
+  again after an update (`docs/game-memory.md`). Released as v0.2.0 on 2026-12-19, as `dirt-town-vr-v0.2.0.zip`.
+- **A loader's cab view that turned with the bucket**, with the game's options on or off and also without the mod: the
+  view fixed to the cab (sprint 9) ended it in the headset. The turn is in the game's code (`face_between` in the
+  official mod format).
+- **The right stick on the bucket from the start:** the game's own controls page maps it (`loader.curl` and
+  `loader.lift` on the right stick), so the mod needs nothing.
 
-Later: the monitor's picture (the left eye, stretched, while the headset is worn), VR controllers, Linux, foveated
-rendering, the flat mode switch shown in the headset, right stick on the machine by default, the SimHub and force
-feedback mod.
+Later: see "Nice to have" in the scope; the bucket layer by default is in Quality of life.
