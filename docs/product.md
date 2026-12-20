@@ -251,25 +251,15 @@ The outside tester, big map, sitting in the excavator, then digging, medium sett
 
 ### Stability and compatibility
 
-The mod knows the machine, the seat and the walker at once, every time. Now it guesses them from what the game draws,
-with waits between steps.
+The mod knows the machine, the seat and the walker at once, every time. Since sprint 11 it reads from the game's memory
+which machine the player is in and which view the game shows, and sets the cab view itself; the seat and the walker are
+still found from what the game draws first.
 
-1. **A machine known by its name.** The game's debug dump (F8) lists every machine with its class (`large_loader`,
-   `excavator`, `dirtbike`) and whether the player is seated in it, so both are in its memory. Until then a machine is
-   known by the meshes of its cab.
-2. **The eye offset does not come back in every machine** (fifth headset test, 2026-12-17). Some cabs gave small keys
-   such as `132 3 0`, `228 228 0` and `456 3 0` next to full ones such as `16062 16062 2190`: their largest meshes are
-   not always among those found, so the key changes between visits. Item 1 would end it.
-3. **Getting in and out of a machine in one clean step.** Now the view goes through several stages, with a pause
-   between each: a large camera move to third person, back to first, the game's third person camera moving while the
-   player gets in, then the cab view, then the eye offset. Wanted: in the right view at the right place at once on
-   getting in, or else one smooth transition. That needs the machine and its seat known sooner: the mod waits 0.6 s
-   before pressing the key for the cab view, 0.1 s for the driver's eyes to settle, and a second before it knows the
-   machine and its offset.
-4. **The cab view without pressing the game's key.** The mod presses C once after the player gets into a machine,
-   which the product owner finds a bit janky. Something better: the game's own view setting, if it can be found.
-5. **First person on the dirt bike.** The rider leans with the bike, so the walker's view stops there; a view fixed to
-   the rider, as the cab's is to the seat, would do.
+1. **Getting out in one frame.** First person comes 1 to 3 frames after getting out, while the walker's place is found
+   again (headset test of 2026-12-19). Wanted: the walker's place read from its machine, which the mod knows now; the
+   places it reads today are in a list the game draws from (`docs/game-memory.md`).
+2. **The driver's eyes from the machine's data**, so the first boarding of each kind of machine needs no measuring
+   either (`docs/game-memory.md`).
 
 ### Quality of life
 

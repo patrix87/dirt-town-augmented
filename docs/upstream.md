@@ -27,8 +27,8 @@ Read what is new, note what matters to us below, and update this table.
   are known by size and hash with their addresses blanked, which needs a new table after each game update (a script
   of its own prepares one); ours are found by the shape of their code. Our notes: `docs/game-memory.md`.
 - dirttown-vr-mod knows a menu from play by Dear ImGui's `WantCaptureMouse` and `WantCaptureKeyboard`, and by the
-  pause menu's flag in the play screen's code; both mods tell the cab view from the chase view by the camera's near
-  distance, as we do. Neither reads the game's view mode.
+  pause menu's flag in the play screen's code. Both mods tell the cab view from the chase view by the camera's near
+  distance; neither reads the game's view mode, which we read and set since sprint 11.
 - DirtTownVR follows the game's run log (its path is in `%APPDATA%\Dirt Town\dirttown.log`) to know when a site is
   loading (`site '...' loaded in`), and which tool is in hand.
 
@@ -90,8 +90,6 @@ camera:
 - Guessing the cab's movement ahead shook the view: the game moves machines in steps of its own 60 Hz clock, uneven at the
   headset's rate. Best is the place from the parts of the same frame. Since we call the renderer ourselves, we may know
   the parts before we choose the camera; then no smoothing and no guessing is needed.
-- First person in a cab is told by the camera's near distance: 0.05 m there, 0.3 m elsewhere. The game uses the other one
-  for a moment when the camera is recentered and on hard bumps.
 
 Our own findings in the game's program (build 27366926), by the names of its settings; not yet seen at work:
 
@@ -107,8 +105,6 @@ only the cab view shows are listed there under `inside`.
 
 Others:
 
-- Telling vehicles apart by the size of their HUD panels broke with the game update of 2026-12-14. DirtTownVR now
-  recognises them by the layout of their cab parts (v1.0.15, v1.0.17).
 - A seat position forward or back, for all vehicles and per vehicle (DirtTownVR v1.0.20, v1.0.21). It moves along the
   cab, not where the head points.
 - Eye height in the cab, for all vehicles and per vehicle, and not drawing the driver, also not in mirrors and shadows

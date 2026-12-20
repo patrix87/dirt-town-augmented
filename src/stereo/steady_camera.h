@@ -9,7 +9,8 @@ namespace dtvr::stereo {
 // DirtTownVR).
 bool isCabCamera(const GameCamera &camera);
 
-// Whether the player looks out of a cab: the game's camera has a near distance of 0.05 m there, and 0.3 m on foot,
+// Whether the player looks out of a cab, where the game's memory does not tell it (src/gamedata/player_machine.cpp):
+// the game's camera has a near distance of 0.05 m there, and 0.3 m on foot,
 // behind a machine and on the dirt bike (headset test of 2026-12-17). The game uses the other near distance for a
 // moment when its camera is recentered and on hard bumps, so having left the cab counts once it has lasted.
 class CabView {

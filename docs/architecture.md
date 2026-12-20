@@ -59,8 +59,8 @@ each part is built:
   camera is not used for it: that one is on the driver's head, which the mouse turns and slides by up to 24 cm.
   - *The seat* is found through the driver the game draws (`src/stereo/figure_finder.cpp`). A figure comes with one
     matrix for the whole of it, then its joints; the head only moves joints, so the matrix is the place on the seat. The
-    driver is the figure whose head is at the game's camera. No name, shape or address of a machine is used, so new and
-    modded machines work too.
+    driver is the figure whose head is at the game's camera. Once found, its place is read from the game's memory. The
+    seat needs no name, shape or address of a machine, so new and modded machines work too.
   - *In time:* the game tells the seat's place while it draws, when the view is settled already. But it keeps the place
     and the turn of what it draws in a list in its memory, before it draws. So just after getting in, the mod learns
     where (`src/stereo/figure_memory.cpp`): its renderer runs once more in each frame, before the eyes, looking straight
@@ -95,7 +95,7 @@ each part is built:
     `large_loader`, as the game's F8 dump says. The game's own check whether the player walks reads that from the world
     the renderer is given; the mod finds that check in the game's code (`src/gamedata/player_places.cpp`), so the places
     may move with an update; `docs/game-memory.md` says how to find them again. The log names the machine on getting
-    in. An earlier key, the largest meshes of the cab seen from the seat, changed between visits to the same machine.
+    in.
   - *The driver* is not drawn for the eyes, as an option: the game's draw calls between the constants of that figure and
     those of the next object are left out, in images of the scene's size only. So it keeps its shadow, and is in the
     mirrors. An object in the very place of the figure is part of it, as the game gives the joints with the first part
@@ -122,7 +122,7 @@ each part is built:
   memory, which has the cab view the game remembers from the first frame; else after 0.1 seconds by the camera; the mod
   then sets the game's own record of its view to the cab, as its key does (`src/gamedata/player_machine.cpp`), or, where
   that record is not found or not as expected, presses the game's key to change the view, C, once. Behind a machine
-  the renderer is asked for the seat four times a second, not each frame.
+  the renderer is not asked for anything: seated, the walker is not looked for, and the seat only in the cab view.
 - **In third person** the view is the game's camera.
 - **Level horizon:** an option; the camera loses its roll before the eyes are placed, and the view fixed to the seat its
   pitch too (`src/stereo/steady_camera.cpp`). Whether the game shows its cab view or its chase view is read from the

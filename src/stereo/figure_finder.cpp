@@ -62,8 +62,9 @@ std::optional<double> headAside(const Pose &seat, const Vector3 &head) {
     return aside;
 }
 
-// How far a figure is from being the walker. The game's camera behind a machine is the walker's (near 0.3 m), so the
-// driver is told apart by its lean. Headset tests of 2026-12-17: the walker stood upright to 0.0000 degrees, its chest
+// How far a figure is from being the walker. Seated by the game's memory, the walker is not looked for; where that
+// memory is not read, the game's camera behind a machine is the walker's (near 0.3 m), so the driver is told apart by
+// its lean. Headset tests of 2026-12-17: the walker stood upright to 0.0000 degrees, its chest
 // 5.4 to 5.7 m ahead of the game's camera and up to 1 m from the middle of its view, 1 m ahead when the player looked
 // up; a parked loader's driver leaned 0.26 degrees, 9 to 13 m ahead, and the rider of the dirt bike 0.14 and more.
 // Once found, the walker is the upright figure where it was a frame before, wherever the camera looks.

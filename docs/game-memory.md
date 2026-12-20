@@ -2,7 +2,8 @@
 
 What the mod reads from Dirt Town's memory, how each place was found, and how to find it again when a game update
 moves it. The mod never uses a fixed address: it finds each place at start in the shape of the game's code, so most
-updates need nothing. When an update changes that code, the mod says so once in its log and turns the feature off;
+updates need nothing. When an update changes that code, the mod says so once in its log and goes back to what it did
+before it read the game's memory: guesses from the camera and the figures, and the view key pressed;
 this page is the checklist to bring it back.
 
 ## Tools
@@ -18,8 +19,9 @@ python tools/game_memory.py find "83 B9 ?? ?? ?? ?? 02 74 ??"             # a by
 ```
 
 The game's own texts are the anchors: messages, setting names and key names change less than code. Its key table
-holds pointers, not code, so a key's text has no `refs`; look for its address stored as a pointer instead (the table
-of keys is below).
+holds pointers, not code, so a key's text has no `refs`; look for its address stored as a pointer instead (in build
+27366926 the keys are entries of 0x68 bytes from about `0x1c40000`: a name such as `player.camera`, a title, a text and
+a group).
 
 `tools/memory_watch.py` finds a value the code does not show: with the game running with the mod, it speaks the
 steps, watches the key the player presses again and again, and compares pictures of the game's world, the player's

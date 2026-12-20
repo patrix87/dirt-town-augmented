@@ -332,8 +332,7 @@ void StereoView::reportHidden(double now) {
     }
 }
 
-// Every few seconds while first person finds no walker: what the search saw, to know why. Outside a machine's cab view
-// too, where there is no walker.
+// Every few seconds while first person finds no walker on foot: what the search saw, to know why.
 void StereoView::reportNoWalker(double now) {
     constexpr double kEvery = 10.0;  // seconds
     if (now < noWalkerLogAt_) {
