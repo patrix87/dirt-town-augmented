@@ -151,11 +151,17 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     std::array<Swapchain *, ImageCopier::kMostImages> swapchains{};
     std::array<ImageCopy, ImageCopier::kMostImages> copies{};
     std::size_t count = 0;
-    const auto acquire = [&](Swapchain &swapchain, ID3D12Resource *image) {
+    // fixed: the picture is the one the swapchain holds already, if it still fits: no copy.
+    const auto acquire = [&](Swapchain &swapchain, ID3D12Resource *image, bool fixed) {
         ImageCopy &copy = copies.at(count);
         copy.from = image;
-        if (!check(swapchain.fit(session_.get(), image->GetDesc()), "creating images for the headset") ||
-            !check(swapchain.acquire(copy.into), "acquiring an image of the headset")) {
+        if (!check(swapchain.fit(session_.get(), image->GetDesc()), "creating images for the headset")) {
+            return false;
+        }
+        if (fixed && swapchain.holdsPicture()) {
+            return true;
+        }
+        if (!check(swapchain.acquire(copy.into), "acquiring an image of the headset")) {
             return false;
         }
         swapchains.at(count++) = &swapchain;
@@ -163,10 +169,10 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     };
     bool acquired = true;
     for (std::size_t i = 0; images != nullptr && i < images->size(); i++) {
-        acquired = acquired && acquire(eyes_.at(i), images->at(i));
+        acquired = acquired && acquire(eyes_.at(i), images->at(i), false);
     }
     for (std::size_t i = 0; i < panels.size(); i++) {
-        acquired = acquired && acquire(panels_.at(i), panels[i].image);
+        acquired = acquired && acquire(panels_.at(i), panels[i].image, panels[i].fixed);
     }
     if (!acquired || count == 0) {
         return acquired;

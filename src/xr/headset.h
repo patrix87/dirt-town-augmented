@@ -30,6 +30,7 @@ using EyeImages = std::array<ID3D12Resource *, 2>;
 struct PanelImage {
     ID3D12Resource *image = nullptr;
     Panel panel;
+    bool fixed = false;  // the picture never changes: copied to the headset once, then shown from there
 };
 
 class Headset {

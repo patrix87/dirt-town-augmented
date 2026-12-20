@@ -56,7 +56,8 @@ each part is built:
   size (`src/ui/interface_mirror.cpp`). So the monitor keeps its interface, and the headset gets one without the scene.
   The OpenXR runtime shows it as a panel fixed in the room, 1.8 m wide, 1.5 m ahead of where the player last recentered;
   it draws panels sharper than a picture inside the eyes' images would be. The mouse cursor is a second, small panel
-  just in front, at the mouse's place in the window. It is there when the game shows Windows' cursor; in play the game
+  just in front, at the mouse's place in the window; its picture never changes, so it goes to the headset's images
+  once, and the runtime shows it from there. It is there when the game shows Windows' cursor; in play the game
   hides that one and may draw its own, which is part of the interface. Both also show without a scene, as while loading.
 - **The view in a cab** is at a fixed place above the driver's seat, and looks where the seat does. The game's own cab
   camera is not used for it: that one is on the driver's head, which the mouse turns and slides by up to 24 cm.
