@@ -94,8 +94,14 @@ until found, as in v0.1.0 (v0.2.0 asked in every frame as long as it was not fou
 each frame, a likely cause of the tester's slower digging), [x] the product owner's rule written into the backlog: every
 piece of work in a frame asked whether it has to run; two runs of the renderer a frame, no more, [x] the keys from SDL's
 keyboard state, not thirty calls to Windows a frame, [x] where the view's matrices are in the game's data, in the log
-with `debug = on`, [x] a spoken session that finds the path to the seat and the walker (`tools/pointer_path.py`), [ ]
-headset test and the two sessions (frame times, pointer path).
+with `debug = on`, [x] a spoken session that finds the path to the seat and the walker (`tools/pointer_path.py`), [x]
+the game's update of 2026-12-20 (build 27535554) handled: its machine list is now a pointer and a count, and the mod
+knows both shapes, [x] the pointer path session: the seat and walker places are entries of the game's draw list, rebuilt
+each frame, so no fixed path; the machine keeps its parts' places, [x] the profile session: the digging stutter is the
+game's own world steps (8.6 ms), the mod's drawing about a millisecond, [x] the dominant eye taken from the game's image
+again (the game draws nothing into it after its renderer), its Direct3D resource held until the headset's copy (a crash
+on leaving a site, fixed and tested), [x] headset test: no crash leaving a site; digging feels the same at 120 Hz (its
+slowest frames 9.1 to 9.5 ms, over 8.3).
 
 ### Sprint 13: the launcher
 
