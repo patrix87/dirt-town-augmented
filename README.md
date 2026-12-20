@@ -3,7 +3,7 @@
 A VR mod for **Dirt Town**: install it in one step and play the whole game in VR, on foot, in every machine and in the
 menus, with any PC VR headset that has an OpenXR runtime (SteamVR, Meta Quest Link, Virtual Desktop, Pimax, WMR).
 
-**Status: in development, not playable yet.** The plan and the order of the work are in `docs/product.md`. Releases,
+**Status: beta, playable; in development.** The plan and the order of the work are in `docs/product.md`. Releases,
 with what changed in each, are on the [releases page](https://github.com/patrix87/dirt-town-vr/releases).
 
 ## Using it
