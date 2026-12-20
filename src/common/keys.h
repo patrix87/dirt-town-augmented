@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include "common/texts.h"
 
 namespace dtvr {
 
@@ -47,20 +48,20 @@ constexpr std::size_t kKeyActions = 9;
 
 struct KeyActionInfo {
     std::string_view setting;  // its name in the settings file
-    std::string_view title;    // for the player
+    Text title;                // for the player
     int defaultKey = 0;
 };
 
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
-    {.setting = "key_recenter", .title = "Recenter (Hold to reset head offset)", .defaultKey = key::kF5},
-    {.setting = "key_horizon", .title = "Horizon Lock Toggle", .defaultKey = key::kF6},
-    {.setting = "key_first_person", .title = "First Person Toggle", .defaultKey = key::kF7},
-    {.setting = "key_eyes_ahead", .title = "Offset head forward", .defaultKey = key::kHome},
-    {.setting = "key_eyes_back", .title = "Offset head back", .defaultKey = key::kEnd},
-    {.setting = "key_eyes_left", .title = "Offset head left", .defaultKey = key::kDelete},
-    {.setting = "key_eyes_right", .title = "Offset head right", .defaultKey = key::kPageDown},
-    {.setting = "key_eyes_up", .title = "Offset head up", .defaultKey = key::kPageUp},
-    {.setting = "key_eyes_down", .title = "Offset head down", .defaultKey = key::kInsert},
+    {.setting = "key_recenter", .title = Text::keyRecenter, .defaultKey = key::kF5},
+    {.setting = "key_horizon", .title = Text::keyHorizon, .defaultKey = key::kF6},
+    {.setting = "key_first_person", .title = Text::keyFirstPerson, .defaultKey = key::kF7},
+    {.setting = "key_eyes_ahead", .title = Text::keyEyesAhead, .defaultKey = key::kHome},
+    {.setting = "key_eyes_back", .title = Text::keyEyesBack, .defaultKey = key::kEnd},
+    {.setting = "key_eyes_left", .title = Text::keyEyesLeft, .defaultKey = key::kDelete},
+    {.setting = "key_eyes_right", .title = Text::keyEyesRight, .defaultKey = key::kPageDown},
+    {.setting = "key_eyes_up", .title = Text::keyEyesUp, .defaultKey = key::kPageUp},
+    {.setting = "key_eyes_down", .title = Text::keyEyesDown, .defaultKey = key::kInsert},
 }};
 
 constexpr const KeyActionInfo &infoOf(KeyAction action) {

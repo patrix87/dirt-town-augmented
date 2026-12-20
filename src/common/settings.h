@@ -41,8 +41,9 @@ struct Settings {
     // The player's dominant eye: the game's window shows it, and aiming on foot will come from it. OpenXR cannot tell
     // it; most players' is the right one.
     bool rightEyeDominant = true;
-    ModKeys keys{};     // the mod's keys
-    EyeOffsets eyes{};  // where the player has moved the view in each cab
+    std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
+    ModKeys keys{};          // the mod's keys
+    EyeOffsets eyes{};       // where the player has moved the view in each cab
 };
 
 constexpr int kLeastResolution = 40;  // percent
@@ -71,6 +72,8 @@ constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kDominantEye = "dominant_eye";
 constexpr std::string_view kRight = "right";
 constexpr std::string_view kLeft = "left";
+constexpr std::string_view kLanguage = "language";
+constexpr std::string_view kAuto = "auto";  // the language: Windows' own
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
 
@@ -105,6 +108,19 @@ inline std::string modKeysText(const ModKeys &keys) {
                 std::string(keyName(keys.of(static_cast<KeyAction>(i)))) + "\n";
     }
     return text;
+}
+
+// A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
+inline void readLanguage(std::string_view value, std::string &setting) {
+    constexpr std::size_t kLongest = 16;  // longer than any language's code
+    const bool isCode = !value.empty() && value.size() <= kLongest && std::ranges::all_of(value, [](char letter) {
+        return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') || letter == '-';
+    });
+    if (value == kAuto) {
+        setting.clear();
+    } else if (isCode) {
+        setting = value;
+    }
 }
 
 // A letter or a digit: their codes are those of their keys in Windows.
@@ -163,6 +179,8 @@ inline Settings parseSettings(const std::string &text) {
         } else if (name == settings_text::kDominantEye &&
                    (value == settings_text::kRight || value == settings_text::kLeft)) {
             settings.rightEyeDominant = value == settings_text::kRight;
+        } else if (name == settings_text::kLanguage) {
+            settings_text::readLanguage(value, settings.language);
         } else {
             settings_text::readModKey(name, value, settings.keys);
         }
@@ -187,6 +205,8 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
+           text(settings_text::kLanguage,
+                settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
            settings_text::modKeysText(settings.keys) + settings.eyes.text();
 }
 

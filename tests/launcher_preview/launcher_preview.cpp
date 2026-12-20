@@ -67,14 +67,18 @@ bool savePreviews() {
                              .problem = {},
                              .gameRunning = false,
                              .choosingKey = {},
-                             .update = {}};
+                             .update = {},
+                             .texts = dtvr::launcher::englishTexts(),
+                             .languages = {{.code = "en", .name = "English"}}};
     const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = true, .vrRuntime = {}},
                                 .settings = {.levelHorizon = true, .seatTravel = false},
                                 .version = "1.2.3",
-                                .problem = "could not start dirttown.exe (Windows error 5)",
+                                .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
                                 .gameRunning = false,
                                 .choosingKey = {},
-                                .update = {}};
+                                .update = {},
+                                .texts = dtvr::launcher::englishTexts(),
+                                .languages = {}};
     LauncherView keys = ready;
     keys.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::key::kF5);  // the same key twice, to show it
     keys.gameRunning = true;

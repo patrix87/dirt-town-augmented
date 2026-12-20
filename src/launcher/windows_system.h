@@ -21,6 +21,9 @@ std::vector<std::string> graphicsCards();
 // Where the game keeps its saves and options, %APPDATA%\Dirt Town; empty when Windows does not say.
 std::filesystem::path gameDataFolder();
 
+// The language Windows shows its menus in, such as "fr-CA"; empty when Windows does not say.
+std::string windowsLanguage();
+
 // The player's own folder, such as C:\Users\<name>; empty when Windows does not say.
 std::filesystem::path personalFolder();
 

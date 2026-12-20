@@ -26,6 +26,14 @@ endif()
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
      CONTENT "// dtvr_version.h - the version the launcher and the log show, written by CMake.\n#pragma once\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n")
 
+# The launcher's English, lang/en.txt, built in so that every text has words even without the file. Read again when
+# it changes. One raw string: MSVC takes up to 16 KB in one.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lang/en.txt")
+file(READ "${CMAKE_SOURCE_DIR}/lang/en.txt" DTVR_ENGLISH)
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_english.h"
+     CONTENT "// dtvr_english.h - lang/en.txt, written by CMake.\n#pragma once\n#include <string_view>\nconstexpr std::string_view kEnglishTexts = R\"dtvr_text(@DTVR_ENGLISH@)dtvr_text\";\n"
+     @ONLY)
+
 option(DTVR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(DTVR_BUILD_TESTS "Build the unit tests" ON)
 
@@ -57,6 +65,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"
     "${SRC}/common/text_file.h"
+    "${SRC}/common/texts.h"
     "${SRC}/common/utf8.h")
 target_include_directories(dtvr_common INTERFACE "${SRC}")
 
@@ -121,7 +130,9 @@ add_library(dtvr_launcher_core STATIC
     "${SRC}/launcher/game_options.h"
     "${SRC}/launcher/game_options.cpp"
     "${SRC}/launcher/release_check.h"
-    "${SRC}/launcher/release_check.cpp")
+    "${SRC}/launcher/release_check.cpp"
+    "${SRC}/launcher/language_files.h"
+    "${SRC}/launcher/language_files.cpp")
 if(WIN32)
     target_sources(dtvr_launcher_core PRIVATE
         "${SRC}/launcher/windows_steam.h"
@@ -133,6 +144,7 @@ if(WIN32)
     target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
+target_include_directories(dtvr_launcher_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
 dtvr_defaults(dtvr_launcher_core)
 
 if(WIN32)
@@ -306,6 +318,10 @@ if(WIN32)
     add_dependencies(dtvr_launcher dtvr_mod)
     add_custom_command(TARGET dtvr_launcher POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher>")
+
+    # The language files beside the mod, at every build: a changed translation needs nothing else rebuilt.
+    add_custom_target(dtvr_languages ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/lang" "$<TARGET_FILE_DIR:dtvr_mod>/lang")
 endif()
 
 # The release layout, the one place it is defined: cmake --install build --config Release --prefix dist/dirt-town-vr
@@ -313,6 +329,7 @@ endif()
 if(WIN32)
     install(FILES "$<TARGET_FILE:dtvr_launcher>" "${SDL3_DLL}" DESTINATION .)
     install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" DESTINATION mod)
+    install(DIRECTORY lang/ DESTINATION mod/lang)
     install(FILES "${sdl3_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
     install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
     install(FILES "${openxr_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME OpenXR-LICENSE.txt)

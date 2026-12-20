@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "common/texts.h"
 #include "launcher/steam_library.h"
 
 namespace dtvr::launcher {
@@ -20,12 +21,12 @@ struct StatusLine {
     std::string text;
 };
 
-std::vector<StatusLine> statusLines(const LauncherStatus &status);
+std::vector<StatusLine> statusLines(const LauncherStatus &status, const Texts &texts);
 
 // Whether every line is ready, so the game can be started.
 bool canStart(const LauncherStatus &status);
 
 // The checklist in one line, once every line is ready: which VR software will show the game.
-std::string readyText(const LauncherStatus &status);
+std::string readyText(const LauncherStatus &status, const Texts &texts);
 
 }  // namespace dtvr::launcher

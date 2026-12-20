@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 #include "common/utf8.h"
+#include "launcher/language_files.h"
 
 namespace dtvr::launcher {
 namespace {
@@ -51,7 +52,7 @@ std::string reportText(const ReportFacts &facts) {
     text +=
         std::format("VR software: {} ({})\n", facts.status.vrRuntime.value_or("none"), orNone(facts.runtimeManifest));
     text += std::format("OpenXR layers: {}\n\n", listed(facts.vrLayers));
-    for (const StatusLine &line : statusLines(facts.status)) {
+    for (const StatusLine &line : statusLines(facts.status, englishTexts())) {  // in English, for whoever helps
         text += std::format("[{}] {}\n", line.ready ? "ok" : "!!", line.text);
     }
     text += "\nLog of the last game:\n" + facts.log.value_or("none: the game was not started with the mod yet\n");

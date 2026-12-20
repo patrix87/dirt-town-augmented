@@ -6,13 +6,16 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <vector>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "common/settings.h"
 #include "common/text_file.h"
+#include "common/texts.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
+#include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
 #include "launcher/launcher_window.h"
 #include "launcher/release_check.h"
@@ -47,7 +50,7 @@ LauncherStatus currentStatus(const std::filesystem::path &modDll) {
 }
 
 // Beside the launcher, then shows the folder. Empty on success, otherwise why there is no report.
-std::string saveReport(const LauncherStatus &status, const std::filesystem::path &modDll) {
+std::string saveReport(const LauncherStatus &status, const std::filesystem::path &modDll, const dtvr::Texts &texts) {
     const std::filesystem::path folder = modDll.parent_path().parent_path();
     const std::filesystem::path file = folder / "DirtTownVR-report.txt";
     const auto manifest = activeRuntimeManifest();
@@ -63,9 +66,22 @@ std::string saveReport(const LauncherStatus &status, const std::filesystem::path
     stream << text;
     stream.close();
     if (!stream) {
-        return "could not write " + dtvr::utf8(file);
+        return texts.of(dtvr::Text::couldNotWrite, {{.name = "file", .value = dtvr::utf8(file)}});
     }
-    return SDL_OpenURL(dtvr::utf8(folder).c_str()) ? std::string() : "the report is " + dtvr::utf8(file);
+    return SDL_OpenURL(dtvr::utf8(folder).c_str())
+               ? std::string()
+               : texts.of(dtvr::Text::reportSaved, {{.name = "file", .value = dtvr::utf8(file)}});
+}
+
+// The words for the player's choice of language, or Windows' own.
+void chooseTexts(LauncherView &view, const std::filesystem::path &languageFolder) {
+    view.languages = languageFiles(languageFolder);
+    std::vector<std::string> codes;
+    codes.reserve(view.languages.size());
+    for (const LanguageFile &file : view.languages) {
+        codes.push_back(file.code);
+    }
+    view.texts = loadTexts(languageFolder, dtvr::chosenLanguage(view.settings.language, windowsLanguage(), codes));
 }
 
 // Starts the game; false when it did not start (view.problem says why).
@@ -76,8 +92,9 @@ bool start(LauncherView &view, const std::filesystem::path &modDll, std::optiona
         return false;
     }
     stopBucketFollowing(gameDataFolder());
-    view.problem = startGame(planStart(view.status.game->folder, modDll), game);
-    return view.problem.empty();
+    const std::string why = startGame(planStart(view.status.game->folder, modDll), game);
+    view.problem = why.empty() ? why : view.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
+    return why.empty();
 }
 
 // Whether a newer release is out, asked at start out of the window's way. Nothing is said when GitHub cannot be
@@ -132,12 +149,14 @@ struct Session {
                 break;
             case LauncherAction::SaveSettings:
                 view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;  // the mod may have written them since
+                chooseTexts(view, modDll.parent_path() / kLanguageFolder);   // the player may have chosen another
                 view.problem = dtvr::saveSettings(settingsFile, view.settings)
                                    ? std::string()
-                                   : "could not write " + dtvr::utf8(settingsFile);
+                                   : view.texts.of(dtvr::Text::couldNotWrite,
+                                                   {{.name = "file", .value = dtvr::utf8(settingsFile)}});
                 break;
             case LauncherAction::SaveReport:
-                view.problem = saveReport(view.status, modDll);
+                view.problem = saveReport(view.status, modDll, view.texts);
                 break;
             case LauncherAction::Start:
                 if (!game && start(view, modDll, game)) {
@@ -167,10 +186,13 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                              .problem = {},
                              .gameRunning = false,
                              .choosingKey = {},
-                             .update = {}},
+                             .update = {},
+                             .texts = {},
+                             .languages = {}},
                     .latest = askLatestRelease(),
                     .game = {},
                     .checked = SDL_GetTicks()};
+    chooseTexts(session.view, modDll.parent_path() / kLanguageFolder);
     LauncherAction action = LauncherAction::None;
     while (window.frame([&] { action = drawLauncher(session.view); })) {
         session.update(window);

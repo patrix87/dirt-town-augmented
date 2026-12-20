@@ -199,8 +199,8 @@ def configure_lint_build():
     at configure time, so a new file would otherwise never be linted here (CI configures from scratch and would)."""
     database = LINT_BUILD / "compile_commands.json"
     sources = {p.resolve() for p in cpp_files() if p.suffix == ".cpp"}
-    generated = LINT_BUILD / "generated/dtvr_version.h"  # written by CMake when it configures
-    if database.exists() and generated.exists():
+    generated = [LINT_BUILD / "generated" / name for name in ("dtvr_version.h", "dtvr_english.h")]  # by CMake
+    if database.exists() and all(p.exists() for p in generated):
         compiled = {pathlib.Path(e["file"]).resolve() for e in json.loads(database.read_text(encoding="utf-8"))}
         if sources <= compiled:
             return database

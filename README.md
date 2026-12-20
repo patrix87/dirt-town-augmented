@@ -16,7 +16,7 @@ If something does not work, press **Save a report** in the launcher. It writes `
 launcher, with the mod's log, your versions of Windows and the game, your graphics card and your VR software. Your user
 folder's name is left out. Read it, then add it to your bug report.
 
-In the headset (the keys are those the mod starts with; the launcher's Keys tab changes them):
+In the headset (the keys are those the mod starts with; the launcher's Keys change them):
 
 - **F5** recenters the view.
 - **F7** switches between first and third person on foot. In first person, getting into a machine takes you to its cab
@@ -44,7 +44,8 @@ The launcher has every setting on one page:
 - **Keys:** every key of the mod. Press one, then the key you want; Escape keeps the old one. A key the game or Steam
   uses, or one used twice, shows in red. **Reset keybinds** puts them all back.
 - **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether the
-  launcher stays open while you play, and comes back when the game closes; a detailed log for problem reports.
+  launcher stays open while you play, and comes back when the game closes; a detailed log for problem reports; the
+  language, Windows' own by default.
 
 When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
 **Open mods folder**, at the bottom, opens the folder with the mod and its log. To update, unzip the new version over
@@ -52,6 +53,10 @@ the old one, which keeps them; to remove the mod, delete its folder. Started fro
 To report a problem, tick the detailed log, play until it happens, then press **Save a report**: the log,
 `DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the mod's searches saw, and
 `DirtTownVR-frames.csv` beside it has the times of every frame.
+
+To translate the launcher, copy `mod/lang/en.txt` to a file named after your language, such as `mod/lang/it.txt`, and
+change the words after each `=`; keep words in braces, such as `{key}`, which the launcher fills in. It shows up in the
+launcher's list of languages at once. Send it to us to have it in the next version.
 
 ## Known issues
 

@@ -157,6 +157,11 @@ each part is built:
   mod's OpenXR loader looks for it, and saves a report for support on request: one text file beside the launcher with
   the versions, the checklist, the VR software and the mod's log, without the player's user folder. Its logic is
   portable and unit tested; the registry, the process start and the window are platform code.
+- **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
+  `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
+  text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
+  of it, such as `fr.txt`; what it lacks stays English. The launcher shows the player's choice, else Windows' own
+  language, else English (`src/launcher/language_files.cpp`). The report for support stays in English.
 
 ## Source map
 
@@ -216,17 +221,19 @@ each part is built:
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
 | `src/common/settings.h` | what the player can choose, and the file it is kept in (unit tested) |
 | `src/common/text_file.h` | reading a whole text file |
+| `src/common/texts.h` | every text the player reads, by name; a language file's words read over them, words in braces filled in, the language chosen (unit tested) |
 | `src/common/utf8.h` | file paths to and from UTF-8 text |
 | `src/launcher/key_values.h`, `src/launcher/key_values.cpp` | parser of Valve's KeyValues format, Steam's file format |
 | `src/launcher/steam_library.h`, `src/launcher/steam_library.cpp` | finding a game in Steam's libraries |
 | `src/launcher/game_start.h`, `src/launcher/game_start.cpp` | how the game is started with the mod: executable, folder, environment |
 | `src/launcher/windows_steam.h`, `src/launcher/windows_steam.cpp` | Windows: Steam's registry keys, starting the game's process |
-| `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version, the graphics cards |
+| `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version and language, the graphics cards |
 | `src/launcher/vr_runtime.h`, `src/launcher/vr_runtime.cpp` | the name of the VR software, from its OpenXR manifest (unit tested) |
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
 | `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title and version, the checklist in one line when ready, every option on one page (view and more on the left, the keys on the right), error text and buttons, with Dear ImGui |
+| `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
 | `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
 | `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the key the player presses to choose one of the mod's keys, from Dear ImGui's keys |

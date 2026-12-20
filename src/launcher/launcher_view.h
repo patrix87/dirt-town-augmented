@@ -4,7 +4,10 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 #include "common/settings.h"
+#include "common/texts.h"
+#include "launcher/language_files.h"
 #include "launcher/launcher_status.h"
 #include "launcher/release_check.h"
 
@@ -22,6 +25,8 @@ struct LauncherView {
     bool gameRunning = false;              // started from here, with the launcher kept open
     std::optional<KeyAction> choosingKey;  // the key the player is choosing in the Keys tab
     std::optional<Release> update;         // a newer release, when one is out
+    Texts texts;                           // in the player's language
+    std::vector<LanguageFile> languages;   // to choose from
 };
 
 // Sets the font and the colours, once, for this display scale (1 = 100 %).

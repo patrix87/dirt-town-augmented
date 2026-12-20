@@ -1,16 +1,19 @@
 // launcher_test.cpp - the launcher's logic: Steam's file format, finding the game, planning its start.
 #include "test.h"
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 #include "common/text_file.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
 #include "launcher/key_values.h"
+#include "launcher/language_files.h"
 #include "launcher/launcher_status.h"
 #include "launcher/release_check.h"
 #include "launcher/report.h"
@@ -120,7 +123,8 @@ TEST(game_start_names_the_mod_and_the_steam_app) {
 TEST(launcher_starts_only_when_everything_is_ready) {
     const dtvr::launcher::LauncherStatus ready = readyStatus();
     CHECK(dtvr::launcher::canStart(ready));
-    CHECK(dtvr::launcher::readyText(ready) == "Ready to play in VR with SteamVR");
+    const dtvr::Texts english = dtvr::launcher::englishTexts();
+    CHECK(dtvr::launcher::readyText(ready, english) == "Ready to play in VR with SteamVR");
     auto noGame = ready;
     noGame.game.reset();
     auto noSteam = ready;
@@ -131,9 +135,47 @@ TEST(launcher_starts_only_when_everything_is_ready) {
     noRuntime.vrRuntime.reset();
     for (const auto &status : {noGame, noSteam, noMod, noRuntime}) {
         CHECK(!dtvr::launcher::canStart(status));
-        const auto lines = dtvr::launcher::statusLines(status);
+        const auto lines = dtvr::launcher::statusLines(status, english);
         CHECK(std::ranges::count(lines, false, &dtvr::launcher::StatusLine::ready) == 1);
     }
+}
+
+// lang/en.txt gives every text its words, once, and names no text that does not exist.
+TEST(english_has_every_text) {
+    const dtvr::Texts english = dtvr::launcher::englishTexts();
+    for (std::size_t i = 0; i < dtvr::kTexts; i++) {
+        CHECK(!english.of(static_cast<dtvr::Text>(i)).empty());
+    }
+    dtvr::Texts counted;
+    CHECK(counted.read(dtvr::launcher::englishFile()) == dtvr::kTexts);
+}
+
+TEST(translation_over_english) {
+    const fs::path folder = fs::temp_directory_path() / "dtvr_languages";
+    fs::create_directories(folder);
+    std::ofstream(folder / "fr.txt", std::ios::binary)
+        << "\xEF\xBB\xBF# notes\nlanguage_name = Français\nstart_game = Lancer Dirt Town\nnot_a_text = x\n";
+    const dtvr::Texts french = dtvr::launcher::loadTexts(folder, "fr");
+    CHECK(french.of(dtvr::Text::startGame) == "Lancer Dirt Town");
+    CHECK(french.of(dtvr::Text::openModsFolder) == "Open mods folder");  // missing: English
+    const auto files = dtvr::launcher::languageFiles(folder);
+    CHECK(files.size() == 2 && files[0].code == "en" && files[1].name == "Français");
+    CHECK(dtvr::launcher::loadTexts(folder, "de").of(dtvr::Text::startGame) == "Start Dirt Town");
+    fs::remove_all(folder);
+}
+
+TEST(language_chosen_by_player_then_windows) {
+    const std::vector<std::string> available{"en", "fr", "de"};
+    CHECK(dtvr::chosenLanguage("de", "fr-CA", available) == "de");
+    CHECK(dtvr::chosenLanguage("", "fr-CA", available) == "fr");
+    CHECK(dtvr::chosenLanguage("it", "ja-JP", available) == "en");
+    CHECK(dtvr::chosenLanguage("", "", available) == "en");
+}
+
+TEST(texts_filled_in) {
+    CHECK(dtvr::filled("{key}: also {action}", {{.name = "key", .value = "F5"}, {.name = "action", .value = "X"}}) ==
+          "F5: also X");
+    CHECK(dtvr::filled("{unknown} and {", {{.name = "key", .value = "F5"}}) == "{unknown} and {");
 }
 
 TEST(newer_release_read_from_github) {

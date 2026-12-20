@@ -124,7 +124,9 @@ it, drawn last (right by default), [x] "Update available" beside the version whe
 GitHub's public API at start, out of the window's way; never for a local build), opening its page, [x] the mod's folder
 from the launcher, [x] the launcher on one page, its wording the product owner's, larger buttons, "Open mods folder" and
 "Reset keybinds" as plain buttons, [x] an icon: our goggles, in the exe and in the window (none of the game's art
-shipped), [x] local builds show the last release and the commits since ("0.2.0+28, local build"), [ ] headset test.
+shipped), [x] local builds show the last release and the commits since ("0.2.0+28, local build"), [x] the launcher's
+text in one file per language (`lang/en.txt` the English, built in as the fallback), chosen in the launcher or Windows'
+own, [ ] French and German, [ ] headset test.
 
 ## Product Backlog
 
