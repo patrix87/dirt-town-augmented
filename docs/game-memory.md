@@ -70,6 +70,10 @@ Not read yet. Each one would replace a guess the mod makes now; in order of valu
   known now (above); its place and the seat are probably at fixed offsets in it.
 - **The driver's eyes.** The eye height in each machine is measured from the game's camera at the first boarding
   (`src/stereo/seat_view.cpp`); the game must keep it in the machine's data.
+- **Changing the view without a key.** Once the mode is found, the mod can write it, or call the function the C key
+  calls, instead of pressing C for the player; a rebound key would then not matter.
+- **The driver's eyes, from a setting.** The game reads a setting `figure.sit_eye`; it may be the eye height above the
+  seat that the mod measures now. The setting readers the mod already hooks can tell its value.
 - **In play or in a menu.** dirttown-vr-mod reads Dear ImGui's `WantCaptureMouse` and `WantCaptureKeyboard`, and the
   pause menu's flag in the play screen's code. The mod guesses from SDL's cursor now (`StereoView::inPlay`).
 

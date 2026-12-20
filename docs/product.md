@@ -283,6 +283,12 @@ with waits between steps.
    game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's
    earlier answer, a view that tilts only when the player does, did not help and is gone.
 
+8. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
+   rider's seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
+
+Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
+owner, 2026-12-19).
+
 Watched, not planned: the game once started behind the launcher for the tester, and not the second time.
 
 ### Quality
