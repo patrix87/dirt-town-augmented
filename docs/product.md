@@ -128,7 +128,9 @@ folder (product owner, 2026-12-20), [x] an icon: our goggles, in the exe and in 
 shipped), [x] local builds show the last release and the commits since ("0.2.0+28, local build"), [x] the launcher's
 text in one file per language (`lang/en.txt` the English, built in as the fallback), chosen in the launcher or Windows'
 own, [ ] French and German, [x] key combos (Ctrl, Shift, Alt) and gamepad buttons for every action, one or one held and
-another pressed, none by default (product owner, 2026-12-20; VR controllers later, kept in mind), [ ] headset test.
+another pressed, none by default (product owner, 2026-12-20; VR controllers later, kept in mind), [x] the fake
+game and the smoke test on their own copies of the mod, so they keep the log of the last game for a report, [ ]
+headset test.
 
 ## Product Backlog
 

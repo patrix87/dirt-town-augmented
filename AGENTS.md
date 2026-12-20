@@ -75,6 +75,8 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 headset.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
+The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of
+the product owner's last game in `build/Release/mod`.
 
 CI cannot run the game or a headset. When a change touches what players see or feel, say plainly that it was not tested
 in a headset, list what the product owner should test, and never claim behaviour is unchanged on the strength of a
