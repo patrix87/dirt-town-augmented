@@ -13,6 +13,7 @@
 #include "mod/real_sdl.h"
 #include "mod/sdl_hooks.h"
 #include "mod/sdl_table.h"
+#include "dtvr_version.h"  // DTVR_VERSION_TEXT, written by CMake
 
 namespace {
 

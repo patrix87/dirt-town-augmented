@@ -52,15 +52,15 @@ struct KeyActionInfo {
 };
 
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
-    {.setting = "key_recenter", .title = "Recenter (hold in a cab: eyes back)", .defaultKey = key::kF5},
-    {.setting = "key_horizon", .title = "Level horizon on or off", .defaultKey = key::kF6},
-    {.setting = "key_first_person", .title = "First person on foot on or off", .defaultKey = key::kF7},
-    {.setting = "key_eyes_ahead", .title = "Eyes ahead", .defaultKey = key::kHome},
-    {.setting = "key_eyes_back", .title = "Eyes back", .defaultKey = key::kEnd},
-    {.setting = "key_eyes_left", .title = "Eyes left", .defaultKey = key::kDelete},
-    {.setting = "key_eyes_right", .title = "Eyes right", .defaultKey = key::kPageDown},
-    {.setting = "key_eyes_up", .title = "Eyes up", .defaultKey = key::kPageUp},
-    {.setting = "key_eyes_down", .title = "Eyes down", .defaultKey = key::kInsert},
+    {.setting = "key_recenter", .title = "Recenter (Hold to reset head offset)", .defaultKey = key::kF5},
+    {.setting = "key_horizon", .title = "Horizon Lock Toggle", .defaultKey = key::kF6},
+    {.setting = "key_first_person", .title = "First Person Toggle", .defaultKey = key::kF7},
+    {.setting = "key_eyes_ahead", .title = "Offset head forward", .defaultKey = key::kHome},
+    {.setting = "key_eyes_back", .title = "Offset head back", .defaultKey = key::kEnd},
+    {.setting = "key_eyes_left", .title = "Offset head left", .defaultKey = key::kDelete},
+    {.setting = "key_eyes_right", .title = "Offset head right", .defaultKey = key::kPageDown},
+    {.setting = "key_eyes_up", .title = "Offset head up", .defaultKey = key::kPageUp},
+    {.setting = "key_eyes_down", .title = "Offset head down", .defaultKey = key::kInsert},
 }};
 
 constexpr const KeyActionInfo &infoOf(KeyAction action) {

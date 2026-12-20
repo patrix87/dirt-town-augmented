@@ -15,6 +15,10 @@ constexpr float kTextSize = 18.0f;
 constexpr float kTitleSize = 34.0f;
 constexpr float kPadding = 24.0f;
 constexpr float kRounding = 6.0f;
+constexpr float kFramePadding = 10.0f;     // to the sides of a box's or a button's text
+constexpr float kFramePaddingHigh = 3.0f;  // above and below it
+constexpr float kRowGap = 5.0f;            // between rows
+constexpr float kTallPadding = 8.0f;       // above and below the text of the buttons at the bottom
 constexpr float kButtonHeight = 56.0f;
 constexpr float kDotRadius = 5.0f;
 constexpr float kDotColumn = 20.0f;  // from the left of the dot to its text
@@ -22,6 +26,8 @@ constexpr float kDotColumn = 20.0f;  // from the left of the dot to its text
 // Dark earth with the yellow of the machines.
 constexpr ImVec4 kBackground{0.11f, 0.10f, 0.09f, 1.0f};
 constexpr ImVec4 kRaised{0.18f, 0.17f, 0.15f, 1.0f};
+constexpr ImVec4 kButton{0.27f, 0.25f, 0.22f, 1.0f};  // the plain buttons, lighter than the boxes
+constexpr ImVec4 kButtonHovered{0.36f, 0.33f, 0.29f, 1.0f};
 constexpr ImVec4 kText{0.93f, 0.91f, 0.87f, 1.0f};
 constexpr ImVec4 kFaintText{0.60f, 0.57f, 0.52f, 1.0f};
 constexpr ImVec4 kYellow{0.95f, 0.70f, 0.13f, 1.0f};
@@ -85,7 +91,7 @@ bool drawTitle(const LauncherView &view) {
     return drawLink(label.c_str(), kYellow);
 }
 
-constexpr float kSliderShare = 0.6f;  // of the window's width; its name is beside it
+constexpr float kLabelShare = 0.62f;  // of a column's width: a key's name or a slider beside it
 
 std::string keyOf(const Settings &settings, KeyAction action) {
     return std::string(keyName(settings.keys.of(action)));
@@ -93,17 +99,16 @@ std::string keyOf(const Settings &settings, KeyAction action) {
 
 // Whether the player changed one.
 bool drawViewOptions(Settings &settings) {
-    const std::string firstPerson = "First person, also on foot (" + keyOf(settings, KeyAction::firstPerson) + ")";
+    const std::string firstPerson = "First Person View (" + keyOf(settings, KeyAction::firstPerson) + ")";
     bool changed = ImGui::Checkbox(firstPerson.c_str(), &settings.firstPerson);
     ImGui::BeginDisabled(!settings.firstPerson);
-    changed =
-        ImGui::Checkbox("On foot, the mouse and the stick also look up and down", &settings.lookUpOnFoot) || changed;
+    changed = ImGui::Checkbox("Allow vertical camera movement on foot", &settings.lookUpOnFoot) || changed;
     ImGui::EndDisabled();
-    const std::string horizon = "Level horizon: the view does not lean (" + keyOf(settings, KeyAction::horizon) + ")";
+    const std::string horizon = "Horizon Lock (" + keyOf(settings, KeyAction::horizon) + ")";
     changed = ImGui::Checkbox(horizon.c_str(), &settings.levelHorizon) || changed;
-    changed = ImGui::Checkbox("In a cab, the mouse and the gamepad turn the view", &settings.mouseLook) || changed;
+    changed = ImGui::Checkbox("Mouse and gamepad look around in the cab", &settings.mouseLook) || changed;
     changed = ImGui::Checkbox("Hide the driver in the cab", &settings.hideDriver) || changed;
-    changed = ImGui::Checkbox("The driver's seat bounces", &settings.seatTravel) || changed;
+    changed = ImGui::Checkbox("Driver's seat bounces", &settings.seatTravel) || changed;
     return changed;
 }
 
@@ -127,16 +132,17 @@ bool drawKeyRow(LauncherView &view, KeyAction action) {
     const bool choosing = view.choosingKey == action;
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(std::string(infoOf(action).title).c_str());
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x * kSliderShare);
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x * kLabelShare);
     const std::string label = (choosing ? std::string("Press a key...") : keyOf(view.settings, action)) + "##" +
                               std::string(infoOf(action).setting);
     const bool clashes = !clashOf(view.settings, action).empty();
-    ImGui::PushStyleColor(ImGuiCol_Button, choosing ? kYellow : kRaised);
+    ImGui::PushStyleColor(ImGuiCol_Button, choosing ? kYellow : kButton);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, choosing ? kYellowHovered : kButtonHovered);
     ImGui::PushStyleColor(ImGuiCol_Text, choosing ? kBackground : (clashes ? kRed : kText));
     if (ImGui::Button(label.c_str(), {-1.0f, 0.0f})) {
         view.choosingKey = choosing ? std::nullopt : std::optional(action);
     }
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(3);
     if (!choosing) {
         return false;
     }
@@ -163,62 +169,58 @@ bool drawKeys(LauncherView &view) {
         }
     }
     ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Button, kRaised);
+    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
     ImGui::PushStyleColor(ImGuiCol_Text, kText);
-    if (ImGui::Button("The keys as they were")) {
+    if (ImGui::Button("Reset keybinds", {-1.0f, 0.0f})) {
         view.settings.keys = ModKeys{};
         view.choosingKey.reset();
         changed = true;
     }
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(3);
     return changed;
 }
 
 bool drawMoreOptions(Settings &settings) {
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kSliderShare);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kLabelShare);
     bool changed = ImGui::SliderInt("Resolution", &settings.resolution, kLeastResolution, kMostResolution, "%d %%",
                                     ImGuiSliderFlags_AlwaysClamp);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Your dominant eye, which the monitor shows:");
+    ImGui::TextUnformatted("Dominant eye (shown on the monitor):");
     ImGui::SameLine();
     int eye = settings.rightEyeDominant ? 1 : 0;
     changed = ImGui::RadioButton("Left", &eye, 0) || changed;
     ImGui::SameLine();
     changed = ImGui::RadioButton("Right", &eye, 1) || changed;
     settings.rightEyeDominant = eye == 1;
-    changed =
-        ImGui::Checkbox("Keep this window while playing, back when the game closes", &settings.launcherStaysOpen) ||
-        changed;
-    changed = ImGui::Checkbox("A detailed log, for a problem report (costs a little in each frame)", &settings.debug) ||
-              changed;
+    changed = ImGui::Checkbox("Keep this window open while playing", &settings.launcherStaysOpen) || changed;
+    changed = ImGui::Checkbox("Detailed log for problem reports", &settings.debug) || changed;
     return changed;
 }
 
-// The options in tabs: the view, the keys, the rest. Whether the player changed one.
+// A heading over a group of options, in the machines' yellow.
+void drawHeading(const char *text) {
+    ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Text, kYellow);
+    ImGui::SeparatorText(text);
+    ImGui::PopStyleColor();
+}
+
+// Every option on one page: the view and the rest on the left, the keys on the right. Whether the player changed one.
 bool drawOptions(LauncherView &view) {
     bool changed = false;
-    if (!ImGui::BeginTabBar("options")) {
+    if (!ImGui::BeginTable("options", 2)) {
         return false;
     }
-    const auto flags = [&view](OptionsTab tab) {
-        return view.showTab == tab ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
-    };
-    if (ImGui::BeginTabItem("View", nullptr, flags(OptionsTab::view))) {
-        changed = drawViewOptions(view.settings);
-        ImGui::EndTabItem();
-    }
-    if (ImGui::BeginTabItem("Keys", nullptr, flags(OptionsTab::keys))) {
-        changed = drawKeys(view);
-        ImGui::EndTabItem();
-    } else {
-        view.choosingKey.reset();
-    }
-    if (ImGui::BeginTabItem("More", nullptr, flags(OptionsTab::more))) {
-        changed = drawMoreOptions(view.settings);
-        ImGui::EndTabItem();
-    }
-    ImGui::EndTabBar();
-    view.showTab.reset();
+    ImGui::TableNextColumn();
+    drawHeading("View");
+    changed = drawViewOptions(view.settings) || changed;
+    drawHeading("More");
+    changed = drawMoreOptions(view.settings) || changed;
+    ImGui::TableNextColumn();
+    drawHeading("Keys");
+    changed = drawKeys(view) || changed;
+    ImGui::EndTable();
     return changed;
 }
 
@@ -231,18 +233,33 @@ bool drawStartButton(bool enabled, bool running, float height) {
     return pressed;
 }
 
-// At the bottom of the window, over its whole width, the one for the report below the one to start.
+float smallButtonHeight() {
+    return ImGui::GetFontSize() + scaled(kTallPadding) * 2.0f;
+}
+
+// A plain button, half the width it is given.
+bool drawSmallButton(const char *label, float width) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x, scaled(kTallPadding)});
+    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
+    ImGui::PushStyleColor(ImGuiCol_Text, kText);
+    const bool pressed = ImGui::Button(label, {width, 0.0f});
+    ImGui::PopStyleColor(3);
+    ImGui::PopStyleVar();
+    return pressed;
+}
+
+// At the bottom of the window, over its whole width: the one to start, and under it the report and the mod's folder.
 LauncherAction drawButtons(bool canStartGame, bool running) {
     const ImGuiStyle &style = ImGui::GetStyle();
     const float height = scaled(kButtonHeight);
-    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - ImGui::GetFrameHeight() -
-                         style.ItemSpacing.y - height);
+    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - smallButtonHeight() - style.ItemSpacing.y -
+                         height);
     const bool start = drawStartButton(canStartGame, running, height);
-    const bool report = drawLink("Something wrong? Save a report", kFaintText);
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize("The mod's folder").x -
-                    ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetCursorPosX() -
-                    ImGui::GetStyle().WindowPadding.x);
-    const bool folder = drawLink("The mod's folder", kFaintText);
+    const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+    const bool report = drawSmallButton("Something wrong? Save a report", half);
+    ImGui::SameLine();
+    const bool folder = drawSmallButton("Open mods folder", half);
     if (start) {
         return LauncherAction::Start;
     }
@@ -258,6 +275,8 @@ void applyStyle(float displayScale) {
     ImGuiStyle &style = ImGui::GetStyle();
     style.WindowPadding = {kPadding, kPadding};
     style.FrameRounding = kRounding;
+    style.FramePadding = {kFramePadding, kFramePaddingHigh};  // larger boxes and buttons
+    style.ItemSpacing = {kFramePadding, kRowGap};
     style.WindowBorderSize = 0.0f;
     style.ScaleAllSizes(displayScale);
     style.FontSizeBase = kTextSize;
@@ -274,12 +293,6 @@ void applyStyle(float displayScale) {
     style.Colors[ImGuiCol_Button] = kYellow;
     style.Colors[ImGuiCol_ButtonHovered] = kYellowHovered;
     style.Colors[ImGuiCol_ButtonActive] = kYellowPressed;
-    style.Colors[ImGuiCol_Tab] = kBackground;
-    style.Colors[ImGuiCol_TabHovered] = kRaised;
-    style.Colors[ImGuiCol_TabSelected] = kRaised;
-    style.Colors[ImGuiCol_TabSelectedOverline] = kYellow;
-    style.Colors[ImGuiCol_TabDimmed] = kBackground;
-    style.Colors[ImGuiCol_TabDimmedSelected] = kRaised;
     style.Colors[ImGuiCol_Separator] = kRaised;
     style.Colors[ImGuiCol_Border] = kRaised;
 
@@ -307,8 +320,15 @@ LauncherAction drawLauncher(LauncherView &view) {
         ImGui::TextWrapped("%s", view.problem.c_str());
         ImGui::PopStyleColor();
     }
-    ImGui::Dummy({0.0f, scaled(kPadding * 0.5f)});
-    const bool changed = drawOptions(view);
+    // The options between the checklist and the buttons, scrolling only if the window is too small for them.
+    const ImGuiStyle &style = ImGui::GetStyle();
+    const float buttons = scaled(kButtonHeight) + smallButtonHeight() + style.ItemSpacing.y * 2.0f;
+    const float room = ImGui::GetWindowHeight() - style.WindowPadding.y - buttons - ImGui::GetCursorPosY();
+    bool changed = false;
+    if (ImGui::BeginChild("options", {0.0f, room})) {
+        changed = drawOptions(view);
+    }
+    ImGui::EndChild();
     const LauncherAction action = drawButtons(canStart(view.status), view.gameRunning);
     ImGui::End();
     if (openUpdate) {

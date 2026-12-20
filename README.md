@@ -37,18 +37,17 @@ In the headset (the keys are those the mod starts with; the launcher's Keys tab 
 - The view does not follow the bucket: the launcher switches off the game's options for it ("Cab follows the bucket"
   and "Chase follows the bucket") each time it starts the game.
 
-The launcher has the settings, in three tabs:
+The launcher has every setting on one page:
 
-- **View:** first person, also on foot; on foot, whether the mouse and the stick also look up and down; the level
-  horizon; whether the mouse and the gamepad turn the view in a cab; whether the driver is hidden in the cab; whether
-  the driver's seat bounces.
+- **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; horizon
+  lock; the mouse and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
 - **Keys:** every key of the mod. Press one, then the key you want; Escape keeps the old one. A key the game or Steam
-  uses, or one used twice, shows in red.
+  uses, or one used twice, shows in red. **Reset keybinds** puts them all back.
 - **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether the
-  launcher stays open while you play, and comes back when the game closes; a detailed log for a problem report.
+  launcher stays open while you play, and comes back when the game closes; a detailed log for problem reports.
 
 When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
-**The mod's folder**, at the bottom, opens the folder with the mod and its log. To update, unzip the new version over
+**Open mods folder**, at the bottom, opens the folder with the mod and its log. To update, unzip the new version over
 the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game runs without the mod.
 To report a problem, tick the detailed log, play until it happens, then press **Save a report**: the log,
 `DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the mod's searches saw, and

@@ -7,6 +7,25 @@ cmake_minimum_required(VERSION 3.25)
 set(DTVR_VERSION "0.0.0" CACHE STRING "Release version (X.Y.Z), set by the release workflow")
 project(DirtTownVR VERSION ${DTVR_VERSION} LANGUAGES CXX)
 
+# What the launcher and the log say the version is. A local build is 0.0.0, so it says where it comes from: the last
+# release and the commits since, as "0.2.0+25, local build". Read when CMake configures.
+set(DTVR_VERSION_SHOWN "${PROJECT_VERSION}")
+if(DTVR_VERSION STREQUAL "0.0.0")
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" describe --tags --long --match "v*"
+                        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE DTVR_DESCRIBED
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        if(DTVR_DESCRIBED MATCHES "^v([0-9]+\\.[0-9]+\\.[0-9]+)-([0-9]+)-g")
+            set(DTVR_VERSION_SHOWN "${CMAKE_MATCH_1}+${CMAKE_MATCH_2}, local build")
+        endif()
+    endif()
+endif()
+# In a header, not a compiler definition: the assembler is given the definitions too, and its command line cannot take
+# spaces in one.
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
+     CONTENT "// dtvr_version.h - the version the launcher and the log show, written by CMake.\n#pragma once\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n")
+
 option(DTVR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(DTVR_BUILD_TESTS "Build the unit tests" ON)
 
@@ -110,8 +129,10 @@ if(WIN32)
         "${SRC}/launcher/windows_system.h"
         "${SRC}/launcher/windows_system.cpp"
         "${SRC}/launcher/windows_web.h"
-        "${SRC}/launcher/windows_web.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp)
+        "${SRC}/launcher/windows_web.cpp"
+        "${SRC}/launcher/windows_icon.h"
+        "${SRC}/launcher/windows_icon.cpp")
+    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp shell32 gdi32)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 dtvr_defaults(dtvr_launcher_core)
@@ -254,7 +275,7 @@ if(WIN32)
     set_target_properties(dtvr_mod PROPERTIES
         OUTPUT_NAME "DirtTownVR"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/mod")
-    target_compile_definitions(dtvr_mod PRIVATE DTVR_VERSION_TEXT="${PROJECT_VERSION}")
+    target_include_directories(dtvr_mod PRIVATE "${CMAKE_BINARY_DIR}/generated")
     # SDL's headers only: the mod calls SDL through the game's table and the real SDL it loads, never links it.
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
@@ -276,11 +297,12 @@ if(WIN32)
     add_executable(dtvr_launcher WIN32
         "${SRC}/launcher/main.cpp"
         "${SRC}/launcher/launcher_window.h"
-        "${SRC}/launcher/launcher_window.cpp")
+        "${SRC}/launcher/launcher_window.cpp"
+        "${SRC}/launcher/launcher.rc")
     set_target_properties(dtvr_launcher PROPERTIES
         OUTPUT_NAME "Dirt Town VR"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
-    target_compile_definitions(dtvr_launcher PRIVATE DTVR_VERSION_TEXT="${PROJECT_VERSION}")
+    target_include_directories(dtvr_launcher PRIVATE "${CMAKE_BINARY_DIR}/generated")
     target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view)
     dtvr_defaults(dtvr_launcher)
     add_dependencies(dtvr_launcher dtvr_mod)
