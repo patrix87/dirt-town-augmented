@@ -34,6 +34,37 @@ TEST(settings_survive_their_file) {
     CHECK(read.debug == !dtvr::kDebugBuild);
 }
 
+TEST(keys_have_names_both_ways) {
+    for (int code = 0; code < 256; code++) {
+        const std::string_view name = dtvr::keyName(code);
+        CHECK(name.empty() || dtvr::keyCode(name) == code);
+    }
+    CHECK(dtvr::keyName(dtvr::key::kF5) == "F5");
+    CHECK(dtvr::keyName(dtvr::key::kPageDown) == "PageDown");
+    CHECK(dtvr::keyName(dtvr::key::kLetterA) == "A");
+    CHECK(dtvr::keyName(dtvr::key::kDigit0) == "0");
+    CHECK(dtvr::keyName(dtvr::key::kKeypad0) == "Keypad0");
+    CHECK(!dtvr::keyCode("Escape"));  // the game's menu
+    CHECK(!dtvr::keyCode(""));
+    CHECK(dtvr::gameUses(dtvr::key::kF1) && !dtvr::gameUses(dtvr::key::kF5));
+}
+
+TEST(mod_keys_and_new_options_survive_their_file) {
+    dtvr::Settings changed;
+    changed.keys.set(dtvr::KeyAction::recenter, dtvr::key::kHome);
+    changed.keys.set(dtvr::KeyAction::eyesUp, dtvr::key::kLetterA);
+    changed.lookUpOnFoot = true;
+    changed.launcherStaysOpen = true;
+    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
+    CHECK(read.keys.of(dtvr::KeyAction::recenter) == dtvr::key::kHome);
+    CHECK(read.keys.of(dtvr::KeyAction::eyesUp) == dtvr::key::kLetterA);
+    CHECK(read.keys.of(dtvr::KeyAction::horizon) == dtvr::key::kF6);  // unchanged
+    CHECK(read.lookUpOnFoot && read.launcherStaysOpen);
+    // An unknown name keeps the key it had; a file of an older version has none and keeps the defaults.
+    CHECK(dtvr::parseSettings("key_horizon = Escape").keys.of(dtvr::KeyAction::horizon) == dtvr::key::kF6);
+    CHECK(dtvr::parseSettings("").keys.of(dtvr::KeyAction::firstPerson) == dtvr::key::kF7);
+}
+
 TEST(resolution_is_a_share_of_the_pixels) {
     constexpr std::uint32_t kSide = 2468;
     CHECK(dtvr::sideAt(100, kSide) == kSide);

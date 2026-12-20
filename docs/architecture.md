@@ -208,6 +208,7 @@ each part is built:
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/eye_offsets.h` | how far the player has moved the view in each machine's cab (unit tested) |
+| `src/common/keys.h` | the mod's keys: what each does, its key, and the keys' names in the settings file (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, summed up for the log (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |

@@ -7,10 +7,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include "common/eye_offsets.h"
+#include "common/keys.h"
 #include "common/text_file.h"
 
 namespace dtvr {
@@ -34,7 +36,10 @@ struct Settings {
     // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
     // finding out why, not for playing. On in debug builds.
     bool debug = kDebugBuild;
-    EyeOffsets eyes{};  // where the player has moved the view in each cab
+    bool lookUpOnFoot = false;       // the mouse and the stick also tilt the view up and down in first person on foot
+    bool launcherStaysOpen = false;  // the launcher waits while the game runs, and comes back when it closes
+    ModKeys keys{};                  // the mod's keys
+    EyeOffsets eyes{};               // where the player has moved the view in each cab
 };
 
 constexpr int kLeastResolution = 40;  // percent
@@ -58,6 +63,8 @@ constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
+constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
+constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
 
@@ -72,6 +79,26 @@ inline void readSwitch(std::string_view value, bool &setting) {
     if (value == kOn || value == kOff) {
         setting = value == kOn;
     }
+}
+
+// One of the mod's keys, by its name; a name the mod does not know keeps the key it had.
+inline void readModKey(std::string_view name, std::string_view value, ModKeys &keys) {
+    for (std::size_t i = 0; i < kKeyActions; i++) {
+        if (kKeyActionInfo.at(i).setting == name) {
+            if (const std::optional<int> code = keyCode(value)) {
+                keys.set(static_cast<KeyAction>(i), *code);
+            }
+        }
+    }
+}
+
+inline std::string modKeysText(const ModKeys &keys) {
+    std::string text;
+    for (std::size_t i = 0; i < kKeyActions; i++) {
+        text += std::string(kKeyActionInfo.at(i).setting) + " = " +
+                std::string(keyName(keys.of(static_cast<KeyAction>(i)))) + "\n";
+    }
+    return text;
 }
 
 // A letter or a digit: their codes are those of their keys in Windows.
@@ -123,6 +150,12 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
             settings_text::readSwitch(value, settings.debug);
+        } else if (name == settings_text::kLookUpOnFoot) {
+            settings_text::readSwitch(value, settings.lookUpOnFoot);
+        } else if (name == settings_text::kLauncherStaysOpen) {
+            settings_text::readSwitch(value, settings.launcherStaysOpen);
+        } else {
+            settings_text::readModKey(name, value, settings.keys);
         }
     }
     return settings;
@@ -141,7 +174,9 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kFirstPerson, settings.firstPerson) +
            text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
-           line(settings_text::kDebug, settings.debug) + settings.eyes.text();
+           line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
+           line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
+           settings_text::modKeysText(settings.keys) + settings.eyes.text();
 }
 
 // The defaults when there is no file yet.

@@ -30,6 +30,7 @@ endfunction()
 add_library(dtvr_common INTERFACE
     "${SRC}/common/eye_view.h"
     "${SRC}/common/eye_offsets.h"
+    "${SRC}/common/keys.h"
     "${SRC}/common/frame_times.h"
     "${SRC}/common/geometry.h"
     "${SRC}/common/log_line.h"
