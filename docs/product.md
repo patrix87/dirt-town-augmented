@@ -204,7 +204,9 @@ from the player's machine, [x] headset test: the view read in nine machines, 7 m
 cab view it remembers from the first frame, and the mod's press then threw the player out of it, [x] C pressed at once
 on the game's chase view, never on its cab view, [x] the eye keys do nothing in third person, [x] the game's record of
 its view found by watching its writes (world +0x34a00), and set by hand in the game: the cab view at once, [x] the mod
-sets that record instead of pressing C, so a rebound key does not matter, [ ] headset test.
+sets that record instead of pressing C, so a rebound key does not matter, [x] headset test: the cab view set six times,
+shown 5 to 7 ms later, no key pressed; the remembered cab view kept; in the hauler the seat came 0.26 s late, [x] the
+seat asked each frame once the cab view is shown, [ ] headset test.
 
 ## Product Backlog
 

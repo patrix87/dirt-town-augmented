@@ -456,8 +456,11 @@ std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderC
         from.fovDegrees = kFovDegrees;
     }
     // Behind a machine there is no driver at the camera, and on foot no walker for long times. In the cab view a frame
-    // without the seat would move the view.
-    if (now < askAgainAt_ && !(role == Role::driver && viewIsFixed_)) {
+    // without the seat would move the view, and in the first frames in a cab the view is not at the seat yet: when the
+    // first ask came before the game's camera was in the cab, the next one came 0.26 s later, with the view on the
+    // game's camera until then (headset test of 2026-12-19, hauler).
+    const bool cabShown = viewIsFixed_ || playerMachine_.cabView().value_or(false);
+    if (now < askAgainAt_ && !(role == Role::driver && cabShown)) {
         return std::nullopt;
     }
     figures_.started(gameCamera_.place, role, gameCamera_, last);
