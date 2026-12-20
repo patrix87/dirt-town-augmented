@@ -149,16 +149,13 @@ still found from what the game draws first.
    turns only to the sides with them, and up and down with the head), and the tools point where the player looks
    (product owner, 2026-12-19). DirtTownVR tried aiming where the player looks and removed it (`docs/upstream.md`):
    read why first.
-5. **The bucket layer by default:** the right stick works the bucket from the start instead of looking around. The game
-   has a button for it (LB, which its options can make a toggle). To look at first: whether the game's own controls page
-   can swap the two layers, as its settings have a name for each (`loader.orbit` with `pad` and `pad_alt`).
-6. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+5. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
    stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The
    game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's
    earlier answer, a view that tilts only when the player does, did not help and is gone.
-7. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
+6. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
    rider's seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
@@ -188,15 +185,6 @@ Not worth it, for performance:
 
 - Shadows once for both eyes: at most 0.3 ms.
 
-Left to the game's developers:
-
-- **A loader's cab view moves with the bucket**, with the game's "Cab follows the bucket" on or off, and also without
-  the mod; an excavator's does not. The option (read at game+0x8efe4f) only decides whether the bucket is added to the
-  view, by `cab.follow_share`, and the mod setting that share to 0 did not help. The cab may tilt on its tyres. The
-  view fixed to the cab (sprint 9) ends this in the headset. The half turn is in the game's code, not a number it reads.
-  In the official mod format it is an option, `face_between`: the example loader without that line would be a loader
-  whose view does not turn, as a separate machine.
-
 Done:
 
 - **Foundation** (sprint 0): repository skeleton, quality gates for all our code, CI on every branch, and continuous
@@ -225,5 +213,10 @@ Done:
   machine; first person at once on getting out. Less work in each frame, what only feeds the log behind `debug = on`,
   one search of the game's code at start, one full-size copy less a frame. Tools and notes to find the game's places
   again after an update (`docs/game-memory.md`). Released as v0.2.0 on 2026-12-19, as `dirt-town-vr-v0.2.0.zip`.
+- **A loader's cab view that turned with the bucket**, with the game's options on or off and also without the mod: the
+  view fixed to the cab (sprint 9) ended it in the headset. The turn is in the game's code (`face_between` in the
+  official mod format).
+- **The right stick on the bucket from the start:** the game's own controls page maps it (`loader.curl` and
+  `loader.lift` on the right stick), so the mod needs nothing.
 
 Later: see "Nice to have" in the scope; the bucket layer by default is in Quality of life.
