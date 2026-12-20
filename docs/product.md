@@ -113,7 +113,8 @@ development team proposes what else should be set there.
 Steps: [x] the mod's keys in the settings, [x] the mod reads them, [x] looking up and down on foot, as an option
 (relative to the game's camera's tilt when the walk began, or at the last recentering), [x] the launcher kept open while
 the game runs, as an option, [x] the launcher's new look: the checklist in one line when ready, the options in tabs
-(View, Keys, More), each key chosen by pressing it, clashes in red, [ ] headset test.
+(View, Keys, More), each key chosen by pressing it, clashes in red, [x] the dominant eye as a setting: the monitor shows
+it, drawn last (right by default), [ ] headset test.
 
 ## Product Backlog
 
@@ -205,26 +206,31 @@ still found from what the game draws first.
 
 ### Quality of life
 
-1. **The launcher stays open**, as an option: now it closes as soon as the game starts, so every game needs it opened
-   again. Wanted: it waits, out of the way, and comes back when the game closes.
-2. **Keys chosen in the launcher** for every key of the mod (recenter, horizon, first person, the six eye keys).
-3. **A countdown before recentering**, as an option, as in Laffer's mod: time to sit back and look ahead after pressing
+1. **A countdown before recentering**, as an option, as in Laffer's mod: time to sit back and look ahead after pressing
    the key.
-4. **A better first person on foot:** the view tilts up and down with the mouse and the stick, as an option (it now
-   turns only to the sides with them, and up and down with the head), and the tools point where the player looks
-   (product owner, 2026-12-19). Aiming is hard now: the game aims from its own camera behind the walker, while the
-   player sees from the walker's eyes. The aim should come from the player's dominant eye (product owner, 2026-12-20):
-   OpenXR has no way to ask for it, so a setting (right by default, as for most players), which can also choose the
-   eye the monitor shows. DirtTownVR tried aiming where the player looks and removed it (`docs/upstream.md`): read why
-   first.
-5. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+2. **A better first person on foot:** the tools point where the player looks (product owner, 2026-12-19); looking up and
+   down with the mouse and the stick is an option since sprint 13. Aiming is hard now: the game aims from its own camera
+   behind the walker, while the player sees from the walker's eyes. The aim should come from the player's dominant eye
+   (product owner, 2026-12-20), which is a setting since sprint 13 (OpenXR cannot tell it; right by default). DirtTownVR
+   tried aiming where the player looks and removed it (`docs/upstream.md`): read why first.
+3. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
    stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The
    game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's
    earlier answer, a view that tilts only when the player does, did not help and is gone.
-6. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
+4. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
    rider's seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
+
+More for the launcher, proposed by the development team (2026-12-20), for the product owner to choose:
+
+- Whether the launcher switches the game's bucket cameras off (now always): some players may like them in third person.
+- The interface panel's size and distance, and the cursor's size.
+- Smoothing edges (Quality, item 1), once it is there: off, the game's FXAA, SMAA.
+- The eye positions kept for each machine: see them, and put one or all back.
+- A notice when a new version is out, with its download (Essential: the launcher updates the mod).
+- A button that opens the mod's folder, with its log.
+- Recentering with a countdown (item 1), once the headset can show it.
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
 owner, 2026-12-19).

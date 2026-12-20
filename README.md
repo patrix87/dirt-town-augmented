@@ -44,8 +44,8 @@ The launcher has the settings, in three tabs:
   the driver's seat bounces.
 - **Keys:** every key of the mod. Press one, then the key you want; Escape keeps the old one. A key the game or Steam
   uses, or one used twice, shows in red.
-- **More:** the resolution; whether the launcher stays open while you play, and comes back when the game closes; a
-  detailed log for a problem report.
+- **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether the
+  launcher stays open while you play, and comes back when the game closes; a detailed log for a problem report.
 
 To update, unzip the new version over the old one, which keeps them; to remove the mod, delete its folder. Started from
 Steam, the game runs without the mod. To report a problem, tick the detailed log, play until it happens, then press

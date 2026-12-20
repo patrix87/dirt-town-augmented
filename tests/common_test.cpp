@@ -55,11 +55,13 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.keys.set(dtvr::KeyAction::eyesUp, dtvr::key::kLetterA);
     changed.lookUpOnFoot = true;
     changed.launcherStaysOpen = true;
+    changed.rightEyeDominant = false;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
     CHECK(read.keys.of(dtvr::KeyAction::recenter) == dtvr::key::kHome);
     CHECK(read.keys.of(dtvr::KeyAction::eyesUp) == dtvr::key::kLetterA);
     CHECK(read.keys.of(dtvr::KeyAction::horizon) == dtvr::key::kF6);  // unchanged
-    CHECK(read.lookUpOnFoot && read.launcherStaysOpen);
+    CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant);
+    CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);  // not a value: the default
     // An unknown name keeps the key it had; a file of an older version has none and keeps the defaults.
     CHECK(dtvr::parseSettings("key_horizon = Escape").keys.of(dtvr::KeyAction::horizon) == dtvr::key::kF6);
     CHECK(dtvr::parseSettings("").keys.of(dtvr::KeyAction::firstPerson) == dtvr::key::kF7);

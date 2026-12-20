@@ -38,8 +38,11 @@ struct Settings {
     bool debug = kDebugBuild;
     bool lookUpOnFoot = false;       // the mouse and the stick also tilt the view up and down in first person on foot
     bool launcherStaysOpen = false;  // the launcher waits while the game runs, and comes back when it closes
-    ModKeys keys{};                  // the mod's keys
-    EyeOffsets eyes{};               // where the player has moved the view in each cab
+    // The player's dominant eye: the game's window shows it, and aiming on foot will come from it. OpenXR cannot tell
+    // it; most players' is the right one.
+    bool rightEyeDominant = true;
+    ModKeys keys{};     // the mod's keys
+    EyeOffsets eyes{};  // where the player has moved the view in each cab
 };
 
 constexpr int kLeastResolution = 40;  // percent
@@ -65,6 +68,9 @@ constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
+constexpr std::string_view kDominantEye = "dominant_eye";
+constexpr std::string_view kRight = "right";
+constexpr std::string_view kLeft = "left";
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
 
@@ -154,6 +160,9 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.lookUpOnFoot);
         } else if (name == settings_text::kLauncherStaysOpen) {
             settings_text::readSwitch(value, settings.launcherStaysOpen);
+        } else if (name == settings_text::kDominantEye &&
+                   (value == settings_text::kRight || value == settings_text::kLeft)) {
+            settings.rightEyeDominant = value == settings_text::kRight;
         } else {
             settings_text::readModKey(name, value, settings.keys);
         }
@@ -176,6 +185,8 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
+           text(settings_text::kDominantEye,
+                std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            settings_text::modKeysText(settings.keys) + settings.eyes.text();
 }
 

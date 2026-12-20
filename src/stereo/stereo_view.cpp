@@ -385,16 +385,18 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     steady.camera = &camera;
     const double before = timingNow();
     hiddenDraws_ = 0;
-    // The left eye last: the game then shows it in its window.
-    const bool right = drawEye(original, steady, (*views)[1], 1);
+    // The dominant eye last: the game then shows it in its window.
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    const std::size_t first = 1 - last;
+    const bool firstDrawn = drawEye(original, steady, views->at(first), first);
     if (figures_.found() && (viewIsFixed_ || walkView_.walker())) {
         (role_ == Role::driver ? seatMemory_ : walkerMemory_).check(*figures_.found());
     }
-    const bool left = drawEye(original, steady, (*views)[0], 0);
+    const bool lastDrawn = drawEye(original, steady, views->at(last), last);
     timed(FrameTimes::Part::drawing, before);
     reportHidden(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     followRenderers(call.renderer);
-    if (right && left) {
+    if (firstDrawn && lastDrawn) {
         sceneCommands_ = static_cast<SDL_GPUCommandBuffer *>(call.commands);
         described_ = true;
     }

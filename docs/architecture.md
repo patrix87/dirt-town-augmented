@@ -19,38 +19,35 @@ each part is built:
   pinned by its hash, so a few offsets into its private structures are safe (`src/mod/game_gpu.cpp`). Without a runtime,
   a headset or after an error, the log says so and the game goes on, flat.
 - **Stereo view:** the game draws its scene with one function, which takes a camera. The mod calls it once for each eye,
-  with the eye's camera. The game then also leaves out only what that eye cannot see.
-  1. *Finding the function* (`src/stereo/renderer_finder.cpp`): no addresses and no fingerprints of the game's code,
-     which change with every game update. When the game uploads its view to the graphics card, the functions on the call
-     stack are the candidates; they are watched for 60 frames, and the outermost one that gets a camera as its fourth
-     argument is the renderer. A compiler may split a function into pieces, so watching one leaves every register and
-     the stack as they were (`src/stereo/call_thunks.asm`).
-  2. *The eye's view:* the game's camera has no roll and even edges; an eye has a roll and uneven ones. So the camera
-     gets the eye's place, direction and a field of view that covers it, and the matrices the game makes of it are
-     replaced by the eye's exact ones wherever they go to a shader, in SDL's calls for shader constants. So are the
-     products of the view-projection and an object's place, which the game draws single objects with: they keep the
-     projection's relation between depth and distance, which tells them from other matrices.
-     Pixel shaders keep the game's view-projection: they only find the lights near a pixel with it, which the game has
-     sorted into 16 x 9 x 16 cells of its own view. With the eye's, a light was cut off in one eye.
-     The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
-     smaller in the eye's wide view, and then to a third: the game's outline shader draws four lines beside things that
-     are thin for that width, such as distant pickets, instead of an outline around them.
-  3. *The picture:* the last 8-bit image the renderer drew into is copied for each eye, with SDL's own functions, in the
-     game's commands, right after that eye is drawn. Once the game has submitted them, both are copied into the images of
-     the OpenXR runtime. The left eye cannot be taken from the game's image later instead: the game still works on that
-     image after its renderer returns (its FXAA, from the Medium settings), which then showed in one eye only (outside
-     tester, v0.2.0: distant poles and outlines flickering as if drawn in one eye).
-  4. *The size:* the game sets the size of its scene with another function, which the renderer's caller calls just
-     before it, every frame. It is found like the renderer: the functions called there are watched for 30 frames, and
-     the one given the same renderer and a size of the window's shape is it. That is done in the main menu, also while
-     the headset is off: on a map the renderer is called from another place, without that function just before it. The
-     mod then gives it the size the OpenXR runtime asks for, which has the runtime's own resolution setting in it, times
-     the launcher's. The window, its menus and its mouse keep theirs.
-
-  The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the scene,
-  whichever comes first. The window shows the left eye, stretched. While the headset
-  is off, the game draws for its window, at the window's size. When tracking is lost, the eyes stay
-  where they were last, and still turn with the head if that is known.
+  with the eye's camera. The game then also leaves out only what that eye cannot see. 1. *Finding the function*
+  (`src/stereo/renderer_finder.cpp`): no addresses and no fingerprints of the game's code, which change with every game
+  update. When the game uploads its view to the graphics card, the functions on the call stack are the candidates; they
+  are watched for 60 frames, and the outermost one that gets a camera as its fourth argument is the renderer. A compiler
+  may split a function into pieces, so watching one leaves every register and the stack as they were
+  (`src/stereo/call_thunks.asm`). 2. *The eye's view:* the game's camera has no roll and even edges; an eye has a roll
+  and uneven ones. So the camera gets the eye's place, direction and a field of view that covers it, and the matrices
+  the game makes of it are replaced by the eye's exact ones wherever they go to a shader, in SDL's calls for shader
+  constants. So are the products of the view-projection and an object's place, which the game draws single objects with:
+  they keep the projection's relation between depth and distance, which tells them from other matrices. Pixel shaders
+  keep the game's view-projection: they only find the lights near a pixel with it, which the game has sorted into 16 x 9
+  x 16 cells of its own view. With the eye's, a light was cut off in one eye. The width of the game's outlines, in
+  pixels, is in the same constants. It is made smaller by as much as things are smaller in the eye's wide view, and then
+  to a third: the game's outline shader draws four lines beside things that are thin for that width, such as distant
+  pickets, instead of an outline around them. 3. *The picture:* the last 8-bit image the renderer drew into is copied
+  for each eye, with SDL's own functions, in the game's commands, right after that eye is drawn. Once the game has
+  submitted them, both are copied into the images of the OpenXR runtime. The left eye cannot be taken from the game's
+  image later instead: the game still works on that image after its renderer returns (its FXAA, from the Medium
+  settings), which then showed in one eye only (outside tester, v0.2.0: distant poles and outlines flickering as if
+  drawn in one eye). 4. *The size:* the game sets the size of its scene with another function, which the renderer's
+  caller calls just before it, every frame. It is found like the renderer: the functions called there are watched for 30
+  frames, and the one given the same renderer and a size of the window's shape is it. That is done in the main menu,
+  also while the headset is off: on a map the renderer is called from another place, without that function just before
+  it. The mod then gives it the size the OpenXR runtime asks for, which has the runtime's own resolution setting in it,
+  times the launcher's. The window, its menus and its mouse keep theirs.  The headset sets the rhythm: each frame
+  begins, and waits, where the game asks for its window image or draws the scene, whichever comes first. The window
+  shows the player's dominant eye, drawn last (a setting, the right one by default), stretched. While the headset is
+  off, the game draws for its window, at the window's size. When tracking is lost, the eyes stay where they were last,
+  and still turn with the head if that is known.
 - **Interface:** the game draws its menus, dialogs and HUD last, with Dear ImGui, onto the image of its window. The mod
   repeats each of those SDL calls at once in commands of its own, which draw on a transparent picture of the window's
   size (`src/ui/interface_mirror.cpp`). So the monitor keeps its interface, and the headset gets one without the scene.

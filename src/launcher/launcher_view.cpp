@@ -159,6 +159,14 @@ bool drawMoreOptions(Settings &settings) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kSliderShare);
     bool changed = ImGui::SliderInt("Resolution", &settings.resolution, kLeastResolution, kMostResolution, "%d %%",
                                     ImGuiSliderFlags_AlwaysClamp);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Your dominant eye, which the monitor shows:");
+    ImGui::SameLine();
+    int eye = settings.rightEyeDominant ? 1 : 0;
+    changed = ImGui::RadioButton("Left", &eye, 0) || changed;
+    ImGui::SameLine();
+    changed = ImGui::RadioButton("Right", &eye, 1) || changed;
+    settings.rightEyeDominant = eye == 1;
     changed =
         ImGui::Checkbox("Keep this window while playing, back when the game closes", &settings.launcherStaysOpen) ||
         changed;
