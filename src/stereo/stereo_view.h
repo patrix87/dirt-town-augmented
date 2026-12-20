@@ -175,9 +175,10 @@ class StereoView {
     WalkView walkView_;
     CabEntry cabEntry_;
     KeyPress viewKey_;
-    double askAgainAt_ = 0.0;     // the renderer for the walker, seconds
-    FigureSearch walkerSearch_;   // the last time the renderer was asked for the walker, in vain
-    double noWalkerLogAt_ = 0.0;  // seconds
+    double askAgainAt_ = 0.0;           // the renderer for the walker, seconds
+    std::optional<double> cabShownAt_;  // when the game began to show its cab view, by its memory; seconds
+    FigureSearch walkerSearch_;         // the last time the renderer was asked for the walker, in vain
+    double noWalkerLogAt_ = 0.0;        // seconds
     LookInput input_;
     LookAround look_;
     FigureFinder figures_;

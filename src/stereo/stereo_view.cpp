@@ -433,6 +433,11 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     learnMachine(playerMachine_.read(call.world));
     // The game's own view when its memory tells it; else the camera, which tells it a moment later and with doubt.
     const std::optional<bool> gameShowsCab = playerMachine_.cabView();
+    if (!gameShowsCab.value_or(false)) {
+        cabShownAt_.reset();
+    } else if (!cabShownAt_) {
+        cabShownAt_ = now;
+    }
     const bool inMachine = (gameShowsCab ? *gameShowsCab : cabView_.update(*call.camera, now)) && !onFoot_;
     gameCamera_ = poseOf(*call.camera);
     role_ = inMachine ? Role::driver : Role::walker;
@@ -532,9 +537,12 @@ std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderC
     // Behind a machine there is no driver at the camera, and on foot no walker for long times. In the cab view a frame
     // without the seat would move the view, and in the first frames in a cab the view is not at the seat yet: when the
     // first ask came before the game's camera was in the cab, the next one came 0.26 s later, with the view on the
-    // game's camera until then (headset test of 2026-12-19, hauler).
-    const bool cabShown = viewIsFixed_ || playerMachine_.cabView().value_or(false);
-    if (now < askAgainAt_ && !(role == Role::driver && cabShown)) {
+    // game's camera until then (headset test of 2026-12-19, hauler). So every frame then, but only for a moment: the
+    // seat came within one or two frames in every machine, and where it is not found an ask in every frame would run
+    // the game's renderer a third time in every frame for as long as the player sits there.
+    constexpr double kEagerly = 0.5;  // seconds after the game shows its cab view
+    const bool justInCab = cabShownAt_ && now - *cabShownAt_ < kEagerly;
+    if (now < askAgainAt_ && !(role == Role::driver && (viewIsFixed_ || justInCab))) {
         return std::nullopt;
     }
     figures_.started(gameCamera_.place, role, gameCamera_, last);

@@ -89,7 +89,9 @@ session for them (`tools/profile_session.py`), [x] the per-draw hooks looked at:
 machine's place: one of the machine's own functions, from its F8 dump (to use with the product owner in the game), [x]
 the tester's feedback in the backlog: smoothing edges (FXAA, SMAA, FSR, DLSS), forgotten controls, Windows Defender, [x]
 how often the game draws into the eyes' image after its renderer, in the log with `debug = on` (whether its FXAA is the
-cause), [ ] headset test and the guided session.
+cause), [x] the seat asked in every frame only for half a second after the cab view shows, then four times a second
+until found, as in v0.1.0 (v0.2.0 asked in every frame as long as it was not found: a third run of the game's renderer
+each frame, a likely cause of the tester's slower digging), [ ] headset test and the guided session.
 
 ## Product Backlog
 
