@@ -91,7 +91,11 @@ the tester's feedback in the backlog: smoothing edges (FXAA, SMAA, FSR, DLSS), f
 how often the game draws into the eyes' image after its renderer, in the log with `debug = on` (whether its FXAA is the
 cause), [x] the seat asked in every frame only for half a second after the cab view shows, then four times a second
 until found, as in v0.1.0 (v0.2.0 asked in every frame as long as it was not found: a third run of the game's renderer
-each frame, a likely cause of the tester's slower digging), [ ] headset test and the guided session.
+each frame, a likely cause of the tester's slower digging), [x] the product owner's rule written into the backlog: every
+piece of work in a frame asked whether it has to run; two runs of the renderer a frame, no more, [x] the keys from SDL's
+keyboard state, not thirty calls to Windows a frame, [x] where the view's matrices are in the game's data, in the log
+with `debug = on`, [x] a spoken session that finds the path to the seat and the walker (`tools/pointer_path.py`), [ ]
+headset test and the two sessions (frame times, pointer path).
 
 ## Product Backlog
 
