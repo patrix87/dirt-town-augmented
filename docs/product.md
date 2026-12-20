@@ -112,33 +112,39 @@ Proposed order of the next sprints (development team, 2026-12-19; for the produc
 
 ### Performance
 
-The mod uses no more of the processor and the graphics card than its task needs (product owner, 2026-12-19): work known
-from reading the code to be more than needed is done first, and measuring or profiling only comes after, for what is
-left. Sprint 11 removed much (the copy of each uniform block, figure work unseen, a full-size copy, twelve searches at
-start, the log's timing). Known from the code now, in order of cost:
+The mod uses no more of the processor and the graphics card than its task needs (product owner, 2026-12-19 and 20):
+every piece of work in a frame is asked whether it has to run, and whether it is done the best way; nothing runs in a
+frame that does not need to. The game's renderer runs twice a frame, once for each eye, and never a third time; what the
+mod needs to know is read from the game's memory, not worked out from what the game draws. Measuring comes after, for
+what is left. What runs now, and what it should be:
 
-1. **No search of the game's memory for the seat and the walker.** Until the mod has found where the game keeps them,
-   it reads 4 MB of the game's memory in each frame, and calls the game's renderer once more in each frame to see them:
-   after each map loads, and the first time in each kind of machine. Reading their places from the player's machine,
-   which the mod knows now, ends both, and gets the player out of a machine in one frame (Stability, item 1). The game
-   has the machine's place through one of the machine's own functions (`docs/game-memory.md`).
-2. **The view's matrices looked for only where they can be.** Each of the game's uniform pushes, thousands per eye, is
-   scanned for them; the blocks that carry them have known sizes. Probably the mod's largest steady work in a frame:
-   with `debug = on` the log now says how many blocks and floats it looks through in a frame (sprint 12), which
-   decides whether this is worth its risk (a block missed is an object drawn for the wrong eye).
-3. **Keys from SDL's keyboard state**, which the mod reads anyway, instead of about ten calls to Windows in each frame:
-   a few microseconds.
-4. **The interface panel copied only when the interface changed**, and the cursor's picture only once: now both go to
-   the headset in every frame.
-5. **The game's renderer and its resize found by their code**, as the player's places are, instead of watching the
-   game's calls for 60 and 30 frames at start, which reads memory at every call of every candidate.
-6. Give the runtime the depth as well, so it can do better when a frame is late.
-7. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
+1. **The renderer a third time, for the seat or the walker, and the memory search for their place.** Until the mod
+   has found where the game keeps them, it calls the game's renderer once more in a frame (every frame for half a
+   second in a cab, then four times a second) and reads 4 MB of the game's memory in each frame: after each map loads,
+   the first time in each kind of machine, and wherever the driver is not drawn where the mod looks. Wanted: their
+   places read from the game's memory through a known path from the player's machine, with no renderer call and no
+   search at all. That also gets the player out of a machine in one frame (Stability, item 1). Next: a session with
+   the product owner to find the path (`docs/game-memory.md`).
+2. **Four copies of the full picture a frame.** Each eye is copied out of the game's image after it is drawn, then into
+   the headset's image. Wanted: two, with the right eye drawn into an image of the mod's own (given to the game's last
+   pass in its place), which then needs no copy of its own; the left eye stays in the game's image, which its window
+   shows.
+3. **Each of the game's uniform pushes scanned for the view's matrices**, thousands for each eye. Wanted: a check at
+   the places where they can be, once known: with `debug = on` the log says how much is looked through and where the
+   matrices are found (sprint 12).
+4. **The player's figure looked for in each push** in first person and in a cab, to leave it out of the eyes. Wanted:
+   one matrix compared with the place read from memory (with item 1).
+5. **The interface panel copied to the headset in every frame**, and the cursor's picture too. Wanted: the panel only
+   when the interface was drawn anew, the cursor once.
+6. **The game's renderer and its resize found by watching its calls** for 60 and 30 frames at start, with a memory read
+   at every call of every candidate. Wanted: found in its code, as the player's places are.
+7. Give the runtime the depth as well, so it can do better when a frame is late.
+8. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
    to report them (OpenXR's visibility mask).
 
-Looked at and left (sprint 12): each of the game's draws goes through the mod's hooks, but that is a read of the
-thread's number (no call to Windows) and a flag, a few nanoseconds; a pass-through flag would save tens of
-microseconds a frame.
+Done in sprint 12: the keys from SDL's keyboard state (about thirty calls to Windows a frame before), the seat asked in
+every frame only for half a second. Looked at and left: each of the game's draws goes through the mod's hooks, a read
+of the thread's number and a flag, a few nanoseconds.
 
 Felt in the headset, cause not known from the code; to look at again once the items above are done:
 
@@ -184,8 +190,11 @@ still found from what the game draws first.
    the key.
 4. **A better first person on foot:** the view tilts up and down with the mouse and the stick, as an option (it now
    turns only to the sides with them, and up and down with the head), and the tools point where the player looks
-   (product owner, 2026-12-19). DirtTownVR tried aiming where the player looks and removed it (`docs/upstream.md`):
-   read why first.
+   (product owner, 2026-12-19). Aiming is hard now: the game aims from its own camera behind the walker, while the
+   player sees from the walker's eyes. The aim should come from the player's dominant eye (product owner, 2026-12-20):
+   OpenXR has no way to ask for it, so a setting (right by default, as for most players), which can also choose the
+   eye the monitor shows. DirtTownVR tried aiming where the player looks and removed it (`docs/upstream.md`): read why
+   first.
 5. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still

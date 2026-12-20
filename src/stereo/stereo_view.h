@@ -150,6 +150,7 @@ class StereoView {
     void countTime();
     void startFrameTable();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
+    void noteFound(std::span<const float> block, std::span<const float> changed, bool forPixels);
     void moveEyes(double now);
     void save();
     void reportHidden(double now);
@@ -233,6 +234,16 @@ class StereoView {
         std::size_t floats = 0;       // in them
         std::size_t changed = 0;      // of the blocks
         std::size_t laterPasses = 0;  // the game's, into the eyes' image after its renderer
+
+        struct Found {
+            std::size_t size = 0;   // floats in the block
+            std::size_t place = 0;  // where in it a matrix was replaced, floats
+            bool pixels = false;    // in a pixel shader's block
+            std::size_t times = 0;
+        };
+
+        static constexpr std::size_t kMostFound = 24;
+        std::array<Found, kMostFound> found{};
     };
 
     Scan scan_;                                 // since the last timing line, with the debug setting

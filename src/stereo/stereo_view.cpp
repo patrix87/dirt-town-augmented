@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <limits>
 #include <numbers>
 #include <string>
@@ -209,6 +210,14 @@ void StereoView::countTime() {
                   static_cast<double>(scan_.changed) / frames);
         log::info("stereo: in a frame, {:.1f} of the game's passes into the eyes' image after its renderer",
                   static_cast<double>(scan_.laterPasses) / frames);
+        std::string places;
+        for (const Scan::Found &found : scan_.found) {
+            if (found.times != 0) {
+                places += std::format("; {} floats at {}{}: {:.0f}", found.size, found.place,
+                                      found.pixels ? " (pixels)" : "", static_cast<double>(found.times) / frames);
+            }
+        }
+        log::info("stereo: matrices replaced in a frame, by block size and place{}", places);
         scan_ = {};
         // With the log's line, every ten seconds: one write for some 1500 frames.
         frameTable_ << times_.takeRows();
@@ -308,8 +317,34 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
         scan_.blocks++;
         scan_.floats += floats.size();
         scan_.changed += replaced == 0 ? 0 : 1;
+        if (replaced != 0) {
+            noteFound(floats, copy, forPixels);
+        }
     }
     return replaced == 0 ? data : std::as_bytes(copy);
+}
+
+// With the debug setting: where in a block of this size a matrix was replaced, the layout of the game's uniform data,
+// so that the scan can become a check at those places only.
+void StereoView::noteFound(std::span<const float> block, std::span<const float> changed, bool forPixels) {
+    constexpr std::size_t kStep = 4;     // floats: the scan's step, a row of a matrix
+    constexpr std::size_t kMatrix = 16;  // floats
+    for (std::size_t place = 0; place + kStep <= block.size(); place += kStep) {
+        if (std::ranges::equal(block.subspan(place, kStep), changed.subspan(place, kStep))) {
+            continue;
+        }
+        const auto same = [&](const Scan::Found &found) {
+            return found.size == block.size() && found.place == place && found.pixels == forPixels;
+        };
+        const auto known = std::ranges::find_if(scan_.found, same);
+        const auto free = std::ranges::find_if(scan_.found, [](const Scan::Found &found) { return found.times == 0; });
+        if (known != scan_.found.end()) {
+            known->times++;
+        } else if (free != scan_.found.end()) {
+            *free = {.size = block.size(), .place = place, .pixels = forPixels, .times = 1};
+        }
+        place += kMatrix - kStep;
+    }
 }
 
 SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
