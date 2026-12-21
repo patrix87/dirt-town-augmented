@@ -138,8 +138,8 @@ the seat's frame from the machine was checked in the game and is not in step wit
 figures was not found, fixed), [x] the product owner's asks after it: the monitor's picture in the window's shape, not
 stretched; the lenses' hidden area black on the monitor; the hidden area a setting, on by default, [x] the shadows that
 lighten around the player: the game's shadow shaders read, the lead (the view the pixels keep) ruled out, and what the
-game's three shadow maps cover around each eye in the log with `debug = on`, to find the cause in one session (backlog,
-Quality, item 2), [ ] headset test of those.
+game's three shadow maps cover around each eye in the log with `debug = on`, to find the cause in one session (found:
+not to be fixed, below), [x] headset test of those.
 
 Added (product owner, 2026-12-20): every performance improvement left in the backlog, in this sprint, released tonight.
 The development team first left some for after the release, and the product owner asked for all of them: the draw list,
@@ -160,13 +160,11 @@ weaker PC, comparing with Laffer's mod in the same places at the same resolution
 
 Proposed order of the next sprints (development team, 2026-12-19; for the product owner to decide):
 
-1. **Performance:** the seat and the walker read from the player's machine (item 1): the machine keeps its parts' places
-   and turns, and the seat is its `cab_seat` part; no third run of the renderer and no search, and out of a machine in
-   one frame.
-2. **Quality:** the shadows around the eyes with the sun to the side, smoothing edges (the game's FXAA in each eye, then
-   SMAA, DLAA some day), the white lines on the beach.
-3. **Quality of life:** a message in the headset when a key changes something, the monitor's picture in its own shape.
-4. **Stability:** the driver's eyes from the machine's data, the controls the game forgets (with the tester's logs).
+1. **Quality:** smoothing edges (the game's FXAA in each eye, then SMAA, DLAA some day), the white lines on the beach.
+2. **Quality of life:** a message in the headset when a key changes something.
+3. **Stability:** the driver's eyes from the machine's data, the controls the game forgets (with the tester's logs).
+
+The performance items left after sprint 13 save nothing while playing, or little: see Performance.
 
 ### Performance
 
@@ -297,24 +295,17 @@ that look right: kept as it is.
       off by default.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
-2. **Shadows that lighten or vanish around the eyes**: standing in a truck's shadow with the sun 90 degrees to the left
-   or right, the shadow turns lighter or goes (product owner, 2026-12-20; terrain not tried). Read in the game's shaders
-   (sprint 13, `docs/architecture.md`): pixels do not use the view for the sun's shadows, only their place relative to
-   the camera and three light matrices, which the mod does not touch. Found with the log's "stereo: shadows" lines
-   (product owner's session, 2026-12-20): the game fits its sun map, 120 m wide, ahead of the camera, along the view.
-   Facing the sun that is along the light, and the player stays in the middle (0.01 across the map); with the sun 87 to
-   112 degrees to a side it is across the map, and the player is at its edge (0.92 to 0.99). From 0.9 of that edge the
-   game's shaders take the far map, 600 m wide, whose shadow of a truck is coarse or gone. Both eyes alike. The game
-   fits it so far ahead because the mod gives its renderer a camera with a field of view that covers the eye, much wider
-   than the flat game's. Ways to a fix, to find first in the game's code: give the function that fits the maps a
-   narrower field of view than the renderer's culling gets, or move the sun map's matrix back over the player in every
-   use within the eye's renderer call (the maps' drawing and the pixels' lookup), if the game draws the casters near the
-   player.
-3. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
+2. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
    draws them; if not, we draw something we should not.
 
 Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the
 README says so. So do distant grade sticks and some vehicle outlines (product owner and outside tester, 2026-12-20).
+
+Known, ours, not to be fixed (product owner, 2026-12-20): with the sun to a side, the shadows right around the player
+turn lighter or go. The game fits its sun map, 120 m wide, ahead of the camera along the view, and the wide field of
+view the mod gives its renderer puts the player at the map's edge (0.92 to 0.99 across it, against 0.01 facing the sun),
+where the game's shaders take the coarse far map. Found with the log's "stereo: shadows" lines (sprint 13); a fix would
+mean changing how the game fits its maps. The README says so.
 
 Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
 One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.

@@ -70,6 +70,8 @@ list of languages at once. Send it to us to have it in the next version.
 
 - Shadows flicker at some camera angles. The game does it without the mod too, so the mod cannot fix it.
 - Trees far away shimmer: the game smooths no edges, which shows more in a headset.
+- With the sun to your left or right, shadows right around you can turn lighter or disappear: the game places its
+  detailed shadows ahead of where you look, and the headset's wide view pushes them too far ahead. It will stay so.
 
 ## Acknowledgements
 
