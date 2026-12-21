@@ -57,6 +57,25 @@ Read what is new, note what matters to us below, and update this table.
 ## On foot
 
 - With the camera hook, the game's direction follows only the mouse and stick: walking and tools no longer follow the head.
+- **Aiming** (read on 2026-12-20, for `aim_from_eye`). Neither mod makes the tools aim where the player looks.
+  - dirttown-vr-mod does nothing for it: its `aim` is the VR controller's pointer on the menu panel
+    (`vr/xr_input.hpp`). It knows the tool in hand (the world's `equippedTool`) and changes it with the controller
+    (`vr/tool_belt.hpp`).
+  - DirtTownVR tried four ways, by its CHANGELOG. v1.0.9 and v1.0.10: a ring in the world where the game's mouse ray
+    meets the scene, read from the depth buffer. v1.0.11: "tools aim where you look": the depth at the middle of the
+    view gives the point looked at, and the game's mouse point is put where that point is on the game camera's screen.
+    Removed in v1.0.12: "the game does not aim the spray can with the mouse point the mod set, so the spray did not land
+    under the ring"; the ring itself, kept for the spray can, went in v1.0.16. v1.0.25 and v1.0.26 moved the mouse point
+    again, as a crosshair offset, and v1.0.27 found why nothing moved: "the game does not aim the spray can at the mouse
+    in play: it sprays along its own direction". Since v1.0.28 (its `aim_math.h`), still in v1.1.6: the game aims as it
+    does, "along its own camera's centre line, starting at its own camera", and a yellow ring shows where that line
+    meets the scene: 64 points along it, each compared with the left eye's depth buffer, two or three frames behind;
+    v1.0.29 hides the game's own crosshair under it. The player aims with the ring, by turning the game's camera with
+    the mouse.
+  - Ours (`docs/game-memory.md`, "The aim on foot"): the game's code confirms DirtTownVR's finding, one ray from the
+    camera's place along its direction, set by one function in each frame; we give that function the player's line of
+    sight, so no depth is read and nothing is drawn. If the headset test shows a mark is wanted, DirtTownVR's ring is
+    the model: where the ray meets the scene, from the depth buffer.
 - Game build 27366926 (2026-12-14) changed the code that dirttown-vr-mod finds by signatures; its commit `8fe79b5` has
   the new ones, and shows what moved.
 
@@ -67,8 +86,7 @@ Read what is new, note what matters to us below, and update this table.
   by a key (`d2d016f`).
 - In play the game keeps the mouse in relative mode and draws its own cursor for tools; Windows' cursor is shown only in
   menus. The cursor on a floating panel and the spot a tool hits drift apart, because the game aims from its own camera.
-  DirtTownVR tried a marker in the world and aiming where the player looks (v1.0.9 to v1.0.13) and removed both
-  (v1.0.16): the spray can did not land where the marker was.
+  DirtTownVR's tries at a marker and at aiming where the player looks are under "On foot".
 
 - DirtTownVR gives the game's HUD the monitor's shape when the 3D view has another one (v1.0.22). Ours has it already:
   the window keeps its size.
