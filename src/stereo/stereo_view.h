@@ -190,7 +190,8 @@ class StereoView {
     LookAround look_;
     FigureFinder figures_;
     gamedata::PlayerMachine playerMachine_;
-    std::optional<gamedata::DrawListPlaces> drawList_;  // where the game's world keeps the list it draws from
+    std::optional<gamedata::DrawListPlaces> drawList_;   // where the game's world keeps the list it draws from
+    std::optional<gamedata::FigurePlaces> figureTable_;  // and its table of the figures in that list
     std::string machineKey_;  // the kind of machine the player controls, from its name; the eye offset's key
     bool onFoot_ = false;     // by the game's memory
     bool seated_ = false;     // in a machine, by the game's memory

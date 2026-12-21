@@ -23,6 +23,11 @@ struct MemoryRange {
 // look like one.
 std::optional<MemoryRange> drawListIn(const void *world, const gamedata::DrawListPlaces &places);
 
+// Where the player's figure's place is in this frame's draw list, by the game's table of figures, as the address the
+// figure is read at; nothing when the table does not have it.
+std::optional<std::uint64_t> listedFigure(const void *world, const gamedata::DrawListPlaces &list,
+                                          const gamedata::FigurePlaces &figures);
+
 class FigureMemory {
   public:
     explicit FigureMemory(Role role) : role_(role) {}
@@ -30,6 +35,16 @@ class FigureMemory {
     // Before the game draws a frame: the figure, once it is known where to read it. With the game's own camera, and
     // the walker of the frame before.
     std::optional<Pose> read(const Pose &gameCamera, const std::optional<Pose> &last = std::nullopt);
+
+    // Before read, in each frame: where the game's table of figures says the figure is. It is read there once that
+    // was right in a frame's drawing, with no search; never, when it was not right in the first 30 frames.
+    void listed(std::optional<std::uint64_t> place) {
+        listed_ = place;
+    }
+
+    bool wantsListed() const {
+        return !listedGivenUp_;
+    }
 
     // The figure in the same frame, when the renderer had to be asked. Looks for it in the list the game draws from,
     // when that is known, else in a part of all the memory in each frame.
@@ -49,6 +64,7 @@ class FigureMemory {
         int moving = 0;              // of them, those in which the figure moved
     };
 
+    void checkListed(const Pose &drawn);
     void keepRight(const Pose &figure);
     void countRight(const Pose &figure);
     void search(const Pose &figure);
@@ -58,10 +74,15 @@ class FigureMemory {
     std::vector<Place> places_;
     std::vector<double> part_;  // a copy of the memory being searched
     std::uint64_t searchedTo_ = 0;
-    int searches_ = 0;           // of all the memory, since something was found
-    std::optional<Pose> known_;  // the figure in the frame before
-    bool reading_ = false;       // the last one came from here
-    bool checked_ = false;       // the last frame's drawing showed it
+    int searches_ = 0;                     // of all the memory, since something was found
+    std::optional<Pose> known_;            // the figure in the frame before
+    bool reading_ = false;                 // the last one came from here
+    bool checked_ = false;                 // the last frame's drawing showed it
+    std::optional<std::uint64_t> listed_;  // by the game's table of figures, this frame
+    int listedWrong_ = 0;                  // frames in a row
+    bool listedTrusted_ = false;           // right in the last frame's drawing
+    bool listedEverRight_ = false;
+    bool listedGivenUp_ = false;
 };
 
 }  // namespace dtvr::stereo

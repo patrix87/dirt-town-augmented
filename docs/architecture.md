@@ -71,13 +71,15 @@ each part is built:
     down at the driver, and what that draws into images of the scene's size is dropped (`StereoView::figureNow`). With
     the seat from that, the mod looks for the same numbers in that list, found in the game's code at start
     (`findDrawList` in `src/gamedata/player_places.cpp`; `docs/game-memory.md`), a few hundred kilobytes in one frame;
-    only where it is not there, or not found, through all of the game's memory, 4 MB in a frame, which took seconds. It
-    takes a place that was right before the drawing in 20 frames. While parked, a place that is a frame behind looks
-    right too; it shows in the first frame in which the machine moves. From then on it only reads there. Each frame it
-    compares that with the driver the eyes' drawing shows, and learns again when they differ, as when the game puts its
-    list in another order. If it finds nothing, it goes on asking the renderer. No address is built in, only that the
-    turn is 64 bytes before the place. Working the place out from the frames before was tried: the game's frames are not
-    evenly long, and the cab jittered.
+    only where it is not there, or not found, through all of the game's memory, 4 MB in a frame, which took seconds.
+    Better still, the game keeps a table of the figures it draws, with the walker each one is and its entry in the list
+    (`findFigures`): the player's entry is read there with no search, as soon as it was the drawn figure in one frame,
+    as it is never a copy from the frame before. Otherwise it takes a place that was right before the drawing in 20
+    frames. While parked, a place that is a frame behind looks right too; it shows in the first frame in which the
+    machine moves. From then on it only reads there. Each frame it compares that with the driver the eyes' drawing
+    shows, and learns again when they differ, as when the game puts its list in another order. If it finds nothing, it
+    goes on asking the renderer. No address is built in, only that the turn is 64 bytes before the place. Working the
+    place out from the frames before was tried: the game's frames are not evenly long, and the cab jittered.
   - *The view* (`src/stereo/seat_view.cpp`) takes its height above the seat from the driver in the first 0.1 s after
     getting in, as it differs between machines, and keeps it. The mod remembers it for each kind of machine while the
     game runs, so the next time in that kind the view is in its place from the first frame, the player's offset too.

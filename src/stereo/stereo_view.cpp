@@ -244,9 +244,18 @@ void StereoView::countTime() {
 }
 
 // The table of each frame's times beside the log, for the debug setting (tools/profile_session.py reads it).
-// Once, at start: the list the player's figure is looked for in first, instead of all the game's memory.
+// Once, at start: the list the player's figure is looked for in first, instead of all the game's memory, and the table
+// that says which entry it is.
 void StereoView::findDrawList() {
-    drawList_ = gamedata::findDrawList(gamedata::gameProgram());
+    const gamedata::Program program = gamedata::gameProgram();
+    drawList_ = gamedata::findDrawList(program);
+    figureTable_ = drawList_ ? gamedata::findFigures(program) : std::nullopt;
+    if (figureTable_) {
+        log::info("the game's table of figures is at {:#x}, the player's walker at {:#x} in the game's world",
+                  figureTable_->table, figureTable_->player);
+    } else if (drawList_) {
+        log::write("the game's table of figures was not found in its code; the player's figure is looked for");
+    }
     if (drawList_) {
         log::info("the game's draw list is at {:#x}, its count at {:#x} in the game's world", drawList_->list,
                   drawList_->count);
@@ -589,6 +598,9 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
 std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderCall &call, Role role, double now) {
     FigureMemory &memory = role == Role::driver ? seatMemory_ : walkerMemory_;
     const std::optional<Pose> last = role == Role::walker ? walkView_.walker() : std::nullopt;
+    if (drawList_ && figureTable_ && memory.wantsListed()) {
+        memory.listed(listedFigure(call.world, *drawList_, *figureTable_));
+    }
     if (std::optional<Pose> figure = memory.read(gameCamera_, last); figure) {
         return figure;
     }

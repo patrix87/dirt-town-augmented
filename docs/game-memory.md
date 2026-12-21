@@ -220,7 +220,9 @@ table above for each build. Either way `src/stereo/figure_memory.cpp` and the th
 Read in the exe of build 27535554 on 2026-12-20, code only; `tools/pointer_path.py` had found, in the running game,
 that the places the mod reads the seat and the walker at are entries of it. The mod looks for the player's figure in it
 first, before all of the game's memory: `findDrawList` in `src/gamedata/player_places.cpp` finds it by the F8 dump's
-pair below, `src/stereo/figure_memory.cpp` searches it. The figures' table is not used yet.
+pair below, `src/stereo/figure_memory.cpp` searches it. With the figures' table below (`findFigures`), the mod reads
+the player's figure from its entry with no search at all, once that entry was the drawn figure in one frame; where it
+never is in the first 30 frames (as may be for a driver, a walker riding), it searches the list.
 
 The world keeps what it draws in one list: a pointer at world +0x16cb0, the count of its entries at +0x16cb8 (a
 count, not an end) and the room it has at +0x16cc0. The entries lie one after the other, 0x120 bytes each: entry
