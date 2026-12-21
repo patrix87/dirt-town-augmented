@@ -9,12 +9,13 @@ in every machine and in the menus. When a game update breaks it, the fix ships i
 
 ### Done (v0.1.0 to v0.3.0)
 
-A launcher that finds the game, checks the VR software and starts the game with the mod; OpenXR on the game's own
-graphics device, at the resolution the runtime asks for; stereo with the game culling for the headset; head tracking
+A launcher that finds the game, checks the VR software and starts the game with the mod, with every option of the mod,
+keys and gamepad buttons, in English, French and German; OpenXR on the game's own graphics device, at the resolution the
+runtime asks for; stereo with the game culling for the headset, and the corners the lenses hide not drawn; head tracking
 and recentering; the view fixed to the cab's seat, with a level horizon as an option (F6) and the seat's bounce off;
 first person on foot (F7) and the cab view on getting in; menus, dialogs and the HUD on a panel with a large cursor; the
-left eye in the game's window; hooks found at runtime, with the log naming what was not found. Details in "Done" at the
-end of the backlog.
+dominant eye in the game's window, in its shape; the player's machine, seat and walker read from the game's memory;
+hooks found at runtime, with the log naming what was not found. Details in "Done, by sprint" at the end of the backlog.
 
 ### Essential, still open
 
@@ -98,8 +99,8 @@ Proposed order (development team, 2026-12-20, from the product owner's planning 
 The mod uses no more of the processor and the graphics card than its task needs (product owner, 2026-12-19 and 20):
 every piece of work in a frame is asked whether it has to run, and whether it is done the best way; the game's renderer
 runs twice a frame, once for each eye; what the mod needs to know is read from the game's memory. Sprints 12 and 13 did
-that work (see Done). Nothing is planned; left to confirm with the outside tester on v0.3.0, as it was felt on their
-weaker PC:
+that work (see Done, by sprint). Nothing is planned; left to confirm with the outside tester on v0.3.0, as it was felt
+on their weaker PC:
 
 - **Spikes for 20 to 30 s after a map loads**, on the graphics card and the processor. Most likely the search of all the
   game's memory for the walker, gone in sprint 13.
@@ -117,14 +118,6 @@ matrices are looked for in some 550 uniform blocks and 50 000 floats a frame, te
 
 For reference, the game's own times (its log, `gpu cost` and `tick cost`) on an RTX 4090 in Valley before sprint 11: 6.1
 to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the world.
-
-Not worth it, for performance: shadows once for both eyes (at most 0.3 ms); the interface copied to the headset only
-when it changes (the game draws it anew in every frame, and telling a change costs about what the copy does); the
-renderer and its resize found in the game's code instead of watched at start (only the first 60 frames); the depth to
-the runtime (one more copy a frame, for runtimes that use it when a frame is late, not SteamVR's); the renderer's one
-extra run on getting in, left from sprint 13 (one frame, or 20 where the game's table of figures does not hold the
-driver); the player's figure found in each push by one matrix instead of looked for (never measured as a cost; the log's
-drawing time holds it).
 
 ### Stability and compatibility
 
@@ -171,11 +164,10 @@ drawing time holds it).
    chain risk): the launcher already says when a release is out; the button would show its release notes and ask, and
    only install when the player accepts, keeping the settings.
 
-Maybe later, in the launcher: the interface panel's size and distance (the layout is fine now). Not wanted: an option
-for the bucket cameras, eye positions to see or put back.
+Maybe later, in the launcher: the interface panel's size and distance (the layout is fine now).
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
-owner, 2026-12-19). No countdown before recentering: instant is good (product owner, 2026-12-20).
+owner, 2026-12-19).
 
 Watched, not planned: the game once started behind the launcher for the tester, and not the second time.
 
@@ -215,7 +207,46 @@ mean changing how the game fits its maps. The README says so.
 Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
 One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.
 
-Done:
+### Icebox
+
+Explored, or proposed, and decided against: kept so that nobody explores them again without a new reason. Each says what
+it was, why it was left, and who decided when. An item comes back to the backlog only by the product owner's word.
+
+- **An automatic update of the mod:** the launcher finding a release and installing it by itself. Left: a supply chain
+  risk: whoever takes over the release takes over every player's PC. At most a button that shows the release notes and
+  asks (Quality of life, item 7). (product owner, 2026-12-20)
+- **A countdown before recentering:** as Laffer's mod has, time to sit back after pressing the key. Left: instant is
+  good. (product owner, 2026-12-20)
+- **The view from the machine's seat frame:** every machine has a function that gives its seat's frame, the seat body's
+  turn and place plus the eye (`docs/game-memory.md`, `tools/seat_layout.py`). Left: not in step with the driver the
+  game draws while the machine moves: up to 8 cm and 1 degree in the dozer, 15 degrees in the large loader, whose frame
+  turns halfway to the front. The view stays on the drawn driver. (development team, sprint 13, from the product owner's
+  session of 2026-12-20)
+- **The renderer's one extra run on getting in:** left from sprint 13: one frame, or 20 where the game's table of
+  figures does not hold the driver, as a check before the table is trusted. Left: about 0.4 to 0.5 ms once per boarding,
+  which nobody can feel. (product owner, 2026-12-20)
+- **The player's figure found by one matrix instead of looked for in each push:** in a cab and in first person the mod
+  copies 60 floats and compares 16 for each of the game's object blocks, and works out a pose for each figure, to know
+  which draws to leave out. Left: an estimated tens of microseconds a frame, never measured; the fix saves part of it.
+  (product owner, 2026-12-20)
+- **The interface copied to the headset only when it changes:** skipping the panel's copy in frames where the game's
+  menus and HUD look the same. Left: the game draws its interface anew in every frame, and telling a change would cost
+  about what the copy does. (development team, sprint 13)
+- **The game's renderer and its resize found in its code:** instead of watching their calls for the first 60 and 30
+  frames. Left: it only spares the first frames after start, never play, and patterns of code break with game updates.
+  (development team, sprint 13)
+- **The depth given to the runtime:** `XR_KHR_composition_layer_depth`, so a runtime can repair a late frame better.
+  Left: one more full-size copy a frame, for runtimes that use it, not SteamVR's: a cost, not a saving. (development
+  team, sprint 13)
+- **Shadows drawn once for both eyes:** the game draws its shadow maps in each eye's run of its renderer. Left: at most
+  0.3 ms a frame, and the maps are fitted to each eye's camera. (development team, sprint 12)
+- **Fixing the shadows with the sun to the side:** found: the game fits its sun map ahead of the wide view the mod gives
+  it (Quality, known issues). Left: a fix means changing how the game fits its maps; kept as a known issue. (product
+  owner, 2026-12-20)
+- **An option for the bucket cameras, and eye positions to see or put back in the launcher:** proposed for the launcher.
+  Left: not wanted. (product owner, 2026-12-20)
+
+### Done, by sprint
 
 - **Foundation** (sprint 0): repository skeleton, quality gates for all our code, CI on every branch, and continuous
   delivery (a merged pull request is a release). The launcher's build arrives with the launcher item.
