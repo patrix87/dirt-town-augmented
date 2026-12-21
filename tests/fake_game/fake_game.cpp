@@ -3,14 +3,16 @@
 // game's, and paints its picture red or green, after the side of the game's camera it is called for. Late in the game
 // the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
-// hide. Usage: dtvr_fake_game flat|vr <the mod's log>
-//   flat  without an OpenXR runtime: the mod must say so and leave the game alone
-//   vr    with the fake headset: each eye must get its own picture
+// hide. Usage: dtvr_fake_game flat|vr|smooth <the mod's log>
+//   flat    without an OpenXR runtime: the mod must say so and leave the game alone
+//   vr      with the fake headset: each eye must get its own picture
+//   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part must be softer
 // Exit code 77: no Direct3D 12 here, nothing tested.
 #include <algorithm>
 #include <array>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <numbers>
@@ -392,6 +394,49 @@ bool eyesAreRight(Uint8 blue) {
     return pixel(0) == (kRed | tint) && pixel(1) == kBlack && middle(0) == kYellow && middle(1) == kYellow;
 }
 
+// How many pixels of the picture an eye was last shown are between the colour of its hidden corner and the scene's
+// yellow: the steps of that corner's slanted edge, where the mod has smoothed them. -1: no picture, or a pixel of
+// another colour, which nothing may make.
+int mixedPixels(int eye) {
+    constexpr std::size_t kRoom = std::size_t{128} * 128;  // pixels, more than an eye of the fake headset has
+    constexpr std::uint32_t kYellow = 0xFF00FFFF;
+    constexpr std::uint32_t kByte = 0xFF;
+    constexpr std::uint32_t kBytes = 4;
+    constexpr std::uint32_t kBits = 8;
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    const auto picture = reinterpret_cast<decltype(&fakeHeadsetPicture)>(GetProcAddress(headset, "fakeHeadsetPicture"));
+    std::vector<std::uint32_t> pixels(kRoom);
+    const int count = picture != nullptr ? picture(eye, pixels.data(), static_cast<int>(pixels.size())) : 0;
+    if (count <= 0 || static_cast<std::size_t>(count) > pixels.size()) {
+        return -1;
+    }
+    pixels.resize(static_cast<std::size_t>(count));
+    const std::uint32_t corner = pixels.front();
+    int mixed = 0;
+    for (const std::uint32_t pixel : pixels) {
+        for (std::uint32_t i = 0; i < kBytes; i++) {
+            const std::uint32_t one = (corner >> (i * kBits)) & kByte;
+            const std::uint32_t other = (kYellow >> (i * kBits)) & kByte;
+            const std::uint32_t here = (pixel >> (i * kBits)) & kByte;
+            if (here < std::min(one, other) || here > std::max(one, other)) {
+                return -1;
+            }
+        }
+        mixed += pixel != corner && pixel != kYellow ? 1 : 0;
+    }
+    return mixed;
+}
+
+// The hidden corner's edge is a stair of hard steps as the game draws it. With the mod's smoothing each eye has
+// pixels between the two colours along it, and only there: a few for each step. Without, none.
+bool edgesAreRight(bool smoothed) {
+    constexpr int kMostMixed = 200;  // of 11 000 pixels: the edge crosses some 30 rows
+    const int left = mixedPixels(0);
+    const int right = mixedPixels(1);
+    std::printf("fake_game: %d and %d pixels between the colours of the hidden corner and the scene\n", left, right);
+    return smoothed ? left > 0 && left <= kMostMixed && right > 0 && right <= kMostMixed : left == 0 && right == 0;
+}
+
 // Draws a frame, and at each change of the picture looks at what the headset was shown.
 bool drawWatchedFrame(Game &game) {
     const int frame = game.frame;
@@ -478,7 +523,19 @@ bool bucketIsLeftAlone() {
     return values[0] == 0.0f && values[1] != 0.0f && values[2] != 0.0f;
 }
 
-int play(bool headset, const char *logFile) {
+// The mod reads its settings beside its log, at the game's first SDL call: none but in the run with smoothing, so that
+// each run has the defaults but for what it tests.
+void writeSettings(const char *logFile, bool smoothed) {
+    const std::filesystem::path file = std::filesystem::path(logFile).parent_path() / "DirtTownVR.ini";
+    std::error_code ignored;
+    std::filesystem::remove(file, ignored);
+    if (smoothed) {
+        std::ofstream(file, std::ios::binary) << "smoothing = smaa\n";
+    }
+}
+
+int play(bool headset, bool smoothed, const char *logFile) {
+    writeSettings(logFile, smoothed);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return fail("SDL_Init");
     }
@@ -497,7 +554,8 @@ int play(bool headset, const char *logFile) {
             return fail("frame");
         }
     }
-    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1)));
+    const bool eyes =
+        !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1)) && edgesAreRight(smoothed));
     const bool shown = eyes && (!headset || (interfaceIsRight() && game.readWhileParked)) && seatIsStill() &&
                        bucketIsLeftAlone() && mirrorsAreFlat() && game.flatIsRight;
     close(game);
@@ -516,7 +574,9 @@ int play(bool headset, const char *logFile) {
                                       times("headset: the lenses hide 1 and 1 triangles") == 2 &&
                                       times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
                                       times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
-                                      times("stereo: the eye drawn first is copied from the game's image") >= 2
+                                      times("stereo: the eye drawn first is copied from the game's image") >= 2 &&
+                                      times("pixels are smoothed with SMAA") == (smoothed ? 1 : 0) &&
+                                      times("the edges are not smoothed") == 0
                                 : times("headset: not connected; the game stays flat") > 0;
     std::puts(shown && logged ? "fake_game: ok" : "fake_game: FAILED");
     return shown && logged ? 0 : 1;
@@ -528,7 +588,9 @@ int play(bool headset, const char *logFile) {
 int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
-        return argc == kArguments ? play(std::string_view(argv[1]) == "vr", argv[2]) : 1;
+        const std::string_view mode = argc == kArguments ? argv[1] : "";
+        const bool smoothed = mode == "smooth";
+        return argc == kArguments ? play(mode == "vr" || smoothed, smoothed, argv[2]) : 1;
     } catch (const std::exception &error) {
         std::printf("fake_game: FAILED %s\n", error.what());
         return 1;

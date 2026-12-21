@@ -80,6 +80,9 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
         return false;
     }
     hiddenArea_.start(device, sdl);
+    if (settings_.smoothing == Smoothing::smaa) {
+        smoothing_.start(device, sdl);
+    }
     message_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
@@ -88,6 +91,9 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
 
 void StereoView::stop() {
     message_.stop();
+    smoothedImages_ = {};
+    smoothedWindow_ = nullptr;
+    smoothing_.stop();
     hiddenArea_.stop();
     headset_.stop();
     releaseEyeTextures();
@@ -225,6 +231,9 @@ void StereoView::endFrame() {
     if (sceneSubmitted_) {
         const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
         const auto image = [&](std::size_t eye) {
+            if (smoothedImages_.at(eye)) {
+                return smoothedImages_.at(eye).Get();
+            }
             return eye == last && lastEyeImage_ ? lastEyeImage_.Get() : textureResource(eyeTextures_.at(eye));
         };
         const xr::EyeImages images{image(0), image(1)};
@@ -233,6 +242,8 @@ void StereoView::endFrame() {
     } else {
         headset_.endFrame(nullptr, panels);
     }
+    smoothedImages_ = {};  // the headset's copy holds them now
+    smoothedWindow_ = nullptr;
     timed(FrameTimes::Part::headset, before);
     noteRefreshRate();
     countTime();
@@ -316,6 +327,9 @@ void StereoView::countTime() {
         log::info("stereo: matrices replaced in a frame, by block size and place{}", places);
         scan_ = {};
         reportShadows();
+        if (smoothing_.works()) {
+            log::write("stereo: the graphics card's time has the smoothing of both eyes' edges (SMAA) in it");
+        }
         // With the log's line, every ten seconds: one write for some 1500 frames.
         frameTable_ << times_.takeRows();
         frameTable_.flush();
@@ -649,6 +663,9 @@ void StereoView::windowBlit(SDL_GPUBlitInfo &info) {
     info.source.y = crop.y;
     info.source.w = crop.width;
     info.source.h = crop.height;
+    if (smoothedWindow_ != nullptr) {
+        info.source.texture = smoothedWindow_;  // the same picture with its edges smoothed, as the headset shows it
+    }
     if (!std::exchange(windowCropped_, true)) {
         log::info("window: the eye's {} x {} pixels shown from {} x {}, in the window's shape", picture.width,
                   picture.height, crop.width, crop.height);
@@ -904,7 +921,28 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
             "from {} m to {} m",
             index, call.camera->fovDegrees, eye.camera.fovDegrees, eye.camera.nearM, eye.camera.farM);
     }
-    return keepImage(static_cast<SDL_GPUCommandBuffer *>(call.commands), index, expected);
+    auto *const commands = static_cast<SDL_GPUCommandBuffer *>(call.commands);
+    const bool kept = keepImage(commands, index, expected);
+    if (kept) {
+        smoothEye(commands, index);
+    }
+    return kept;
+}
+
+// With the smoothing setting, once an eye's picture is kept: the picture again with its edges smoothed, in a texture
+// of the mod (src/stereo/edge_smoothing.cpp), which the headset then takes in the place of where keepImage() left the
+// eye, and which the game's window shows for the dominant eye. When that fails, the eye is shown as it was kept.
+void StereoView::smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index) {
+    if (!smoothing_.works()) {
+        return;
+    }
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    const bool inGameImage = index == last && (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
+    SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, inGameImage ? target_ : eyeTextures_.at(index), index);
+    smoothedImages_.at(index) = smoothed != nullptr ? textureResource(smoothed) : nullptr;
+    if (index == last) {
+        smoothedWindow_ = smoothed;
+    }
 }
 
 // drawnInto: the game's image the mod's texture of this eye was given to SDL for while the eye was drawn; nullptr:

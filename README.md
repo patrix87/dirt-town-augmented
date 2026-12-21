@@ -42,6 +42,10 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
   you can switch it off in the launcher, under More.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
+- **Smoother edges**, if your graphics card has time to spare: tick **Smooth edges** in the launcher, under More. The
+  mod then smooths the jagged edges in each eye's picture (with SMAA), and on the monitor. It is off by default: it is
+  three more passes over every picture, which a fast card hardly notices and a slower one does. If the game no
+  longer runs smoothly with it, switch it off again or lower the resolution.
 - **90 Hz plays smoother than 120 or 144 Hz.** The game moves its world 60 times a second, and while you dig that
   takes more time than a frame has at 120 or 144 Hz, so frames come late. Set your headset to 90 Hz in your VR
   software (in SteamVR: Settings, Video, refresh rate). The launcher reminds you when your headset last ran faster.
@@ -61,9 +65,9 @@ The launcher has every setting on one page:
   press another (the game does not see the second while the first is held); Backspace takes them away. Actions have no
   buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset keybinds**
   puts them all back.
-- **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether the
-  launcher stays open while you play, and comes back when the game closes; a detailed log for problem reports; the
-  language, Windows' own by default.
+- **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether what the
+  lenses hide is drawn; smoother edges; whether the launcher stays open while you play, and comes back when the game
+  closes; a detailed log for problem reports; the language, Windows' own by default.
 
 When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
 The mod, its settings and its log are in the `mod` folder beside the launcher. To update, unzip the new version over
@@ -80,7 +84,8 @@ list of languages at once. Send it to us to have it in the next version.
 ## Known issues
 
 - Shadows flicker at some camera angles. The game does it without the mod too, so the mod cannot fix it.
-- Trees far away shimmer: the game smooths no edges, which shows more in a headset.
+- Trees far away shimmer: their leaves are thinner than a pixel there, which shows more in a headset. Smoothing
+  edges (above) helps the edges of larger things, not that.
 - With the sun to your left or right, shadows right around you can turn lighter or disappear: the game places its
   detailed shadows ahead of where you look, and the headset's wide view pushes them too far ahead. It will stay so.
 
@@ -95,11 +100,14 @@ not copied. Thank you to their authors:
   the game's own renderer with hooks found at runtime, resolution that follows the headset, horizon lock, held seat,
   VR controllers and Linux support.
 
+The edges are smoothed with [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez, Jose I. Echevarria, Belen Masia,
+Fernando Navarro and Diego Gutierrez, whose reference implementation and tables the mod uses.
+
 ## Building
 
 Developers: see `AGENTS.md` for the build, the tests and the lint.
 
 ## Licence
 
-MIT, see `LICENSE`. The mod ships SDL 3 (zlib licence), Dear ImGui (MIT) and the OpenXR loader (Apache 2.0); their
-licences are in the release's `licenses` folder.
+MIT, see `LICENSE`. The mod ships SDL 3 (zlib licence), Dear ImGui (MIT), the OpenXR loader (Apache 2.0), MinHook
+(BSD) and SMAA (MIT); their licences are in the release's `licenses` folder.

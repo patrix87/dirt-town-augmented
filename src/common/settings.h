@@ -25,6 +25,12 @@ constexpr bool kDebugBuild = false;
 constexpr bool kDebugBuild = true;
 #endif
 
+// How the edges in each eye's picture are smoothed by the mod.
+enum class Smoothing : std::uint8_t {
+    off,   // as the game draws them, with its own FXAA from its Medium graphics settings
+    smaa,  // SMAA 1x in each eye, in the place of the game's FXAA: three more passes over each picture
+};
+
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
     bool seatTravel = false;    // the driver's seat bounces, as in the game
@@ -47,6 +53,7 @@ struct Settings {
     // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
     // monitor shows it black.
     bool lensMask = true;
+    Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
     // The refresh rate the headset last ran at, hertz, written by the mod; 0 before. The launcher suggests 90 Hz above
     // kSmoothRefresh, as the game moves its world 60 times a second.
     int headsetHz = 0;
@@ -77,6 +84,8 @@ constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
+constexpr std::string_view kSmoothing = "smoothing";
+constexpr std::string_view kSmaa = "smaa";
 constexpr std::string_view kHeadsetHz = "headset_hz";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
@@ -130,6 +139,13 @@ inline std::string modKeysText(const ModKeys &keys) {
                 std::string(kKeyActionInfo.at(i).padSetting) + " = " + padText(keys.padOf(action)) + "\n";
     }
     return text;
+}
+
+// "off" or "smaa"; anything else keeps what it had.
+inline void readSmoothing(std::string_view value, Smoothing &setting) {
+    if (value == kOff || value == kSmaa) {
+        setting = value == kSmaa ? Smoothing::smaa : Smoothing::off;
+    }
 }
 
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
@@ -188,6 +204,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.hideDriver);
         } else if (name == settings_text::kLensMask) {
             settings_text::readSwitch(value, settings.lensMask);
+        } else if (name == settings_text::kSmoothing) {
+            settings_text::readSmoothing(value, settings.smoothing);
         } else if (name == settings_text::kFirstPerson) {
             settings_text::readSwitch(value, settings.firstPerson);
         } else if (name == settings_text::kViewKey) {
@@ -232,6 +250,8 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kLensMask, settings.lensMask) +
+           text(settings_text::kSmoothing,
+                std::string(settings.smoothing == Smoothing::smaa ? settings_text::kSmaa : settings_text::kOff)) +
            text(settings_text::kHeadsetHz, std::to_string(settings.headsetHz)) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +

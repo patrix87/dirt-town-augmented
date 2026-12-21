@@ -375,9 +375,15 @@ std::uint32_t swapRedAndBlue(std::uint32_t pixel) {
     return (pixel & kGreenAndAlpha) | ((pixel & kLowest) << kToThird) | ((pixel >> kToThird) & kLowest);
 }
 
-// Copies the image into memory the processor can read, and waits for it. middle: the pixel in the middle of the image,
-// not its top left one.
-std::uint32_t shownPixel(const Swapchain &swapchain, bool middle = false) {
+// A picture as last shown: its pixels row by row from the top, with red in the lowest byte.
+struct Picture {
+    std::vector<std::uint32_t> pixels;
+    std::size_t width = 0;
+    std::size_t height = 0;
+};
+
+// Copies the image into memory the processor can read, and waits for it. Without pixels when that fails.
+Picture shownPicture(const Swapchain &swapchain) {
     const Runtime &headset = runtime();
     ID3D12Resource *image = swapchain.images.at(swapchain.released).Get();
     const D3D12_RESOURCE_DESC description = image->GetDesc();
@@ -408,7 +414,7 @@ std::uint32_t shownPixel(const Swapchain &swapchain, bool middle = false) {
         FAILED(headset.device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr,
                                                  IID_PPV_ARGS(&list))) ||
         FAILED(headset.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)))) {
-        return 0;
+        return {};
     }
     D3D12_RESOURCE_BARRIER barrier{};
     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -425,21 +431,33 @@ std::uint32_t shownPixel(const Swapchain &swapchain, bool middle = false) {
     std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
     list->ResourceBarrier(1, &barrier);
     if (FAILED(list->Close())) {
-        return 0;
+        return {};
     }
     const std::array<ID3D12CommandList *, 1> lists{list.Get()};
     headset.queue->ExecuteCommandLists(static_cast<UINT>(lists.size()), lists.data());
     void *memory = nullptr;
-    std::uint32_t pixel = 0;
+    Picture picture{.pixels = {}, .width = static_cast<std::size_t>(description.Width), .height = description.Height};
     if (SUCCEEDED(headset.queue->Signal(fence.Get(), 1)) && SUCCEEDED(fence->SetEventOnCompletion(1, nullptr)) &&
         SUCCEEDED(readable->Map(0, nullptr, &memory))) {
-        const std::size_t row = middle ? description.Height / 2 : 0;
-        const std::size_t column = middle ? static_cast<std::size_t>(description.Width / 2) : 0;
-        const std::size_t offset = row * layout.Footprint.RowPitch + column * sizeof pixel;
-        std::memcpy(&pixel, static_cast<const std::byte *>(memory) + offset, sizeof pixel);
+        picture.pixels.resize(picture.width * picture.height);
+        for (std::size_t row = 0; row < picture.height; row++) {
+            std::memcpy(&picture.pixels.at(row * picture.width),
+                        static_cast<const std::byte *>(memory) + row * layout.Footprint.RowPitch,
+                        picture.width * sizeof(std::uint32_t));
+        }
         readable->Unmap(0, nullptr);
     }
-    return description.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB ? swapRedAndBlue(pixel) : pixel;
+    if (description.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) {
+        std::ranges::transform(picture.pixels, picture.pixels.begin(), swapRedAndBlue);
+    }
+    return picture;
+}
+
+// middle: the pixel in the middle of the image, not its top left one. 0 without a picture.
+std::uint32_t shownPixel(const Swapchain &swapchain, bool middle = false) {
+    const Picture picture = shownPicture(swapchain);
+    const std::size_t place = middle ? (picture.height / 2) * picture.width + picture.width / 2 : 0;
+    return picture.pixels.empty() ? 0 : picture.pixels.at(place);
 }
 
 }  // namespace
@@ -467,6 +485,14 @@ std::uint32_t fakeHeadsetPixel(int eye) {
 
 std::uint32_t fakeHeadsetMiddlePixel(int eye) {
     return shownPixel(swapchainOf(runtime().shown.at(static_cast<std::size_t>(eye))), true);
+}
+
+int fakeHeadsetPicture(int eye, std::uint32_t *pixels, int room) {
+    const Picture picture = shownPicture(swapchainOf(runtime().shown.at(static_cast<std::size_t>(eye))));
+    if (picture.pixels.size() <= static_cast<std::size_t>(room)) {
+        std::ranges::copy(picture.pixels, pixels);
+    }
+    return static_cast<int>(picture.pixels.size());
 }
 
 int fakeHeadsetPanels() {

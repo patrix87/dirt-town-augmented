@@ -28,3 +28,7 @@ extern "C" __declspec(dllexport) std::uint32_t fakeHeadsetPixel(int eye);
 // The pixel in the middle of that picture. The fake headset's lenses hide a triangle in the top left corner of each
 // eye's picture, a fifth of its width, and nothing of the middle.
 extern "C" __declspec(dllexport) std::uint32_t fakeHeadsetMiddlePixel(int eye);
+
+// All of that picture, row by row from the top, into room for so many pixels. How many it has: none were written
+// when that is more than the room.
+extern "C" __declspec(dllexport) int fakeHeadsetPicture(int eye, std::uint32_t *pixels, int room);

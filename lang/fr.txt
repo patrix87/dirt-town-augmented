@@ -37,6 +37,7 @@ dominant_eye = Œil dominant :
 left_eye = Gauche
 right_eye = Droit
 lens_mask = Ne pas dessiner ce que les lentilles cachent (plus rapide)
+smooth_edges = Lisser les contours (SMAA, demande plus à la carte graphique)
 keep_open = Garder le lanceur ouvert
 detailed_log = Journal détaillé pour signaler un problème
 language = Langue

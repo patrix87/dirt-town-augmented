@@ -23,6 +23,7 @@
 #include "mod/sdl_table.h"
 #include "stereo/figure_finder.h"
 #include "stereo/cab_entry.h"
+#include "stereo/edge_smoothing.h"
 #include "stereo/eye_camera.h"
 #include "stereo/eye_mover.h"
 #include "stereo/game_camera.h"
@@ -169,6 +170,7 @@ class StereoView {
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
     bool drawEye(RenderFunction original, const RenderCall &call, const EyeView &view, std::size_t index);
     bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto);
+    void smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index);
     void noteFirstEye(bool drawn);
     bool prepareEyeTextures(const SDL_GPUTextureCreateInfo &like);
     void releaseEyeTextures();
@@ -199,6 +201,7 @@ class StereoView {
     xr::Headset headset_;
     ui::HeadsetMessage message_;
     HiddenArea hiddenArea_;
+    EdgeSmoothing smoothing_;
     RendererFinder finder_;
     ResizeFinder resizeFinder_;
     std::optional<TrackingOrigin> origin_;
@@ -300,6 +303,10 @@ class StereoView {
     std::size_t firstEyeNotes_ = 0;  // in the log so far
     // Where the headset takes the eye drawn last from, held until it has: the game may release its texture first.
     Microsoft::WRL::ComPtr<ID3D12Resource> lastEyeImage_;
+    // With the smoothing setting, in this frame: where the headset takes each eye from instead, held as the one above,
+    // and the dominant eye's smoothed picture, which the game's window shows.
+    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, 2> smoothedImages_;
+    SDL_GPUTexture *smoothedWindow_ = nullptr;
     std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
     std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
     std::uint32_t padButtons_ = 0;          // the buttons of the player's combos; none: no gamepad is read

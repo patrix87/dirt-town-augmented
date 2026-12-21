@@ -95,6 +95,19 @@ TEST(actions_down_from_keys_and_buttons) {
     CHECK(!dtvr::hiddenFromGame(keys, kView, kViewBit | kUpBit));  // the held one: the game sees it
 }
 
+TEST(smoothing_is_off_until_the_player_chooses_smaa) {
+    CHECK(dtvr::Settings().smoothing == dtvr::Smoothing::off);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).smoothing == dtvr::Smoothing::off);
+    dtvr::Settings chosen;
+    chosen.smoothing = dtvr::Smoothing::smaa;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing = smaa\n") != std::string::npos);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == dtvr::Smoothing::smaa);
+    CHECK(dtvr::parseSettings("smoothing = smaa\nsmoothing = off").smoothing == dtvr::Smoothing::off);
+    // Not a way of smoothing the mod has: what was chosen stays.
+    CHECK(dtvr::parseSettings("smoothing = smaa\nsmoothing = on").smoothing == dtvr::Smoothing::smaa);
+    CHECK(dtvr::parseSettings("smoothing = taa").smoothing == dtvr::Smoothing::off);
+}
+
 TEST(mod_keys_and_new_options_survive_their_file) {
     dtvr::Settings changed;
     changed.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kHome, .modifiers = 4});  // Alt

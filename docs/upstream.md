@@ -105,6 +105,15 @@ Read what is new, note what matters to us below, and update this table.
 - DirtTownVR v1.1.6 hides serial numbers and the Windows user name in its log report. Ours leaves the user folder out;
   the mod's log names no device serials.
 
+## Smoothing edges
+
+- DirtTownVR had its own edge smoothing in the style of SMAA for each finished eye image (v1.0.2: off, low, high,
+  ultra; 0.3 to 0.5 ms of the graphics card for an eye of 4472 x 1872 on an RTX 5090, with its downscale), made it off
+  by default in v1.0.4 and removed it in v1.0.5: it ran after the game's own FXAA and "made little visible difference
+  in testing". What it kept is a sharp downscale of a picture drawn above 100 %. Ours (sprint 14) is SMAA's
+  reference implementation, as a setting; whether it shows after the game's FXAA is for the headset test.
+- dirttown-vr-mod has a smoothing over frames (TAA), off by default (not read yet).
+
 ## Mirrors
 
 - DirtTownVR lets the cab mirrors follow the head (v1.0.22, its `mirror_math.h`): the game reflects each mirror from its

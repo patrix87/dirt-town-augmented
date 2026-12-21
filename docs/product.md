@@ -92,9 +92,10 @@ already follow the head (below).
 
 Steps: [x] the message in the headset (recentering, first person, the level horizon, the head offset put back; in the
 player's language; not tested in a headset yet), [x] 90 Hz suggested in the launcher, after the headset ran faster, and
-in the README, [ ] smoothing edges, [x] aiming in first person on foot along the player's line of sight, from the
-dominant eye, as a setting that is off (`aim_from_eye`; from the game's code only, not tested in a headset yet:
-`tools/aim_session.py` is the product owner's session for it), [ ] headset test.
+in the README, [x] smoothing edges (SMAA in each eye, a launcher option under More, off by default; not tested in a
+headset yet: what to check is in Quality, item 1), [x] aiming in first person on foot along the player's line of
+sight, from the dominant eye, as a setting that is off (`aim_from_eye`; from the game's code only, not tested in a
+headset yet: `tools/aim_session.py` is the product owner's session for it), [ ] headset test.
 
 ## Product Backlog
 
@@ -202,8 +203,30 @@ that look right: kept as it is.
    notice most). A setting in the launcher, off by default or as the player chooses, as it is heavy. Thin leaves far
    away cover less than a pixel. The game smooths edges with FXAA from its Medium settings (`fxaa_fs` in its shaders;
    the tester saw jagged edges on Low). Ways, in order:
-   1. Each eye with the game's FXAA: find whether the eyes get it at all, or only the game's window.
-   2. SMAA for each eye: better edges than FXAA, from one frame, so no ghosting and no motion vectors.
+   1. Each eye with the game's FXAA: found in sprint 14, without running the game: **each eye already has it.** The
+      game's renderer (game+0xcb3b30 in build 27535554, the function the mod calls once for each eye) itself calls
+      the game's post-processing (game+0xca4230), which runs five kinds of pass, named in the exe: outline, bloom
+      bright, bloom, composite and, last, fxaa, into the renderer's final image. That pass always runs; its shader
+      (`fxaa_fs.dxil`, read with `dxc -dumpbin`) gives the picture as it is when the first of the view block's
+      `flags` (byte 448) is below 0.5, which is what the game's graphics setting `post.fxaa` must end in (not
+      traced). The mod's log agrees: each eye's renderer call ends with two passes into the eye's 8-bit image,
+      composite and fxaa, and the game draws 0 passes into it afterwards (sprint 12). The product owner plays on
+      Ultra, so what he sees in the headset now is with FXAA; the outside tester's jagged edges were on Low,
+      without. So this way is done by the game, and what is jagged now is what FXAA leaves.
+   2. SMAA for each eye: better edges than FXAA, from one frame, so no ghosting and no motion vectors. **Built in
+      sprint 14**, as a launcher option under More, off by default (`smoothing = smaa`): SMAA 1x at its High
+      preset, three passes over each eye after the game's renderer, into a texture of the mod that the headset and
+      the monitor then show (`docs/architecture.md`, Stereo view, item 6). Not tested in a headset yet, and its cost
+      not measured: an estimate of 0.5 to 1 ms of the graphics card for both eyes of 2848 x 3168 on an RTX 4090,
+      where the game's own post-processing takes 0.6 ms and all of its frame 5 to 6 (its log); several times that
+      on a mid-range card; and 126 MB of the card's memory at that size. DirtTownVR's own edge smoothing, in the
+      style of SMAA, took 0.3 to 0.5 ms an eye of 8.4 million pixels on an RTX 5090, with its downscale
+      (`docs/upstream.md`). To check in the headset, with the option on and off in the same place: jagged edges of
+      machines, buildings and poles against the sky and the ground; the game's ink outlines and thin lines (wires,
+      grade sticks), which must stay sharp and not break up; the HUD and menus, which are on their own panel and
+      must look the same; the monitor, which shows the smoothed eye; the hidden corners, still black on the
+      monitor; and the timing line's graphics card time (`debug = on`), on and off. It will not steady the
+      shimmering leaves: no smoothing of one frame does.
    3. Later, behind the same inputs: FSR 3.1 (every graphics card, open source) and DLSS or DLAA (NVIDIA RTX), as
       smoothing over frames or to draw fewer pixels. They need the depth, a small shift of the camera each frame and a
       motion for every pixel, which the game does not make (only what stands still could be worked out), and a history

@@ -79,6 +79,26 @@ each part is built:
      game's picture (`HiddenArea::blacken`, a second pixel shader). One draw of a few hundred corners for each such
      pass; nothing is allocated in a frame. It is a setting, on by default (`lens_mask`), as a player who shows the
      monitor to others may rather not have black corners on it.
+  6. *Smoothing edges:* a setting, off by default (`smoothing = smaa`), as it costs the graphics card three more
+     passes over each eye's picture. The game's renderer smooths each eye itself with FXAA, the last pass of its
+     post-processing (its Medium graphics settings and up; `docs/product.md`, Quality, says how that was found). The
+     mod's is SMAA 1x (Jimenez, Echevarria, Sousa and Gutierrez, 2012), which follows each edge along its length
+     and rebuilds the line the stair steps stand for, from one frame, so with no ghosting. Once an eye's picture is
+     kept (item 3), `src/stereo/edge_smoothing.cpp` draws it again in the game's commands: the edges, where the
+     brightness steps by more than a tenth (the game's bytes are sRGB values, as SMAA wants them for that); how much
+     of each edge pixel the edge covers, with SMAA's two tables; and the picture with each edge pixel mixed with its
+     neighbour, in linear light, into a texture of the mod for that eye. Pixels beside no edge keep their bytes. The
+     headset takes that texture in the eye's place, and the game's window shows the dominant eye's, so the monitor has
+     the smoothed picture too; the game's own image is only read. The lenses' hidden area is smoothed with the rest:
+     its edge is never seen. The first two passes are the reference implementation's `SMAA.hlsl` and its tables
+     (MIT licence, [iryoku/smaa](https://github.com/iryoku/smaa)), which the build downloads, checked by their
+     hashes; the third is the mod's own, as the reference lets the sampler mix, which is only right for a texture the
+     graphics card knows as sRGB. The shaders (`src/stereo/edge_smoothing.hlsl`) take the picture's size from the
+     texture, so no constants go through the game's commands. The textures are made once for a size of picture: 14
+     bytes a pixel, 126 MB for two eyes of 2848 x 3168. When anything fails the log says so once and the eyes are
+     shown as the game drew them. With `debug = on` the log's timing says that the graphics card's time has it in:
+     its own share cannot be measured apart inside the game's commands, so compare that line with the setting on
+     and off.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
@@ -278,6 +298,8 @@ each part is built:
 | `src/stereo/game_camera.h`, `src/stereo/game_camera.cpp` | the game's camera and view block: recognising them, replacing the matrices (unit tested) |
 | `src/stereo/hidden_mesh.h`, `src/stereo/hidden_mesh.cpp` | the lenses' hidden area as corners in an eye's picture, and the depth to draw it at, from how the game uses depth (unit tested) |
 | `src/stereo/hidden_area.h`, `src/stereo/hidden_area.cpp` | the lenses' hidden area drawn into the eyes' depth images, so the game shades nothing there, and black in the eye the monitor shows |
+| `src/stereo/edge_smoothing.h`, `src/stereo/edge_smoothing.cpp` | the edges in each eye's picture smoothed with SMAA, in three passes after the game has drawn the eye, as a setting |
+| `src/stereo/edge_smoothing.hlsl`, `src/stereo/edge_smoothing_shaders.h`, `src/stereo/edge_smoothing_shaders.cpp` | the shaders of those passes, around SMAA's reference implementation, and their compiled code with the commands that make it |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
@@ -347,9 +369,9 @@ each part is built:
 | `tests/look_around_test.cpp` | the unit tests of looking around, in a cab and outside |
 | `tests/aim_test.cpp` | the unit tests of aiming on foot: the ray's maths, the sight of two eyes, finding the game's function |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat and in VR |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, and in VR with smoothed edges |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, and their compiled code |
-| `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture |
+| `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |
 | `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |

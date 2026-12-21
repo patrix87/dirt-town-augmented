@@ -36,6 +36,7 @@ dominant_eye = Dominantes Auge:
 left_eye = Links
 right_eye = Rechts
 lens_mask = Von den Linsen verdeckte Bereiche nicht zeichnen (schneller)
+smooth_edges = Kanten glätten (SMAA, belastet die Grafikkarte)
 keep_open = Launcher geöffnet lassen
 detailed_log = Ausführliches Protokoll für Fehlerberichte
 language = Sprache

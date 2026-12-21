@@ -191,6 +191,20 @@ if(WIN32)
         SOURCE_SUBDIR none
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(sdl3 sdl3_dynapi imgui openxr minhook)
+    # SMAA's reference implementation (MIT licence), each file checked by its hash: the two tables are built into the
+    # mod, and SMAA.hlsl is what the shaders of src/stereo/edge_smoothing.hlsl are compiled with, by hand
+    # (src/stereo/edge_smoothing_shaders.cpp says how). The repository's last commit, of 2013; the whole of it is
+    # 15 MB of demos.
+    set(SMAA_URL "https://raw.githubusercontent.com/iryoku/smaa/71c806a838bdd7d517df19192a20f0c61b3ca29d")
+    set(SMAA_DIR "${CMAKE_BINARY_DIR}/smaa")
+    file(DOWNLOAD "${SMAA_URL}/Textures/AreaTex.h" "${SMAA_DIR}/AreaTex.h"
+         EXPECTED_HASH SHA256=1933bf43ce86ba71f7ed5f0fa94b148610c634dc3395b9bc67a817d51ee73af2)
+    file(DOWNLOAD "${SMAA_URL}/Textures/SearchTex.h" "${SMAA_DIR}/SearchTex.h"
+         EXPECTED_HASH SHA256=1fac315ab5f87b60083c9b8387af17f056204d3d1bf21500f2acc5b3e8c1a37a)
+    file(DOWNLOAD "${SMAA_URL}/SMAA.hlsl" "${SMAA_DIR}/SMAA.hlsl"
+         EXPECTED_HASH SHA256=4db53d92ef0b45661f8450303589ffabce93c352cae4282a6f32dd2b80efbeb9)
+    file(DOWNLOAD "${SMAA_URL}/LICENSE.txt" "${SMAA_DIR}/LICENSE.txt"
+         EXPECTED_HASH SHA256=2b848b67ba50ac40b53e11cf1ccdaee2a190ca83b4652cba695a5f1ce81f52ae)
     enable_language(C ASM_MASM)
     # MinHook moves the first instructions of a function, at least 5 bytes, to make room for its jump. It also decodes the
     # instruction after them, which it leaves alone, and gives up when that is an AVX one, which it does not know. The
@@ -298,6 +312,10 @@ if(WIN32)
         "${SRC}/stereo/hidden_area.cpp"
         "${SRC}/stereo/hidden_area_shaders.h"
         "${SRC}/stereo/hidden_area_shaders.cpp"
+        "${SRC}/stereo/edge_smoothing.h"
+        "${SRC}/stereo/edge_smoothing.cpp"
+        "${SRC}/stereo/edge_smoothing_shaders.h"
+        "${SRC}/stereo/edge_smoothing_shaders.cpp"
         "${SRC}/stereo/render_hook.h"
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"
@@ -314,7 +332,8 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/mod")
     target_include_directories(dtvr_mod PRIVATE "${CMAKE_BINARY_DIR}/generated")
     # SDL's headers only: the mod calls SDL through the game's table and the real SDL it loads, never links it.
-    target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}")
+    target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}"
+                               "${SMAA_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
                           openxr_loader minhook)
     dtvr_defaults(dtvr_mod)
@@ -361,6 +380,7 @@ if(WIN32)
     install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
     install(FILES "${openxr_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME OpenXR-LICENSE.txt)
     install(FILES "${minhook_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME MinHook-LICENSE.txt)
+    install(FILES "${SMAA_DIR}/LICENSE.txt" DESTINATION licenses RENAME SMAA-LICENSE.txt)
 endif()
 install(FILES README.md LICENSE DESTINATION .)
 
@@ -393,7 +413,7 @@ if(DTVR_BUILD_TESTS)
                  WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
 
         # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime, once with a
-        # fake headset. Neither needs a headset nor starts SteamVR.
+        # fake headset, once with it and smoothed edges. None needs a headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -419,7 +439,8 @@ if(DTVR_BUILD_TESTS)
         add_dependencies(dtvr_fake_game dtvr_fake_game_mod dtvr_fake_headset dtvr_launcher_preview)
         set(DTVR_RUNTIME_flat "${CMAKE_BINARY_DIR}/no_runtime.json")
         set(DTVR_RUNTIME_vr "${CMAKE_BINARY_DIR}/tests/fake_headset_$<CONFIG>.json")
-        foreach(mode IN ITEMS flat vr)
+        set(DTVR_RUNTIME_smooth "${DTVR_RUNTIME_vr}")  # with the mod's setting to smooth edges, which the game writes
+        foreach(mode IN ITEMS flat vr smooth)
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log")
             set_tests_properties(dtvr_fake_game_${mode} PROPERTIES
