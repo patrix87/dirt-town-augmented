@@ -178,6 +178,18 @@ inline void readNumber(std::string_view value, int least, int most, int &setting
     }
 }
 
+// The switches of first person on foot. Whether the name was one of them.
+inline bool readOnFoot(std::string_view name, std::string_view value, Settings &settings) {
+    if (name == kLookUpOnFoot) {
+        readSwitch(value, settings.lookUpOnFoot);
+    } else if (name == kAimFromEye) {
+        readSwitch(value, settings.aimFromEye);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 }  // namespace settings_text
 
 // Lines of "name = on", "name = off" or "name = 100". What is missing or cannot be read keeps its default.
@@ -191,7 +203,7 @@ inline Settings parseSettings(const std::string &text) {
         }
         const std::string_view name = settings_text::trimmed(std::string_view(line).substr(0, equals));
         const std::string_view value = settings_text::trimmed(std::string_view(line).substr(equals + 1));
-        if (settings.eyes.read(name, value)) {
+        if (settings.eyes.read(name, value) || settings_text::readOnFoot(name, value, settings)) {
             continue;
         }
         if (name == settings_text::kLevelHorizon) {
@@ -216,15 +228,11 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
             settings_text::readSwitch(value, settings.debug);
-        } else if (name == settings_text::kLookUpOnFoot) {
-            settings_text::readSwitch(value, settings.lookUpOnFoot);
         } else if (name == settings_text::kLauncherStaysOpen) {
             settings_text::readSwitch(value, settings.launcherStaysOpen);
         } else if (name == settings_text::kDominantEye &&
                    (value == settings_text::kRight || value == settings_text::kLeft)) {
             settings.rightEyeDominant = value == settings_text::kRight;
-        } else if (name == settings_text::kAimFromEye) {
-            settings_text::readSwitch(value, settings.aimFromEye);
         } else if (name == settings_text::kLanguage) {
             settings_text::readLanguage(value, settings.language);
         } else {
