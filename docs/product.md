@@ -86,9 +86,9 @@ Priorities, in this order (product owner, 2026-12-20):
 3. Smoothing edges in each eye, a setting in the launcher, as it is heavy (Quality, item 1).
 4. Aiming in first person from the dominant eye (Quality of life, item 2).
 
-Decided at the planning (product owner, 2026-12-20): the controls the game forgets wait for the next sprint, and the
-product owner can check them with controllers of his own; the game's own cab camera goes to the icebox; the cab mirrors
-already follow the head (below).
+Decided at the planning (product owner, 2026-12-20): the controls the game forgets wait for the next sprint (pulled into
+this one on 2026-12-21, below), and the product owner can check them with controllers of his own; the game's own cab
+camera goes to the icebox; the cab mirrors already follow the head (below).
 
 Steps: [x] the message in the headset (recentering, first person, the level horizon, the head offset put back; in the
 player's language; not tested in a headset yet), [x] 90 Hz suggested in the launcher, then removed for a fair
@@ -100,7 +100,8 @@ you look, as a setting that is off (`walk_where_you_look`; from the game's code 
 a spot in the world where the tools on foot aim, drawn by the game as its drill's, in the place of the dot fixed to the
 head (with `aim_from_eye`; from the game's code only, not tested in a headset yet), [x] DLAA, NVIDIA's DLSS at the
 picture's own size, as a third choice of the smoothing, on NVIDIA RTX graphics cards (`smoothing = dlaa`, off by
-default; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [ ] headset test.
+default; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [x] the controls
+the game forgets (below), [ ] headset test.
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
@@ -186,6 +187,20 @@ in it (the cab's inside by the seat, the world by the camera); a vehicle driving
 count as the cab's inside are a guess. The monitor shows the smoothed picture of the frame before. The game's interface
 is on its own panel and is not touched.
 
+The controls the game forgets when started through the launcher (outside tester, v0.1.0 to v0.3.0; pulled into this
+sprint by the product owner, 2026-12-21): the throttle and brake axes of every machine needed binding again. Found by
+the tester (2026-12-21, Thrustmaster T3PM pedals, T248 wheel, two TCA sticks): with our mod the pedals' axes had other
+names, "pedal x" and "pedal y", where the flat game and DirtTownVR name them "pedal y" and "pedal axis3", so the saved
+bindings pointed at other axes. The cause was ours: the game's SDL calls go to the SDL the mod ships, 3.4.0, which
+numbers some controllers' axes otherwise than the SDL built into the game. That one is SDL 3.4.16 ("SDL-vendored" in the
+exe, with no version text): the exe has every string that SDL's releases up to 3.4.16 added, such as the hint
+`SDL_ENABLE_STEAM_SCREEN_KEYBOARD` (3.4.12) and the "ZUIKI EVOTOP AXIS" controller (3.4.16), none that 3.4.18 added, and
+the ones 3.4.18 removed, such as `SDL_JOYSTICK_CHECK_EZFRD64`. The game's own copy cannot be the one the mod passes the
+game's calls to: it is inside the exe, which exports nothing. Done: the mod and the launcher ship SDL 3.4.16, the same
+code as the game's. Its function table is 3.4.0's (two parameters made `const`), and SDL's Direct3D 12 structures that
+the mod reads are the same up to the fields it reads (one flag added after them). No cost per frame. It runs in the fake
+game, DLAA included; not tested in the game yet. The tester's pedals are the check, as the product owner has none.
+
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
 1. **The launcher:** the new options (tools aim where you look, under View; smooth edges, under More: Off, SMAA or
@@ -237,6 +252,12 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
    headset's rate, DLAA against off: 2 to 3 ms more is expected on the RTX 4090. (i) F4 from off to DLAA when DLAA
    was not the launcher's choice: the picture stands still for 2 to 3 seconds, once. With the choice Off or SMAA and
    F4 never at DLAA, everything as before, and no `dlss:` line in the log.
+8. **The controls** (SDL 3.4.16): the log's second line says `SDL 3.4.16 handles the game's SDL calls`. The Xbox pad,
+   the keyboard and the mouse in the game's menus, on foot and in a cab, as before; the game's controls screen shows the
+   pad's buttons and sticks under the same names with the mod as in the flat game. The launcher's window, its key
+   choices with the pad, and starting the game, as before. The outside tester, with the pedals: the throttle and brake
+   work through the launcher without binding them again, and the controls screen names the pedals' axes as the flat game
+   does ("pedal y", "pedal axis3").
 
 ## Product Backlog
 
@@ -247,8 +268,8 @@ before. The current sprint's item is in "Current sprint".
 Sources: the product owner's headset tests, and a first outside tester on 2026-12-18 (a streamer, Agathos_Deimon, with a
 weaker PC, comparing with Laffer's mod in the same places at the same resolution).
 
-Sprint 14 takes four items, in the order of "Current sprint". The next sprint: the controls the game forgets when
-started through the launcher (Stability, item 1), which the product owner can check with controllers of his own.
+Sprint 14 takes four items, in the order of "Current sprint", and the controls the game forgets when started through
+the launcher, pulled in from the next sprint (product owner, 2026-12-21).
 
 ### Performance
 
@@ -275,28 +296,16 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
 
 ### Stability and compatibility
 
-1. **Controls the game forgets when started through the launcher** (outside tester, v0.1.0 to v0.3.0): the throttle and
-   brake axes of every machine need binding again. Found by the tester (2026-12-21, Thrustmaster T3PM pedals, T248
-   wheel, two TCA sticks): with our mod the pedals' axes have other names, "pedal x" and "pedal y", where the flat game
-   and DirtTownVR name them "pedal y" and "pedal axis3", so the saved bindings point at other axes. The cause is ours:
-   the game's SDL calls go to the SDL 3.4.0 the mod ships, which numbers the axes otherwise than the SDL built into the
-   game. That one is SDL 3.4.16 (built from SDL's sources, "SDL-vendored" in the exe, with no version text): the exe has
-   every string that SDL's releases up to 3.4.16 added, such as the hint `SDL_ENABLE_STEAM_SCREEN_KEYBOARD` (3.4.12) and
-   the "ZUIKI EVOTOP AXIS" controller (3.4.16), none that 3.4.18 added, and the ones 3.4.18 removed, such as
-   `SDL_JOYSTICK_CHECK_EZFRD64` (2026-12-21). The game's own copy cannot be the one the mod passes the game's calls to:
-   it is inside the exe, which exports nothing. The way: the mod and the launcher ship SDL 3.4.16, the same code as the
-   game's, with the same function table (3.4 releases add no functions); to be checked with the tester's pedals, as the
-   product owner has none. Next sprint (product owner, 2026-12-20).
-2. **The Dirt Town Mod Loader**: dirttown-vr-mod 1.7 works with its patched play screen (`docs/upstream.md`). To find
+1. **The Dirt Town Mod Loader**: dirttown-vr-mod 1.7 works with its patched play screen (`docs/upstream.md`). To find
    out whether ours does, and what it needs.
-3. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by its
+2. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by its
    machine learning, as it once did for UEVR). Not seen on the product owner's Windows 11. First: submit the zip to
    Microsoft as a false positive; later: signing the launcher and the mod.
-4. **The driver's eye height from the machine's data.** Not done: it is measured from the drawn driver in the first 0.1
+3. **The driver's eye height from the machine's data.** Not done: it is measured from the drawn driver in the first 0.1
    s of the first boarding of each kind of machine, and kept while the game runs. Sprint 13 read the seat's frame from
    the machine and found it not in step with the drawn driver while moving, so it is not used; its eye, as a height
    only, could still be. Small: one tenth of a second, once per kind of machine.
-5. **OpenXR after an interrupted frame**: dirttown-vr-mod reconnects (`docs/upstream.md`); ours stops the headset and
+4. **OpenXR after an interrupted frame**: dirttown-vr-mod reconnects (`docs/upstream.md`); ours stops the headset and
    the game goes on flat. To see whether that happens to players.
 
 ### Quality of life

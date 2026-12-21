@@ -165,14 +165,13 @@ dtvr_defaults(dtvr_launcher_core)
 
 if(WIN32)
     # SDL's official Windows build, checked by its hash. The mod hands the game's SDL calls to it, and the launcher's
-    # window uses it. It must match the game's SDL (3.4.x, by its function table), not just be newer: with 3.4.22 the
-    # game crashed at start-up where it looks up its graphics adapter (2026-12-14), most likely because it reads SDL's
-    # internal GPU structures, whose layout can change between patch releases. 3.4.0 is the version Laffer's mod runs
-    # with.
+    # window uses it. It is the release the game's own SDL is built from, 3.4.16 (found by its strings, docs/product.md):
+    # another one numbers some controllers' axes otherwise, so the game's saved bindings point at other axes (3.4.0),
+    # or crashes the game at start-up where it looks up its graphics adapter (3.4.22, 2026-12-14).
     include(FetchContent)
     FetchContent_Declare(sdl3
-        URL "https://github.com/libsdl-org/SDL/releases/download/release-3.4.0/SDL3-devel-3.4.0-VC.zip"
-        URL_HASH SHA256=4489ba0070b8ce047b8717e4b71fa7e35ac71362e7a6bb2a90a7a27f624b3d5d
+        URL "https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-devel-3.4.16-VC.zip"
+        URL_HASH SHA256=1a784cb2a5c64d56fe7a62090fe9d242d9865f235e4ea9678f1a6ba4e693e7de
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     # Dear ImGui draws what is in the launcher's window.
     FetchContent_Declare(imgui
@@ -181,8 +180,8 @@ if(WIN32)
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     # The order of the functions in the game's SDL table, from the same SDL release (not in its Windows package).
     FetchContent_Declare(sdl3_dynapi
-        URL "https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.0/src/dynapi/SDL_dynapi_procs.h"
-        URL_HASH SHA256=d58530f2ac4e6de1537e10ff1be55c3fbb62d97ee1c10f8c0fa989a799f331dc
+        URL "https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.16/src/dynapi/SDL_dynapi_procs.h"
+        URL_HASH SHA256=365cca5f0da871d9d88446383cd64c1e070daf408e38e14325d6b9db128bb69e
         DOWNLOAD_NO_EXTRACT TRUE)
     # The OpenXR loader, linked into the mod: a DLL beside the mod would not be found by the game's process.
     FetchContent_Declare(openxr

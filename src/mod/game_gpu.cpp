@@ -8,8 +8,9 @@
 namespace dtvr {
 namespace {
 
-// Measured on SDL's official x64 build of 3.4.0 (2026-12-15); measure again when SDL is changed.
-constexpr int kMeasuredSdlVersion = 3004000;
+// Measured on SDL's official x64 build of 3.4.0 (2026-12-15), and the same in 3.4.16: its sources change none of these
+// structures before the fields read here (2026-12-21). Check again when SDL is changed.
+constexpr int kMeasuredSdlVersion = 3004016;
 constexpr std::size_t kRendererInDevice = 0x298;  // SDL_GPUDevice::driverData, a D3D12Renderer
 constexpr std::size_t kDeviceInRenderer = 0;      // D3D12Renderer::sdlGPUDevice, back to the SDL_GPUDevice
 constexpr std::size_t kQueueInRenderer = 0x90;    // D3D12Renderer::commandQueue
