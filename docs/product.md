@@ -97,6 +97,23 @@ headset yet: what to check is in Quality, item 1), [x] aiming in first person on
 sight, from the dominant eye, as a setting that is off (`aim_from_eye`; from the game's code only, not tested in a
 headset yet: `tools/aim_session.py` is the product owner's session for it), [ ] headset test.
 
+Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
+
+1. **The launcher:** after one run of the game at 144 Hz, the faint 90 Hz hint under the ready line; the new options
+   (tools aim where you look, under View; smooth edges, under More) in English, French and German; no scroll bar.
+2. **Messages in the headset:** F5 ("Recentered"), F6 (horizon lock on, off), F7 (first person on, off), and F5 held
+   a second in a cab (head offset reset): readable, below the middle of the view, following the head, gone after two
+   seconds, in the launcher's language.
+3. **Smoothing edges:** the same place with "Smooth edges" on, then off: smoother edges of machines, poles and
+   buildings, outlines and grade sticks still sharp and whole, lighting unchanged; the monitor shows it too; the log
+   says "smoothed with SMAA". With `debug = on`, the timing line's graphics card time, on against off.
+4. **Aiming on foot:** "tools aim where you look" on and `debug = on`, first person (F7), facing open ground; then
+   `py -3.12 tools/aim_session.py` and its six spoken steps (spray can ahead, far left and right with the head only,
+   head leaned, at the feet, two grade sticks). Note where the paint and sticks land, and send `aim_session.txt`.
+   Third person and the cabs as before; with the option off, as in v0.3.0.
+5. **As before:** the cab view in two machines, first person after getting out, the black lens corners, the monitor
+   in the window's shape.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
