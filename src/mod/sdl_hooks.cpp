@@ -61,18 +61,16 @@ void startHeadset(SDL_GPUDevice *device) {
     }
 }
 
-// Whether the mouse turns the view: not while the game shows a cursor, and not while a button is held, as it works a
-// control then.
+// Whether the mouse looks around: not while the game shows a cursor, in a menu.
 bool isLook(const SdlTable &sdl, const SDL_MouseMotionEvent &motion) {
-    return motion.state == 0 &&
-           (!sdl.SDL_CursorVisible() || sdl.SDL_GetWindowRelativeMouseMode(sdl.SDL_GetWindowFromID(motion.windowID)));
+    return !sdl.SDL_CursorVisible() || sdl.SDL_GetWindowRelativeMouseMode(sdl.SDL_GetWindowFromID(motion.windowID));
 }
 
 bool SDLCALL pollEvent(SDL_Event *event) {
     const bool got = state().sdl.SDL_PollEvent(event);
     if (got && event != nullptr && event->type == SDL_EVENT_MOUSE_MOTION) {
         if (stereo::StereoView *view = activeView(); view != nullptr && isLook(state().realSdl, event->motion)) {
-            view->lookInput().mouseMoved(event->motion.xrel, event->motion.yrel);
+            view->lookInput().mouseMoved(event->motion.xrel, event->motion.yrel, event->motion.state != 0);
         }
     }
     return got;

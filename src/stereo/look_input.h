@@ -17,11 +17,13 @@ class LookInput {
         double takeBack = 0.0;
     };
 
-    // The mouse has moved to look around, by SDL's counts.
-    void mouseMoved(double right, double down) {
-        mouseRight_ += std::fabs(right);
-        mouseDown_ += std::fabs(down);
-        foot_.mouseRight += right;
+    // The mouse has moved to look around, by SDL's counts; buttonHeld: with a mouse button down.
+    void mouseMoved(double right, double down, bool buttonHeld) {
+        if (!buttonHeld) {  // in a cab a held button works a control with the mouse
+            mouseRight_ += std::fabs(right);
+            mouseDown_ += std::fabs(down);
+        }
+        foot_.mouseRight += right;  // on foot the player paints and digs while looking around
         foot_.mouseDown += down;
     }
 

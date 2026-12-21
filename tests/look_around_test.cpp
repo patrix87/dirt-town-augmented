@@ -56,7 +56,7 @@ TEST(view_turns_as_far_as_the_game_with_the_mouse) {
     cab.frames(1, 0.0, 0.0);
     CHECK_NEAR(cab.shownPitch(), 0.0, kTolerance);
     for (int i = 0; i < kFrames; i++) {
-        cab.input.mouseMoved(2.0, 1.0);
+        cab.input.mouseMoved(2.0, 1.0, false);
         cab.frames(1, kStep, kStep * 0.5);
     }
     CHECK_NEAR(cab.shownYaw(), kFrames * kStep, kTolerance);
@@ -154,7 +154,7 @@ TEST(looking_sideways_does_not_tilt_the_view) {
     Cab cab;
     cab.frames(1, 0.0, 0.0);
     for (int i = 0; i < kFrames; i++) {
-        cab.input.mouseMoved(kManyCounts, 1.0);  // a hand is not quite steady
+        cab.input.mouseMoved(kManyCounts, 1.0, false);  // a hand is not quite steady
         cab.frames(1, kStep, kStep);
     }
     CHECK_NEAR(cab.shownYaw(), kFrames * kStep, kTolerance);
@@ -163,4 +163,14 @@ TEST(looking_sideways_does_not_tilt_the_view) {
     cab.input.stickRight(1.0);
     cab.frames(kFrames, 0.0, kStep);
     CHECK_NEAR(cab.shownPitch(), 0.0, kTolerance);
+}
+
+// On foot the player paints and digs with a button held while looking around; in a cab a held button works a control.
+TEST(mouse_with_a_button_held_looks_on_foot_only) {
+    constexpr double kCounts = 40.0;
+    dtvr::stereo::LookInput input;
+    input.mouseMoved(0.0, kCounts, true);
+    const dtvr::stereo::LookInput::Foot foot = input.takeFoot();
+    CHECK(foot.mouseDown == kCounts);
+    CHECK(!input.update(0.0, 0.0, 0.0).tilts);  // not counted for the cab
 }
