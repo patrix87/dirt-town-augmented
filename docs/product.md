@@ -132,19 +132,18 @@ buttons for every action, one or one held and another pressed, none by default (
 controllers later, kept in mind), [x] the fake game and the smoke test on their own copies of the mod, so they keep the
 log of the last game for a report, [x] the cursor's picture copied to the headset once, not in every frame, [x] the
 first eye drawn into the mod's own image, one full-size copy fewer a frame (not tested in a headset yet), [x] the
-lenses' hidden area not shaded (OpenXR visibility mask; not tested in a headset yet), [ ] the seat
-and the walker read from the player's machine (its seat's body and eye), with no third run of the renderer and no search
-of memory, [ ] headset test.
+lenses' hidden area not shaded (OpenXR visibility mask; not tested in a headset yet), [x] the player's figure found in
+the game's draw list and read from its table of figures, instead of searching all its memory 4 MB a frame for seconds;
+the seat's frame from the machine was checked in the game and is not in step with the drawn driver while moving
+(`tools/seat_layout.py`), so the view stays on the driver, [ ] headset test.
 
 Added (product owner, 2026-12-20): every performance improvement left in the backlog, in this sprint, released tonight.
-Judged by the development team: the seat and the walker read from the machine is the one that removes real work in a
-frame; the cursor copied once is done. Left for after the release, with the reason: one copy fewer of the first eye
-(some 0.05 to 0.1 ms, but every SDL call that writes or reads the game's image in that eye would be redirected, the kind
-of change behind a one-eye flicker); the interface copied only when it changes (the game draws it anew in every frame,
-and telling a change costs about what the copy does); the renderer found in the game's code (only the first 60 frames,
-and fingerprints of code break with updates); the depth to the runtime (one more copy a frame, for runtimes that use it
-when a frame is late, not SteamVR's). The corners the lenses never show were judged too large for one evening, and
-then built the same evening (the step above).
+The development team first left some for after the release, and the product owner asked for all of them: the draw list,
+the table of figures, the first eye and the lenses' hidden area are in. Left out, as they save nothing while playing:
+the interface copied only when it changes (the game draws it anew in every frame, and telling a change costs about what
+the copy does), the renderer found in the game's code (only the first 60 frames at start, and fingerprints of code break
+with updates), the depth to the runtime (one more copy a frame, for runtimes that use it when a frame is late, not
+SteamVR's).
 
 ## Product Backlog
 
