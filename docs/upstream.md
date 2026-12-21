@@ -113,8 +113,14 @@ Read what is new, note what matters to us below, and update this table.
   ultra; 0.3 to 0.5 ms of the graphics card for an eye of 4472 x 1872 on an RTX 5090, with its downscale), made it off
   by default in v1.0.4 and removed it in v1.0.5: it ran after the game's own FXAA and "made little visible difference
   in testing". What it kept is a sharp downscale of a picture drawn above 100 %. Ours (sprint 14) is SMAA's
-  reference implementation, as a setting; whether it shows after the game's FXAA is for the headset test.
-- dirttown-vr-mod has a smoothing over frames (TAA), off by default (not read yet).
+  reference implementation, as a setting, in the place of the game's FXAA.
+- dirttown-vr-mod has a smoothing over frames (TAA), off by default (`vr/temporal.hlsl` and `vr/inject.cpp`, read at
+  1.8.0): each eye's camera is shifted by less than a pixel, eight shifts in turn (Halton 2 and 3); one pass takes each
+  pixel's place in the frame before from its depth (the alpha of the game's image of normals and depth) and the two
+  cameras, drops the history where the depth there differs or the place is outside the picture, holds it to the colours
+  of the nine pixels around, as the game gives no motion of its own, and mixes 65 to 88 % of it in, less the faster the
+  pixel moves; a history of colour and depth for each eye. A lead for the step after SMAA (`docs/product.md`, Quality,
+  item 1, way 3).
 
 ## Mirrors
 

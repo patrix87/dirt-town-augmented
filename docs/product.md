@@ -126,9 +126,15 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
 2. **Messages in the headset:** F5 ("Recentered"), F6 (horizon lock on, off), F7 (first person on, off), and F5 held
    a second in a cab (head offset reset): readable, below the middle of the view, following the head, gone after two
    seconds, in the launcher's language.
-3. **Smoothing edges:** the same place with "Smooth edges" on, then off: smoother edges of machines, poles and
-   buildings, outlines and grade sticks still sharp and whole, lighting unchanged; the monitor shows it too; the log
-   says "smoothed with SMAA". With `debug = on`, the timing line's graphics card time, on against off.
+3. **Smoothing edges** (again, after the first test found the picture sharper and the edges shimmering as before): with
+   `debug = on`, press F4 until the headset says "SMAA: edges found" (off, on, edges, off), standing still in front of a
+   machine against the sky. The picture is dark; every jagged edge must be a thin bright line, cyan, magenta or white,
+   in both eyes and on the monitor: SMAA finds the edges and mixes them. Red or green alone is normal on lines exactly
+   along the pixels. A dark picture with no lines, or lines in one eye only, is a fault of the mod: send the log. Bright
+   speckles all over flat surfaces mean the game's picture is noisy and SMAA works on the noise. Then F4 to "on" and
+   "off" in the same place, looking at one long, nearly level edge without moving the head: the steps must be gone with
+   it on. Shimmering while the head moves is expected to stay (Quality, item 1). The timing line's graphics card time,
+   on against off.
 4. **Aiming on foot:** "tools aim where you look" on and `debug = on`, first person (F7), facing open ground; then
    `py -3.12 tools/aim_session.py` and its six spoken steps (spray can ahead, far left and right with the head only,
    head leaned, at the feet, two grade sticks). Note where the paint and sticks land, and send `aim_session.txt`.
@@ -290,11 +296,47 @@ that look right: kept as it is.
       monitor; and the timing line's graphics card time (`debug = on`), on and off. Also whether the picture is
       sharper than with the game's FXAA, as it should be, and nothing else changed with it off: the lighting, the
       bloom and the outlines. It will not steady the shimmering leaves: no smoothing of one frame does.
-   3. Later, behind the same inputs: FSR 3.1 (every graphics card, open source) and DLSS or DLAA (NVIDIA RTX), as
-      smoothing over frames or to draw fewer pixels. They need the depth, a small shift of the camera each frame and a
-      motion for every pixel, which the game does not make (only what stands still could be worked out), and a history
-      for each eye. FSR 4 only runs on AMD's RX 9000 cards. dirttown-vr-mod has its own smoothing over frames (TAA), off
-      by default.
+      Headset test (product owner, 2026-12-21, Valve Index, eyes of 2848 x 3168): "everything is sharper and the edge
+      shimmering is still very much there", as if the game's FXAA were off and SMAA did nothing. Looked into without the
+      game: no fault was found in the passes. The compiled shaders are the source's (compiled again, the same bytes);
+      the fake game's scene got a line one pixel thick, an edge that falls a pixel every 12 and a faint edge, and SMAA
+      smooths the first two along their whole steps in both eyes, through the same textures the headset takes
+      (`build/tests/Release/fake_game_smooth.png`); the log of that test has no failure, and the textures were made
+      once. The graphics card's time in that log is the same with the smoothing on and off, within 0.2 ms (medians of
+      3.9 to 4.2 ms on, 4.1 to 4.4 off, on foot, from `DirtTownVR-frames.csv` between the presses of F4): SMAA's three
+      passes cost about what the game's FXAA does, which then only passes the picture on. So the likely causes, in
+      order: (a) it works as made, and what was seen is what it is: sharper, as FXAA's blur over the whole picture is
+      gone, and shimmering, as SMAA 1x mixes one pixel on each side of an edge in one frame, which removes the steps of
+      a still edge but not the crawling of edges and the flicker of things thinner than a pixel (outlines one pixel
+      wide, wires, leaves) while the head moves, which is most of what is seen in a headset; (b) the game's real picture
+      gives SMAA little to find or too much (a noisy picture), which no test without the game can tell; (c) a fault that
+      only shows in the game. To tell them apart there is now a view of what SMAA found, with `debug = on` (the headset
+      test list above says how). Nothing in SMAA was changed: its Ultra preset (edges of half the contrast, searches
+      twice as long) would cost more, an estimated 0.1 to 0.3 ms for both eyes on that card, and is only worth it once
+      the view shows which edges are missed. What can steady the shimmering, with the cost of each for both eyes on the
+      product owner's card (estimates, but where said): the game's FXAA together with SMAA (FXAA first; one line of
+      code; the cost of FXAA back, some 0.1 to 0.2 ms of the game's 0.6 ms of post-processing; softer again, and
+      DirtTownVR found SMAA after FXAA to show hardly at all); a higher resolution, which the launcher has up to 150 %
+      of the pixels (no code; the graphics card's time grows with the pixels, from 3 to 4 ms towards 4.5 to 6 ms; it
+      helps thin things some, less than its cost suggests, as the runtime takes four pixels of the picture for each of
+      the display, so DirtTownVR downscales sharply itself, one more pass); and smoothing over frames, the only one made
+      for it (way 3).
+   3. Smoothing over frames, the step after SMAA: our own (TAA), then behind the same inputs FSR 3.1 (every graphics
+      card, open source) and DLSS or DLAA (NVIDIA RTX), to smooth or to draw fewer pixels. What each needs, and what the
+      mod has of it: a small shift of the camera in each frame, less than a pixel (the mod writes each eye's projection
+      already: a few numbers a frame, no cost); the depth of each pixel (the game's renderer makes a depth image of the
+      eye's size and, for its outlines, an image of normals and depth, which dirttown-vr-mod reads); a history for each
+      eye (two more textures of the eyes' size, 72 MB, and as much again for the depth of the frame before); and the
+      motion of every pixel, which the game does not make: from the depth and the two cameras it can be worked out for
+      what stands still, in one pass, and what moves (machines, the bucket, the player's hands) keeps trails or loses
+      its smoothing unless the history is held to the colours around the pixel. dirttown-vr-mod 1.8.0 does just that
+      (`vr/temporal.hlsl`: eight camera shifts in turn, the history taken from where the pixel was by its depth, dropped
+      where the depth differs, held to the colours of the nine pixels around; off by default). Cost, estimated: our own,
+      one pass of some 12 texture reads a pixel and no SMAA, 0.3 to 0.6 ms for both eyes on an RTX 4090; DLAA, NVIDIA's
+      own figures scaled to two eyes of 9 million pixels, 3 to 4.5 ms on that card, which fits 90 Hz there beside the
+      game's 3 to 4 ms and not on slower cards, and it wants the picture before the game's tone mapping (its 16-bit
+      float image), so the mod would have to give its result to the game's post-processing. FSR 4 only runs on AMD's RX
+      9000 cards.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
 
