@@ -101,6 +101,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/hidden_mesh.cpp"
     "${SRC}/stereo/shadow_probe.h"
     "${SRC}/stereo/shadow_probe.cpp"
+    "${SRC}/stereo/eye_motion.h"
+    "${SRC}/stereo/eye_motion.cpp"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
