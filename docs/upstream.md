@@ -101,9 +101,15 @@ Read what is new, note what matters to us below, and update this table.
 
 ## Outlines
 
-- DirtTownVR v1.1.6 (`f0a1588`) scales the game's outline width with the eye's taller view, as ours has since sprint 5,
-  and makes it a setting, 50 to 300 % of the monitor's width. Ours narrows them to a third of that, which the product
-  owner found right.
+- DirtTownVR v1.1.6 (`f0a1588`, its `outline_math.h`) scales the game's outline width by the eye's vertical view
+  against the game's own on a monitor (55 degrees): `own * (1/tan(eye's half view)) / 1.921 * percent / 100`, never
+  wider than the game's own, at least a pixel; 100 % by default, 50 to 300 % as a setting. On a Valve Index that is
+  about 0.36 of the game's width. Its test works the geometry of the game's ring of 8 taps for a 3 cm grade stick at 1
+  to 8 m and finds the outline whole at 100 %. Ours scaled the same way (`pictureScale`), then to a third, from a
+  screenshot of 2026-12-16 with double lines beside distant pickets: about 0.12 of the game's width, so 1 pixel, the
+  least, in the product owner's log, and lines that thin flicker while the head moves (shimmering on vehicles,
+  2026-12-21). Our launcher's outline width (sprint 14) is that share: its 100 % is DirtTownVR's 100 %. To try in the
+  headset: 100 % against the third, on vehicles and on distant grade sticks.
 - DirtTownVR v1.1.6 hides serial numbers and the Windows user name in its log report. Ours leaves the user folder out;
   the mod's log names no device serials.
 
