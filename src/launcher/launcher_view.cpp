@@ -324,6 +324,10 @@ bool drawMoreOptions(LauncherView &view) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kLabelShare);
     bool changed = ImGui::SliderInt(texts.of(Text::resolution).c_str(), &settings.resolution, kLeastResolution,
                                     kMostResolution, "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kLabelShare);
+    changed = ImGui::SliderInt(texts.of(Text::outlineWidth).c_str(), &settings.outlinePercent, kLeastOutline,
+                               kMostOutline, "%d %%", ImGuiSliderFlags_AlwaysClamp) ||
+              changed;
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(texts.of(Text::dominantEye).c_str());
     ImGui::SameLine();
@@ -333,6 +337,7 @@ bool drawMoreOptions(LauncherView &view) {
     changed = ImGui::RadioButton(texts.of(Text::rightEye).c_str(), &eye, 1) || changed;
     settings.rightEyeDominant = eye == 1;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
+    changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
     // The view of SMAA's edges, which only the settings file or the key in play chooses, stays until the box changes.
     bool smoothed = settings.smoothing != Smoothing::off;
     if (ImGui::Checkbox(texts.of(Text::smoothEdges).c_str(), &smoothed)) {

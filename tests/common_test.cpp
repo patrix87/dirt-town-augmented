@@ -133,6 +133,9 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.rightEyeDominant = false;
     changed.language = "pt-BR";
     changed.lensMask = false;
+    constexpr int kOutline = 60;
+    changed.outlinePercent = kOutline;
+    changed.anisotropic = false;
     changed.aimFromEye = true;
     changed.walkWhereYouLook = true;
     constexpr int kHz = 144;
@@ -143,6 +146,8 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(!read.lensMask && read.headsetHz == kHz && read.aimFromEye);
+    CHECK(read.outlinePercent == kOutline && !read.anisotropic);
+    CHECK(dtvr::parseSettings("outline_width = 5").outlinePercent == dtvr::kLeastOutline);  // never under a third
     CHECK(!dtvr::parseSettings("").aimFromEye);                                 // off until the player asks for it
     CHECK(read.walkWhereYouLook && !dtvr::parseSettings("").walkWhereYouLook);  // the same
     CHECK(dtvr::parseSettings("headset_hz = fast").headsetHz == 0);             // not a number: none known

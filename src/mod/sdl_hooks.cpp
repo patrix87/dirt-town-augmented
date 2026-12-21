@@ -235,6 +235,24 @@ void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
     state().sdl.SDL_BlitGPUTexture(commands, &shown);
 }
 
+// Any thread, once for each sampler the game makes: with the setting, the samplers of its textures filter at 16
+// times anisotropy, as a picture seen at a slant (the ground ahead) stays sharp. Not those that compare depth (the
+// shadows') or are not filtered with mipmaps (the picture's own passes). Nothing in a frame.
+SDL_GPUSampler *SDLCALL createSampler(SDL_GPUDevice *device, const SDL_GPUSamplerCreateInfo *info) {
+    constexpr float kAnisotropy = 16.0f;  // the most Direct3D 12 allows
+    const bool sharpens = info != nullptr && state().settings.anisotropic && !info->enable_compare &&
+                          info->min_filter == SDL_GPU_FILTER_LINEAR &&
+                          info->mipmap_mode == SDL_GPU_SAMPLERMIPMAPMODE_LINEAR &&
+                          (!info->enable_anisotropy || info->max_anisotropy < kAnisotropy);
+    if (!sharpens) {
+        return state().sdl.SDL_CreateGPUSampler(device, info);
+    }
+    SDL_GPUSamplerCreateInfo sharp = *info;
+    sharp.enable_anisotropy = true;
+    sharp.max_anisotropy = kAnisotropy;
+    return state().sdl.SDL_CreateGPUSampler(device, &sharp);
+}
+
 // Any thread: the game may prepare its pipelines while it loads.
 SDL_GPUGraphicsPipeline *SDLCALL createPipeline(SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo *info) {
     if (info != nullptr) {
@@ -342,6 +360,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_BlitGPUTexture = &blit;
     game.SDL_ReleaseGPUTexture = &releaseTexture;
     game.SDL_CreateGPUGraphicsPipeline = &createPipeline;
+    game.SDL_CreateGPUSampler = &createSampler;
     game.SDL_DrawGPUPrimitives = &draw;
     game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
     game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;

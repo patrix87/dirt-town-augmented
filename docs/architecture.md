@@ -42,8 +42,11 @@ each part is built:
      so the mod replaces none of them: in a session's log the only places changed in a view block were 0, 16, 48
      and the outline's width at 100.
      The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
-     smaller in the eye's wide view, and then to a third: the game's outline shader draws four lines beside things that
-     are thin for that width, such as distant pickets, instead of an outline around them.
+     smaller in the eye's wide view, and then to a share the player chooses in the launcher (`outline_width`, a third by
+     default, up to all of it): the game's outline shader draws four lines beside things that are thin for that width,
+     such as distant pickets, instead of an outline around them, but lines a pixel wide flicker while the head moves,
+     most on vehicles (product owner's test, 2026-12-21). Nothing in a frame: the mod writes that number in the
+     constants it replaces anyway.
   3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
      last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
      (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye
@@ -196,6 +199,10 @@ each part is built:
   - *The seat's bounce:* the driver sits on the part that bounces, so the mod changes `seat_travel` to 0 as the game reads
     its machines' data (`src/gamedata/driver_seat.cpp`). The function that reads it is found by the names of the values
     it is called with.
+- **Sharper textures at a slant:** with the setting `anisotropic` (on by default), each sampler the game makes for
+  its textures, filtered with mipmaps and not comparing depth, filters at 16 times anisotropy (`createSampler` in
+  `src/mod/sdl_hooks.cpp`): the ground ahead stays sharp. Set once as the game makes its samplers, nothing in a frame;
+  a little of the graphics card's time where the textures are seen at a slant.
 - **Mirrors:** the game draws them for the camera it is given, so for each eye. It makes them wider than flat ones, which
   is wrong up close with two eyes: the mod changes `machine.mirror_wide` and `machine.cab_mirror_wide` to 1 as the game
   reads them (`src/gamedata/flat_mirrors.cpp`).

@@ -119,6 +119,11 @@ renderer draws the drill's spot where one function tells it, and the mod has tha
 aim meets for the other tools, 0.7 times as big (`docs/game-memory.md`, "The drill's spot"). The dot fixed to the
 head, for the dominant eye only, is deleted.
 
+Third look (product owner, 2026-12-21): the edges shimmer most on vehicles. The game's outlines were 1 pixel wide in
+the log, the mod's least, and lines that thin flicker while the head moves: the outline width is now a launcher setting,
+a third (as before) to all of the game's width. Asked: anisotropic filtering: on by default, 16 times, set once as the
+game makes its samplers (it sharpens textures at a slant, not the edges of things).
+
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
 1. **The launcher:** after one run of the game at 144 Hz, the faint 90 Hz hint under the ready line; the new options

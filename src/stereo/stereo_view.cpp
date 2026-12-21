@@ -483,7 +483,9 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     const std::size_t replaced =
         forPixels ? replacement_->applyForPixels(floats, copy) : replacement_->apply(floats, copy);
     if (view && replaced != 0) {
-        outlineWidth_ = outlineWidth(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_);
+        constexpr double kPercent = 100.0;
+        outlineWidth_ = outlineWidth(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_,
+                                     settings_.outlinePercent / kPercent);
         copy[kOutlineWidthAt] = static_cast<float>(outlineWidth_);
     }
     replacements_ += replaced;

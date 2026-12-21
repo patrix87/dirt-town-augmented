@@ -44,6 +44,10 @@ constexpr Smoothing nextSmoothing(Smoothing now, bool debug) {
     return now == Smoothing::smaa && debug ? Smoothing::edges : Smoothing::off;
 }
 
+// Percent of the game's outline width on a monitor (Settings::outlinePercent).
+constexpr int kLeastOutline = 33;
+constexpr int kMostOutline = 100;
+
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
     bool seatTravel = false;    // the driver's seat bounces, as in the game
@@ -70,6 +74,13 @@ struct Settings {
     // monitor shows it black.
     bool lensMask = true;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
+    // The game's outlines in the eyes, percent of their width on a monitor, the eye's taller view taken into account.
+    // A third keeps thin pickets outlined instead of lined (src/stereo/eye_camera.cpp); wider lines flicker less while
+    // the head moves, as 1 pixel does on vehicles (product owner's test, 2026-12-21).
+    int outlinePercent = kLeastOutline;
+    // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
+    // the game makes its samplers; a little graphics card time.
+    bool anisotropic = true;
     // The refresh rate the headset last ran at, hertz, written by the mod; 0 before. The launcher suggests 90 Hz above
     // kSmoothRefresh, as the game moves its world 60 times a second.
     int headsetHz = 0;
@@ -100,6 +111,8 @@ constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
+constexpr std::string_view kOutlineWidth = "outline_width";
+constexpr std::string_view kAnisotropic = "anisotropic";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 constexpr std::string_view kEdges = "edges";
@@ -205,6 +218,22 @@ inline void readNumber(std::string_view value, int least, int most, int &setting
     }
 }
 
+// The settings of the eyes' picture. Whether the name was one of them.
+inline bool readPicture(std::string_view name, std::string_view value, Settings &settings) {
+    if (name == kLensMask) {
+        readSwitch(value, settings.lensMask);
+    } else if (name == kSmoothing) {
+        readSmoothing(value, settings.smoothing);
+    } else if (name == kOutlineWidth) {
+        readNumber(value, kLeastOutline, kMostOutline, settings.outlinePercent);
+    } else if (name == kAnisotropic) {
+        readSwitch(value, settings.anisotropic);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 // The switches of first person on foot. Whether the name was one of them.
 inline bool readOnFoot(std::string_view name, std::string_view value, Settings &settings) {
     if (name == kLookUpOnFoot) {
@@ -243,10 +272,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.mouseLook);
         } else if (name == settings_text::kHideDriver) {
             settings_text::readSwitch(value, settings.hideDriver);
-        } else if (name == settings_text::kLensMask) {
-            settings_text::readSwitch(value, settings.lensMask);
-        } else if (name == settings_text::kSmoothing) {
-            settings_text::readSmoothing(value, settings.smoothing);
+        } else if (settings_text::readPicture(name, value, settings)) {
+            continue;
         } else if (name == settings_text::kFirstPerson) {
             settings_text::readSwitch(value, settings.firstPerson);
         } else if (name == settings_text::kViewKey) {
@@ -287,6 +314,8 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kLensMask, settings.lensMask) +
+           text(settings_text::kOutlineWidth, std::to_string(settings.outlinePercent)) +
+           line(settings_text::kAnisotropic, settings.anisotropic) +
            text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kHeadsetHz, std::to_string(settings.headsetHz)) +
            text(settings_text::kDominantEye,

@@ -49,6 +49,8 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - The corners of the picture that the lenses of your headset never show are left out, where your VR software tells
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
   you can switch it off in the launcher, under More.
+- **Outline width** (launcher, More): the game's black outlines are thinner in the headset, so thin pickets keep their
+  outline; raise it if outlines flicker, as on vehicles. **Sharp textures at a slant** (on) keeps the ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: tick **Smooth edges** in the launcher, under More. The
   mod then smooths the jagged edges in each eye's picture (with SMAA, in the place of the game's own FXAA, which

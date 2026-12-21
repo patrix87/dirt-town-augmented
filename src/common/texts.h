@@ -42,6 +42,8 @@ enum class Text : std::uint8_t {
     leftEye,
     rightEye,
     lensMask,
+    outlineWidth,
+    anisotropic,
     smoothEdges,
     keepOpen,
     detailedLog,
@@ -82,7 +84,7 @@ enum class Text : std::uint8_t {
     messageSmoothingOn,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 66;
+constexpr std::size_t kTexts = 68;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -113,6 +115,8 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "left_eye",
     "right_eye",
     "lens_mask",
+    "outline_width",
+    "anisotropic",
     "smooth_edges",
     "keep_open",
     "detailed_log",

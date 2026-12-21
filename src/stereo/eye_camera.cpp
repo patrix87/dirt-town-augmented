@@ -103,14 +103,14 @@ double pictureScale(const GameCamera &game, const EyeView &eye) {
     return std::min(gameHeight / (eye.up - eye.down), 1.0);
 }
 
-double outlineWidth(double gameWidth, double pictureScale) {
+double outlineWidth(double gameWidth, double pictureScale, double share) {
     // The game looks for a marker picket on a ring around each pixel, at 8 places, and draws the outline where it finds
     // it. Things thinner than 0.7 times the ring's radius get four lines beside them instead of an outline. At the
     // game's own width those were all pickets under 5 pixels on a Valve Index (measured in a screenshot, 2026-12-16);
-    // at a third of it, only those under 2 pixels are left.
-    constexpr double kShare = 1.0 / 3.0;
+    // at a third of it, only those under 2 pixels are left. But lines a pixel wide flicker while the head moves, most
+    // on vehicles (product owner's test, 2026-12-21): share is the player's choice, a third to all of the width.
     constexpr double kLeast = 1.0;  // pixels; below half a pixel there would be no outlines
-    return std::max(gameWidth * pictureScale * kShare, kLeast);
+    return std::max(gameWidth * pictureScale * share, kLeast);
 }
 
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth) {
