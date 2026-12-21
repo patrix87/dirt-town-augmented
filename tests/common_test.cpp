@@ -115,12 +115,26 @@ TEST(the_view_of_smaas_edges_is_a_setting_and_comes_after_smaa_with_the_debug_se
     CHECK(dtvr::formatSettings(chosen).find("smoothing = edges\n") != std::string::npos);
     CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::edges);
     // The key: on and off, and with the debug setting the edges between them.
-    CHECK(dtvr::nextSmoothing(Smoothing::off, false) == Smoothing::smaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false) == Smoothing::off);
-    CHECK(dtvr::nextSmoothing(Smoothing::edges, false) == Smoothing::off);
-    CHECK(dtvr::nextSmoothing(Smoothing::off, true) == Smoothing::smaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true) == Smoothing::edges);
-    CHECK(dtvr::nextSmoothing(Smoothing::edges, true) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::off, false, false) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, false, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::off, true, false) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, false) == Smoothing::edges);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, true, false) == Smoothing::off);
+}
+
+// DLAA only runs on an NVIDIA RTX graphics card: the key gets to it where it works, after SMAA and its edges.
+TEST(dlaa_is_a_choice_and_the_key_reaches_it_where_it_works) {
+    using dtvr::Smoothing;
+    dtvr::Settings chosen;
+    chosen.smoothing = Smoothing::dlaa;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing = dlaa\n") != std::string::npos);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, true) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, true) == Smoothing::edges);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, true, true) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, true, false) == Smoothing::off);
 }
 
 TEST(mod_keys_and_new_options_survive_their_file) {

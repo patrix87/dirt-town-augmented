@@ -98,7 +98,9 @@ foot along the player's line of sight, from the dominant eye, as a setting that 
 code only, not tested in a headset yet: `tools/aim_session.py` is the product owner's session for it), [x] walking where
 you look, as a setting that is off (`walk_where_you_look`; from the game's code only, not tested in a headset yet), [x]
 a spot in the world where the tools on foot aim, drawn by the game as its drill's, in the place of the dot fixed to the
-head (with `aim_from_eye`; from the game's code only, not tested in a headset yet), [ ] headset test.
+head (with `aim_from_eye`; from the game's code only, not tested in a headset yet), [x] DLAA, NVIDIA's DLSS at the
+picture's own size, as a third choice of the smoothing, on NVIDIA RTX graphics cards (`smoothing = dlaa`, off by
+default; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [ ] headset test.
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
@@ -128,10 +130,65 @@ The outside tester on the outline width (2026-12-21, in DirtTownVR, whose percen
 130 % the grade sticks start to break up, from 140 % vehicles' edges too. Our default, 33 %, gives 1-pixel lines that
 shimmer.
 
+DLSS and DLAA (product owner, 2026-12-21: "try to implement DLSS and DLAA"; the shimmering of edges, most on vehicles,
+is what SMAA cannot steady). Built as far as it can be tested without the game: **DLAA**, which is DLSS at the picture's
+own size, as a third choice of the smoothing (launcher, More: Off, SMAA, DLAA; F4 goes through what the graphics card
+has). `docs/architecture.md`, Stereo view, item 7, says how it works; in short: each frame's pictures are shifted by
+less than a pixel; each eye's depth image is kept; once the game's commands are sent, the mod works out each pixel's
+motion from depth and the eye's two cameras, and DLSS makes the smoothed picture of each eye, which the headset then
+takes.
+
+Decisions. *DLAA first, DLSS not yet:* drawing fewer pixels and letting DLSS enlarge them is the same pipeline with a
+smaller scene, and what a slower RTX card needs (the outside tester's, at 80 Hz); but the outline's width, the lenses'
+hidden area, the monitor's crop and the detail of textures all take the scene's size for the picture's, and none of it
+can be judged without a headset. It waits for the product owner's verdict on DLAA. *The picture after the game's tone
+mapping:* DLSS is given the finished 8-bit picture, which it takes as it is (its guide: "DLSS can process color data
+stored as either LDR (aka SDR) or HDR values"), so the mod needs nothing inside the game's post-processing; the game's
+outlines and bloom are smoothed with the rest. *Motion without the game's help:* from depth and the cameras, which is
+right for what stands still; with the view fixed to a cab's seat, what is nearer than 2.5 m moves with the seat, which
+the mod knows in both frames. *One DLSS for each eye,* as NVIDIA's guide says for VR.
+
+The licence (NVIDIA RTX SDKs licence of 14 March 2024, `LICENSE.txt` of the DLSS SDK, release 310.9.16): passing DLSS on
+with the mod **is allowed**. It grants the right to "Distribute any software and materials within the SDK, other than
+developer tools provided for your internal use, as incorporated in object code format into a software application
+subject to the distribution requirements indicated in this license", and those are: "An application must have material
+additional functionality, beyond the included portions of the SDK", and "You agree to distribute the SDK subject to the
+terms at least as protective as the terms of this license". It forbids to "distribute or sublicense the SDK as a
+stand-alone product", and to "use the SDK in any manner that would cause it to become subject to an open source software
+license": the mod's own code stays MIT, NVIDIA's two parts (`nvngx_dlss.dll`, and the NGX library linked into
+`DirtTownVR.dll`) stay NVIDIA's, with their licence in the release's `licenses` folder, and the README says so. It is
+"licensed for you to develop applications only for their use in systems with NVIDIA GPUs": the mod starts it on NVIDIA
+cards only. For the product owner to decide or do, as the one who agrees to it: (1) "you must attribute the use of the
+applicable SDK and include the NVIDIA Marks on splash screens, in the about box of the application (if present), and in
+credits for game applications": the README's acknowledgements name NVIDIA DLSS in words; the mod has no splash screen
+and no about box, and uses no NVIDIA logo, as a use of the marks is to be shown to NVIDIA first ("submit a sample of
+each proposed use of NVIDIA's Marks at least two (2) weeks prior to the desired implementation"). (2) "You are required
+to notify NVIDIA prior to commercial release of an application": the mod is free; a notice is still a courtesy. (3) The
+mod is called an application here, though it is a mod of someone else's game, made without an NVIDIA application ID (the
+SDK allows a project ID of one's own); NVIDIA can "temporarily disable the DLSS integration" of one that has faults. (4)
+The release grows by `nvngx_dlss.dll`, 59 MB (some 25 MB in the zip). Until the product owner has read the licence, a
+release with it should wait: `release:skip`, or a build without the DLL, which runs as before, without DLAA.
+
+Cost, measured in the fake game with eyes of 2848 x 3168 on the product owner's kind of card (RTX 4090): 2.4 ms of the
+graphics card in every frame for both eyes (2.62 ms a frame against 0.26 without, 0.33 with SMAA), 0.2 ms of the
+processor, 850 MB of the graphics card's memory, 2.5 s once to start NVIDIA's software (at the game's start when DLAA is
+chosen in the launcher; in play when F4 first gets to it) and 0.1 s at the first frame. With the game's own 3 to 4 ms
+that fits 90 Hz on that card (11.1 ms), by this measure. On an older RTX card it is several times as much, by NVIDIA's
+own figures: too much at 80 Hz at the full size, which is what DLSS proper would be for. Nothing at all while it is off
+and was never asked for.
+
+Known faults, before any test in the headset: things that move on their own (other machines, the player's machine in
+third person, the boom and the bucket, the walker's hands and tools) get the motion of things that stand still, so DLSS
+finds its history does not fit there: they may lose their smoothing while they move, or leave a short trail. Shimmering
+on vehicles, the reason for all this, is steadied where the vehicle stands and the head moves, and where the player sits
+in it (the cab's inside by the seat, the world by the camera); a vehicle driving past is the open case. The 2.5 m that
+count as the cab's inside are a guess. The monitor shows the smoothed picture of the frame before. The game's interface
+is on its own panel and is not touched.
+
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
-1. **The launcher:** the new options (tools aim where you look, under View; smooth edges, under More) in English, French
-   and German; no scroll bar.
+1. **The launcher:** the new options (tools aim where you look, under View; smooth edges, under More: Off, SMAA or
+   DLAA) in English, French and German; no scroll bar.
 2. **Messages in the headset:** F5 ("Recentered"), F6 (horizon lock on, off), F7 (first person on, off), and F5 held
    a second in a cab (head offset reset): readable, below the middle of the view, following the head, gone after two
    seconds, in the launcher's language.
@@ -163,6 +220,22 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
    The log's `walk:` lines say what the game read. With the option off, as in v0.3.0.
 6. **As before:** the cab view in two machines, first person after getting out, the black lens corners, the monitor
    in the window's shape.
+7. **DLAA** (NVIDIA RTX card; `debug = on` for the timing): choose DLAA beside "Smooth edges" in the launcher; the
+   game then starts 2 to 3 seconds later. The log must have `dlss: NVIDIA DLSS is ready` and `dlss: each eye's 2848 x
+   3168 pixels are smoothed over frames with DLAA`; any other `dlss:` line says why not: send the log. (a) Standing
+   still on foot in front of a machine against the sky, head still, then moving the head slowly: edges, the game's
+   outlines, wires and grade sticks must be smooth and must not crawl or flicker, against F4 to "off" and to "SMAA"
+   in the same place (F4 goes off, SMAA, edges with the debug setting, DLAA, off). A picture that shakes, swims or
+   is blurred all over while nothing moves is a fault of the shift: send the log. (b) Walking and turning with the
+   mouse: no trails behind edges, no smearing of the ground. (c) In a cab, driving: the dashboard, levers and window
+   frames sharp and without trails while the world goes by; the bonnet, the mirrors, the boom and the bucket while
+   they move; the ground close beside the cab. (d) Third person behind a driving machine, and another machine driving
+   past: trails or lost smoothing on the machine are the known fault; say how bad. (e) Getting in and out, F7, F6,
+   F5, a new site: no ghost of the last view for more than a moment. (f) The monitor: the smoothed picture, steady,
+   black corners. (g) The HUD and menus as before. (h) The timing line's graphics card time and missed frames at the
+   headset's rate, DLAA against off: 2 to 3 ms more is expected on the RTX 4090. (i) F4 from off to DLAA when DLAA
+   was not the launcher's choice: the picture stands still for 2 to 3 seconds, once. With the choice Off or SMAA and
+   F4 never at DLAA, everything as before, and no `dlss:` line in the log.
 
 ## Product Backlog
 
@@ -344,6 +417,13 @@ that look right: kept as it is.
       game's 3 to 4 ms and not on slower cards, and it wants the picture before the game's tone mapping (its 16-bit
       float image), so the mod would have to give its result to the game's post-processing. FSR 4 only runs on AMD's RX
       9000 cards.
+      **DLAA built in sprint 14** (`smoothing = dlaa`, `docs/architecture.md`, Stereo view, item 7; the sprint's section
+      above has the decisions, the licence, the measured cost and the known faults): on the finished 8-bit picture after
+      all, which DLSS takes, so nothing goes into the game's post-processing; 2.4 ms of an RTX 4090 for both eyes of
+      2848 x 3168, measured in the fake game, less than the estimate here. Not tested in the game or a headset yet.
+      Next, by what the headset says: DLSS proper (fewer pixels drawn, for slower RTX cards); the motion of machines
+      that move on their own, which needs every moving thing drawn again with its last place; and for cards without
+      DLSS, the same shift, depth and motion given to FSR 3.1 or to a pass of our own.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
 

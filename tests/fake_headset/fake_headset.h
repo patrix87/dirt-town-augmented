@@ -1,6 +1,33 @@
 // fake_headset.h - what a test can ask the fake headset, by name: the OpenXR loader loads it, nothing links it.
 #pragma once
+#include <algorithm>
+#include <array>
+#include <charconv>
 #include <cstdint>
+#include <windows.h>
+
+// The size of the fake headset's eyes, in pixels: 100 x 110, which the tests' checks are made for. By hand, for a
+// look at the mod's pictures and its cost at a real headset's size: what DTVR_FAKE_EYE says in the environment, as
+// "2848x3168".
+struct FakeEyeSize {
+    std::uint32_t width = 100;
+    std::uint32_t height = 110;
+};
+
+inline FakeEyeSize fakeEyeSize() {
+    constexpr std::uint32_t kMostSide = 8192;
+    std::array<char, 32> wanted{};
+    const DWORD length = GetEnvironmentVariableA("DTVR_FAKE_EYE", wanted.data(), static_cast<DWORD>(wanted.size()));
+    const char *const end = wanted.data() + (length < wanted.size() ? length : 0);
+    const char *const times = std::find(static_cast<const char *>(wanted.data()), end, 'x');
+    FakeEyeSize size;
+    if (times == end || std::from_chars(wanted.data(), times, size.width).ec != std::errc() ||
+        std::from_chars(times + 1, end, size.height).ec != std::errc() || size.width == 0 || size.height == 0 ||
+        size.width > kMostSide || size.height > kMostSide) {
+        return {};
+    }
+    return size;
+}
 
 // How many frames had a picture for both eyes.
 extern "C" __declspec(dllexport) int fakeHeadsetPictures();

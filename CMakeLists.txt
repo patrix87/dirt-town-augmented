@@ -211,6 +211,30 @@ if(WIN32)
          EXPECTED_HASH SHA256=4db53d92ef0b45661f8450303589ffabce93c352cae4282a6f32dd2b80efbeb9)
     file(DOWNLOAD "${SMAA_URL}/LICENSE.txt" "${SMAA_DIR}/LICENSE.txt"
          EXPECTED_HASH SHA256=2b848b67ba50ac40b53e11cf1ccdaee2a190ca83b4652cba695a5f1ce81f52ae)
+    # NVIDIA's DLSS SDK (the NVIDIA RTX SDKs licence, which lets its parts be distributed with an application), each
+    # file checked by its hash, from the commit of its release 310.9.16: the headers and the library the mod calls
+    # NGX with (the one for the C runtime as a DLL, as the mod is built), and nvngx_dlss.dll, which goes beside the
+    # mod. The whole of the repository is 1.5 GB.
+    set(DLSS_URL "https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689")
+    set(DLSS_DIR "${CMAKE_BINARY_DIR}/dlss")
+    file(DOWNLOAD "${DLSS_URL}/include/nvsdk_ngx.h" "${DLSS_DIR}/include/nvsdk_ngx.h"
+         EXPECTED_HASH SHA256=dc38e7467cf415379c9d12ae1b6e4a494c453ed92720fb53e92aecb523e7b848)
+    file(DOWNLOAD "${DLSS_URL}/include/nvsdk_ngx_defs.h" "${DLSS_DIR}/include/nvsdk_ngx_defs.h"
+         EXPECTED_HASH SHA256=ea23f33497cd274860d1c25a97644fce807dcb0037c594547203343103fad03e)
+    file(DOWNLOAD "${DLSS_URL}/include/nvsdk_ngx_params.h" "${DLSS_DIR}/include/nvsdk_ngx_params.h"
+         EXPECTED_HASH SHA256=943bc8cc5cdae03b6303016fbad3183636f2335ae27a2d18776798c3b4efabbc)
+    file(DOWNLOAD "${DLSS_URL}/include/nvsdk_ngx_helpers_d3d.h" "${DLSS_DIR}/include/nvsdk_ngx_helpers_d3d.h"
+         EXPECTED_HASH SHA256=ec75224f36ed6580baaf250fa83620405ad81a1d98c2c436654a0c9cf6a6b8ba)
+    file(DOWNLOAD "${DLSS_URL}/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib" "${DLSS_DIR}/nvsdk_ngx_d.lib"
+         EXPECTED_HASH SHA256=bc43df9ec032004fde681d3e3afd01cde239e03a0125b822e88674c84287f99c)
+    file(DOWNLOAD "${DLSS_URL}/lib/Windows_x86_64/rel/nvngx_dlss.dll" "${DLSS_DIR}/nvngx_dlss.dll"
+         EXPECTED_HASH SHA256=d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e)
+    file(DOWNLOAD "${DLSS_URL}/LICENSE.txt" "${DLSS_DIR}/LICENSE.txt"
+         EXPECTED_HASH SHA256=d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0)
+    set(DLSS_DLL "${DLSS_DIR}/nvngx_dlss.dll")
+    add_library(ngx STATIC IMPORTED)
+    set_target_properties(ngx PROPERTIES IMPORTED_LOCATION "${DLSS_DIR}/nvsdk_ngx_d.lib")
+    target_include_directories(ngx SYSTEM INTERFACE "${DLSS_DIR}/include")
     enable_language(C ASM_MASM)
     # MinHook moves the first instructions of a function, at least 5 bytes, to make room for its jump. It also decodes the
     # instruction after them, which it leaves alone, and gives up when that is an AVX one, which it does not know. The
@@ -302,9 +326,9 @@ if(WIN32)
         "${SRC}/xr/headset_mask.cpp"
         "${SRC}/xr/graphics_timer.h"
         "${SRC}/xr/graphics_timer.cpp"
+        "${SRC}/xr/image_copier.h"
         "${SRC}/xr/queue_commands.h"
         "${SRC}/xr/queue_commands.cpp"
-        "${SRC}/xr/image_copier.h"
         "${SRC}/xr/image_copier.cpp"
         "${SRC}/xr/swapchain.h"
         "${SRC}/xr/swapchain.cpp"
@@ -330,6 +354,14 @@ if(WIN32)
         "${SRC}/stereo/edge_smoothing.cpp"
         "${SRC}/stereo/edge_smoothing_shaders.h"
         "${SRC}/stereo/edge_smoothing_shaders.cpp"
+        "${SRC}/stereo/frame_smoothing.h"
+        "${SRC}/stereo/frame_smoothing.cpp"
+        "${SRC}/stereo/motion_pass.h"
+        "${SRC}/stereo/motion_pass.cpp"
+        "${SRC}/stereo/motion_pass_shaders.h"
+        "${SRC}/stereo/motion_pass_shaders.cpp"
+        "${SRC}/stereo/dlss.h"
+        "${SRC}/stereo/dlss.cpp"
         "${SRC}/stereo/render_hook.h"
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"
@@ -349,10 +381,10 @@ if(WIN32)
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}"
                                "${SMAA_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
-                          openxr_loader minhook)
+                          openxr_loader minhook ngx d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
 
     # What the launcher's window shows, apart from the window, so the preview can draw it too.
     add_library(dtvr_launcher_view STATIC
@@ -388,13 +420,17 @@ endif()
 # gives the folder that CI uploads and a release zips.
 if(WIN32)
     install(FILES "$<TARGET_FILE:dtvr_launcher>" "${SDL3_DLL}" DESTINATION .)
-    install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" DESTINATION mod)
+    install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DLSS_DLL}" DESTINATION mod)
     install(DIRECTORY lang/ DESTINATION mod/lang)
     install(FILES "${sdl3_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
     install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
     install(FILES "${openxr_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME OpenXR-LICENSE.txt)
     install(FILES "${minhook_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME MinHook-LICENSE.txt)
     install(FILES "${SMAA_DIR}/LICENSE.txt" DESTINATION licenses RENAME SMAA-LICENSE.txt)
+    install(FILES "${DLSS_DIR}/LICENSE.txt" DESTINATION licenses RENAME NVIDIA-DLSS-LICENSE.txt)
+    # The notices NVIDIA asks to pass on with nvngx_dlss.dll, from its guide to DLSS.
+    install(FILES docs/dlss-third-party-notices.txt DESTINATION licenses
+            RENAME NVIDIA-DLSS-third-party-notices.txt)
 endif()
 install(FILES README.md LICENSE DESTINATION .)
 
@@ -427,7 +463,8 @@ if(DTVR_BUILD_TESTS)
                  WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
 
         # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime, once with a
-        # fake headset, once with it and smoothed edges, once with it and the edges the smoothing found shown. None needs a headset nor starts SteamVR.
+        # fake headset, once with it and smoothed edges, once with it and the edges the smoothing found shown, once
+        # with it and NVIDIA's DLAA. None needs a headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -447,7 +484,8 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_FAKE_GAME_MOD "${CMAKE_BINARY_DIR}/tests/$<CONFIG>/mod")
         add_custom_target(dtvr_fake_game_mod
             COMMAND ${CMAKE_COMMAND} -E make_directory "${DTVR_FAKE_GAME_MOD}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DTVR_FAKE_GAME_MOD}")
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DLSS_DLL}"
+                    "${DTVR_FAKE_GAME_MOD}")
         add_dependencies(dtvr_fake_game_mod dtvr_mod)
         # The preview copies SDL3.dll to where the fake game finds it.
         add_dependencies(dtvr_fake_game dtvr_fake_game_mod dtvr_fake_headset dtvr_launcher_preview)
@@ -456,7 +494,9 @@ if(DTVR_BUILD_TESTS)
         # With the mod's setting to smooth edges, and to show the edges it found, which the game writes.
         set(DTVR_RUNTIME_smooth "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_edges "${DTVR_RUNTIME_vr}")
-        foreach(mode IN ITEMS flat vr smooth edges)
+        # With the mod's setting for NVIDIA's DLAA: skipped where DLSS cannot run, as on CI.
+        set(DTVR_RUNTIME_dlaa "${DTVR_RUNTIME_vr}")
+        foreach(mode IN ITEMS flat vr smooth edges dlaa)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log"

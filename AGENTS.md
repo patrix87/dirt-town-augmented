@@ -37,12 +37,13 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with
-SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash). The launcher's window is also drawn into
-`build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it, and in each translation
-(`launcher_ready_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit.
-`cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the install
-rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
+Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with SDL's
+`SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's `nvngx_dlss.dll`
+(the same way, with the library the mod calls it through; 63 MB at the first configure). The launcher's window is also
+drawn into `build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it, and in each
+translation (`launcher_ready_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit.
+`cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the
+install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
 code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
@@ -74,9 +75,14 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 ## Testing limits: say what was not tested
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
-headset, with it and the mod's smoothing of edges, and with it and the view of the edges the smoothing found. The runs
-with the fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png` and
-`fake_game_edges.png`, to look at.
+headset, with it and the mod's smoothing of edges, with it and the view of the edges the smoothing found, and with it
+and NVIDIA's DLAA. The runs with the fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`,
+`fake_game_smooth.png`, `fake_game_edges.png` and `fake_game_dlaa.png` (and `fake_game_dlaa_parked.png`, before the
+camera moves), to look at. The DLAA run needs an NVIDIA RTX graphics card: elsewhere, as on CI, it checks that the eyes
+are as the game drew them and counts as skipped. For a look at the mod's pictures and its cost at a real headset's size,
+by hand, in `build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168`
+gives the fake headset eyes of that size (the pictures are then written and not checked), and `DTVR_FAKE_DEBUG=1` the
+mod's debug setting, which writes the graphics card's time of each frame to `mod/DirtTownVR-frames.csv`.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
 The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of

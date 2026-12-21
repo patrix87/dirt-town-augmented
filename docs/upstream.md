@@ -127,6 +127,13 @@ Read what is new, note what matters to us below, and update this table.
   of the nine pixels around, as the game gives no motion of its own, and mixes 65 to 88 % of it in, less the faster the
   pixel moves; a history of colour and depth for each eye. A lead for the step after SMAA (`docs/product.md`, Quality,
   item 1, way 3).
+- Read again for our DLAA (sprint 14): the history counts only for the frame just before and a camera less than 2 m from
+  where it was, and is dropped on recentering, on the horizon lock's key and on a change of the eyes' distance; ours has
+  the same kind of rules (`isCut`), and DLSS keeps the history itself. It takes depth from the game's image of normals
+  and depth, in metres, where ours copies the game's depth image, which DLSS wants. It has one motion for every pixel,
+  the camera's, and nothing for the inside of a cab, which moves with the player: its clamp to the colours around hides
+  the error; ours gives pixels near the seat the seat's motion. Neither has the motion of machines that move on their
+  own.
 
 ## Mirrors
 

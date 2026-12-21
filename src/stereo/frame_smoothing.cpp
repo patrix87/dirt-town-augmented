@@ -1,0 +1,304 @@
+// frame_smoothing.cpp - DLAA for both eyes: the textures made once for a size of picture, each eye's depth copied in
+// the game's commands, and after them one command list with each eye's motion pass and DLSS.
+#include "stereo/frame_smoothing.h"
+#include <functional>
+#include "mod/game_gpu.h"
+#include "mod/log.h"
+#include "mod/module_paths.h"
+
+namespace dtvr::stereo {
+namespace {
+
+// The game's depth image of the scene (its log: format 60 of SDL, cleared to 0): the motion pass reads it as one float.
+constexpr SDL_GPUTextureFormat kDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+
+// What is nearer than this in a frame whose view is fixed to a cab's seat moves with the seat: the cab's inside. A
+// guess, to be set by a test in the headset: levers, the dashboard and the window frames are within it, the ground
+// beside a small machine and a long bonnet may be on the wrong side of it.
+constexpr double kCabReachM = 2.5;
+
+SDL_GPUTextureCreateInfo flatTexture(SDL_GPUTextureFormat format, Uint32 width, Uint32 height,
+                                     SDL_GPUTextureUsageFlags usage) {
+    SDL_GPUTextureCreateInfo info{};
+    info.type = SDL_GPU_TEXTURETYPE_2D;
+    info.format = format;
+    info.usage = usage;
+    info.width = width;
+    info.height = height;
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    return info;
+}
+
+// Whether the graphics card copies a depth image by a part of it, as SDL's copy asks for even for the whole of it:
+// Direct3D 12 allows that only with this feature, which every NVIDIA RTX card has.
+bool copiesDepth(ID3D12Device *device) {
+    D3D12_FEATURE_DATA_D3D12_OPTIONS2 options{};
+    return SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS2, &options, sizeof options)) &&
+           options.ProgrammableSamplePositionsTier != D3D12_PROGRAMMABLE_SAMPLE_POSITIONS_TIER_NOT_SUPPORTED;
+}
+
+}  // namespace
+
+void FrameSmoothing::start(SDL_GPUDevice *device, const SdlTable &sdl, ID3D12CommandQueue *queue) {
+    device_ = device;
+    sdl_ = sdl;
+    queue_ = queue;
+    state_ = State::untried;
+}
+
+void FrameSmoothing::stop() {
+    if (device_ == nullptr) {
+        return;
+    }
+    commands_.wait();
+    dlss_.stop();
+    motionPass_.stop();
+    releaseTextures();
+    commands_ = {};
+    queue_.Reset();
+    device_ = nullptr;
+    state_ = State::off;
+}
+
+bool FrameSmoothing::works() {
+    if (state_ == State::untried) {
+        state_ = device_ != nullptr && begin() ? State::working : State::off;
+    }
+    return state_ == State::working;
+}
+
+// NGX, the motion pass and the mod's own commands on the game's queue. The log says why when DLSS cannot run.
+bool FrameSmoothing::begin() {
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (!queue_ || FAILED(queue_->GetDevice(IID_PPV_ARGS(&device)))) {
+        log::write("dlss: not available: no Direct3D 12 device");
+        return false;
+    }
+    if (!copiesDepth(device.Get())) {
+        log::write("dlss: not available: the graphics card cannot copy the game's depth image");
+        return false;
+    }
+    const Uint64 before = sdl_.SDL_GetTicksNS();
+    if (!dlss_.start(device.Get(), modFolder())) {
+        return false;
+    }
+    constexpr double kNsPerMs = 1e6;
+    const double took = static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs;
+    const HRESULT result = commands_.start(device.Get(), queue_.Get());
+    const HRESULT pass = SUCCEEDED(result) ? motionPass_.start(device.Get()) : result;
+    if (FAILED(pass)) {
+        log::info("dlss: not available: no commands or no motion pass for it (0x{:08x})",
+                  static_cast<unsigned int>(pass));
+        dlss_.stop();
+        return false;
+    }
+    log::info("dlss: NVIDIA DLSS is ready, to smooth each eye's picture at its own size (DLAA); it started in "
+              "{:.0f} ms",
+              took);
+    return true;
+}
+
+// Logged once; the game goes on and the eyes are shown as the game drew them. What was made stays until stop(): a
+// picture smoothed earlier may still be on its way to the headset.
+void FrameSmoothing::turnOff(const char *why) {
+    log::info("dlss: the eyes are not smoothed any more: {}", why);
+    state_ = State::off;
+}
+
+void FrameSmoothing::missed() {
+    constexpr std::size_t kMostMissed = 180;  // eyes: a second at 90 Hz; a change of the scene's size misses a few
+    if (state_ == State::working && ++missed_ > kMostMissed) {
+        turnOff("the game draws the eyes without a depth image of their size");
+    }
+}
+
+PixelShift FrameSmoothing::beginFrame() {
+    frame_++;
+    shift_ = shiftOf(frame_);
+    return shift_;
+}
+
+// SDL keeps each until the commands that use it are done; the mod's own commands hold the resources they use.
+void FrameSmoothing::releaseTextures() {
+    for (Eye &eye : eyes_) {
+        for (SDL_GPUTexture *&texture : {std::ref(eye.depth), std::ref(eye.smoothed)}) {
+            if (texture != nullptr) {
+                sdl_.SDL_ReleaseGPUTexture(device_, texture);
+                texture = nullptr;
+            }
+        }
+        eye.last.reset();
+    }
+    smoothedOnce_ = false;
+    pictureInfo_ = {};
+}
+
+// The textures for pictures of this size, made at the first one and again for another: a copy of the depth image
+// and a smoothed picture for each eye, and the image of motion.
+bool FrameSmoothing::prepare(const SDL_GPUTextureCreateInfo &picture, const SDL_GPUTextureCreateInfo &depth) {
+    if (eyes_[0].smoothed != nullptr && pictureInfo_.format == picture.format && pictureInfo_.width == picture.width &&
+        pictureInfo_.height == picture.height) {
+        return true;
+    }
+    // DLSS writes the smoothed picture as a compute shader does, which Direct3D 12 lets it do into few formats.
+    constexpr SDL_GPUTextureUsageFlags kSmoothedUsage =
+        SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE;
+    // Copied into, then read: SDL keeps it as an image without a format of its own, which can be read as a float.
+    constexpr SDL_GPUTextureUsageFlags kDepthUsage =
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    if (depth.format != kDepthFormat || depth.sample_count != SDL_GPU_SAMPLECOUNT_1) {
+        turnOff("the game's depth image is not one 32-bit float for each pixel");
+        return false;
+    }
+    if (!sdl_.SDL_GPUTextureSupportsFormat(device_, picture.format, SDL_GPU_TEXTURETYPE_2D, kSmoothedUsage)) {
+        turnOff("DLSS cannot write a picture of the game's format");
+        return false;
+    }
+    commands_.wait();  // the graphics card is done with the last textures, and with DLSS's history of their size
+    releaseTextures();
+    pictureInfo_ = picture;
+    const SDL_GPUTextureCreateInfo smoothed =
+        flatTexture(picture.format, picture.width, picture.height, kSmoothedUsage);
+    const SDL_GPUTextureCreateInfo copy = flatTexture(kDepthFormat, picture.width, picture.height, kDepthUsage);
+    for (Eye &eye : eyes_) {
+        eye.depth = sdl_.SDL_CreateGPUTexture(device_, &copy);
+        eye.smoothed = sdl_.SDL_CreateGPUTexture(device_, &smoothed);
+    }
+    if (eyes_[0].depth == nullptr || eyes_[1].depth == nullptr || eyes_[0].smoothed == nullptr ||
+        eyes_[1].smoothed == nullptr) {
+        turnOff("no textures for it");
+        return false;
+    }
+    const HRESULT fitted = motionPass_.fit(picture.width, picture.height,
+                                           {textureResource(eyes_[0].depth), textureResource(eyes_[1].depth)});
+    if (FAILED(fitted)) {
+        turnOff("no image for the motion of the pixels");
+        return false;
+    }
+    described_ = false;
+    return true;
+}
+
+bool FrameSmoothing::keep(SDL_GPUCommandBuffer *commands, std::size_t index, SDL_GPUTexture *depth,
+                          const SDL_GPUTextureCreateInfo &picture, const DrawnEye &drawn) {
+    if (!works() || commands == nullptr || depth == nullptr) {
+        return false;
+    }
+    const SDL_GPUTextureCreateInfo &depthInfo = textureInfo(depth);
+    if (depthInfo.width != picture.width || depthInfo.height != picture.height) {
+        missed();  // as in the frames of a change of the scene's size
+        return false;
+    }
+    if (!prepare(picture, depthInfo)) {
+        return false;
+    }
+    Eye &eye = eyes_.at(index);
+    SDL_GPUCopyPass *const pass = sdl_.SDL_BeginGPUCopyPass(commands);
+    if (pass == nullptr) {
+        turnOff("no copy of the game's depth image");
+        return false;
+    }
+    const SDL_GPUTextureLocation from{.texture = depth, .mip_level = 0, .layer = 0, .x = 0, .y = 0, .z = 0};
+    const SDL_GPUTextureLocation into{.texture = eye.depth, .mip_level = 0, .layer = 0, .x = 0, .y = 0, .z = 0};
+    sdl_.SDL_CopyGPUTextureToTexture(pass, &from, &into, picture.width, picture.height, 1, false);
+    sdl_.SDL_EndGPUCopyPass(pass);
+    setMotion(eye, drawn, shift_);
+    eye.last = drawn;
+    eye.lastFrame = frame_;
+    keptIn_.at(index) = frame_;
+    missed_ = 0;
+    return true;
+}
+
+// The constants of this frame's motion pass for an eye, from how it was drawn now and in the frame before; and
+// whether there is no such frame: the eye was not drawn in it, the view is of another kind, or the camera jumped.
+void FrameSmoothing::setMotion(Eye &eye, const DrawnEye &drawn, const PixelShift &shift) const {
+    constexpr double kLongS = 0.25;  // seconds without a picture: a loading screen, or the headset was off
+    const bool follows = eye.last && eye.lastFrame + 1 == frame_ && drawn.time - eye.last->time < kLongS &&
+                         eye.last->view == drawn.view && eye.last->carried.has_value() == drawn.carried.has_value() &&
+                         !isCut(drawn.frame, eye.last->frame);
+    const DrawnEye &last = follows ? *eye.last : drawn;  // without a frame before, nothing has moved
+    eye.fresh = !follows;
+    eye.motion.still = motionMatrix(drawn.frame, last.frame);
+    eye.motion.size = {static_cast<float>(pictureInfo_.width), static_cast<float>(pictureInfo_.height)};
+    eye.motion.shift = {static_cast<float>(shift.x), static_cast<float>(shift.y)};
+    if (drawn.carried && last.carried) {
+        eye.motion.carried = motionMatrix(drawn.frame, last.frame, *drawn.carried, *last.carried);
+        eye.motion.carriedDepth = static_cast<float>(depthAt(drawn.frame.depth, kCabReachM));
+    } else {
+        eye.motion.carried = eye.motion.still;
+        eye.motion.carriedDepth = MotionConstants::kNothing;
+    }
+}
+
+bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures,
+                            std::array<ID3D12Resource *, 2> &smoothed) {
+    if (state_ != State::working || keptIn_[0] != frame_ || keptIn_[1] != frame_ || pictures[0] == nullptr ||
+        pictures[1] == nullptr) {
+        return false;
+    }
+    const Uint64 before = described_ ? 0 : sdl_.SDL_GetTicksNS();  // the first call makes DLSS for both eyes
+    HRESULT result = S_OK;
+    ID3D12GraphicsCommandList *const list = commands_.begin(result);
+    if (list == nullptr) {
+        turnOff("no command list");
+        return false;
+    }
+    bool recorded = true;
+    for (std::size_t index = 0; index < eyes_.size(); index++) {
+        recorded = recorded && record(list, index, pictures.at(index));
+        smoothed.at(index) = textureResource(eyes_.at(index).smoothed);
+    }
+    commands_.keep(motionPass_.image());
+    // Sent in any case: the list has the images' states as they were.
+    if (FAILED(commands_.submit()) || !recorded) {
+        turnOff("DLSS or its commands failed");
+        return false;
+    }
+    smoothedOnce_ = true;
+    if (!described_) {
+        described_ = true;
+        constexpr double kBytesPerMb = 1024.0 * 1024.0;
+        constexpr double kNsPerMs = 1e6;
+        log::info("dlss: each eye's {} x {} pixels are smoothed over frames with DLAA; DLSS was made for them in "
+                  "{:.0f} ms and holds {:.0f} MB of the graphics card's memory",
+                  pictureInfo_.width, pictureInfo_.height,
+                  static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs,
+                  static_cast<double>(dlss_.memory()) / kBytesPerMb);
+    }
+    return true;
+}
+
+// One eye in the list: its picture and depth to where a compute shader reads them, its smoothed picture to where
+// one writes it, the motion of its pixels, DLSS, and the images back to the state SDL and the headset's copy expect.
+bool FrameSmoothing::record(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture) {
+    constexpr D3D12_RESOURCE_STATES kResting = D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
+    constexpr D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    constexpr D3D12_RESOURCE_STATES kWritten = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    const Eye &eye = eyes_.at(index);
+    ID3D12Resource *const depth = textureResource(eye.depth);
+    ID3D12Resource *const smoothed = textureResource(eye.smoothed);
+    commands_.keep(picture);
+    commands_.keep(depth);
+    commands_.keep(smoothed);
+    const std::array before = {xr::transition(picture, kResting, kRead), xr::transition(depth, kResting, kRead),
+                               xr::transition(smoothed, kResting, kWritten)};
+    const std::array after = {xr::transition(picture, kRead, kResting), xr::transition(depth, kRead, kResting),
+                              xr::transition(smoothed, kWritten, kResting)};
+    list->ResourceBarrier(static_cast<UINT>(before.size()), before.data());
+    motionPass_.record(list, index, eye.motion);
+    const bool done = dlss_.smooth(list, index,
+                                   {.picture = picture,
+                                    .depth = depth,
+                                    .motion = motionPass_.image(),
+                                    .smoothed = smoothed,
+                                    .width = pictureInfo_.width,
+                                    .height = pictureInfo_.height,
+                                    .shift = shift_,
+                                    .fresh = eye.fresh});
+    list->ResourceBarrier(static_cast<UINT>(after.size()), after.data());
+    return done;
+}
+
+}  // namespace dtvr::stereo

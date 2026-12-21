@@ -28,8 +28,6 @@ namespace {
 using Microsoft::WRL::ComPtr;
 
 constexpr std::uint32_t kImages = 3;
-constexpr std::uint32_t kEyeWidth = 100;  // pixels
-constexpr std::uint32_t kEyeHeight = 110;
 // In frames the mod asks for, up to two for each of the game's: after the fake game has gone from its menu to its map.
 constexpr XrTime kPutOnAt = 200;
 constexpr XrTime kLostFrom = 260;  // tracking, for some frames
@@ -125,8 +123,8 @@ XrResult XRAPI_CALL graphicsRequirements(XrInstance /*instance*/, XrSystemId /*s
 XrResult XRAPI_CALL viewSizes(XrInstance /*instance*/, XrSystemId /*system*/, XrViewConfigurationType /*type*/,
                               std::uint32_t room, std::uint32_t *count, XrViewConfigurationView *out) {
     XrViewConfigurationView view{XR_TYPE_VIEW_CONFIGURATION_VIEW};
-    view.recommendedImageRectWidth = kEyeWidth;
-    view.recommendedImageRectHeight = kEyeHeight;
+    view.recommendedImageRectWidth = fakeEyeSize().width;
+    view.recommendedImageRectHeight = fakeEyeSize().height;
     return giveList(std::array{view, view}, room, count, out);
 }
 

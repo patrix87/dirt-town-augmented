@@ -328,9 +328,9 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     }
     HookState &hooks = state();
     hooks.settings = loadSettings(modFolder() / kSettingsFile);
-    log::info("settings: level horizon {}, the driver's seat bounces {}, resolution {} %",
+    log::info("settings: level horizon {}, the driver's seat bounces {}, resolution {} %, smoothing {}",
               hooks.settings.levelHorizon ? "on" : "off", hooks.settings.seatTravel ? "on" : "off",
-              hooks.settings.resolution);
+              hooks.settings.resolution, settings_text::smoothingText(hooks.settings.smoothing));
     gamedata::leaveBucketAlone();
     gamedata::flattenMirrors();
     if (!hooks.settings.seatTravel) {

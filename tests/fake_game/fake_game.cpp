@@ -4,18 +4,26 @@
 // the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
-// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|edges <the mod's log>
+// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|edges|dlaa <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
 //           edge of the ground must be softer, the faint edge in the ground as it was
 //   edges   the same with the setting that shows what the smoothing found: the picture dimmed, the edges marked
+//   dlaa    the same with the setting for NVIDIA's DLAA, and a striped wall that stands in the world, 6 m ahead: the
+//           wall's edges must be soft and steady while the game's camera stands, and the stripes still clear once it
+//           moves away. Where DLSS cannot run, the eyes must be as in the vr run, and the run counts as skipped
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
 // look at.
-// Exit code 77: no Direct3D 12 here, nothing tested.
+// Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa run, no DLSS here.
+// For a look at the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment the
+// fake headset's eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and with
+// DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
+// DirtTownVR-frames.csv beside its log.
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -57,12 +65,18 @@ enum class Mode : std::uint8_t {
     flat,
     vr,
     smooth,
-    edges
+    edges,
+    dlaa
 };
 
-// The fake headset's eyes, in pixels.
+// The fake headset's eyes, in pixels, as the checks of the pictures are made for.
 constexpr int kEyeWidth = 100;
 constexpr int kEyeHeight = 110;
+
+// Whether the fake headset's eyes have another size, by hand (DTVR_FAKE_EYE): the pictures are then not checked.
+bool eyesByHand() {
+    return fakeEyeSize().width != kEyeWidth || fakeEyeSize().height != kEyeHeight;
+}
 
 // The colours of the scene, as bytes: red in the lowest, then green, blue and alpha. And the rows of the picture its
 // parts are in, as fake_scene.hlsl draws them at the eyes' size.
@@ -70,12 +84,18 @@ constexpr std::uint32_t kYellow = 0xFF00FFFF;
 constexpr std::uint32_t kGround = 0xFF0099FF;       // orange
 constexpr std::uint32_t kFaintGround = 0xFF0091FF;  // an orange a little darker: no edge to the smoothing
 constexpr std::uint32_t kLine = 0xFF003333;         // dark
-constexpr int kCornerRows = 50;                     // the hidden corner's edge is above this row, and nothing else
-constexpr int kLineTop = 52;                        // the thin line and what smoothing mixes beside it
+constexpr std::uint32_t kWallLight = 0xFFFFFFFF;    // the stripes of the dlaa run's wall
+constexpr std::uint32_t kWallDark = 0xFF4C1919;
+constexpr int kCornerRows = 50;  // the hidden corner's edge is above this row, and nothing else
+constexpr int kLineTop = 52;     // the thin line and what smoothing mixes beside it
 constexpr int kLineBottom = 68;
 constexpr int kGroundTop = 68;  // the edge of the ground, and what smoothing mixes beside it
 constexpr int kGroundBottom = 80;
 constexpr int kFaintTop = 85;  // from here down, the ground and its faint edge only
+// In the dlaa run: the frame in which the left eye's picture is looked at while the game's camera still stands, 50
+// frames after the fake headset is put on, and how many frames before it another is taken, to compare.
+constexpr int kParkedLook = 250;
+constexpr int kParkedApart = 10;
 
 // Looks along -z, so the eyes are apart along x.
 constexpr GameCamera kCamera{.position = {kCameraX, 2.0, 5.0, 0.0},
@@ -94,6 +114,9 @@ struct Game {
     SDL_GPUTexture *oldPicture = nullptr;      // the one before the swap, still drawn into
     SDL_GPUTexture *depth = nullptr;           // of the picture's size
     SDL_GPUGraphicsPipeline *scene = nullptr;  // draws yellow where nothing is nearer
+    SDL_GPUGraphicsPipeline *wall = nullptr;   // in the dlaa run: draws the wall that stands in the world
+    std::vector<std::uint32_t> parkedEarlier;  // in the dlaa run: the left eye's picture while the camera stands,
+    std::vector<std::uint32_t> parked;         // and ten frames later
     bool eyesWereRight = true;                 // at each change of the picture
     Uint32 width = 0;
     Uint32 height = 0;
@@ -166,6 +189,28 @@ void uploadDriver(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
     SDL_PushGPUVertexUniformData(commands, 1, joints.data(), sizeof joints);
 }
 
+// The wall of the dlaa run: 5 m wide and tall, 6 m ahead of where the camera stands at first, facing it, turned by
+// 0.2 radians about the line to it so that its edges slant. Its corners from the camera, for the wall's shader.
+void uploadWall(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
+    constexpr double kAhead = 6.0;  // metres
+    constexpr double kHalf = 2.5;
+    constexpr double kTurn = 0.2;
+    constexpr std::size_t kCorners = 4;
+    const std::array<double, 3> middle{kCamera.position[0], kCamera.position[1], kCamera.position[2] - kAhead};
+    const std::array<double, 3> right{kHalf * std::cos(kTurn), kHalf * std::sin(kTurn), 0.0};
+    const std::array<double, 3> above{-kHalf * std::sin(kTurn), kHalf * std::cos(kTurn), 0.0};
+    std::array<float, kCorners * 4> corners{};
+    for (std::size_t corner = 0; corner < kCorners; corner++) {
+        const double aside = (corner & 1U) != 0 ? 1.0 : -1.0;
+        const double upwards = corner >= 2 ? 1.0 : -1.0;
+        for (std::size_t i = 0; i < 3; i++) {
+            corners.at(corner * 4 + i) =
+                static_cast<float>(middle.at(i) + aside * right.at(i) + upwards * above.at(i) - eye.position.at(i));
+        }
+    }
+    SDL_PushGPUVertexUniformData(commands, 1, corners.data(), sizeof corners);
+}
+
 // How much blue the picture of a frame has, of 255.
 Uint8 blueAt(int frame) {
     if (frame < kTinted) {
@@ -205,22 +250,33 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &target, 1, &depth);
     SDL_BindGPUGraphicsPipeline(pass, game->scene);
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    if (game->wall != nullptr) {
+        constexpr Uint32 kWallCorners = 6;  // of its two triangles
+        uploadView(commands, *camera);
+        uploadWall(commands, *camera);
+        SDL_BindGPUGraphicsPipeline(pass, game->wall);
+        SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
+    }
     SDL_EndGPURenderPass(pass);
 }
 
-// The pipeline of the scene: one triangle over the whole picture, with the depth test of reversed depth.
-SDL_GPUGraphicsPipeline *scenePipeline(SDL_GPUDevice *device) {
+// The pipeline of the scene: one triangle over the whole picture, with the depth test of reversed depth. Or, with
+// `wall`, the pipeline of the wall, which is further away than the scene's yellow and is drawn over it all the same,
+// with its own depth: it reads the game's view and its corners.
+SDL_GPUGraphicsPipeline *scenePipeline(SDL_GPUDevice *device, bool wall) {
     SDL_GPUShaderCreateInfo code{};
     code.format = SDL_GPU_SHADERFORMAT_DXIL;
-    code.code = kFakeSceneVertexShader.data();
-    code.code_size = kFakeSceneVertexShader.size();
-    code.entrypoint = "vertexMain";
+    code.code = wall ? kFakeWallVertexShader.data() : kFakeSceneVertexShader.data();
+    code.code_size = wall ? kFakeWallVertexShader.size() : kFakeSceneVertexShader.size();
+    code.entrypoint = wall ? "wallVertexMain" : "vertexMain";
     code.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+    code.num_uniform_buffers = wall ? 2 : 0;
     SDL_GPUShader *vertexShader = SDL_CreateGPUShader(device, &code);
-    code.code = kFakeScenePixelShader.data();
-    code.code_size = kFakeScenePixelShader.size();
-    code.entrypoint = "pixelMain";
+    code.code = wall ? kFakeWallPixelShader.data() : kFakeScenePixelShader.data();
+    code.code_size = wall ? kFakeWallPixelShader.size() : kFakeScenePixelShader.size();
+    code.entrypoint = wall ? "wallPixelMain" : "pixelMain";
     code.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    code.num_uniform_buffers = 0;
     SDL_GPUShader *pixelShader = SDL_CreateGPUShader(device, &code);
     SDL_GPUColorTargetDescription colour{};
     colour.format = kPictureFormat;
@@ -228,7 +284,7 @@ SDL_GPUGraphicsPipeline *scenePipeline(SDL_GPUDevice *device) {
     info.vertex_shader = vertexShader;
     info.fragment_shader = pixelShader;
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-    info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER;
+    info.depth_stencil_state.compare_op = wall ? SDL_GPU_COMPAREOP_ALWAYS : SDL_GPU_COMPAREOP_GREATER;
     info.depth_stencil_state.enable_depth_test = true;
     info.depth_stencil_state.enable_depth_write = true;
     info.target_info.color_target_descriptions = &colour;
@@ -314,6 +370,14 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     constexpr double kSeatBelowHead = 1.1;
     constexpr int kParkedUntil = 260;  // frames, well after the fake headset is put on
     camera.position[2] += kMetresPerFrame * std::max(game.frame - kParkedUntil, 0);
+    if (game.mode == Mode::dlaa) {
+        // And up and down, 3 m in 20 frames each way: the wall then moves across the picture, by half a pixel to more
+        // than one in a frame, also in the last frame.
+        constexpr double kRisePerFrame = 0.15;  // metres
+        constexpr int kEachWay = 20;            // frames
+        const int since = std::max(game.frame - kParkedUntil, 0) % (2 * kEachWay);
+        camera.position[1] += kRisePerFrame * (since < kEachWay ? since : 2 * kEachWay - since);
+    }
     if (game.frame == kParkedUntil) {
         game.readWhileParked = logText(game.logFile).find("the seat is read from") != std::string::npos;
     }
@@ -370,7 +434,8 @@ bool open(Game &game) {
         return false;
     }
     resize(&game, kWindowSize, kWindowSize, 1.0f);
-    game.scene = scenePipeline(game.device);
+    game.scene = scenePipeline(game.device, false);
+    game.wall = game.mode == Mode::dlaa ? scenePipeline(game.device, true) : nullptr;
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::GetIO().DisplaySize = {kWindowSize, kWindowSize};
@@ -378,13 +443,14 @@ bool open(Game &game) {
     backend.Device = game.device;
     backend.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(game.device, game.window);
     return ImGui_ImplSDLGPU3_Init(&backend) && game.picture != nullptr && game.depth != nullptr &&
-           game.scene != nullptr;
+           game.scene != nullptr && (game.mode != Mode::dlaa || game.wall != nullptr);
 }
 
 void close(const Game &game) {
     ImGui_ImplSDLGPU3_Shutdown();
     ImGui::DestroyContext();
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.scene);
+    SDL_ReleaseGPUGraphicsPipeline(game.device, game.wall);
     SDL_ReleaseGPUTexture(game.device, game.depth);
     SDL_ReleaseGPUTexture(game.device, game.picture);
     SDL_ReleaseGPUTexture(game.device, game.oldPicture);
@@ -409,9 +475,11 @@ std::uint32_t dimmedColour(std::uint32_t colour) {
 // What the fake headset was shown; it is loaded by the mod's OpenXR loader, in this process. The top left corner of
 // each picture is hidden by its lenses: the mod keeps the game's yellow out of it, and what it was cleared to is left,
 // but for the right eye, the dominant one, which the monitor shows: black there.
-// blue: how much of it the game's picture had, of 255. dimmed: the mod shows the edges it found, over the picture at a
-// quarter of its brightness.
-bool eyesAreRight(Uint8 blue, bool dimmed) {
+// blue: how much of it the game's picture had, of 255. In the edges run the mod shows the edges it found, over the
+// picture at a quarter of its brightness. In the dlaa run only that the headset was shown its pictures: the wall is
+// in the middle, and where DLSS runs a change of the picture takes some frames; the pictures are looked at at the end.
+bool eyesAreRight(Uint8 blue, Mode mode) {
+    const bool dimmed = mode == Mode::edges;
     constexpr std::uint32_t kBlueShift = 16;
     constexpr std::uint32_t kRed = 0xFF0000FF;  // as bytes: red, green, blue, opaque
     constexpr std::uint32_t kBlack = 0xFF000000;
@@ -437,17 +505,17 @@ bool eyesAreRight(Uint8 blue, bool dimmed) {
     }
     std::printf("fake_game: %d pictures, left %08x, right %08x in the hidden corner, %08x and %08x in the middle\n",
                 pictures(), pixel(0), pixel(1), middle(0), middle(1));
-    return pixel(0) == shown(kRed | tint) && pixel(1) == kBlack && middle(0) == shown(kYellow) &&
-           middle(1) == shown(kYellow);
+    return mode == Mode::dlaa || (pixel(0) == shown(kRed | tint) && pixel(1) == kBlack && middle(0) == shown(kYellow) &&
+                                  middle(1) == shown(kYellow));
 }
 
 // The picture an eye was last shown, row by row from the top. Empty: none, or not of the fake headset's size.
 std::vector<std::uint32_t> shownPicture(int eye) {
     HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
     const auto picture = reinterpret_cast<decltype(&fakeHeadsetPicture)>(GetProcAddress(headset, "fakeHeadsetPicture"));
-    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(kEyeWidth) * kEyeHeight);
+    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(fakeEyeSize().width) * fakeEyeSize().height);
     const int count = picture != nullptr ? picture(eye, pixels.data(), static_cast<int>(pixels.size())) : 0;
-    return count == kEyeWidth * kEyeHeight ? pixels : std::vector<std::uint32_t>();
+    return count == static_cast<int>(pixels.size()) ? pixels : std::vector<std::uint32_t>();
 }
 
 // How many pixels of these rows of a picture are of some kind.
@@ -510,8 +578,10 @@ bool pictureIsRight(const std::vector<std::uint32_t> &picture, bool smoothed) {
     const int atGround = countPixels(picture, kGroundTop, kGroundBottom, beside(kGround, kYellow));
     const int atFaint = countPixels(picture, kFaintTop, kEyeHeight,
                                     [](std::uint32_t pixel) { return pixel != kGround && pixel != kFaintGround; });
+    // The wall is only in the dlaa run.
     const int others = countPixels(picture, 0, kEyeHeight, [corner](std::uint32_t pixel) {
-        return pixel != corner && pixel != kYellow && pixel != kLine && pixel != kGround && pixel != kFaintGround;
+        return pixel != corner && pixel != kYellow && pixel != kLine && pixel != kGround && pixel != kFaintGround &&
+               pixel != kWallLight && pixel != kWallDark;
     });
     std::printf("fake_game: %d pixels mixed at the hidden corner, %d at the line, %d at the ground, %d at its faint "
                 "edge; %d in all not of the scene's colours\n",
@@ -562,13 +632,111 @@ bool picturesAreRight(Mode mode) {
     return pictureIsRight(left, mode == Mode::smooth) && pictureIsRight(right, mode == Mode::smooth);
 }
 
+// How much two pictures differ: the mean difference of a colour of a pixel, of 255.
+double difference(const std::vector<std::uint32_t> &one, const std::vector<std::uint32_t> &other) {
+    constexpr double kAll = 255.0;
+    constexpr std::uint32_t kColours = 3;
+    if (one.empty() || one.size() != other.size()) {
+        return kAll;
+    }
+    double sum = 0.0;
+    for (std::size_t i = 0; i < one.size(); i++) {
+        for (std::uint32_t colour = 0; colour < kColours; colour++) {
+            sum += std::abs(static_cast<int>(part(one[i], colour)) - static_cast<int>(part(other[i], colour)));
+        }
+    }
+    return sum / (static_cast<double>(kColours) * static_cast<double>(one.size()));
+}
+
+// The wall of the dlaa run in a picture: how many of its pixels are of its light stripes, of its dark ones, and
+// between the two. Nothing else in the scene has blue in it, but the hidden corner, which is left of the wall.
+struct WallLook {
+    int light = 0;
+    int dark = 0;
+    int mixed = 0;
+};
+
+WallLook wallLook(const std::vector<std::uint32_t> &picture) {
+    constexpr std::uint32_t kLeastBlue = 40;    // of 255: the dark stripes have 77
+    constexpr std::uint32_t kLeastLight = 215;  // in every colour: the light stripes are white
+    constexpr std::uint32_t kMostDark = 60;     // of red: the dark stripes have 26
+    constexpr int kLeftOfWall = 25;             // columns: the hidden corner ends before
+    WallLook look;
+    for (std::size_t i = 0; i < picture.size(); i++) {
+        const std::uint32_t pixel = picture[i];
+        if (static_cast<int>(i % kEyeWidth) < kLeftOfWall || part(pixel, 2) < kLeastBlue) {
+            continue;
+        }
+        const bool light =
+            part(pixel, 0) >= kLeastLight && part(pixel, 1) >= kLeastLight && part(pixel, 2) >= kLeastLight;
+        const bool dark = part(pixel, 0) <= kMostDark;
+        look.light += light ? 1 : 0;
+        look.dark += dark ? 1 : 0;
+        look.mixed += light || dark ? 0 : 1;
+    }
+    return look;
+}
+
+// The dlaa run where DLSS runs, by the left eye's pictures. While the game's camera stood, the wall's edges and
+// stripes are soft, where the game drew hard steps, but not blurred, and two pictures ten frames apart, each drawn
+// with another shift, are nearly the same: the shifts are told to DLSS the right way round. At the end, when the
+// camera has moved 7 m back and goes up by more than a pixel in a frame, the stripes are still light and dark.
+// Measured with DLSS 310.9.16 on an RTX 4090: 593 light, 607 dark and 299 mixed pixels and a difference of 0.17 while
+// it stood, 87, 87 and 164 at the end. With the shifts told the wrong way round: 508 mixed and 0.69. The bounds are
+// wide, as another graphics card or a newer DLSS may draw it a little differently.
+bool wallIsRight(const Game &game) {
+    const WallLook parked = wallLook(game.parked);
+    const WallLook moved = wallLook(shownPicture(0));
+    const double unsteady = difference(game.parked, game.parkedEarlier);
+    std::printf("fake_game: the wall while the camera stood: %d light, %d dark and %d mixed pixels, and %.2f of 255 "
+                "between two pictures ten frames apart; once it moved: %d light, %d dark and %d mixed\n",
+                parked.light, parked.dark, parked.mixed, unsteady, moved.light, moved.dark, moved.mixed);
+    constexpr int kLeastStripe = 400;  // pixels of each kind while it stood
+    constexpr int kLeastMixed = 100;   // the edges are soft
+    constexpr int kMostMixed = 420;    // and not blurred
+    constexpr double kMostUnsteady = 0.4;
+    constexpr int kLeastMovedStripe = 40;
+    return parked.light >= kLeastStripe && parked.dark >= kLeastStripe && parked.mixed >= kLeastMixed &&
+           parked.mixed <= kMostMixed && unsteady <= kMostUnsteady && moved.light >= kLeastMovedStripe &&
+           moved.dark >= kLeastMovedStripe;
+}
+
+// The hidden corners of the dlaa run's last pictures where DLSS runs: as the game cleared them for the left eye, with
+// all its blue, and black for the right, the dominant one; DLSS may be off by a little.
+bool cornersAreRight() {
+    constexpr std::uint32_t kMagenta = 0xFFFF00FF;
+    constexpr std::uint32_t kBlack = 0xFF000000;
+    constexpr int kNear = 12;  // of 255, each colour
+    const std::vector<std::uint32_t> left = shownPicture(0);
+    const std::vector<std::uint32_t> right = shownPicture(1);
+    const auto isNear = [](std::uint32_t pixel, std::uint32_t colour) {
+        for (std::uint32_t i = 0; i < 3; i++) {
+            if (std::abs(static_cast<int>(part(pixel, i)) - static_cast<int>(part(colour, i))) > kNear) {
+                return false;
+            }
+        }
+        return true;
+    };
+    return !left.empty() && !right.empty() && isNear(left.front(), kMagenta) && isNear(right.front(), kBlack);
+}
+
+// What the eyes were shown in the dlaa run. Where DLSS runs, the wall smoothed over frames. Where it cannot, as
+// without an NVIDIA RTX graphics card, what the game drew and nothing else: the player sees no change.
+bool dlaaIsRight(const Game &game, bool dlssRuns) {
+    if (dlssRuns) {
+        return cornersAreRight() && wallIsRight(game);
+    }
+    return pictureIsRight(shownPicture(0), false) && pictureIsRight(shownPicture(1), false);
+}
+
 // The left eye's last picture as a PNG file in the current folder, to look at. Nothing is tested with it.
-void savePicture(const char *name) {
+void savePicture(const char *name, std::vector<std::uint32_t> picture) {
     constexpr int kBytes = 4;
-    std::vector<std::uint32_t> picture = shownPicture(0);
-    SDL_Surface *const surface = picture.empty() ? nullptr
-                                                 : SDL_CreateSurfaceFrom(kEyeWidth, kEyeHeight, SDL_PIXELFORMAT_RGBA32,
-                                                                         picture.data(), kEyeWidth * kBytes);
+    SDL_Surface *const surface =
+        picture.empty() ? nullptr
+                        : SDL_CreateSurfaceFrom(static_cast<int>(fakeEyeSize().width),
+                                                static_cast<int>(fakeEyeSize().height), SDL_PIXELFORMAT_RGBA32,
+                                                picture.data(), static_cast<int>(fakeEyeSize().width) * kBytes);
     if (surface == nullptr || !SDL_SavePNG(surface, (std::string("fake_game_") + name + ".png").c_str())) {
         std::printf("fake_game: no picture written: %s\n", SDL_GetError());
     }
@@ -588,7 +756,13 @@ bool drawWatchedFrame(Game &game) {
     // The last frame before a change, which the mod drew as it does all the time, and the frame of the swap, in
     // which the picture was not where the mod expected it.
     if (frame == kTinted - 1 || frame == kSwapped - 1 || frame == kSwapped) {
-        game.eyesWereRight = game.eyesWereRight && eyesAreRight(blueAt(frame), game.mode == Mode::edges);
+        game.eyesWereRight = game.eyesWereRight && eyesAreRight(blueAt(frame), game.mode);
+    }
+    if (game.mode == Mode::dlaa && frame == kParkedLook - kParkedApart) {
+        game.parkedEarlier = shownPicture(0);
+    }
+    if (game.mode == Mode::dlaa && frame == kParkedLook) {
+        game.parked = shownPicture(0);
     }
     return true;
 }
@@ -667,16 +841,99 @@ void writeSettings(const char *logFile, Mode mode) {
     const std::filesystem::path file = std::filesystem::path(logFile).parent_path() / "DirtTownVR.ini";
     std::error_code ignored;
     std::filesystem::remove(file, ignored);
-    if (mode == Mode::smooth || mode == Mode::edges) {
-        // The view of the edges only shows with the debug setting.
-        std::ofstream(file, std::ios::binary)
-            << (mode == Mode::smooth ? "smoothing = smaa\n" : "smoothing = edges\ndebug = on\n");
+    std::string settings;
+    if (mode == Mode::smooth || mode == Mode::dlaa) {
+        settings = mode == Mode::smooth ? "smoothing = smaa\n" : "smoothing = dlaa\n";
+    } else if (mode == Mode::edges) {
+        settings = "smoothing = edges\ndebug = on\n";  // the view of the edges only shows with the debug setting
+    }
+    // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
+    if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
+        settings += "debug = on\n";  // by hand: for the graphics card's time of each frame
+    }
+    if (!settings.empty()) {
+        std::ofstream(file, std::ios::binary) << settings;
     }
 }
 
-int play(Mode mode, const char *name, const char *logFile) {
-    const bool headset = mode != Mode::flat;
+// Whether the mod's log tells what a run should have done. dlssRuns: in the dlaa run, DLSS runs here.
+bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
+    const auto times = [&log](std::string_view text) {
+        int count = 0;
+        for (std::size_t at = log.find(text); at != std::string::npos; at = log.find(text, at + 1)) {
+            count++;
+        }
+        return count;
+    };
+    if (mode == Mode::flat) {
+        return times("headset: not connected; the game stays flat") > 0;
+    }
     const bool smoothed = mode == Mode::smooth || mode == Mode::edges;
+    // Where DLSS runs, NGX has hundreds of megabytes in this process, and the mod's search for the seat through all
+    // of its memory, 4 MB a frame, takes some 90 frames instead of a few: it may not be done when the game puts
+    // something new before the driver, after which the seat is found a second time. (The real game's seat is in its
+    // draw list, which the mod finds in the game's code and searches first.)
+    const int seatReads = times("stereo: the seat is read from the game's memory");
+    // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap.
+    return times("stereo: 100 x 110 pixels per eye") > 0 && (dlssRuns ? seatReads >= 1 : seatReads == 2) &&
+           times("headset: the lenses hide 1 and 1 triangles") == 2 &&
+           times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
+           times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
+           times("stereo: the eye drawn first is copied from the game's image") >= 2 &&
+           times("pixels are smoothed with SMAA") == (smoothed ? 1 : 0) && times("the edges are not smoothed") == 0 &&
+           times("pixels are smoothed over frames with DLAA") == (dlssRuns ? 1 : 0) &&
+           times("could not be smoothed") == 0 && times("the eyes are not smoothed any more") == 0;
+}
+
+// The fake headset's eyes had another size, by hand: the pictures are written, to look at, and nothing is checked.
+int endByHand(const Game &game, const char *logFile) {
+    close(game);
+    std::printf("%s", logText(logFile).c_str());
+    std::printf("fake_game: skipped, the eyes have %u x %u pixels by hand: the pictures are written and not checked\n",
+                fakeEyeSize().width, fakeEyeSize().height);
+    return kSkipped;
+}
+
+// After the last frame: what the headset was shown, what the game's readers were given and what the mod logged. The
+// run's exit code.
+int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
+    const bool headset = mode != Mode::flat;
+    // In the dlaa run, whether DLSS runs here is in the mod's log by now.
+    const bool dlssRuns =
+        mode == Mode::dlaa && logText(logFile).find("dlss: NVIDIA DLSS is ready") != std::string::npos;
+    if (headset) {
+        savePicture(name, shownPicture(0));
+    }
+    if (mode == Mode::dlaa) {
+        savePicture("dlaa_parked", game.parked);
+    }
+    if (headset && eyesByHand()) {
+        return endByHand(game, logFile);
+    }
+    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode) &&
+                                   (mode == Mode::dlaa ? dlaaIsRight(game, dlssRuns) : picturesAreRight(mode)));
+    // With NGX's memory to search through, the seat is read later than while the camera stands (logIsRight).
+    const bool readInTime = game.readWhileParked || dlssRuns;
+    const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsStill() &&
+                       bucketIsLeftAlone() && mirrorsAreFlat() && game.flatIsRight;
+    close(game);
+    const std::string log = logText(logFile);
+    std::printf("%s", log.c_str());
+    const bool right = shown && logIsRight(log, mode, dlssRuns);
+    if (right && mode == Mode::dlaa && !dlssRuns) {
+        // The line of the mod's log that says why.
+        const std::size_t why = log.find("dlss: not available");
+        const std::string reason = why == std::string::npos ? std::string("the mod's log does not say why")
+                                                            : log.substr(why, log.find('\n', why) - why);
+        std::printf("fake_game: skipped, DLSS cannot run here, and the eyes are as the game drew them; %s\n",
+                    reason.c_str());
+        return kSkipped;
+    }
+    std::puts(right ? "fake_game: ok" : "fake_game: FAILED");
+    return right ? 0 : 1;
+}
+
+int play(Mode mode, const char *name, const char *logFile) {
     writeSettings(logFile, mode);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return fail("SDL_Init");
@@ -693,39 +950,11 @@ int play(Mode mode, const char *name, const char *logFile) {
         return fail("window");
     }
     while (game.frame < kFrames) {
-        if (!(headset ? drawWatchedFrame(game) : drawFrame(game))) {
+        if (!(mode != Mode::flat ? drawWatchedFrame(game) : drawFrame(game))) {
             return fail("frame");
         }
     }
-    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode == Mode::edges) &&
-                                   picturesAreRight(mode));
-    if (headset) {
-        savePicture(name);
-    }
-    const bool shown = eyes && (!headset || (interfaceIsRight() && game.readWhileParked)) && seatIsStill() &&
-                       bucketIsLeftAlone() && mirrorsAreFlat() && game.flatIsRight;
-    close(game);
-    const std::string log = logText(logFile);
-    std::printf("%s", log.c_str());
-    const auto times = [&log](std::string_view text) {
-        int count = 0;
-        for (std::size_t at = log.find(text); at != std::string::npos; at = log.find(text, at + 1)) {
-            count++;
-        }
-        return count;
-    };
-    // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap.
-    const bool logged = headset ? times("stereo: 100 x 110 pixels per eye") > 0 &&
-                                      times("stereo: the seat is read from the game's memory") == 2 &&
-                                      times("headset: the lenses hide 1 and 1 triangles") == 2 &&
-                                      times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
-                                      times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
-                                      times("stereo: the eye drawn first is copied from the game's image") >= 2 &&
-                                      times("pixels are smoothed with SMAA") == (smoothed ? 1 : 0) &&
-                                      times("the edges are not smoothed") == 0
-                                : times("headset: not connected; the game stays flat") > 0;
-    std::puts(shown && logged ? "fake_game: ok" : "fake_game: FAILED");
-    return shown && logged ? 0 : 1;
+    return judge(game, mode, name, logFile);
 }
 
 }  // namespace
@@ -735,7 +964,7 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 4> kModes{"flat", "vr", "smooth", "edges"};  // in the order of Mode
+        constexpr std::array<std::string_view, 5> kModes{"flat", "vr", "smooth", "edges", "dlaa"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

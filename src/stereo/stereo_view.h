@@ -27,6 +27,7 @@
 #include "stereo/eye_camera.h"
 #include "stereo/eye_mover.h"
 #include "stereo/foot_look.h"
+#include "stereo/frame_smoothing.h"
 #include "stereo/game_camera.h"
 #include "stereo/hidden_area.h"
 #include "stereo/look_around.h"
@@ -172,6 +173,8 @@ class StereoView {
     bool drawEye(RenderFunction original, const RenderCall &call, const EyeView &view, std::size_t index);
     bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto);
     void smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index);
+    void keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye);
+    void switchSmoothing(double now);
     void noteFirstEye(bool drawn);
     bool prepareEyeTextures(const SDL_GPUTextureCreateInfo &like);
     void releaseEyeTextures();
@@ -184,10 +187,17 @@ class StereoView {
     void countTime();
     void startFrameTable();
 
-    // Whether each eye's edges are smoothed now, or SMAA's edges shown: the setting, which a key switches in play,
-    // and SMAA working.
+    // Whether each eye's edges are smoothed with SMAA now, or SMAA's edges shown: the setting, which a key switches
+    // in play, and SMAA working.
     bool smooths() const {
-        return settings_.smoothing != Smoothing::off && smoothing_.works();
+        return (settings_.smoothing == Smoothing::smaa || settings_.smoothing == Smoothing::edges) &&
+               smoothing_.works();
+    }
+
+    // Whether each eye is smoothed over frames now, with DLAA: the setting, and DLSS running on the game's graphics
+    // card, which is found out when this is first asked with the setting.
+    bool smoothsOverFrames() {
+        return settings_.smoothing == Smoothing::dlaa && frameSmoothing_.works();
     }
 
     double playerTilt(float gameYaw, double now);
@@ -213,6 +223,7 @@ class StereoView {
     ui::HeadsetMessage message_;
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;
+    FrameSmoothing frameSmoothing_;
     RendererFinder finder_;
     ResizeFinder resizeFinder_;
     std::optional<TrackingOrigin> origin_;
@@ -271,6 +282,12 @@ class StereoView {
     Pose gameCamera_;           // the game's own, in the world
     Role role_ = Role::driver;  // of the player's figure
     const EyeCamera *eye_ = nullptr;
+    // The same eye as the game's shaders get it: with this frame's shift of the picture, when it is smoothed over
+    // frames.
+    const EyeCamera *shadedEye_ = nullptr;
+    std::optional<PixelShift> shift_;                 // of this frame's pictures, when they are smoothed over frames
+    SDL_GPUTexture *sceneDepth_ = nullptr;            // the depth image of the scene's size the eye was last drawn with
+    std::optional<DepthRange> eyeDepth_;              // how that image tells distance, from the game's view of the eye
     std::size_t eyeIndex_ = 0;                        // 0 left, 1 right
     SDL_GPUTexture *target_ = nullptr;                // the last image a render call drew into
     std::optional<ViewReplacement> replacement_;      // the game's view of the eye's camera, and the eye's

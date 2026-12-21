@@ -1,8 +1,10 @@
 // launcher_view.cpp - the launcher's look, drawn with Dear ImGui.
 #include "launcher/launcher_view.h"
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 #include <imgui.h>
 #include "common/keys.h"
 #include "launcher/key_capture.h"
@@ -304,6 +306,28 @@ bool drawLanguage(LauncherView &view) {
     return changed;
 }
 
+// How the mod smooths the edges in each eye: not at all, with SMAA or with NVIDIA's DLAA, which the mod only runs on
+// an NVIDIA RTX graphics card. The view of SMAA's edges, which only the settings file or the key in play chooses,
+// shows as SMAA, and stays until another is clicked. Whether the player chose another.
+bool drawSmoothing(LauncherView &view) {
+    Smoothing &smoothing = view.settings.smoothing;
+    const Texts &texts = view.texts;
+    constexpr std::array<std::pair<Smoothing, Text>, 3> kChoices{
+        {{Smoothing::off, Text::smoothOff}, {Smoothing::smaa, Text::smoothSmaa}, {Smoothing::dlaa, Text::smoothDlaa}}};
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(texts.of(Text::smoothEdges).c_str());
+    bool changed = false;
+    for (const auto &[choice, text] : kChoices) {
+        const bool chosen = smoothing == choice || (choice == Smoothing::smaa && smoothing == Smoothing::edges);
+        ImGui::SameLine();
+        if (ImGui::RadioButton(texts.of(text).c_str(), chosen) && !chosen) {
+            smoothing = choice;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 bool drawMoreOptions(LauncherView &view) {
     Settings &settings = view.settings;
     const Texts &texts = view.texts;
@@ -324,12 +348,7 @@ bool drawMoreOptions(LauncherView &view) {
     settings.rightEyeDominant = eye == 1;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
-    // The view of SMAA's edges, which only the settings file or the key in play chooses, stays until the box changes.
-    bool smoothed = settings.smoothing != Smoothing::off;
-    if (ImGui::Checkbox(texts.of(Text::smoothEdges).c_str(), &smoothed)) {
-        settings.smoothing = smoothed ? Smoothing::smaa : Smoothing::off;
-        changed = true;
-    }
+    changed = drawSmoothing(view) || changed;
     changed = ImGui::Checkbox(texts.of(Text::keepOpen).c_str(), &settings.launcherStaysOpen) || changed;
     changed = ImGui::Checkbox(texts.of(Text::detailedLog).c_str(), &settings.debug) || changed;
     changed = drawLanguage(view) || changed;

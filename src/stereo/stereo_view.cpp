@@ -84,6 +84,12 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     }
     hiddenArea_.start(device, sdl);
     smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
+    frameSmoothing_.start(device, sdl, queue);
+    if (settings_.smoothing == Smoothing::dlaa) {
+        // NVIDIA's NGX takes two to three seconds to start: now, before the headset shows the game, when DLAA is the
+        // player's choice; else when the key for the smoothing first gets to it, and never without either.
+        frameSmoothing_.works();
+    }
     message_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
     spots_ = aims_ && gamedata::hookAimSpot();
@@ -97,6 +103,7 @@ void StereoView::stop() {
     smoothedImages_ = {};
     smoothedWindow_ = nullptr;
     smoothing_.stop();
+    frameSmoothing_.stop();
     hiddenArea_.stop();
     headset_.stop();
     releaseEyeTextures();
@@ -164,17 +171,7 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
         save();
     }
     if (smoothingKey_.pressed(held_.has(KeyAction::smoothing))) {
-        settings_.smoothing = nextSmoothing(settings_.smoothing, settings_.debug);
-        if (settings_.smoothing == Smoothing::edges) {
-            // Only with the debug setting, so in English as the log is.
-            log::write("stereo: the edges SMAA finds are shown, in the place of the smoothed picture");
-            message_.show("SMAA: edges found", now);
-        } else {
-            const bool smoothOn = settings_.smoothing == Smoothing::smaa;
-            log::write(smoothOn ? "stereo: edges smoothed (SMAA)" : "stereo: edges not smoothed by the mod");
-            message_.show(texts_.of(smoothOn ? Text::messageSmoothingOn : Text::messageSmoothingOff), now);
-        }
-        save();
+        switchSmoothing(now);
     }
     if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
         settings_.levelHorizon = !settings_.levelHorizon;
@@ -182,6 +179,26 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
         message_.show(texts_.of(settings_.levelHorizon ? Text::messageHorizonOn : Text::messageHorizonOff), now);
         save();
     }
+}
+
+// The key for the smoothing: from off to SMAA, to DLAA where DLSS runs, and back to off; with the debug setting the
+// view of SMAA's edges after SMAA. Whether DLSS runs is found out when the key first gets to it: a moment's wait, once.
+void StereoView::switchSmoothing(double now) {
+    const bool dlaaIsNext = nextSmoothing(settings_.smoothing, settings_.debug, true) == Smoothing::dlaa;
+    settings_.smoothing = nextSmoothing(settings_.smoothing, settings_.debug, dlaaIsNext && frameSmoothing_.works());
+    if (settings_.smoothing == Smoothing::edges) {
+        // Only with the debug setting, so in English as the log is.
+        log::write("stereo: the edges SMAA finds are shown, in the place of the smoothed picture");
+        message_.show("SMAA: edges found", now);
+    } else if (settings_.smoothing == Smoothing::off) {
+        log::write("stereo: edges not smoothed by the mod");
+        message_.show(texts_.of(Text::messageSmoothingOff), now);
+    } else {
+        const bool smaa = settings_.smoothing == Smoothing::smaa;
+        log::write(smaa ? "stereo: edges smoothed (SMAA)" : "stereo: edges smoothed over frames (DLAA)");
+        message_.show(texts_.of(smaa ? Text::messageSmoothingSmaa : Text::messageSmoothingDlaa), now);
+    }
+    save();
 }
 
 bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
@@ -252,7 +269,12 @@ void StereoView::endFrame() {
             }
             return eye == last && lastEyeImage_ ? lastEyeImage_.Get() : textureResource(eyeTextures_.at(eye));
         };
-        const xr::EyeImages images{image(0), image(1)};
+        xr::EyeImages images{image(0), image(1)};
+        // With DLAA, both eyes are smoothed now that the game's commands are on their way: when that fails, they are
+        // shown as they were drawn.
+        if (xr::EyeImages smoothed{}; shift_ && frameSmoothing_.smooth(images, smoothed)) {
+            images = smoothed;
+        }
         headset_.endFrame(&images, panels);
         lastEyeImage_.Reset();  // the headset's copy holds it now, as long as the graphics card needs it
     } else {
@@ -260,6 +282,7 @@ void StereoView::endFrame() {
     }
     smoothedImages_ = {};  // the headset's copy holds them now
     smoothedWindow_ = nullptr;
+    shift_.reset();
     timed(FrameTimes::Part::headset, before);
     countTime();
     asked_ = false;
@@ -330,6 +353,8 @@ void StereoView::countTime() {
         reportShadows();
         if (smooths()) {
             log::write("stereo: the graphics card's time has the smoothing of both eyes' edges (SMAA) in it");
+        } else if (smoothsOverFrames()) {
+            log::write("stereo: the graphics card's time has the smoothing of both eyes over frames (DLAA) in it");
         }
         // With the log's line, every ten seconds: one write for some 1500 frames.
         frameTable_ << times_.takeRows();
@@ -432,7 +457,11 @@ void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo
                   depth->load_op == SDL_GPU_LOADOP_CLEAR ? std::format("cleared to {}", depth->clear_depth)
                                                          : std::string("not cleared"));
     }
-    if (settings_.lensMask && info.width == sceneImage_.width && info.height == sceneImage_.height) {
+    if (info.width != sceneImage_.width || info.height != sceneImage_.height) {
+        return;
+    }
+    sceneDepth_ = depth->texture;
+    if (settings_.lensMask) {
         hiddenArea_.draw(pass, eyeIndex_, std::span(targets, targets != nullptr ? count : 0), *depth);
     }
 }
@@ -455,12 +484,14 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
         watchShadows(floats, forPixels, view);
     }
     if (view && !replacement_ && isViewOf(*view, eye_->camera)) {
-        replacement_.emplace(*view, eyeMatrices(*eye_, depthRange(*view)));
+        eyeDepth_ = depthRange(*view);
+        replacement_.emplace(*view, eyeMatrices(*shadedEye_, *eyeDepth_));
     }
     // With the mod's smoothing, the game's own FXAA is left out of the eyes: SMAA is made for a picture as it was
     // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all,
-    // docs/upstream.md). The game's pass still runs, and gives the picture as it is.
-    const bool smoothed = forPixels && view && smooths();
+    // docs/upstream.md), and DLAA for one whose edges are still hard. The game's pass still runs, and gives the
+    // picture as it is.
+    const bool smoothed = forPixels && view && (smooths() || shift_.has_value());
     if (!replacement_ || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
         return smoothed && withoutFxaa(floats, replaced_, false) ? std::as_bytes(std::span(replaced_)) : data;
     }
@@ -586,6 +617,8 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const double before = timingNow();
     hiddenDraws_ = 0;
     hiddenArea_.update(headset_, *views);
+    // With DLAA, each frame's pictures are shifted by less than a pixel, another way in each frame.
+    shift_ = smoothsOverFrames() ? std::optional(frameSmoothing_.beginFrame()) : std::nullopt;
     // The dominant eye last: the game then shows it in its window.
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
@@ -968,9 +1001,15 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     }
     const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
     const EyeCamera eye = eyeCamera(*call.camera, *origin_, view, aspect);
+    EyeCamera shaded = eye;
+    if (shift_) {
+        shaded.view = shifted(view, *shift_, sceneImage_.width, sceneImage_.height);
+    }
     figures_.started(placeOf(eye.camera), role_, gameCamera_,
                      role_ == Role::walker ? walkView_.walker() : std::optional<Pose>());
     target_ = nullptr;
+    sceneDepth_ = nullptr;
+    eyeDepth_.reset();
     replacement_.reset();
     pictureScale_ = pictureScale(*call.camera, view);
     replacements_ = 0;
@@ -983,12 +1022,14 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
         redirectImage(expected, eyeTextures_.at(index));
     }
     eye_ = &eye;
+    shadedEye_ = &shaded;
     eyeIndex_ = index;
     if (settings_.debug && !shadowWatch_.at(index).complete()) {
         shadowWatch_.at(index).start();
     }
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
     eye_ = nullptr;
+    shadedEye_ = nullptr;
     shadowWatch_.at(index).stop();
     endImageRedirect();
     if (!described_) {
@@ -1003,8 +1044,35 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     const bool kept = keepImage(commands, index, expected);
     if (kept) {
         smoothEye(commands, index);
+        keepForFrames(commands, index, eye);
     }
     return kept;
+}
+
+// With DLAA, once an eye's picture is kept: its depth image is kept too, in the game's commands, with how the eye was
+// drawn (src/stereo/frame_smoothing.cpp); both eyes are smoothed once the game has sent its commands. The game's
+// window shows the dominant eye's smoothed picture of the frame before: it is drawn before this frame's is made.
+void StereoView::keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye) {
+    if (!shift_) {
+        return;
+    }
+    if (sceneDepth_ == nullptr || !eyeDepth_) {
+        frameSmoothing_.missed();  // the game drew this eye without a depth image of the picture's size, or a view
+        return;
+    }
+    constexpr int kFixed = 1;
+    constexpr int kWalks = 2;
+    const DrawnEye drawn{.frame = {.place = placeOf(eye.camera),
+                                   .worldFromEye = eye.worldFromEye,
+                                   .view = eye.view,
+                                   .depth = *eyeDepth_},
+                         .carried = viewIsFixed_ ? seatView_.seat() : std::nullopt,
+                         .view = (viewIsFixed_ ? kFixed : 0) + (walkView_.walker() ? kWalks : 0),
+                         .time = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND};
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    if (frameSmoothing_.keep(commands, index, sceneDepth_, textureInfo(target_), drawn) && index == last) {
+        smoothedWindow_ = frameSmoothing_.shown(index);
+    }
 }
 
 // With the smoothing setting, once an eye's picture is kept: the picture again with its edges smoothed, or with the
