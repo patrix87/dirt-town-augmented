@@ -297,18 +297,19 @@ that look right: kept as it is.
       off by default.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
-2. **Shadows that lighten or vanish around the eyes**: standing in a truck's shadow with the sun 90 degrees to the left or
-   right, the shadow turns lighter or goes (product owner, 2026-12-20; terrain not tried). Read in the game's shaders
-   (sprint 13, `docs/architecture.md`): the lead was wrong. Pixels do not use the view for the sun's shadows, only
-   their place relative to the camera and three light matrices, which the mod does not touch and the game draws its
-   maps with anew for each eye. So the cause is in what the game makes of the eye's camera on the processor, which
-   the files do not show: how far its maps reach towards the sun and to the sides (the truck stands outside the eye's
-   view, towards the sun), what it draws into them, or the box of its finer "cab" map, inside which the first map only
-   counts for what is far from the ground. Not guessed at: with `debug = on` the log now has a line for each eye every
-   ten seconds, "stereo: shadows, eye ...". To do, once: stand in a truck's shadow with the sun to the left for half a
-   minute, where the shadow fails, then the same facing the sun, where it holds; the two lines side by side tell which
-   of the three it is (a reach towards the sun shorter than the truck is far; "in the cab map's box" below 1 only
-   where it fails; light matrices that are not the pixels').
+2. **Shadows that lighten or vanish around the eyes**: standing in a truck's shadow with the sun 90 degrees to the left
+   or right, the shadow turns lighter or goes (product owner, 2026-12-20; terrain not tried). Read in the game's shaders
+   (sprint 13, `docs/architecture.md`): pixels do not use the view for the sun's shadows, only their place relative to
+   the camera and three light matrices, which the mod does not touch. Found with the log's "stereo: shadows" lines
+   (product owner's session, 2026-12-20): the game fits its sun map, 120 m wide, ahead of the camera, along the view.
+   Facing the sun that is along the light, and the player stays in the middle (0.01 across the map); with the sun 87 to
+   112 degrees to a side it is across the map, and the player is at its edge (0.92 to 0.99). From 0.9 of that edge the
+   game's shaders take the far map, 600 m wide, whose shadow of a truck is coarse or gone. Both eyes alike. The game
+   fits it so far ahead because the mod gives its renderer a camera with a field of view that covers the eye, much wider
+   than the flat game's. Ways to a fix, to find first in the game's code: give the function that fits the maps a
+   narrower field of view than the renderer's culling gets, or move the sun map's matrix back over the player in every
+   use within the eye's renderer call (the maps' drawing and the pixels' lookup), if the game draws the casters near the
+   player.
 3. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
    draws them; if not, we draw something we should not.
 
