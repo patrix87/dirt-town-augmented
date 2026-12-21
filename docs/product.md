@@ -280,10 +280,13 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    wheel, two TCA sticks): with our mod the pedals' axes have other names, "pedal x" and "pedal y", where the flat game
    and DirtTownVR name them "pedal y" and "pedal axis3", so the saved bindings point at other axes. The cause is ours:
    the game's SDL calls go to the SDL 3.4.0 the mod ships, which numbers the axes otherwise than the SDL built into the
-   game. That one is a newer build of its own ("SDL-vendored" in the exe; it knows the Switch 2 controller and libusb,
-   which 3.4.0 does not; 3.4.0 has GameInput, off by default on Windows, which the game's lacks). Ways, to check with
-   the product owner's own controllers: an SDL release as close to the game's as its function table allows, or the
-   joystick hints that make 3.4.0 number axes as the game's build does. Next sprint (product owner, 2026-12-20).
+   game. That one is SDL 3.4.16 (built from SDL's sources, "SDL-vendored" in the exe, with no version text): the exe has
+   every string that SDL's releases up to 3.4.16 added, such as the hint `SDL_ENABLE_STEAM_SCREEN_KEYBOARD` (3.4.12) and
+   the "ZUIKI EVOTOP AXIS" controller (3.4.16), none that 3.4.18 added, and the ones 3.4.18 removed, such as
+   `SDL_JOYSTICK_CHECK_EZFRD64` (2026-12-21). The game's own copy cannot be the one the mod passes the game's calls to:
+   it is inside the exe, which exports nothing. The way: the mod and the launcher ship SDL 3.4.16, the same code as the
+   game's, with the same function table (3.4 releases add no functions); to be checked with the tester's pedals, as the
+   product owner has none. Next sprint (product owner, 2026-12-20).
 2. **The Dirt Town Mod Loader**: dirttown-vr-mod 1.7 works with its patched play screen (`docs/upstream.md`). To find
    out whether ours does, and what it needs.
 3. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by its
