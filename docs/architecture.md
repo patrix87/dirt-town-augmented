@@ -42,11 +42,12 @@ each part is built:
      so the mod replaces none of them: in a session's log the only places changed in a view block were 0, 16, 48
      and the outline's width at 100.
      The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
-     smaller in the eye's wide view, and then to a share the player chooses in the launcher (`outline_width`, a third by
-     default, up to all of it): the game's outline shader draws four lines beside things that are thin for that width,
-     such as distant pickets, instead of an outline around them, but lines a pixel wide flicker while the head moves,
-     most on vehicles (product owner's test, 2026-12-21). Nothing in a frame: the mod writes that number in the
-     constants it replaces anyway.
+     smaller in the eye's wide view, and then to a share the player chooses in the launcher (`outline_width`, a third to
+     all of it, 80 % by default: the outside tester's best, in DirtTownVR whose percent is ours; from 90 % grade sticks
+     break up): the game's outline shader draws four lines beside things that are thin for that width, such as distant
+     pickets, instead of an outline around them, but lines a pixel wide flicker while the head moves, most on vehicles
+     (product owner's test, 2026-12-21). Nothing in a frame: the mod writes that number in the constants it replaces
+     anyway.
   3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
      last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
      (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye
@@ -139,9 +140,6 @@ each part is built:
   sent to the graphics card in commands of its own; the frames only show it, and the headset copies it once. Its words
   are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). 0.45 m wide: 0.8 m was far too
   big in the product owner's test.
-- **90 Hz suggested:** the mod writes the headset's refresh rate into the settings once a run (`headset_hz`); above
-  100 Hz the launcher suggests 90 under its ready line, as the game's 60 steps of its world a second take more than a
-  frame at 120 or 144 Hz while digging (sprint 12's measurements).
 - **The panels** keep their place in the list the headset gets (the interface, the cursor, a message), as it keeps
   one picture for each; a panel can be fixed to the head (OpenXR's view space).
   The mod's own pictures go to the graphics card once, when they change (`src/ui/panel_picture.cpp`).

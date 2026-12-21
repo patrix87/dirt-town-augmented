@@ -20,7 +20,7 @@ hooks found at runtime, with the log naming what was not found. Details in "Done
 ### Essential, still open
 
 None: what is essential is done. An update in the launcher is a wish, never automatic (Quality of life,
-item 7).
+item 6).
 
 ### Nice to have (later releases)
 
@@ -71,7 +71,7 @@ no-VR launcher for SimHub players).
 
 Kept up to date during the sprint, so work can resume after an interruption: the goal, the decisions, the steps done.
 
-### Sprint 14: messages in the headset, 90 Hz, smoothing edges, aiming
+### Sprint 14: messages in the headset, smoothing edges, aiming
 
 Branch: `sprint-14`, from `main` after v0.3.0 (2026-12-20). Theme: quality of life and the picture.
 
@@ -82,23 +82,23 @@ Priorities, in this order (product owner, 2026-12-20):
 
 1. A message in the headset when a key changes something, such as "First person: on" (Quality of life, item 1).
 2. 90 Hz suggested, with the reason: the game steps its world 60 times a second, and digging takes more than a frame at
-   120 or 144 Hz (Quality of life, item 2).
+   120 or 144 Hz. Built, then removed at the product owner's word (2026-12-21; the icebox says why).
 3. Smoothing edges in each eye, a setting in the launcher, as it is heavy (Quality, item 1).
-4. Aiming in first person from the dominant eye (Quality of life, item 3).
+4. Aiming in first person from the dominant eye (Quality of life, item 2).
 
 Decided at the planning (product owner, 2026-12-20): the controls the game forgets wait for the next sprint, and the
 product owner can check them with controllers of his own; the game's own cab camera goes to the icebox; the cab mirrors
 already follow the head (below).
 
 Steps: [x] the message in the headset (recentering, first person, the level horizon, the head offset put back; in the
-player's language; not tested in a headset yet), [x] 90 Hz suggested in the launcher, after the headset ran faster, and
-in the README, [x] smoothing edges (SMAA in each eye, a launcher option under More, off by default; not tested in a
-headset yet: what to check is in Quality, item 1), [x] aiming in first person on foot along the player's line of
-sight, from the dominant eye, as a setting that is off (`aim_from_eye`; from the game's code only, not tested in a
-headset yet: `tools/aim_session.py` is the product owner's session for it), [x] walking where you look, as a setting
-that is off (`walk_where_you_look`; from the game's code only, not tested in a headset yet), [x] a spot in the world
-where the tools on foot aim, drawn by the game as its drill's, in the place of the dot fixed to the head (with
-`aim_from_eye`; from the game's code only, not tested in a headset yet), [ ] headset test.
+player's language; not tested in a headset yet), [x] 90 Hz suggested in the launcher, then removed for a fair
+explanation in the README (product owner, 2026-12-21), [x] smoothing edges (SMAA in each eye, a launcher option under
+More, off by default; not tested in a headset yet: what to check is in Quality, item 1), [x] aiming in first person on
+foot along the player's line of sight, from the dominant eye, as a setting that is off (`aim_from_eye`; from the game's
+code only, not tested in a headset yet: `tools/aim_session.py` is the product owner's session for it), [x] walking where
+you look, as a setting that is off (`walk_where_you_look`; from the game's code only, not tested in a headset yet), [x]
+a spot in the world where the tools on foot aim, drawn by the game as its drill's, in the place of the dot fixed to the
+head (with `aim_from_eye`; from the game's code only, not tested in a headset yet), [ ] headset test.
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
@@ -130,8 +130,8 @@ shimmer.
 
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
-1. **The launcher:** after one run of the game at 144 Hz, the faint 90 Hz hint under the ready line; the new options
-   (tools aim where you look, under View; smooth edges, under More) in English, French and German; no scroll bar.
+1. **The launcher:** the new options (tools aim where you look, under View; smooth edges, under More) in English, French
+   and German; no scroll bar.
 2. **Messages in the headset:** F5 ("Recentered"), F6 (horizon lock on, off), F7 (first person on, off), and F5 held
    a second in a cab (head offset reset): readable, below the middle of the view, following the head, gone after two
    seconds, in the launcher's language.
@@ -193,7 +193,7 @@ Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): si
 the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most of it the
 game's own drawing. While digging, a frame is late every two or three, at the rhythm of the game's 60 steps of its world
 a second: in those frames the game's own work outside the renderer reaches 8.6 ms, more than a frame at 144 Hz (6.9 ms).
-So that stutter is the game's; 120 or 90 Hz gives each frame 8.3 or 11.1 ms (Quality of life, item 2). The view's
+So that stutter is the game's; 120 or 90 Hz gives each frame 8.3 or 11.1 ms. The view's
 matrices are looked for in some 550 uniform blocks and 50 000 floats a frame, tens of microseconds: not worth narrowing.
 
 For reference, the game's own times (its log, `gpu cost` and `tick cost`) on an RTX 4090 in Valley before sprint 11: 6.1
@@ -227,10 +227,7 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
 1. **A message in the headset when a key changes something**, such as "First person: on" (product owner: an easy win).
    Built in sprint 14.
    The mod draws nothing of its own in the headset yet: a small panel, as the cursor's.
-2. **90 Hz suggested** (built in sprint 14) for a headset that runs faster: the game steps its world 60 times a second,
-   and digging takes more than a frame at 120 or 144 Hz (Performance, measured). In the launcher's checklist or the
-   README, with the reason.
-3. **Aiming in first person** (product owner, 2026-12-19 and 20: "a huge quality of life"): the tools point where the
+2. **Aiming in first person** (product owner, 2026-12-19 and 20: "a huge quality of life"): the tools point where the
    player looks, from the dominant eye (a setting since sprint 13). Aiming is hard now: the game aims from its own
    camera behind the walker, while the player sees from the walker's eyes. DirtTownVR tried aiming where the player
    looks and removed it (`docs/upstream.md`): read why first, and how dirttown-vr-mod does it.
@@ -248,17 +245,17 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    yaw; the mod turns the two controls by the head's turn from that camera as the game reads them, so forward is
    where the head looks and the game's camera and the mouse are left alone. To decide after the headset test: on by
    default.
-4. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+3. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
    stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The game's
    settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's earlier
    answer, a view that tilts only when the player does, did not help and is gone.
-5. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the rider's
+4. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the rider's
    seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
-6. **The monitor for streamers**: DirtTownVR offers nothing, one eye, or both eyes side by side (`docs/upstream.md`);
+5. **The monitor for streamers**: DirtTownVR offers nothing, one eye, or both eyes side by side (`docs/upstream.md`);
    ours shows the dominant eye in the window's shape. A choice would cost nothing.
-7. **An update button in the launcher**, never automatic (product owner, 2026-12-20: an automatic update is a supply
+6. **An update button in the launcher**, never automatic (product owner, 2026-12-20: an automatic update is a supply
    chain risk): the launcher already says when a release is out; the button would show its release notes and ask, and
    only install when the player accepts, keeping the settings.
 
@@ -372,7 +369,7 @@ it was, why it was left, and who decided when. An item comes back to the backlog
 
 - **An automatic update of the mod:** the launcher finding a release and installing it by itself. Left: a supply chain
   risk: whoever takes over the release takes over every player's PC. At most a button that shows the release notes and
-  asks (Quality of life, item 7). (product owner, 2026-12-20)
+  asks (Quality of life, item 6). (product owner, 2026-12-20)
 - **A countdown before recentering:** as Laffer's mod has, time to sit back after pressing the key. Left: instant is
   good. (product owner, 2026-12-20)
 - **The view from the machine's seat frame:** every machine has a function that gives its seat's frame, the seat body's
@@ -410,6 +407,10 @@ it was, why it was left, and who decided when. An item comes back to the backlog
   reflects it from its own camera's (`docs/upstream.md`). Left: not needed: the mod gives the game's renderer each eye's
   own camera, so the game reflects each mirror from each eye already, and its view changes as the head moves (the
   product owner saw it). (product owner and development team, 2026-12-20)
+- **A launcher hint to set the headset to 90 Hz:** built in sprint 14 from the measurements of digging (the game's steps
+  take up to 8.6 ms, more than a frame at 120 Hz). Left: too simple. 90 Hz helps late frames but no rate under 120 moves
+  the game's 60 steps evenly, and a PC that cannot hold 90 frames a second does worse at 90 Hz (the outside tester, at
+  80 Hz). The README explains the choice instead. (product owner, 2026-12-21)
 
 ### Done, by sprint
 

@@ -53,24 +53,10 @@ void drawStatusLine(bool ready, const std::string &text) {
     ImGui::TextWrapped("%s", text.c_str());
 }
 
-// Under the ready line, in faint letters: 90 Hz suggested when the headset last ran faster than the game keeps up with
-// while digging. A hint, not something to do: it has no dot.
-void drawRefreshHint(const Settings &settings, const Texts &texts) {
-    if (settings.headsetHz <= kSmoothRefresh) {
-        return;
-    }
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + scaled(kDotColumn));
-    ImGui::PushStyleColor(ImGuiCol_Text, kFaintText);
-    const std::string hint = texts.of(Text::refreshHint, {{.name = "hz", .value = std::to_string(settings.headsetHz)}});
-    ImGui::TextWrapped("%s", hint.c_str());
-    ImGui::PopStyleColor();
-}
-
 // One green line when everything is ready; otherwise only what the player has to do.
-void drawStatus(const LauncherStatus &status, const Settings &settings, const Texts &texts) {
+void drawStatus(const LauncherStatus &status, const Texts &texts) {
     if (canStart(status)) {
         drawStatusLine(true, readyText(status, texts));
-        drawRefreshHint(settings, texts);
         return;
     }
     for (const StatusLine &line : statusLines(status, texts)) {
@@ -464,7 +450,7 @@ LauncherAction drawLauncher(LauncherView &view) {
     ImGui::Begin("launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
     const bool openUpdate = drawTitle(view);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f)});
-    drawStatus(view.status, view.settings, view.texts);
+    drawStatus(view.status, view.texts);
     if (!view.problem.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, kRed);
         ImGui::TextWrapped("%s", view.problem.c_str());

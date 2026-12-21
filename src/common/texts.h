@@ -80,11 +80,10 @@ enum class Text : std::uint8_t {
     messageHorizonOn,
     messageHorizonOff,
     messageOffsetReset,
-    refreshHint,
     messageSmoothingOn,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 68;
+constexpr std::size_t kTexts = 67;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -153,7 +152,6 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "message_horizon_on",
     "message_horizon_off",
     "message_offset_reset",
-    "refresh_hint",
     "message_smoothing_on",
     "message_smoothing_off",
 };

@@ -17,7 +17,6 @@ mod_ready = Die Mod ist bereit
 mod_files_missing = Dateien fehlen: die ganze Mod erneut entpacken
 vr_runtime = VR läuft über {runtime}
 vr_missing = Keine VR-Software eingerichtet: SteamVR oder die Software des Headsets in deren Einstellungen als OpenXR-Runtime festlegen
-refresh_hint = Das Headset lief zuletzt mit {hz} Hz. Für flüssigeres Graben in der VR-Software auf 90 Hz stellen: Das Spiel bewegt seine Welt 60-mal pro Sekunde.
 
 # View
 heading_view = Ansicht

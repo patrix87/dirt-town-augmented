@@ -191,7 +191,6 @@ class StereoView {
     }
 
     double playerTilt(float gameYaw, double now);
-    void noteRefreshRate();
     void findDrawList();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
     void countBlock(std::span<const float> block, std::span<const float> changed, std::size_t replaced, bool forPixels);
@@ -336,7 +335,6 @@ class StereoView {
     bool viewIsFixed_ = false;           // to the seat, in the last frame
     bool described_ = false;             // the first stereo frame is in the log
     bool windowCropped_ = false;         // the window showed the eye in its shape, and the log says so
-    bool refreshNoted_ = false;          // the headset's refresh rate is in the settings
     bool asked_ = false;                 // the headset, for its views
     bool aims_ = false;                  // the game's aim on foot is hooked, for the player's sight
     bool spots_ = false;                 // and the game's spot of the drill, for the other tools

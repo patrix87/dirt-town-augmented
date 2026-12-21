@@ -46,6 +46,7 @@ constexpr Smoothing nextSmoothing(Smoothing now, bool debug) {
 
 // Percent of the game's outline width on a monitor (Settings::outlinePercent).
 constexpr int kLeastOutline = 33;
+constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
 constexpr int kMostOutline = 100;
 
 struct Settings {
@@ -75,25 +76,18 @@ struct Settings {
     bool lensMask = true;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
     // The game's outlines in the eyes, percent of their width on a monitor, the eye's taller view taken into account.
-    // A third keeps thin pickets outlined instead of lined (src/stereo/eye_camera.cpp); wider lines flicker less while
-    // the head moves, as 1 pixel does on vehicles (product owner's test, 2026-12-21).
-    int outlinePercent = kLeastOutline;
+    // A third keeps thin pickets outlined instead of lined (src/stereo/eye_camera.cpp), but such lines are 1 pixel
+    // wide and flicker while the head moves, as on vehicles (product owner's test, 2026-12-21).
+    int outlinePercent = kDefaultOutline;
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
-    // The refresh rate the headset last ran at, hertz, written by the mod; 0 before. The launcher suggests 90 Hz above
-    // kSmoothRefresh, as the game moves its world 60 times a second.
-    int headsetHz = 0;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     EyeOffsets eyes{};       // where the player has moved the view in each cab
 };
 
 constexpr int kLeastResolution = 40;  // percent
-// Hertz. Above it, digging is not smooth: the game's 60 steps of its world a second take up to 8.6 ms of a frame while
-// digging (sprint 12's session on an RTX 4090), more than a frame at 120 Hz (8.3 ms), less than one at 90 Hz (11.1 ms).
-constexpr int kSmoothRefresh = 100;
-constexpr int kMostRefresh = 1000;
 constexpr int kMostResolution = 150;
 
 // One side of a picture that has this share of the pixels, for the side of the whole one. Even, as video hardware and
@@ -116,7 +110,6 @@ constexpr std::string_view kAnisotropic = "anisotropic";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 constexpr std::string_view kEdges = "edges";
-constexpr std::string_view kHeadsetHz = "headset_hz";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
@@ -278,8 +271,6 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.firstPerson);
         } else if (name == settings_text::kViewKey) {
             settings_text::readKey(value, settings.viewKey);
-        } else if (name == settings_text::kHeadsetHz) {
-            settings_text::readNumber(value, 0, kMostRefresh, settings.headsetHz);
         } else if (name == settings_text::kResolution) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
@@ -317,7 +308,6 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kOutlineWidth, std::to_string(settings.outlinePercent)) +
            line(settings_text::kAnisotropic, settings.anisotropic) +
            text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
-           text(settings_text::kHeadsetHz, std::to_string(settings.headsetHz)) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            line(settings_text::kAimFromEye, settings.aimFromEye) +

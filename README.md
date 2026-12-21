@@ -49,17 +49,19 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - The corners of the picture that the lenses of your headset never show are left out, where your VR software tells
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
   you can switch it off in the launcher, under More.
-- **Outline width** (launcher, More): the game's black outlines are thinner in the headset, so thin pickets keep their
-  outline; raise it if outlines flicker, as on vehicles. **Sharp textures at a slant** (on) keeps the ground ahead sharp.
+- **Outline width** (launcher, More): the game's black outlines in the headset, 80 % of their width on a monitor; lower
+  it if grade sticks break up, raise it if outlines flicker. **Sharp textures at a slant** (on) keeps the ground ahead
+  sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: tick **Smooth edges** in the launcher, under More. The
   mod then smooths the jagged edges in each eye's picture (with SMAA, in the place of the game's own FXAA, which
   blurs more), and on the monitor. It is off by default: it is three more passes over every picture, which a fast
   card hardly notices and a slower one does. If the game no longer runs smoothly with it, switch it off again or
   lower the resolution.
-- **90 Hz plays smoother than 120 or 144 Hz.** The game moves its world 60 times a second, and while you dig that
-  takes more time than a frame has at 120 or 144 Hz, so frames come late. Set your headset to 90 Hz in your VR
-  software (in SteamVR: Settings, Video, refresh rate). The launcher reminds you when your headset last ran faster.
+- **Choosing your headset's refresh rate.** Pick the highest rate your PC holds without dropping frames. The game moves
+  its world 60 times a second; while you dig, one of those steps can take longer than a frame lasts at 120 Hz or more,
+  so frames come late there. At rates that are not a multiple of 60 (80, 90 Hz) the world moves on most frames but not
+  all, which some players notice.
 - The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
   the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each kind of machine
   keeps its own place. In third person they do nothing.
