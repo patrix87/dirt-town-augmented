@@ -16,11 +16,13 @@ Read what is new, note what matters to us below, and update this table.
 
 | Mod | Reviewed up to |
 | --- | --- |
-| [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer | `c94b53b` (v1.1.5, 2026-12-19) |
-| [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by ecke101 | `d12d481` (1.7.1, 2026-12-18) |
+| [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer | `b150bf4` (v1.1.6, 2026-12-20) |
+| [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by ecke101 | `6903c5e` (1.8.0, 2026-12-20) |
 
 ## The game's memory
 
+- dirttown-vr-mod 1.8.0 (`df9dfba`) supports build 27535554, the game's update of 2026-12-20: its machine and job
+  lists became a pointer and a count, as ours has known since sprint 12.
 - dirttown-vr-mod reads the game's world through a table for each build (`vr/game_builds.cpp`): the player's machine,
   loaders, dozers, the equipped tool (world `+0xa58` in 27366926), and on a dozer its grade hold and tilt lock. It
   calls the game's own functions too: whether the player walks, find the loader or dozer, select a tool. Its functions
@@ -70,6 +72,20 @@ Read what is new, note what matters to us below, and update this table.
 
 - DirtTownVR gives the game's HUD the monitor's shape when the 3D view has another one (v1.0.22). Ours has it already:
   the window keeps its size.
+
+## Messages in the headset
+
+- dirttown-vr-mod draws its notices (`vr/headset_hud.hpp`) with Windows GDI into a 512 x 136 bitmap, shown 1.5 m ahead
+  and 0.32 m below the middle of the view, fixed to the head, with the runtime's own eyes so it stays at a comfortable
+  reading depth.
+
+## Outlines
+
+- DirtTownVR v1.1.6 (`f0a1588`) scales the game's outline width with the eye's taller view, as ours has since sprint 5,
+  and makes it a setting, 50 to 300 % of the monitor's width. Ours narrows them to a third of that, which the product
+  owner found right.
+- DirtTownVR v1.1.6 hides serial numbers and the Windows user name in its log report. Ours leaves the user folder out;
+  the mod's log names no device serials.
 
 ## Mirrors
 
