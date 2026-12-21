@@ -126,6 +126,7 @@ bool drawViewOptions(Settings &settings, const Texts &texts) {
                                    &settings.firstPerson);
     ImGui::BeginDisabled(!settings.firstPerson);
     changed = ImGui::Checkbox(texts.of(Text::lookUpOnFoot).c_str(), &settings.lookUpOnFoot) || changed;
+    changed = ImGui::Checkbox(texts.of(Text::aimFromEye).c_str(), &settings.aimFromEye) || changed;
     ImGui::EndDisabled();
     changed = ImGui::Checkbox(withKey(texts, Text::horizonLock, settings, KeyAction::horizon).c_str(),
                               &settings.levelHorizon) ||

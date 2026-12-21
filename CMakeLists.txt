@@ -55,6 +55,7 @@ endfunction()
 
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
+    "${SRC}/common/aim_ray.h"
     "${SRC}/common/eye_view.h"
     "${SRC}/common/eye_offsets.h"
     "${SRC}/common/keys.h"
@@ -263,6 +264,8 @@ if(WIN32)
         "${SRC}/gamedata/bucket_follow.h"
         "${SRC}/gamedata/bucket_follow.cpp"
         "${SRC}/gamedata/driver_seat.h"
+        "${SRC}/gamedata/aim_hook.h"
+        "${SRC}/gamedata/aim_hook.cpp"
         "${SRC}/stereo/eye_mover.h"
         "${SRC}/stereo/eye_mover.cpp"
         "${SRC}/stereo/figure_memory.h"

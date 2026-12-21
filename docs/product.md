@@ -92,7 +92,9 @@ already follow the head (below).
 
 Steps: [x] the message in the headset (recentering, first person, the level horizon, the head offset put back; in the
 player's language; not tested in a headset yet), [x] 90 Hz suggested in the launcher, after the headset ran faster, and
-in the README, [ ] smoothing edges, [ ] aiming, [ ] headset test.
+in the README, [ ] smoothing edges, [x] aiming in first person on foot along the player's line of sight, from the
+dominant eye, as a setting that is off (`aim_from_eye`; from the game's code only, not tested in a headset yet:
+`tools/aim_session.py` is the product owner's session for it), [ ] headset test.
 
 ## Product Backlog
 
@@ -163,6 +165,13 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    player looks, from the dominant eye (a setting since sprint 13). Aiming is hard now: the game aims from its own
    camera behind the walker, while the player sees from the walker's eyes. DirtTownVR tried aiming where the player
    looks and removed it (`docs/upstream.md`): read why first, and how dirttown-vr-mod does it.
+   Built in sprint 14, off by default, not tested in a headset yet. Found in the game's code (`docs/game-memory.md`,
+   "The aim on foot"): every tool on foot aims along one ray, which the play screen sets in each frame from its
+   camera's place along its direction, never from the mouse's place, which is why DirtTownVR's moved mouse point did
+   nothing; dirttown-vr-mod does nothing for aiming. The mod gives the function that sets the ray the player's line of
+   sight: from the dominant eye, straight ahead of the head. To decide after the headset test: on by default; a mark
+   in the headset for the spot aimed at, as nothing shows it now (the game's crosshair is on the HUD's panel, and
+   DirtTownVR draws a ring where the ray meets the scene); whether the walk should follow the head too.
 4. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still

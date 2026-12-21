@@ -1,5 +1,6 @@
 // eye_camera.h - the camera and the matrices the game draws one eye with, from its own camera and the headset.
 #pragma once
+#include "common/aim_ray.h"
 #include "common/eye_view.h"
 #include "common/geometry.h"
 #include "stereo/game_camera.h"
@@ -20,6 +21,10 @@ struct EyeCamera {
 // subject when the player looks up or down: with a level room the view would only rise and sink. aspect: width over
 // height of the image the game draws.
 EyeCamera eyeCamera(const GameCamera &game, const TrackingOrigin &origin, const EyeView &eye, double aspect);
+
+// The player's line of sight: from the dominant eye, straight ahead of the head, which is midway between where the two
+// eyes' pictures face (a headset may turn each picture outwards, the Valve Index by 5 degrees). World, metres.
+AimRay sightRay(const EyeCamera &dominant, const EyeCamera &other);
 
 // How much smaller things are in the eye's picture than in the game's own, for the same height in pixels.
 double pictureScale(const GameCamera &game, const EyeView &eye);

@@ -13,6 +13,8 @@
 #include <utility>
 #include "mod/game_gpu.h"
 #include "mod/log.h"
+#include "common/aim_ray.h"
+#include "gamedata/aim_hook.h"
 #include "gamedata/reader_hook.h"
 #include "mod/mod_texts.h"
 #include "mod/module_paths.h"
@@ -79,6 +81,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     }
     hiddenArea_.start(device, sdl);
     message_.start(device, sdl);
+    aims_ = settings_.aimFromEye && gamedata::hookAim();
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     return true;
 }
@@ -560,6 +563,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     }
     const bool lastDrawn = drawEye(original, steady, views->at(last), last);
     timed(FrameTimes::Part::drawing, before);
+    aimTools(call, camera, *views);
     reportHidden(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     followRenderers(call.renderer);
     shownEye_ = lastDrawn ? std::optional(views->at(last)) : std::nullopt;
@@ -567,6 +571,66 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
         sceneCommands_ = static_cast<SDL_GPUCommandBuffer *>(call.commands);
         described_ = true;
     }
+}
+
+// The game's aim until the next frame: in first person on foot the player's line of sight, from the dominant eye and
+// straight ahead of the head, as the game's camera of this frame sees it; the game's own otherwise. steady: the camera
+// the eyes were placed from.
+void StereoView::aimTools(const RenderCall &call, const GameCamera &steady, const xr::EyeViews &views) {
+    if (!aims_) {
+        return;
+    }
+    if (!walkView_.walker() || !origin_) {
+        gamedata::aimAsGame();
+        return;
+    }
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
+    const AimRay sight = sightRay(eyeCamera(steady, *origin_, views.at(last), aspect),
+                                  eyeCamera(steady, *origin_, views.at(1 - last), aspect));
+    gamedata::aimAlong(seenFrom(placeOf(*call.camera), call.camera->yaw, sight));
+    if (settings_.debug) {
+        reportAim(*call.camera, static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
+    }
+}
+
+// With the debug setting, every two seconds while the player's sight is the aim: what the game asked for and what it
+// got, to check the reading of the game's code (docs/game-memory.md) and for tools/aim_session.py.
+void StereoView::reportAim(const GameCamera &game, double now) {
+    constexpr double kEvery = 2.0;  // seconds
+    constexpr double kDegrees = 180.0 / std::numbers::pi;
+    aimFrames_++;
+    if (now < aimLogAt_) {
+        return;
+    }
+    aimLogAt_ = now + kEvery;
+    const gamedata::AimNotes notes = gamedata::takeAimNotes();
+    log::info("aim: {} calls of the game's aim in {} frames, {} given the player's sight, on {} thread", notes.calls,
+              aimFrames_, notes.sights, notes.otherThread ? "another" : "the render");
+    aimFrames_ = 0;
+    if (notes.calls == 0) {
+        return;
+    }
+    const auto pitch = [](const Vector3 &direction) {
+        return std::asin(std::clamp(direction.y, -1.0, 1.0)) * kDegrees;
+    };
+    const Vector3 fromCamera = notes.game.origin - placeOf(game);
+    log::info("aim: the game's ray from ({:.2f}, {:.2f}, {:.2f}) heading {:.1f} pitch {:.1f} degrees, {:.3f} m from "
+              "the camera its renderer got",
+              notes.game.origin.x, notes.game.origin.y, notes.game.origin.z,
+              headingOf(notes.game.direction).value_or(0.0) * kDegrees, pitch(notes.game.direction),
+              std::sqrt(dot(fromCamera, fromCamera)));
+    if (notes.sights == 0) {
+        return;
+    }
+    const Vector3 apart = notes.sight.origin - notes.game.origin;
+    const double gameLength = std::sqrt(dot(notes.game.direction, notes.game.direction));
+    const double along = gameLength > 0.0 ? dot(notes.sight.direction, notes.game.direction) / gameLength : 1.0;
+    log::info("aim: the player's ray from ({:.2f}, {:.2f}, {:.2f}) heading {:.1f} pitch {:.1f} degrees, {:.2f} m "
+              "from the game's and {:.1f} degrees off it",
+              notes.sight.origin.x, notes.sight.origin.y, notes.sight.origin.z,
+              headingOf(notes.sight.direction).value_or(0.0) * kDegrees, pitch(notes.sight.direction),
+              std::sqrt(dot(apart, apart)), std::acos(std::clamp(along, -1.0, 1.0)) * kDegrees);
 }
 
 // Only a copy of the whole of the picture the eyes were drawn in, as the game makes into its window: its own copies of

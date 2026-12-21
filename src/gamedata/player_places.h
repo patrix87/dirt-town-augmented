@@ -85,6 +85,15 @@ constexpr std::size_t kFigureEntryAt = 8;   // int64: the figure's entry in the 
 // Nothing when either is not found as expected.
 std::optional<FigurePlaces> findFigures(const Program &program);
 
+// The game's function that sets the ray its tools on foot aim along, as bytes from the program's start:
+// `void f(world *, const double origin[4], const float direction[4])`, the origin in the world in metres, the direction
+// of any length. The play screen calls it in each frame the player walks, with its camera's place and direction; it
+// keeps the ray in the world and works out at once what the ray meets, which every tool then uses. Found by its
+// beginning, which reads the direction through r8, copies the origin from rdx into the world and stores whether the
+// direction has a length, 8 bytes before it (build 27535554: at 0xd26380, the ray's flag at world + 0x249d8;
+// docs/game-memory.md, "The aim on foot"). Nothing when that code is not found once.
+std::optional<std::size_t> findAimSetter(const Program &program);
+
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.
 std::string_view machineClass(std::string_view name);

@@ -88,6 +88,15 @@ EyeCamera eyeCamera(const GameCamera &game, const TrackingOrigin &origin, const 
     return result;
 }
 
+AimRay sightRay(const EyeCamera &dominant, const EyeCamera &other) {
+    const Vector3 ahead = rotate(dominant.worldFromEye, kForward) + rotate(other.worldFromEye, kForward);
+    const double length = std::sqrt(dot(ahead, ahead));
+    // Two pictures that face opposite ways have no middle: no headset's do.
+    constexpr double kLeastLength = 1e-6;
+    return {.origin = placeOf(dominant.camera),
+            .direction = length > kLeastLength ? ahead * (1.0 / length) : rotate(dominant.worldFromEye, kForward)};
+}
+
 double pictureScale(const GameCamera &game, const EyeView &eye) {
     constexpr double kRadians = std::numbers::pi / 180.0;  // per degree
     const double gameHeight = 2.0 * std::tan(game.fovDegrees * kRadians * 0.5);

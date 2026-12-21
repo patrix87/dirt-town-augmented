@@ -23,6 +23,11 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   view: the mod sets the game's view for you, whatever key changes it. Only if a game update stops that, the log says
   so and the mod presses the game's key instead: if you gave that key another letter, set it as `view_key` in
   `DirtTownVR.ini`, beside the mod.
+- On foot in first person, the game's tools (the spray can, the grade sticks, the drill and the others) can aim
+  **where you look**: along a line from your dominant eye, straight ahead of your head, instead of from the game's own
+  camera behind your character. Turn your head to aim; the mouse and the stick still turn you. It is an experiment,
+  off until you tick it in the launcher ("On foot, tools aim where you look"); the game's own crosshair, on the panel
+  of the HUD, does not show that spot. Tell us how it works for you.
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
 - Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
   in the launcher's language.
@@ -48,8 +53,9 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 
 The launcher has every setting on one page:
 
-- **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; horizon
-  lock; the mouse and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
+- **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; tools on
+  foot that aim where you look (an experiment, off by default); horizon lock; the mouse and the gamepad looking around
+  in the cab; the driver hidden in the cab; the driver's seat bouncing.
 - **Keys:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want, with
   Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one and
   press another (the game does not see the second while the first is held); Backspace takes them away. Actions have no

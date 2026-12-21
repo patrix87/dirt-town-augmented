@@ -25,6 +25,7 @@ refresh_hint = Your headset ran at {hz} Hz. Set it to 90 Hz in your VR software 
 heading_view = View
 first_person_view = First Person View ({key})
 look_up_on_foot = Allow vertical camera movement on foot
+aim_from_eye = On foot, tools aim where you look (experimental)
 horizon_lock = Horizon Lock ({key})
 mouse_look = Mouse and gamepad look around in the cab
 hide_driver = Hide the driver in the cab

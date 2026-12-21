@@ -58,6 +58,20 @@ constexpr std::array<int, 17> kPlayerWalker{0x48, 0x63, 0x93, kAny, kAny, kAny, 
                                             0x93, kAny, kAny, kAny, kAny, 0x4C, 0x39, 0xC2};
 constexpr std::size_t kPlayerWalkerAt = 3;
 
+// The beginning of the function that sets the aim ray (build 27535554, 0xd26380): push rsi; push rbx; sub rsp, ..;
+// vmovq xmm4, [r8]; vpinsrq xmm1, xmm4, [r8 + 8], 1; vmulps xmm0, xmm1, xmm1; lea rsi, [rsp + ..]; mov rbx, rcx;
+// and rsi, -32; vmovshdup xmm3, xmm0; vmovhlps xmm2, xmm0, xmm0; vaddps xmm0, xmm0, xmm3; vmovss xmm3, [rip + ..];
+// vaddps xmm0, xmm0, xmm2; vmovdqu ymm2, [rdx]; vmovdqu [rcx + origin], ymm2; vcomiss xmm3, xmm0; setb al;
+// mov [rcx + flag], al.
+constexpr std::array<int, 86> kAimSetter{
+    0x56, 0x53, 0x48, 0x81, 0xEC, kAny, kAny, kAny, kAny, 0xC4, 0xC1, 0x7A, 0x7E, 0x20, 0xC4, 0xC3, 0xD9, 0x22,
+    0x48, 0x08, 0x01, 0xC5, 0xF0, 0x59, 0xC1, 0x48, 0x8D, 0x74, 0x24, kAny, 0x48, 0x89, 0xCB, 0x48, 0x83, 0xE6,
+    0xE0, 0xC5, 0xFA, 0x16, 0xD8, 0xC5, 0xF8, 0x12, 0xD0, 0xC5, 0xF8, 0x58, 0xC3, 0xC5, 0xFA, 0x10, 0x1D, kAny,
+    kAny, kAny, kAny, 0xC5, 0xF8, 0x58, 0xC2, 0xC5, 0xFE, 0x6F, 0x12, 0xC5, 0xFE, 0x7F, 0x91, kAny, kAny, kAny,
+    kAny, 0xC5, 0xF8, 0x2F, 0xD8, 0x0F, 0x92, 0xC0, 0x88, 0x81, kAny, kAny, kAny, kAny};
+constexpr std::size_t kAimOriginAt = 69;
+constexpr std::size_t kAimFlagAt = 82;
+
 bool matches(std::span<const std::byte> bytes, std::size_t place, std::span<const int> pattern) {
     if (place + pattern.size() > bytes.size()) {
         return false;
@@ -308,6 +322,22 @@ std::optional<FigurePlaces> findFigures(const Program &program) {
         return std::nullopt;
     }
     return FigurePlaces{.table = *table, .player = *player};
+}
+
+std::optional<std::size_t> findAimSetter(const Program &program) {
+    std::optional<std::size_t> found;
+    int count = 0;
+    eachPlace(program, std::byte{kAimSetter[0]}, kAimSetter.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  // The flag is the origin's neighbour: one ray, kept in one piece.
+                  if (matches(code, place, kAimSetter) &&
+                      number(code, place + kAimFlagAt) + kPointerBytes == number(code, place + kAimOriginAt)) {
+                      found = static_cast<std::size_t>(code.data() - program.bytes.data()) + place;
+                      ++count;
+                  }
+                  return true;
+              });
+    return count == 1 ? found : std::nullopt;
 }
 
 std::string_view machineClass(std::string_view name) {

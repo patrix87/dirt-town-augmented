@@ -98,6 +98,69 @@ bytes of the load and of the play screen's copy, `0x910da0`.
 given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`) and
 the cab's following of the bucket (`src/gamedata/bucket_follow.cpp`). `docs/architecture.md` explains it.
 
+### The aim on foot
+
+`findAimSetter` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_hook.cpp` hooks it, for the setting
+`aim_from_eye`. Read in the exe of build 27535554 on 2026-12-20, code only: not seen at work in the game yet.
+
+**One ray for every tool.** The world keeps the ray the player's tools on foot aim along: a byte at world +0x249d8
+that says there is one, its origin as four doubles at +0x249e0 (x, y, z in the world, metres, and one more) and its
+direction as four floats at +0x24a00, of length 1. One function sets it, `0xd26380`: `void f(world *rcx, const
+double origin[4] (rdx), const float direction[4] (r8))`. It copies the origin, stores whether the direction has a
+length (the byte), and the direction made of length 1; then it works out at once what the ray meets (`0xd258d0`,
+which fills 0xb4 bytes) and copies that to world +0xaa0: the record the F8 dump prints under `[spray]` (`aim_tree`,
+`aim_machine`, `aim_rock`, `aim_wall`, `aim %.3f %.3f`): a byte at +0xaa0 when something is aimed at, the point as
+doubles at +0xac0, a machine's number at +0xb10, a byte for a wall at +0xb14. It ends in `0x11c6940` and `0x1030290`,
+which follow the aim up. So a caller that gives another ray changes all of it, and nothing else has to be written.
+
+**The game gives it its camera.** The play screen (`0x969d30`) calls it at `0x9724f5`, in each frame in which the
+player walks (the check `0xd14640`, the one the mod reads the player's places from): the origin is a copy of the
+four doubles at world +0x35cc0, the direction is made by `0x939bc0` from the floats at world +0x35ce0 and +0x35ce4, a
+yaw and a pitch. That is the layout of the camera the renderer is given (`GameCamera` in
+`src/stereo/game_camera.h`: the place, then yaw and pitch 0x20 and 0x24 after it): the game's camera, kept in the
+world. On foot it is behind the walker, so the game aims from behind the walker through the middle of its picture,
+as DirtTownVR found by trying (`docs/upstream.md`). The mouse's place is not read for it.
+
+The other caller, `0xfac0e0` at `0xfb03fd`, applies recorded actions at a tick (`shoot`, `[[belt]]`, `[[bore]]`): its
+ray starts at the walker's place plus 0.9 times the float at world +0x13884 upwards, towards a point of the action.
+
+**Who reads the ray:** `0xe4c9f0` and `0xe18d70` (how far a point is along it and beside it), `0xe18bf0` (a copy of
+it), `0xd26490` (where the drill can be set up: `no_aim`, `aim_past_reach`, `side_out_of_reach`), `0xd36e90` (a press
+of the Tool control: sticks, chain, drill, dynamite, anchor, spray can, remote, race gate), `0xd94b80` (the belt),
+`0xe1e0b0`, `0xd34b20`. Where the byte says there is no ray, they take the walker's own (`0xe17ce0`): from its place
+plus the same 0.9 times world +0x13884 upwards, along its own yaw and pitch (walker +0x1210 and
++0x1214), when the walker's byte at +0x1218 is set.
+
+**The hook** replaces the function's two arguments in first person on foot with the player's line of sight, the
+fourth numbers kept (`docs/architecture.md`, "Aiming on foot"). The function is found by its first 86 bytes, the
+places left out, once in the code:
+
+```text
+56 53 48 81 EC ?? ?? ?? ?? C4 C1 7A 7E 20 C4 C3 D9 22 48 08 01 C5 F0 59 C1 48 8D 74 24 ?? 48 89 CB 48 83 E6 E0
+C5 FA 16 D8 C5 F8 12 D0 C5 F8 58 C3 C5 FA 10 1D ?? ?? ?? ?? C5 F8 58 C2 C5 FE 6F 12 C5 FE 7F 91 [origin]
+C5 F8 2F D8 0F 92 C0 88 81 [flag]
+```
+
+`push rsi; push rbx; sub rsp, ..; vmovq xmm4, [r8]; vpinsrq xmm1, xmm4, [r8 + 8], 1; vmulps xmm0, xmm1, xmm1; lea
+rsi, [rsp + ..]; mov rbx, rcx; and rsi, -32; vmovshdup; vmovhlps; vaddps; vmovss xmm3, [rip + ..]; vaddps; vmovdqu
+ymm2, [rdx]; vmovdqu [rcx + origin], ymm2; vcomiss xmm3, xmm0; setb al; mov [rcx + flag], al`. The mod also wants
+the flag 8 bytes before the origin. `tests/aim_test.cpp` holds the real bytes.
+
+To find it again after an update: the middle of it alone, `C5 FE 6F 12 C5 FE 7F 91 ?? ?? ?? ?? C5 F8 2F D8 0F 92 C0
+88 81`, is once in the code too; or from the F8 dump's `[spray]\npaint` text, whose code reads the record at world
++0xaa0 (`refs`), then the function that copies 0xb4 bytes there (`find "C5 FE 7F 83 A0 0A 00 00"`), then `refs` of
+that function for the play screen's call.
+
+What is sure: the code above. What is not, and what the log's `aim:` lines with `debug = on` tell
+(`tools/aim_session.py` sums them up): that the play screen calls it once in every frame, and on which thread;
+that the camera at world +0x35cc0 is the one the renderer gets (the game's ray then starts 0.000 m from it); and,
+for the product owner's eyes only, that no tool reads the camera by another way.
+
+**The walker's camera** has settings of its own, which the function at `0x65e9a0` reads with the reader at
+`0x657670` (`void f(table, name, float *value)`) into the figure's settings: `camera.distance` at +0x660,
+`camera.elevation_deg` (+0x664), `camera.look_up_deg` (+0x668), `camera.look_up_pivot` (+0x66c), `camera.spray_lift`
+(+0x670) and `camera.tool_side` (+0x674). A lead for a camera locked to the character (Quality of life), not used.
+
 ## Leads
 
 Not read yet. Each one would replace a guess the mod makes now; in order of value.

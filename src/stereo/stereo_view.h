@@ -190,6 +190,8 @@ class StereoView {
     void save();
     void reportHidden(double now);
     void reportNoWalker(double now);
+    void aimTools(const RenderCall &call, const GameCamera &steady, const xr::EyeViews &views);
+    void reportAim(const GameCamera &game, double now);
 
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
@@ -314,6 +316,9 @@ class StereoView {
     bool windowCropped_ = false;         // the window showed the eye in its shape, and the log says so
     bool refreshNoted_ = false;          // the headset's refresh rate is in the settings
     bool asked_ = false;                 // the headset, for its views
+    bool aims_ = false;                  // the game's aim on foot is hooked, for the player's sight
+    double aimLogAt_ = 0.0;              // seconds; the next lines on the aim, with the debug setting
+    std::size_t aimFrames_ = 0;          // with the player's sight as the aim, since those lines
     std::optional<bool> firstEyeDrawn_;  // into the mod's texture, the last time; for the log
 };
 

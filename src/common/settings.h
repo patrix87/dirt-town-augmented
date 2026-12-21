@@ -38,9 +38,12 @@ struct Settings {
     bool debug = kDebugBuild;
     bool lookUpOnFoot = false;       // the mouse and the stick also tilt the view up and down in first person on foot
     bool launcherStaysOpen = false;  // the launcher waits while the game runs, and comes back when it closes
-    // The player's dominant eye: the game's window shows it, and aiming on foot will come from it. OpenXR cannot tell
+    // The player's dominant eye: the game's window shows it, and aiming on foot comes from it. OpenXR cannot tell
     // it; most players' is the right one.
     bool rightEyeDominant = true;
+    // In first person on foot the game's tools aim where the player looks, from the dominant eye, instead of from the
+    // game's camera behind the walker. Off until it is tested in a headset.
+    bool aimFromEye = false;
     // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
     // monitor shows it black.
     bool lensMask = true;
@@ -82,6 +85,7 @@ constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kDominantEye = "dominant_eye";
+constexpr std::string_view kAimFromEye = "aim_from_eye";
 constexpr std::string_view kRight = "right";
 constexpr std::string_view kLeft = "left";
 constexpr std::string_view kLanguage = "language";
@@ -201,6 +205,8 @@ inline Settings parseSettings(const std::string &text) {
         } else if (name == settings_text::kDominantEye &&
                    (value == settings_text::kRight || value == settings_text::kLeft)) {
             settings.rightEyeDominant = value == settings_text::kRight;
+        } else if (name == settings_text::kAimFromEye) {
+            settings_text::readSwitch(value, settings.aimFromEye);
         } else if (name == settings_text::kLanguage) {
             settings_text::readLanguage(value, settings.language);
         } else {
@@ -229,6 +235,7 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kHeadsetHz, std::to_string(settings.headsetHz)) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
+           line(settings_text::kAimFromEye, settings.aimFromEye) +
            text(settings_text::kLanguage,
                 settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
            settings_text::modKeysText(settings.keys) + settings.eyes.text();

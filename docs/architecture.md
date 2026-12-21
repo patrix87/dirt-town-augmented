@@ -177,6 +177,22 @@ each part is built:
   then sets the game's own record of its view to the cab, as its key does (`src/gamedata/player_machine.cpp`), or, where
   that record is not found or not as expected, presses the game's key to change the view, C, once. Behind a machine
   the renderer is not asked for anything: seated, the walker is not looked for, and the seat only in the cab view.
+- **Aiming on foot**, as an option, off by default (`aim_from_eye`): in first person the game's tools aim along the
+  player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
+  player walks, from its camera's place along its camera's direction: the camera behind the walker, not the walker's
+  eyes the player sees from. The game's function that sets the ray is found by its beginning (`findAimSetter` in
+  `src/gamedata/player_places.cpp`; `docs/game-memory.md`, "The aim on foot") and hooked
+  (`src/gamedata/aim_hook.cpp`): in first person on foot it is given the player's sight instead, and works out what
+  that ray meets itself, as it does for its own. The sight is from the dominant eye, straight ahead of the head:
+  midway between where the two eyes' pictures face, as a headset may turn each picture outwards (`sightRay` in
+  `src/stereo/eye_camera.cpp`). The mod knows it when it draws a frame, and the game aims before the next one, when its
+  camera may have moved and turned: so the sight is kept as that frame's camera saw it, from its place and turned with
+  its heading, and put back into the world from the camera the game aims with (`src/common/aim_ray.h`). The render
+  thread writes it and the game's thread reads it under a lock, for a few copies. It counts for a quarter of a second
+  at most, and not in third person, in a machine or in a menu's scene: there, and where the function is not found
+  (the log says so once), the game aims as it always does. With `debug = on` the log says every two seconds what the
+  game asked for and what it got (`tools/aim_session.py` reads that in a spoken session). The game's own crosshair is
+  part of its interface, on the panel, and does not show the spot.
 - **In third person** the view is the game's camera.
 - **Level horizon:** an option; the camera loses its roll before the eyes are placed, and the view fixed to the seat its
   pitch too (`src/stereo/steady_camera.cpp`). Whether the game shows its cab view or its chase view is read from the
@@ -264,7 +280,7 @@ each part is built:
 | `src/stereo/hidden_area.h`, `src/stereo/hidden_area.cpp` | the lenses' hidden area drawn into the eyes' depth images, so the game shades nothing there, and black in the eye the monitor shows |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
-| `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset (unit tested) |
+| `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
 | `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye, from its shader constants, for the log (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |
@@ -280,9 +296,11 @@ each part is built:
 | `src/gamedata/flat_mirrors.h`, `src/gamedata/flat_mirrors.cpp` | mirrors that show as much as a flat mirror does |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | keeping the driver's seat still |
 | `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
-| `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, found in the game's code (unit tested) |
+| `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, and the function that sets the aim on foot, found in the game's code (unit tested) |
+| `src/gamedata/aim_hook.h`, `src/gamedata/aim_hook.cpp` | a hook on the game's function that sets the ray its tools on foot aim along: the player's line of sight in its place |
 | `src/gamedata/player_machine.h`, `src/gamedata/player_machine.cpp` | the name of the machine the player controls, read from the game's world |
 | `src/common/geometry.h` | vectors, rotations and matrices |
+| `src/common/aim_ray.h` | the ray the game's tools on foot aim along, and the player's sight in its place as the game's camera moves (unit tested) |
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/eye_offsets.h` | how far the player has moved the view in each machine's cab (unit tested) |
@@ -327,6 +345,7 @@ each part is built:
 | `tests/seat_test.cpp` | the unit tests of the view fixed to the driver's seat |
 | `tests/walk_test.cpp` | the unit tests of first person on foot |
 | `tests/look_around_test.cpp` | the unit tests of looking around, in a cab and outside |
+| `tests/aim_test.cpp` | the unit tests of aiming on foot: the ray's maths, the sight of two eyes, finding the game's function |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
 | `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat and in VR |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, and their compiled code |
@@ -338,6 +357,7 @@ each part is built:
 | `tools/write_watch.py` | catches the game's code that writes a place in its memory, as a debugger (`docs/game-memory.md`) |
 | `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up |
 | `tools/pointer_path.py` | a spoken session that finds the pointers from the player's machine or the world to the seat and the walker |
+| `tools/aim_session.py` | a spoken session that checks aiming on foot along the player's sight, from the mod's log (`tools/test_aim_session.py`) |
 | `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
 | `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
