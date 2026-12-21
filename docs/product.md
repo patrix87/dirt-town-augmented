@@ -18,18 +18,22 @@ end of the backlog.
 
 ### Essential, still open
 
-- The launcher updates the mod: it finds a new release and installs it, keeping the settings.
+None: what is essential is done. An update in the launcher is a wish, never automatic (Quality of life,
+item 7).
 
 ### Nice to have (later releases)
 
 - VR motion controllers, for the mod's actions too: their bindings beside the keyboard's and the gamepad's
-  (`src/common/keys.h`), read through OpenXR actions.
+  (`src/common/keys.h`), read through OpenXR actions. dirttown-vr-mod has full VR controller support (not tried yet by
+  the product owner, 2026-12-20): read how first.
 - A world scale, and a camera the player can fly around with.
 - Linux through Proton. The mod stays a Windows DLL there; keep the launcher portable when it costs little.
 - Foveated rendering.
 - Flat mode switch: a key that switches between VR and the normal flat game, with the flat game still shown in the
   headset (on a virtual screen) as well as on the monitor.
-- A native camera mode: the game's own cab camera, moving with the driver's head, as in the flat game.
+- The game's own cab camera as an option: in the flat game it sits in the driver's head, which sways with the
+  driver and slides up to 24 cm as the mouse looks around; the mod's view is fixed above the seat instead. To decide
+  whether it is wanted at all.
 - SimHub motion and force feedback, probably as a separate mod.
 
 ### Out
@@ -83,114 +87,95 @@ before. The current sprint's item is in "Current sprint".
 Sources: the product owner's headset tests, and a first outside tester on 2026-12-18 (a streamer, Agathos_Deimon, with a
 weaker PC, comparing with Laffer's mod in the same places at the same resolution).
 
-Proposed order of the next sprints (development team, 2026-12-19; for the product owner to decide):
+Proposed order (development team, 2026-12-20, from the product owner's planning remarks; the product owner decides):
 
-1. **Quality:** smoothing edges (the game's FXAA in each eye, then SMAA, DLAA some day), the white lines on the beach.
-2. **Quality of life:** a message in the headset when a key changes something.
-3. **Stability:** the driver's eyes from the machine's data, the controls the game forgets (with the tester's logs).
-
-The performance items left after sprint 13 save nothing while playing, or little: see Performance.
+1. **Quality:** smoothing edges in each eye, as a launcher setting, as it costs the graphics card (Quality, item 1).
+2. **Quality of life:** a message in the headset when a key changes something (Quality of life, item 2), an easy win.
+3. **Quality of life:** aiming in first person from the dominant eye (Quality of life, item 1).
 
 ### Performance
 
 The mod uses no more of the processor and the graphics card than its task needs (product owner, 2026-12-19 and 20):
-every piece of work in a frame is asked whether it has to run, and whether it is done the best way; nothing runs in a
-frame that does not need to. The game's renderer runs twice a frame, once for each eye, and never a third time; what the
-mod needs to know is read from the game's memory, not worked out from what the game draws. Measuring comes after, for
-what is left. What runs now, and what it should be:
+every piece of work in a frame is asked whether it has to run, and whether it is done the best way; the game's renderer
+runs twice a frame, once for each eye; what the mod needs to know is read from the game's memory. Sprints 12 and 13 did
+that work (see Done). Nothing is planned; left to confirm with the outside tester on v0.3.0, as it was felt on their
+weaker PC:
 
-1. **The renderer a third time, for a moment.** Since sprint 13 the player's figure is read from the game's table of
-   figures, once that entry was the drawn figure in one frame (the walker, headset test of 2026-12-20; the driver not
-   yet seen in the log), else found in the game's draw list in one frame. Left: on getting in, the renderer still runs
-   once more for the first frame, and for 20 frames where the table does not hold the driver. Wanted: none, with the
-   table trusted from the first frame where it is known to be right.
-2. **The player's figure looked for in each push** in first person and in a cab, to leave it out of the eyes. Wanted:
-   one matrix compared with the place read from memory.
-
-Not worth it, for performance (sprint 13): the interface copied to the headset only when it changes (the game draws it
-anew in every frame, and telling a change costs about what the copy does); the game's renderer and its resize found in
-its code instead of watching its calls (only the first 60 frames at start); the depth to the runtime (one more copy a
-frame, for runtimes that use it when a frame is late, not SteamVR's; a quality item if ever).
-
-Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): sitting 0.4 % of the frames late,
-turning the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most
-of it the game's own drawing; the renderer was never asked for the seat. While digging, a frame is late every two or
-three, at the rhythm of the game's 60 steps of its world a second: in those frames the game's own work outside the
-renderer reaches 8.6 ms, more than a frame at 144 Hz (6.9 ms). So that stutter is the game's; 120 or 90 Hz gives each
-frame 8.3 or 11.1 ms. The view's matrices are looked for in some 550 uniform blocks and 50 000 floats a frame, tens of
-microseconds: not worth narrowing (they are at places 0, 16, 48 and 100 of the 532-float view block, and at 0 of the
-20- and 60-float ones).
-
-Done in sprint 12: the keys from SDL's keyboard state (about thirty calls to Windows a frame before), the seat asked in
-every frame only for half a second. Looked at and left: each of the game's draws goes through the mod's hooks, a read
-of the thread's number and a flag, a few nanoseconds.
-
-Felt in the headset, cause not known from the code; to look at again once the items above are done:
-
+- **Spikes for 20 to 30 s after a map loads**, on the graphics card and the processor. Most likely the search of all the
+  game's memory for the walker, gone in sprint 13.
 - **The view stutters when the cab turns**, more while streaming, hardly at all with Laffer's mod in the same place
-  (outside tester, v0.1.0; still there in v0.2.0). `tools/profile_session.py` shows in which step frames come late,
-  and whose time it is.
-- **The processor's time while digging**, about 1.5 ms over Laffer's mod, though ours was better sitting still (outside
-  tester, v0.1.0); no better in v0.2.0, perhaps worse. Items 1 and 2 are the mod's work in each frame. The tester's
-  `DirtTownVR.log` with `debug = on` would show the mod's part.
-- **Spikes for 20 to 30 s after a map loads**, on the graphics card and the processor (outside tester). Likely the
-  search of all the game's memory for the walker, gone in sprint 13: to confirm with the tester on v0.3.0.
+  (v0.1.0, still in v0.2.0). `tools/profile_session.py` shows in which step frames come late, and whose time it is.
+- **The processor's time while digging**, about 1.5 ms over Laffer's mod (v0.1.0, v0.2.0). The tester's `DirtTownVR.log`
+  with `debug = on` shows the mod's part.
 
-For reference, the game's own times (its log, `gpu cost` and `tick cost`) on an RTX 4090 in Valley before sprint 11:
-6.1 to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the world; a frame at 144 Hz has 6.9 ms.
+Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): sitting 0.4 % of the frames late, turning
+the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most of it the
+game's own drawing. While digging, a frame is late every two or three, at the rhythm of the game's 60 steps of its world
+a second: in those frames the game's own work outside the renderer reaches 8.6 ms, more than a frame at 144 Hz (6.9 ms).
+So that stutter is the game's; 120 or 90 Hz gives each frame 8.3 or 11.1 ms (Quality of life, item 3). The view's
+matrices are looked for in some 550 uniform blocks and 50 000 floats a frame, tens of microseconds: not worth narrowing.
+
+For reference, the game's own times (its log, `gpu cost` and `tick cost`) on an RTX 4090 in Valley before sprint 11: 6.1
+to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the world.
+
+Not worth it, for performance: shadows once for both eyes (at most 0.3 ms); the interface copied to the headset only
+when it changes (the game draws it anew in every frame, and telling a change costs about what the copy does); the
+renderer and its resize found in the game's code instead of watched at start (only the first 60 frames); the depth to
+the runtime (one more copy a frame, for runtimes that use it when a frame is late, not SteamVR's); the renderer's one
+extra run on getting in, left from sprint 13 (one frame, or 20 where the game's table of figures does not hold the
+driver); the player's figure found in each push by one matrix instead of looked for (never measured as a cost; the log's
+drawing time holds it).
 
 ### Stability and compatibility
 
-The mod knows the machine, the seat and the walker at once, every time. Since sprint 11 it reads from the game's memory
-which machine the player is in and which view the game shows, and sets the cab view itself; the seat and the walker are
-still found from what the game draws first.
-
-1. **Getting out in one frame.** First person comes 1 to 3 frames after getting out, while the walker's place is found
-   again (headset test of 2026-12-19). The same work as Performance item 1: the walker's place read from its machine,
-   which the mod knows now; the places it reads today are in a list the game draws from (`docs/game-memory.md`).
-2. **The driver's eyes from the machine's data**, so the first boarding of each kind of machine needs no measuring
-   either (`docs/game-memory.md`).
-3. **Controls the game forgets when started through the launcher** (outside tester, v0.1.0 and v0.2.0): some bindings,
+1. **Controls the game forgets when started through the launcher** (outside tester, v0.1.0 and v0.2.0): some bindings,
    such as the throttle and brake axes of every machine, need binding again. The launcher only changes the three
    "follows the bucket" lines of `settings.machine.toml`, so not that. A guess: with the mod the game's SDL calls go to
    our SDL, which may name some devices (a wheel, pedals) otherwise than the SDL inside the game, so the game does not
-   match them to its saved bindings. The game's log names each device it opens: the tester's, with and without the
-   mod, would tell.
-4. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by
-   its machine learning on what the program does, as it once did for UEVR). Not seen on the product owner's Windows 11.
-   First: submit the zip to Microsoft as a false positive; later: signing the launcher and the mod.
+   match them to its saved bindings. The game's log names each device it opens: the tester's, with and without the mod,
+   would tell.
+2. **The Dirt Town Mod Loader**: dirttown-vr-mod 1.7 works with its patched play screen (`docs/upstream.md`). To find
+   out whether ours does, and what it needs.
+3. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by its
+   machine learning, as it once did for UEVR). Not seen on the product owner's Windows 11. First: submit the zip to
+   Microsoft as a false positive; later: signing the launcher and the mod.
+4. **The driver's eye height from the machine's data.** Not done: it is measured from the drawn driver in the first 0.1
+   s of the first boarding of each kind of machine, and kept while the game runs. Sprint 13 read the seat's frame from
+   the machine and found it not in step with the drawn driver while moving, so it is not used; its eye, as a height
+   only, could still be. Small: one tenth of a second, once per kind of machine.
+5. **OpenXR after an interrupted frame**: dirttown-vr-mod reconnects (`docs/upstream.md`); ours stops the headset and
+   the game goes on flat. To see whether that happens to players.
 
 ### Quality of life
 
-1. **A countdown before recentering**, as an option, as in Laffer's mod: time to sit back and look ahead after pressing
-   the key.
-2. **A better first person on foot:** the tools point where the player looks (product owner, 2026-12-19); looking up and
-   down with the mouse and the stick is an option since sprint 13. Aiming is hard now: the game aims from its own camera
-   behind the walker, while the player sees from the walker's eyes. The aim should come from the player's dominant eye
-   (product owner, 2026-12-20), which is a setting since sprint 13 (OpenXR cannot tell it; right by default). DirtTownVR
-   tried aiming where the player looks and removed it (`docs/upstream.md`): read why first.
-3. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+1. **Aiming in first person** (product owner, 2026-12-19 and 20: "a huge quality of life"): the tools point where the
+   player looks, from the dominant eye (a setting since sprint 13). Aiming is hard now: the game aims from its own
+   camera behind the walker, while the player sees from the walker's eyes. DirtTownVR tried aiming where the player
+   looks and removed it (`docs/upstream.md`): read why first, and how dirttown-vr-mod does it.
+2. **A message in the headset when a key changes something**, such as "First person: on" (product owner: an easy win).
+   The mod draws nothing of its own in the headset yet: a small panel, as the cursor's.
+3. **90 Hz suggested** for a headset that runs faster: the game steps its world 60 times a second, and digging takes
+   more than a frame at 120 or 144 Hz (Performance, measured). In the launcher's checklist or the README, with the
+   reason.
+4. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
-   stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The
-   game's settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's
-   earlier answer, a view that tilts only when the player does, did not help and is gone.
-4. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the
-   rider's seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
+   stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The game's
+   settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's earlier
+   answer, a view that tilts only when the player does, did not help and is gone.
+5. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the rider's
+   seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
+6. **The monitor for streamers**: DirtTownVR offers nothing, one eye, or both eyes side by side (`docs/upstream.md`);
+   ours shows the dominant eye in the window's shape. A choice would cost nothing.
+7. **An update button in the launcher**, never automatic (product owner, 2026-12-20: an automatic update is a supply
+   chain risk): the launcher already says when a release is out; the button would show its release notes and ask, and
+   only install when the player accepts, keeping the settings.
 
-More for the launcher (product owner, 2026-12-20):
-
-- Smoothing edges, once it is there (Quality, item 1): DLAA some day.
-- Not wanted: an option for the bucket cameras, eye positions to see or put back. Maybe later: the interface panel's
-  size and distance (the layout is fine now).
-
-More for the headset (product owner, 2026-12-20):
-
-- **A message in the headset when a key changes something**, such as "First person: on". The mod draws nothing of its
-  own in the headset yet; the countdown before recentering (item 1) needs the same.
+Maybe later, in the launcher: the interface panel's size and distance (the layout is fine now). Not wanted: an option
+for the bucket cameras, eye positions to see or put back.
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
-owner, 2026-12-19).
+owner, 2026-12-19). No countdown before recentering: instant is good (product owner, 2026-12-20).
 
 Watched, not planned: the game once started behind the launcher for the tester, and not the second time.
 
@@ -199,23 +184,27 @@ Watched, not planned: the game once started behind the launcher for the tester, 
 The picture as good as the flat game's, in both eyes. The tester found it sharp, with clean outlines and grade sticks
 that look right: kept as it is.
 
-1. **Shimmering trees in the distance**, the foliage flickering the tester saw too. Thin leaves far away cover less than
-   a pixel. The game smooths edges with FXAA from its Medium settings (`fxaa_fs` in its shaders; the tester saw jagged
-   edges on Low). Ways, in order:
-   1. Each eye with the game's FXAA: first, find whether the eyes get it at all, or only the game's window.
+1. **Smoothing edges, and the shimmering trees in the distance** (product owner, 2026-12-20: the change players would
+   notice most). A setting in the launcher, off by default or as the player chooses, as it is heavy. Thin leaves far
+   away cover less than a pixel. The game smooths edges with FXAA from its Medium settings (`fxaa_fs` in its shaders;
+   the tester saw jagged edges on Low). Ways, in order:
+   1. Each eye with the game's FXAA: find whether the eyes get it at all, or only the game's window.
    2. SMAA for each eye: better edges than FXAA, from one frame, so no ghosting and no motion vectors.
    3. Later, behind the same inputs: FSR 3.1 (every graphics card, open source) and DLSS or DLAA (NVIDIA RTX), as
       smoothing over frames or to draw fewer pixels. They need the depth, a small shift of the camera each frame and a
       motion for every pixel, which the game does not make (only what stands still could be worked out), and a history
-      for each eye. FSR 4 only runs on AMD's RX 9000 cards. dirttown-vr-mod has its own smoothing over frames (TAA),
-      off by default.
+      for each eye. FSR 4 only runs on AMD's RX 9000 cards. dirttown-vr-mod has its own smoothing over frames (TAA), off
+      by default.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
-2. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
-   draws them; if not, we draw something we should not.
+2. **Cab mirrors that follow the head**: the game reflects each mirror from its own camera's place; DirtTownVR corrects
+   it for the eye's place with a shear along the mirror (`docs/upstream.md`).
 
-Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the
-README says so. So do distant grade sticks and some vehicle outlines (product owner and outside tester, 2026-12-20).
+Fixed: the white boundary lines on the beach, which showed with our mod and not with Laffer's: gone, says the outside
+tester (product owner, 2026-12-20).
+
+Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the README
+says so. So do distant grade sticks and some vehicle outlines (product owner and outside tester, 2026-12-20).
 
 Known, ours, not to be fixed (product owner, 2026-12-20): with the sun to a side, the shadows right around the player
 turn lighter or go. The game fits its sun map, 120 m wide, ahead of the camera along the view, and the wide field of
@@ -225,10 +214,6 @@ mean changing how the game fits its maps. The README says so.
 
 Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
 One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.
-
-Not worth it, for performance:
-
-- Shadows once for both eyes: at most 0.3 ms.
 
 Done:
 
