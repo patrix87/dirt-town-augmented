@@ -65,13 +65,18 @@ each part is built:
      game's pipelines for that kind of depth image let that side pass than the other (the mod sees each pipeline the
      game creates); the log says what was found. Else, and when the runtime tells no hidden area or anything fails,
      the log says so once and all of each picture is drawn. What does not test depth is still drawn there, such as the
-     game's passes over the whole picture after the scene, and those corners hold whatever that leaves: the monitor,
-     which shows the dominant eye, shows them too. One draw of a few hundred corners for each such pass; nothing is
-     allocated in a frame.
+     game's passes over the whole picture after the scene, and those corners hold whatever that leaves. So in the
+     dominant eye, which the monitor shows, the mod then draws the same triangles black, in a pass of its own on the
+     game's picture (`HiddenArea::blacken`, a second pixel shader). One draw of a few hundred corners for each such
+     pass; nothing is allocated in a frame. It is a setting, on by default (`lens_mask`), as a player who shows the
+     monitor to others may rather not have black corners on it.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
-  default), stretched. While the headset is off, the game draws for its window, at the window's size. When tracking is
+  default): where the game copies its picture into its window, the mod takes the largest part of the eye with the
+  window's shape, around where the eye looks straight ahead (`src/stereo/mirror_crop.cpp`), so it is not stretched
+  (an eye of the Valve Index is taller than wide). While the headset is off, the game draws for its window, at the
+  window's size. When tracking is
   lost, the eyes stay where they were last, and still turn with the head if that is known.
 - **Interface:** the game draws its menus, dialogs and HUD last, with Dear ImGui, onto the image of its window. The mod
   repeats each of those SDL calls at once in commands of its own, which draw on a transparent picture of the window's
@@ -231,7 +236,8 @@ each part is built:
 | `src/stereo/call_inspector.h`, `src/stereo/call_inspector.cpp`, `src/stereo/call_thunks.asm` | watching the calls of game functions of unknown signature |
 | `src/stereo/game_camera.h`, `src/stereo/game_camera.cpp` | the game's camera and view block: recognising them, replacing the matrices (unit tested) |
 | `src/stereo/hidden_mesh.h`, `src/stereo/hidden_mesh.cpp` | the lenses' hidden area as corners in an eye's picture, and the depth to draw it at, from how the game uses depth (unit tested) |
-| `src/stereo/hidden_area.h`, `src/stereo/hidden_area.cpp` | the lenses' hidden area drawn into the eyes' depth images, so the game shades nothing there |
+| `src/stereo/hidden_area.h`, `src/stereo/hidden_area.cpp` | the lenses' hidden area drawn into the eyes' depth images, so the game shades nothing there, and black in the eye the monitor shows |
+| `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset (unit tested) |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |

@@ -31,7 +31,6 @@ end of the backlog.
   headset (on a virtual screen) as well as on the monitor.
 - A native camera mode: the game's own cab camera, moving with the driver's head, as in the flat game.
 - SimHub motion and force feedback, probably as a separate mod.
-- The monitor's picture while the headset is worn (now the left eye, stretched).
 
 ### Out
 
@@ -135,7 +134,10 @@ first eye drawn into the mod's own image, one full-size copy fewer a frame (not 
 lenses' hidden area not shaded (OpenXR visibility mask; not tested in a headset yet), [x] the player's figure found in
 the game's draw list and read from its table of figures, instead of searching all its memory 4 MB a frame for seconds;
 the seat's frame from the machine was checked in the game and is not in step with the drawn driver while moving
-(`tools/seat_layout.py`), so the view stays on the driver, [ ] headset test.
+(`tools/seat_layout.py`), so the view stays on the driver, [x] headset test (2026-12-20: all of it right; the table of
+figures was not found, fixed), [x] the product owner's asks after it: the monitor's picture in the window's shape, not
+stretched; the lenses' hidden area black on the monitor; the hidden area a setting, on by default, [ ] the shadows with
+the sun to the side, [ ] headset test of those.
 
 Added (product owner, 2026-12-20): every performance improvement left in the backlog, in this sprint, released tonight.
 The development team first left some for after the release, and the product owner asked for all of them: the draw list,
@@ -270,8 +272,6 @@ More for the headset (product owner, 2026-12-20):
 
 - **A message in the headset when a key changes something**, such as "First person: on". The mod draws nothing of its
   own in the headset yet; the countdown before recentering (item 1) needs the same.
-- **The monitor's picture not stretched**, with black bars if needed, and no other render: the eye's image shown in
-  its own shape inside the game's window.
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
 owner, 2026-12-19).

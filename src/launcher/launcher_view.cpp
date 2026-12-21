@@ -316,6 +316,7 @@ bool drawMoreOptions(LauncherView &view) {
     ImGui::SameLine();
     changed = ImGui::RadioButton(texts.of(Text::rightEye).c_str(), &eye, 1) || changed;
     settings.rightEyeDominant = eye == 1;
+    changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
     changed = ImGui::Checkbox(texts.of(Text::keepOpen).c_str(), &settings.launcherStaysOpen) || changed;
     changed = ImGui::Checkbox(texts.of(Text::detailedLog).c_str(), &settings.debug) || changed;
     changed = drawLanguage(view) || changed;

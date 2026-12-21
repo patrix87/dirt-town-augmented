@@ -32,7 +32,9 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - The picture has the resolution your VR software asks for. If the game does not run smoothly, lower the resolution in
   the launcher: at 70 % the graphics card draws 70 % of the pixels. It works with every headset.
 - The corners of the picture that the lenses of your headset never show are left out, where your VR software tells
-  them: less work for the graphics card. On the monitor those corners of the picture are empty.
+  them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
+  you can switch it off in the launcher, under More.
+- The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
   the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each kind of machine
   keeps its own place. In third person they do nothing.

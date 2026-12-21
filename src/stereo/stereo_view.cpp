@@ -15,6 +15,7 @@
 #include "gamedata/reader_hook.h"
 #include "mod/module_paths.h"
 #include "stereo/image_redirect.h"
+#include "stereo/mirror_crop.h"
 #include "stereo/render_hook.h"
 
 namespace dtvr::stereo {
@@ -377,7 +378,7 @@ void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo
                   depth->load_op == SDL_GPU_LOADOP_CLEAR ? std::format("cleared to {}", depth->clear_depth)
                                                          : std::string("not cleared"));
     }
-    if (info.width == sceneImage_.width && info.height == sceneImage_.height) {
+    if (settings_.lensMask && info.width == sceneImage_.width && info.height == sceneImage_.height) {
         hiddenArea_.draw(pass, eyeIndex_, std::span(targets, targets != nullptr ? count : 0), *depth);
     }
 }
@@ -485,9 +486,32 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     timed(FrameTimes::Part::drawing, before);
     reportHidden(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     followRenderers(call.renderer);
+    shownEye_ = lastDrawn ? std::optional(views->at(last)) : std::nullopt;
     if (firstDrawn && lastDrawn) {
         sceneCommands_ = static_cast<SDL_GPUCommandBuffer *>(call.commands);
         described_ = true;
+    }
+}
+
+// Only a copy of the whole of the picture the eyes were drawn in, as the game makes into its window: its own copies of
+// parts of it are left as they are.
+void StereoView::windowBlit(SDL_GPUBlitInfo &info) {
+    if (!shownEye_ || info.source.texture == nullptr || info.source.texture != eyeImage_) {
+        return;
+    }
+    const SDL_GPUTextureCreateInfo &picture = textureInfo(info.source.texture);
+    if (info.source.x != 0 || info.source.y != 0 || info.source.w != picture.width || info.source.h != picture.height) {
+        return;
+    }
+    const PictureRect crop =
+        mirrorCrop(picture.width, picture.height, info.destination.w, info.destination.h, *shownEye_);
+    info.source.x = crop.x;
+    info.source.y = crop.y;
+    info.source.w = crop.width;
+    info.source.h = crop.height;
+    if (!std::exchange(windowCropped_, true)) {
+        log::info("window: the eye's {} x {} pixels shown from {} x {}, in the window's shape", picture.width,
+                  picture.height, crop.width, crop.height);
     }
 }
 
@@ -760,6 +784,7 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, co
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const bool sampled = (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
     if (index == last) {
+        hiddenArea_.blacken(commands, target_, index);  // for the monitor: the headset never shows it
         lastEyeImage_ = textureResource(sampled ? target_ : eyeTextures_.at(index));
         if (sampled) {
             return true;

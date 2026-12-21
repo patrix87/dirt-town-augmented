@@ -12,4 +12,7 @@ std::span<const std::uint8_t> hiddenAreaVertexShader();
 // Writes no colour. Entry point "pixelMain".
 std::span<const std::uint8_t> hiddenAreaPixelShader();
 
+// Writes black. Entry point "blackMain".
+std::span<const std::uint8_t> hiddenAreaBlackShader();
+
 }  // namespace dtvr::stereo

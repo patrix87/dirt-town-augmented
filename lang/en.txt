@@ -35,6 +35,7 @@ resolution = Resolution
 dominant_eye = Dominant eye:
 left_eye = Left
 right_eye = Right
+lens_mask = Don't draw what the lenses hide (faster)
 keep_open = Keep the launcher open
 detailed_log = Detailed log for problem reports
 language = Language

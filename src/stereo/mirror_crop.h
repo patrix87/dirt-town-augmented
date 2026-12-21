@@ -1,0 +1,24 @@
+// mirror_crop.h - the part of an eye's picture the game's window shows while the headset is worn, in the window's
+// shape.
+#pragma once
+#include <cstdint>
+#include "common/eye_view.h"
+
+namespace dtvr::stereo {
+
+// A part of a picture, in pixels from its top left corner.
+struct PictureRect {
+    std::uint32_t x = 0;
+    std::uint32_t y = 0;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+};
+
+// The largest part of a picture of width x height pixels that has the window's shape, around the point the eye looks
+// straight at (its edges are uneven), and inside the picture. So the monitor shows the eye neither stretched nor with
+// bars: an eye of the Valve Index is 2848 x 3168, taller than wide, and a window 16:9. The whole picture when the
+// shapes are the same, or a size is 0.
+PictureRect mirrorCrop(std::uint32_t width, std::uint32_t height, std::uint32_t windowWidth, std::uint32_t windowHeight,
+                       const EyeView &eye);
+
+}  // namespace dtvr::stereo

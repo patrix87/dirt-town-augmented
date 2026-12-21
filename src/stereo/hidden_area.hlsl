@@ -10,3 +10,8 @@ float4 vertexMain(float3 position : TEXCOORD0) : SV_Position {
 // No colour: the pipeline writes none.
 void pixelMain() {
 }
+
+// Black, over the hidden area of the eye the monitor shows: what the game left there is not a picture.
+float4 blackMain() : SV_Target {
+    return float4(0.0, 0.0, 0.0, 1.0);
+}

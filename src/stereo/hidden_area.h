@@ -33,6 +33,10 @@ class HiddenArea {
     void draw(SDL_GPURenderPass *pass, std::size_t eye, std::span<const SDL_GPUColorTargetInfo> targets,
               const SDL_GPUDepthStencilTargetInfo &depth);
 
+    // After the eye the monitor shows is drawn into image, in these commands: its hidden area black, where the game's
+    // later passes left whatever they made of what was not drawn. Only when the area was left out in this frame.
+    void blacken(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *image, std::size_t eye);
+
   private:
     static constexpr std::size_t kMostTargets = 4;   // colour images in a pass, SDL's limit
     static constexpr std::size_t kDepthFormats = 5;  // SDL's formats for depth images
@@ -63,6 +67,7 @@ class HiddenArea {
     bool createShaders();
     SDL_GPUGraphicsPipeline *pipelineFor(const PassFormats &formats);
     SDL_GPUGraphicsPipeline *createPipeline(const PassFormats &formats);
+    SDL_GPUGraphicsPipeline *blackPipelineFor(SDL_GPUTextureFormat format);
     void releaseBuffer();
     void turnOff(const char *why);
 
@@ -75,6 +80,10 @@ class HiddenArea {
     bool off_ = false;  // after a failure, until the game ends
     SDL_GPUShader *vertexShader_ = nullptr;
     SDL_GPUShader *pixelShader_ = nullptr;
+    SDL_GPUShader *blackShader_ = nullptr;
+    SDL_GPUGraphicsPipeline *blackPipeline_ = nullptr;
+    SDL_GPUTextureFormat blackFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;  // of the picture blackPipeline_ draws into
+    std::array<bool, 2> drawn_{};                                       // left out of each eye in this frame
     std::vector<Pipeline> pipelines_;
     SDL_GPUBuffer *buffer_ = nullptr;  // both eyes' corners
     std::array<Range, 2> ranges_{};

@@ -106,6 +106,10 @@ class StereoView {
     void passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
                    const SDL_GPUDepthStencilTargetInfo *depth);
 
+    // The game copies its picture into its window, in these terms: with the headset worn, the dominant eye's picture
+    // is cut to the window's shape, instead of stretched to it.
+    void windowBlit(SDL_GPUBlitInfo &info);
+
     // The game releases a texture. On any thread.
     void textureReleased(const SDL_GPUTexture *texture) {
         finalImage_.compare_exchange_strong(texture, nullptr);
@@ -276,6 +280,7 @@ class StereoView {
 
     Scan scan_;                                 // since the last timing line, with the debug setting
     const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
+    std::optional<EyeView> shownEye_;           // the dominant eye, as last drawn, which the game's window shows
     // The game's image an eye was last in, when the mod's eye textures are made like it and so can stand in for it:
     // where the next frame's eyes are expected. The game is alive with it: it is forgotten when the game releases it,
     // which may be on another thread.
@@ -295,6 +300,7 @@ class StereoView {
     bool scenePass_ = false;                // what the game draws now goes into an image of the scene's size
     bool viewIsFixed_ = false;              // to the seat, in the last frame
     bool described_ = false;                // the first stereo frame is in the log
+    bool windowCropped_ = false;            // the window showed the eye in its shape, and the log says so
     std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
     std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
 };

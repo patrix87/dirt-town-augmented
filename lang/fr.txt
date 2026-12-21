@@ -34,6 +34,7 @@ resolution = Résolution
 dominant_eye = Œil dominant :
 left_eye = Gauche
 right_eye = Droit
+lens_mask = Ne pas dessiner ce que les lentilles cachent (plus rapide)
 keep_open = Garder le lanceur ouvert
 detailed_log = Journal détaillé pour signaler un problème
 language = Langue

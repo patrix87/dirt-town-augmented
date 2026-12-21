@@ -33,6 +33,7 @@ resolution = Auflösung
 dominant_eye = Dominantes Auge:
 left_eye = Links
 right_eye = Rechts
+lens_mask = Von den Linsen verdeckte Bereiche nicht zeichnen (schneller)
 keep_open = Launcher geöffnet lassen
 detailed_log = Ausführliches Protokoll für Fehlerberichte
 language = Sprache

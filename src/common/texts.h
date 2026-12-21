@@ -39,6 +39,7 @@ enum class Text : std::uint8_t {
     dominantEye,
     leftEye,
     rightEye,
+    lensMask,
     keepOpen,
     detailedLog,
     language,
@@ -68,21 +69,21 @@ enum class Text : std::uint8_t {
     couldNotWrite,
     reportSaved,
 };
-constexpr std::size_t kTexts = 52;
+constexpr std::size_t kTexts = 53;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
-    "language_name",   "version",          "update_available",  "ready_to_play",     "game_installed",
-    "game_missing",    "steam_running",    "steam_not_running", "mod_ready",         "mod_files_missing",
-    "vr_runtime",      "vr_missing",       "heading_view",      "first_person_view", "look_up_on_foot",
-    "horizon_lock",    "mouse_look",       "hide_driver",       "seat_bounces",      "heading_more",
-    "resolution",      "dominant_eye",     "left_eye",          "right_eye",         "keep_open",
-    "detailed_log",    "language",         "same_as_windows",   "heading_keys",      "key_recenter",
-    "key_horizon",     "key_first_person", "key_eyes_ahead",    "key_eyes_back",     "key_eyes_left",
-    "key_eyes_right",  "key_eyes_up",      "key_eyes_down",     "press_a_key",       "keyboard",
-    "gamepad",         "press_buttons",    "pad_hint",          "key_game_uses",     "key_used_twice",
-    "reset_keybinds",  "start_game",       "game_running",      "save_report",       "game_did_not_start",
-    "could_not_write", "report_saved",
+    "language_name",      "version",         "update_available",  "ready_to_play",     "game_installed",
+    "game_missing",       "steam_running",   "steam_not_running", "mod_ready",         "mod_files_missing",
+    "vr_runtime",         "vr_missing",      "heading_view",      "first_person_view", "look_up_on_foot",
+    "horizon_lock",       "mouse_look",      "hide_driver",       "seat_bounces",      "heading_more",
+    "resolution",         "dominant_eye",    "left_eye",          "right_eye",         "lens_mask",
+    "keep_open",          "detailed_log",    "language",          "same_as_windows",   "heading_keys",
+    "key_recenter",       "key_horizon",     "key_first_person",  "key_eyes_ahead",    "key_eyes_back",
+    "key_eyes_left",      "key_eyes_right",  "key_eyes_up",       "key_eyes_down",     "press_a_key",
+    "keyboard",           "gamepad",         "press_buttons",     "pad_hint",          "key_game_uses",
+    "key_used_twice",     "reset_keybinds",  "start_game",        "game_running",      "save_report",
+    "game_did_not_start", "could_not_write", "report_saved",
 };
 static_assert(static_cast<std::size_t>(Text::reportSaved) + 1 == kTexts, "a name for every text");
 

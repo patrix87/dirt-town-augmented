@@ -41,6 +41,9 @@ struct Settings {
     // The player's dominant eye: the game's window shows it, and aiming on foot will come from it. OpenXR cannot tell
     // it; most players' is the right one.
     bool rightEyeDominant = true;
+    // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
+    // monitor shows it black.
+    bool lensMask = true;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     EyeOffsets eyes{};       // where the player has moved the view in each cab
@@ -63,6 +66,7 @@ constexpr std::string_view kLevelHorizon = "level_horizon";
 constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
+constexpr std::string_view kLensMask = "lens_mask";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
@@ -170,6 +174,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.mouseLook);
         } else if (name == settings_text::kHideDriver) {
             settings_text::readSwitch(value, settings.hideDriver);
+        } else if (name == settings_text::kLensMask) {
+            settings_text::readSwitch(value, settings.lensMask);
         } else if (name == settings_text::kFirstPerson) {
             settings_text::readSwitch(value, settings.firstPerson);
         } else if (name == settings_text::kViewKey) {
@@ -209,6 +215,7 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
+           line(settings_text::kLensMask, settings.lensMask) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            text(settings_text::kLanguage,

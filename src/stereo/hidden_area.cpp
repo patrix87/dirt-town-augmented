@@ -38,6 +38,14 @@ void HiddenArea::stop() {
         sdl_.SDL_ReleaseGPUGraphicsPipeline(device_, made.pipeline);
     }
     pipelines_.clear();
+    if (blackPipeline_ != nullptr) {
+        sdl_.SDL_ReleaseGPUGraphicsPipeline(device_, blackPipeline_);
+        blackPipeline_ = nullptr;
+    }
+    if (blackShader_ != nullptr) {
+        sdl_.SDL_ReleaseGPUShader(device_, blackShader_);
+        blackShader_ = nullptr;
+    }
     if (vertexShader_ != nullptr) {
         sdl_.SDL_ReleaseGPUShader(device_, vertexShader_);
         vertexShader_ = nullptr;
@@ -84,6 +92,7 @@ std::optional<DepthTests> HiddenArea::depthTests(SDL_GPUTextureFormat format) co
 }
 
 void HiddenArea::update(const xr::Headset &headset, const xr::EyeViews &views) {
+    drawn_ = {};
     if (off_ || device_ == nullptr) {
         return;
     }
@@ -174,6 +183,31 @@ void HiddenArea::draw(SDL_GPURenderPass *pass, std::size_t eye, std::span<const 
     sdl_.SDL_BindGPUGraphicsPipeline(pass, pipeline);
     sdl_.SDL_BindGPUVertexBuffers(pass, 0, &corners, 1);
     sdl_.SDL_DrawGPUPrimitives(pass, range.count, 1, *nearest == 1.0f ? range.first : range.first + range.count, 0);
+    drawn_.at(eye) = true;
+}
+
+void HiddenArea::blacken(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *image, std::size_t eye) {
+    const Range range = ranges_.at(eye);
+    if (off_ || !drawn_.at(eye) || buffer_ == nullptr || range.count == 0 || commands == nullptr || image == nullptr) {
+        return;
+    }
+    SDL_GPUGraphicsPipeline *pipeline = blackPipelineFor(textureInfo(image).format);
+    if (pipeline == nullptr) {
+        return;
+    }
+    SDL_GPUColorTargetInfo target{};
+    target.texture = image;
+    target.load_op = SDL_GPU_LOADOP_LOAD;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *pass = sdl_.SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+    if (pass == nullptr) {
+        return;
+    }
+    const SDL_GPUBufferBinding corners{.buffer = buffer_, .offset = 0};
+    sdl_.SDL_BindGPUGraphicsPipeline(pass, pipeline);
+    sdl_.SDL_BindGPUVertexBuffers(pass, 0, &corners, 1);
+    sdl_.SDL_DrawGPUPrimitives(pass, range.count, 1, range.first, 0);
+    sdl_.SDL_EndGPURenderPass(pass);
 }
 
 // Once for each format of depth image: what the game does with depth, and what the mod makes of it.
@@ -235,6 +269,59 @@ SDL_GPUGraphicsPipeline *HiddenArea::pipelineFor(const PassFormats &formats) {
         pipelines_.push_back({.formats = formats, .pipeline = pipeline});
     }
     return pipeline;
+}
+
+// Black over the area in a picture of this format, with no depth image; made again when the format changes.
+SDL_GPUGraphicsPipeline *HiddenArea::blackPipelineFor(SDL_GPUTextureFormat format) {
+    if (blackPipeline_ != nullptr && blackFormat_ == format) {
+        return blackPipeline_;
+    }
+    if (!createShaders()) {
+        return nullptr;
+    }
+    if (blackShader_ == nullptr) {
+        const std::span<const std::uint8_t> code = hiddenAreaBlackShader();
+        const SDL_GPUShaderCreateInfo shader{.code_size = code.size(),
+                                             .code = code.data(),
+                                             .entrypoint = "blackMain",
+                                             .format = SDL_GPU_SHADERFORMAT_DXIL,
+                                             .stage = SDL_GPU_SHADERSTAGE_FRAGMENT,
+                                             .num_samplers = 0,
+                                             .num_storage_textures = 0,
+                                             .num_storage_buffers = 0,
+                                             .num_uniform_buffers = 0,
+                                             .props = 0};
+        blackShader_ = sdl_.SDL_CreateGPUShader(device_, &shader);
+    }
+    if (blackPipeline_ != nullptr) {
+        sdl_.SDL_ReleaseGPUGraphicsPipeline(device_, blackPipeline_);
+        blackPipeline_ = nullptr;
+    }
+    if (blackShader_ == nullptr) {
+        return nullptr;
+    }
+    const SDL_GPUVertexBufferDescription buffer{
+        .slot = 0, .pitch = sizeof(MaskVertex), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX, .instance_step_rate = 0};
+    const SDL_GPUVertexAttribute corner{
+        .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = 0};
+    SDL_GPUColorTargetDescription colour{};
+    colour.format = format;
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertexShader_;
+    info.fragment_shader = blackShader_;
+    info.vertex_input_state = {.vertex_buffer_descriptions = &buffer,
+                               .num_vertex_buffers = 1,
+                               .vertex_attributes = &corner,
+                               .num_vertex_attributes = 1};
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    info.target_info.color_target_descriptions = &colour;
+    info.target_info.num_color_targets = 1;
+    blackPipeline_ = sdl_.SDL_CreateGPUGraphicsPipeline(device_, &info);
+    blackFormat_ = format;
+    return blackPipeline_;
 }
 
 // Writes the depth everywhere in the area, whatever is there, and no colour.

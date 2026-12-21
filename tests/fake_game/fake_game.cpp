@@ -362,12 +362,13 @@ void close(const Game &game) {
 }
 
 // What the fake headset was shown; it is loaded by the mod's OpenXR loader, in this process. The top left corner of
-// each picture is hidden by its lenses: the mod keeps the game's yellow out of it, and what it was cleared to is left.
+// each picture is hidden by its lenses: the mod keeps the game's yellow out of it, and what it was cleared to is left,
+// but for the right eye, the dominant one, which the monitor shows: black there.
 // blue: how much of it the game's picture had, of 255.
 bool eyesAreRight(Uint8 blue) {
     constexpr std::uint32_t kBlueShift = 16;
     constexpr std::uint32_t kRed = 0xFF0000FF;  // as bytes: red, green, blue, opaque
-    constexpr std::uint32_t kGreen = 0xFF00FF00;
+    constexpr std::uint32_t kBlack = 0xFF000000;
     constexpr std::uint32_t kYellow = 0xFF00FFFF;
     const std::uint32_t tint = std::uint32_t{blue} << kBlueShift;
     HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
@@ -388,7 +389,7 @@ bool eyesAreRight(Uint8 blue) {
     }
     std::printf("fake_game: %d pictures, left %08x, right %08x in the hidden corner, %08x and %08x in the middle\n",
                 pictures(), pixel(0), pixel(1), middle(0), middle(1));
-    return pixel(0) == (kRed | tint) && pixel(1) == (kGreen | tint) && middle(0) == kYellow && middle(1) == kYellow;
+    return pixel(0) == (kRed | tint) && pixel(1) == kBlack && middle(0) == kYellow && middle(1) == kYellow;
 }
 
 // Draws a frame, and at each change of the picture looks at what the headset was shown.

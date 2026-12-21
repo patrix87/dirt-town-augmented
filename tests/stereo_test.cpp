@@ -9,6 +9,7 @@
 #include "stereo/eye_camera.h"
 #include "stereo/game_camera.h"
 #include "stereo/hidden_mesh.h"
+#include "stereo/mirror_crop.h"
 #include "stereo/steady_camera.h"
 
 using dtvr::EyeView;
@@ -315,4 +316,30 @@ TEST(nearest_depth_follows_the_game) {
     CHECK(!nearestDepth(1.0f, kReversed));
     CHECK(!nearestDepth(0.0f, {}));  // no pipeline tests depth yet
     CHECK(!nearestDepth(kInside, kReversed));
+}
+
+// A Valve Index eye, 2848 x 3168 pixels with uneven edges (its runtime's tangents), in a 16:9 window.
+TEST(mirror_shows_the_eye_in_the_windows_shape) {
+    constexpr std::uint32_t kEyeWidth = 2848;
+    constexpr std::uint32_t kEyeHeight = 3168;
+    constexpr std::uint32_t kWindowWidth = 3840;
+    constexpr std::uint32_t kWindowHeight = 2160;
+    const dtvr::EyeView eye{.position = {}, .orientation = {}, .left = -1.39, .right = 0.98, .up = 1.11, .down = -1.11};
+    const dtvr::stereo::PictureRect crop =
+        dtvr::stereo::mirrorCrop(kEyeWidth, kEyeHeight, kWindowWidth, kWindowHeight, eye);
+    CHECK(crop.width == kEyeWidth && crop.x == 0);
+    constexpr std::uint32_t kHeight = 1602;  // 2848 * 9 / 16
+    CHECK(crop.height == kHeight);
+    CHECK(crop.y == (kEyeHeight - kHeight) / 2);  // the eye's up and down are even: in the middle
+    const dtvr::EyeView wide{.position = {}, .orientation = {}, .left = -1.0, .right = 1.0, .up = 0.5, .down = -0.5};
+    constexpr std::uint32_t kSquare = 1000;
+    const dtvr::stereo::PictureRect sides = dtvr::stereo::mirrorCrop(kSquare * 2, kSquare, kSquare, kSquare, wide);
+    CHECK(sides.width == kSquare && sides.height == kSquare && sides.x == kSquare / 2 && sides.y == 0);
+    const dtvr::EyeView looksDown{
+        .position = {}, .orientation = {}, .left = -1.0, .right = 1.0, .up = 0.1, .down = -1.9};
+    const dtvr::stereo::PictureRect low = dtvr::stereo::mirrorCrop(kSquare, kSquare * 2, kSquare, kSquare, looksDown);
+    CHECK(low.y == 0);  // straight ahead near the top: the part stays inside
+    const dtvr::stereo::PictureRect same =
+        dtvr::stereo::mirrorCrop(kWindowWidth, kWindowHeight, kWindowWidth, kWindowHeight, eye);
+    CHECK(same.x == 0 && same.y == 0 && same.width == kWindowWidth && same.height == kWindowHeight);
 }

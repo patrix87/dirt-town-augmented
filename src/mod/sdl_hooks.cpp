@@ -224,6 +224,17 @@ SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const
     return pass;
 }
 
+void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
+    stereo::StereoView *view = info != nullptr ? activeView() : nullptr;
+    if (view == nullptr) {
+        state().sdl.SDL_BlitGPUTexture(commands, info);
+        return;
+    }
+    SDL_GPUBlitInfo shown = *info;
+    view->windowBlit(shown);
+    state().sdl.SDL_BlitGPUTexture(commands, &shown);
+}
+
 // Any thread: the game may prepare its pipelines while it loads.
 SDL_GPUGraphicsPipeline *SDLCALL createPipeline(SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo *info) {
     if (info != nullptr) {
@@ -328,6 +339,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_SubmitGPUCommandBuffer = &submit;
     game.SDL_SubmitGPUCommandBufferAndAcquireFence = &submitWithFence;
     game.SDL_BeginGPURenderPass = &beginRenderPass;
+    game.SDL_BlitGPUTexture = &blit;
     game.SDL_ReleaseGPUTexture = &releaseTexture;
     game.SDL_CreateGPUGraphicsPipeline = &createPipeline;
     game.SDL_DrawGPUPrimitives = &draw;
