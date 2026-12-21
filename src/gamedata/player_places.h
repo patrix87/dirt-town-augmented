@@ -110,6 +110,28 @@ struct WalkControls {
 // two calls go to different functions or outside the code, or the two controls are one.
 std::optional<WalkControls> findWalkControls(const Program &program);
 
+// The game's spot of the drill: a round spot its renderer draws in the world where the drill would be set up. The
+// renderer asks one function for it in each run, `bool f(world *, double point[4], bool *good)`: whether there is a
+// spot, where (the world, metres) and whether the drill can be set up there (white) or not (the colour of
+// `drill_bad`). The function gives one only with the drill in the hand; the renderer then draws it with the radius it
+// reads from the world right after (the game's setting `drill_dot`, metres, kept as wide to the eye from
+// `drill_dot_far` on). Build 27535554: the function at 0xdc1ce0, called at 0xcbce82; docs/game-memory.md, "The
+// drill's spot".
+struct AimSpotPlaces {
+    std::size_t function = 0;  // as bytes from the program's start
+    // Bytes from the start of the game's world:
+    std::size_t tool = 0;   // int32: the tool in the player's hand on foot (src/common/aim_spot.h)
+    std::size_t aimed = 0;  // byte: the ray the tools aim along meets something within the player's reach
+    std::size_t point = 0;  // four doubles: where, x, y, z in the world in metres, and one more
+    std::size_t size = 0;   // float: the spot's radius, metres
+};
+
+// Found by the renderer's code that calls the function and works out the radius, then in the function itself: its
+// beginning, its check of the tool for the drill, and where it gives the aim's point when the drill has no place.
+// Nothing when the renderer's code is not found once, the call goes outside the code, or the function is not as
+// expected.
+std::optional<AimSpotPlaces> findAimSpot(const Program &program);
+
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.
 std::string_view machineClass(std::string_view name);

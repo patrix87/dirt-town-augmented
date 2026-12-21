@@ -341,6 +341,7 @@ class StereoView {
     bool refreshNoted_ = false;          // the headset's refresh rate is in the settings
     bool asked_ = false;                 // the headset, for its views
     bool aims_ = false;                  // the game's aim on foot is hooked, for the player's sight
+    bool spots_ = false;                 // and the game's spot of the drill, for the other tools
     bool walks_ = false;                 // the game's reading of the walk's controls is hooked, for the head's turn
     double aimLogAt_ = 0.0;              // seconds; the next lines on the aim, with the debug setting
     std::size_t aimFrames_ = 0;          // with the player's sight as the aim, since those lines

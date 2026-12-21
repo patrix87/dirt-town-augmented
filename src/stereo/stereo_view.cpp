@@ -16,6 +16,7 @@
 #include "common/aim_ray.h"
 #include "common/walk_way.h"
 #include "gamedata/aim_hook.h"
+#include "gamedata/aim_spot_hook.h"
 #include "gamedata/walk_hook.h"
 #include "gamedata/reader_hook.h"
 #include "mod/mod_texts.h"
@@ -86,6 +87,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     message_.start(device, sdl);
     aimMark_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
+    spots_ = aims_ && gamedata::hookAimSpot();
     walks_ = settings_.walkWhereYouLook && gamedata::hookWalk();
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     return true;
@@ -658,6 +660,13 @@ void StereoView::reportAim(const GameCamera &game, double now) {
     log::info("aim: {} calls of the game's aim in {} frames, {} given the player's sight, on {} thread", notes.calls,
               aimFrames_, notes.sights, notes.otherThread ? "another" : "the render");
     aimFrames_ = 0;
+    if (spots_) {
+        const gamedata::AimSpotNotes spot = gamedata::takeAimSpotNotes();
+        log::info("aim spot: {} calls of the game's spot, {} the drill's own, {} given the aim's point, on {} thread; "
+                  "at the last, tool {} in the hand and the aim on {}",
+                  spot.calls, spot.games, spot.spots, spot.otherThread ? "another" : "the render", spot.tool,
+                  spot.aimed ? "something within reach" : "nothing within reach");
+    }
     if (notes.calls == 0) {
         return;
     }

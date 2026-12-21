@@ -134,6 +134,12 @@ void aimAsGame() {
     state.seen.reset();
 }
 
+bool sightIsAim() {
+    Shared &state = shared();
+    const std::scoped_lock held(state.lock);
+    return state.seen && Clock::now() - state.seenAt <= kSightLasts;
+}
+
 AimNotes takeAimNotes() {
     Shared &state = shared();
     const std::scoped_lock held(state.lock);

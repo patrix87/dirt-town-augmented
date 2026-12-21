@@ -352,12 +352,14 @@ each part is built:
 | `src/gamedata/flat_mirrors.h`, `src/gamedata/flat_mirrors.cpp` | mirrors that show as much as a flat mirror does |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | keeping the driver's seat still |
 | `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
-| `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, the function that sets the aim on foot and the one that reads the walk's controls, found in the game's code (unit tested) |
+| `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, the function that sets the aim on foot, the one for the drill's spot and the one that reads the walk's controls, found in the game's code (unit tested) |
 | `src/gamedata/aim_hook.h`, `src/gamedata/aim_hook.cpp` | a hook on the game's function that sets the ray its tools on foot aim along: the player's line of sight in its place |
+| `src/gamedata/aim_spot_hook.h`, `src/gamedata/aim_spot_hook.cpp` | a hook on the game's function that says where its renderer draws the drill's spot: a spot where the other tools on foot aim |
 | `src/gamedata/walk_hook.h`, `src/gamedata/walk_hook.cpp` | a hook on the game's function that reads a control: the two walk controls turned by the head's turn, so the walker walks where the player looks |
 | `src/gamedata/player_machine.h`, `src/gamedata/player_machine.cpp` | the name of the machine the player controls, read from the game's world |
 | `src/common/geometry.h` | vectors, rotations and matrices |
 | `src/common/aim_ray.h` | the ray the game's tools on foot aim along, and the player's sight in its place as the game's camera moves (unit tested) |
+| `src/common/aim_spot.h` | the spot where the tools on foot aim: which tools have one, and its size beside the drill's (unit tested) |
 | `src/common/walk_way.h` | the head's turn from the game's camera, and the walk's two controls turned by it (unit tested) |
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/panel.h` | a flat picture that hangs in the room |
@@ -404,6 +406,7 @@ each part is built:
 | `tests/walk_test.cpp` | the unit tests of first person on foot |
 | `tests/look_around_test.cpp` | the unit tests of looking around, in a cab and outside |
 | `tests/aim_test.cpp` | the unit tests of aiming on foot: the ray's maths, the sight of two eyes, finding the game's function |
+| `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
 | `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, and in VR with smoothed edges |

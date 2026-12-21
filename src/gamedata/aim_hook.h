@@ -21,6 +21,9 @@ void aimAlong(const AimRay &seen);
 // On the render thread: the game aims by itself again, from its next call.
 void aimAsGame();
 
+// Whether the player's sight is the aim now: given by aimAlong() and still fresh. On any thread.
+bool sightIsAim();
+
 // What the hook did since the last call of this, for the log. On the render thread.
 struct AimNotes {
     std::size_t calls = 0;     // of the game's function

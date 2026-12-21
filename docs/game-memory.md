@@ -161,6 +161,79 @@ for the product owner's eyes only, that no tool reads the camera by another way.
 `camera.elevation_deg` (+0x664), `camera.look_up_deg` (+0x668), `camera.look_up_pivot` (+0x66c), `camera.spray_lift`
 (+0x670) and `camera.tool_side` (+0x674). A lead for a camera locked to the character (Quality of life), not used.
 
+### The drill's spot
+
+`findAimSpot` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_spot_hook.cpp` hooks it, for the setting
+`aim_from_eye`: the spot the game draws for its drill, for the other tools on foot too. Read in the exe of build
+27535554 on 2026-12-21, code only: not seen at work in the game yet.
+
+**The tool in the hand** is an int32 at world +0xa88, in the order of the game's own list (the message for a wrong
+`[[belt]] tool` names them): 0 none, 1 sticks, 2 camera, 3 chain, 4 drill, 5 dynamite, 6 detonator, 7 anchor, 8 spray,
+9 flags. The code agrees: it is compared with 4 where the drill is set up (`0xd36710`, which says `drill in hand · no
+place to set it up here`) and with 8 where the aim is worked out (`0xd258d0`), beside the spray can's settings. The
+other numbers are from the list's order alone. (dirttown-vr-mod has the tool at +0xa58 in build 27366926.)
+
+**The aim's record, more of it** (world +0xaa0, "The aim on foot"; filled by `0xd258d0`): the byte at +0 (world
++0xaa0) is 1 when the ray meets something within the player's reach, the float at world +0x116dc, measured from the
+walker's eyes; the byte at +1 is 1 when it meets something past the reach and the drill is in the hand (the spray
+can then aims at nothing; what the other tools get past the reach, at `0xd26211`, was not decoded); the point is four
+doubles at +0x20 (world +0xac0) and the surface's normal three floats at +0x40 (world +0xae0; the F8 dump prints both
+as `aim_wall %.3f %.3f %.3f normal %.3f %.3f %.3f`).
+
+**One function says where the spot is**, `0xdc1ce0`: `bool f(world *rcx, double point[4] (rdx), bool *good (r8))`,
+called once, by the renderer (`0xcb3b30`, at `0xcbce82`). It returns whether there is a spot, and writes the point
+and the byte only then:
+
+- with the drill set up (the byte at world +0x1b65, the player walking, tool 4): the place at world +0x1c00, good;
+- not walking (`0xd14640`), or another tool than 4 in the hand, or the drill's phase (the byte at world +0x1b50) 1 to
+  3: no spot;
+- else it asks where the drill can be set up (`0xd26490`, whose record the F8 dump prints as `drill_spot valid %d why
+  %s pos .. stand .. normal ..`: valid at +0, the place as doubles at +0x20, the normal at +0x40, where to stand at
+  +0x440): a valid place is the spot, good;
+- no valid place: the point of the aim's record (world +0xac0), not good, when its byte at +0xaa0 or the one at
+  +0xaa1 is set.
+
+**The renderer draws it** right after the call: the point less the camera's place (`r14`), as floats, and in the
+fourth a radius: the distance divided by `drill_dot_far` (world +0x11810; at least 0.1), at least 1, times `drill_dot`
+(world +0x1180c). So the spot has a radius of `drill_dot` metres up to `drill_dot_far` metres away, and stays as wide
+to the eye farther off. The colour is white for a good spot and `drill_bad` (three floats at world +0x11814) for one
+that is not. All four go to the shaders with the frame's other numbers, so the spot is part of the scene, drawn in
+each run of the renderer: in each eye. The three settings are read from the game's files by `0xcefc60` (after `ghost`,
+in the block with the explosives' colours; 0.03 m, 8 m and (0.92, 0.25, 0.2) when the file has none) and copied to
+the world; `drill_dot` in the world is read by this one instruction of the renderer and no other code. The renderer
+asks only when its byte at +0xa28 is set, which the play screen's call of it (`0x939e30`) sets from a number of its
+own, 0 for yes, in each frame.
+
+**The hook** calls the game's function and, where it gives no spot, gives the aim's point as a good one: when the
+player's sight is the aim ("The aim on foot"), the tool in the hand is one that is aimed (not none, the camera or the
+detonator) and the aim's byte at +0xaa0 is set. For such a run of the renderer it writes `drill_dot` in the world 0.7
+times as big, and puts the game's value back in the next run that draws the drill's spot or none
+(`src/common/aim_spot.h`). The renderer's code is found once, by the call and the radius, the places left out:
+
+```text
+48 8D 96 80 00 00 00 4C 8D 84 24 ?? ?? ?? ?? 48 89 E9 E8 [function] 84 C0 0F 84 ?? ?? ?? ?? C5 FD 10 8E 80 00 00 00
+C4 C1 75 5C 0E C5 D8 57 E4 C5 FA 10 2D ?? ?? ?? ?? C5 FD 5A C9 C5 F0 59 D1 C5 FA 16 C2 C5 E8 12 DA C5 F8 58 C2
+C5 F8 58 C3 C5 FA 10 9D [far] C5 D2 5F D3 C5 DA 10 C0 C5 FA 51 C0 C5 FA 5E C2 C5 FA 5F C6 C5 FA 59 85 [size]
+C4 E3 71 21 C8 30
+```
+
+`lea rdx, [rsi + 0x80]; lea r8, [rsp + ..]; mov rcx, rbp; call; test al, al; je; vmovupd ymm1, [rsi + 0x80]; vsubpd
+ymm1, ymm1, [r14]; ...; vmovss xmm3, [rbp + far]; vmaxss; vmovss; vsqrtss; vdivss; vmaxss xmm0, xmm0, xmm6; vmulss
+xmm0, xmm0, [rbp + size]; vinsertps xmm1, xmm1, xmm0, 0x30`. The mod wants `far` 4 bytes after `size`. The function
+called must begin `55 57 56 53 48 81 EC ?? ?? ?? ?? 48 8D 74 24 ?? 48 89 CB 48 89 D7 4C 89 C5` (the world to `rbx`, the
+point to `rdi`, the byte to `rbp`) and have, in its first 0x130 bytes, `83 BB [tool] 04 0F 85` and `C6 45 00 00 C5 FE
+6F 83 [point] 44 0F B6 8B [aimed] C5 FE 7F 07`: `mov byte [rbp], 0`, `vmovdqu ymm0, [rbx + point]`, `movzx r9d, byte
+[rbx + aimed]` and `vmovdqu [rdi], ymm0`, the point 0x20 after the byte. `tests/aim_spot_test.cpp` holds the real
+bytes.
+
+To find it again after an update: `strings drill_dot`, `refs` of it for the function that reads the settings and where
+it stores them; or `refs` of the function behind the F8 dump's `drill_spot valid` (`0xd26490`): its caller that is
+called by the renderer is this one.
+
+What is sure: the code above. What is not, and what the log's `aim spot:` line with `debug = on` tells: that the
+renderer asks in every run on foot (its byte at +0xa28), and on the render thread. For the product owner's eyes only:
+which surfaces the game's shaders draw the spot on (the ground, rock, machines, trees), and how it looks on them.
+
 ### The walk on foot
 
 `findWalkControls` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/walk_hook.cpp` hooks it, for the
