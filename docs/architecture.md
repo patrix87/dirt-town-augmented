@@ -32,6 +32,15 @@ each part is built:
      projection's relation between depth and distance, which tells them from other matrices.
      Pixel shaders keep the game's view-projection: they only find the lights near a pixel with it, which the game has
      sorted into 16 x 9 x 16 cells of its own view. With the eye's, a light was cut off in one eye.
+     The sun's shadows do not go through the view at all (read in the game's compiled shaders, `mesh_fs.dxil` and
+     the others that sample `shadowMap`, with `dxc -dumpbin`): a pixel takes its place relative to the camera to a
+     place in one of three maps with three light matrices of the view block (`lightViewProj` at byte 128 around the
+     camera, `farLightViewProj` at 1616 beyond its edge, `cabLightViewProj` at 1520 for a finer box in which that
+     map replaces the first), and is lit outside of them. The game draws the three maps anew in each run of its
+     renderer, so once for each eye, with the same matrices (to vehicle parts in an 80-byte block, to terrain and
+     trees in the view block, to single objects multiplied with their place). Light matrices have no perspective,
+     so the mod replaces none of them: in a session's log the only places changed in a view block were 0, 16, 48
+     and the outline's width at 100.
      The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
      smaller in the eye's wide view, and then to a third: the game's outline shader draws four lines beside things that
      are thin for that width, such as distant pickets, instead of an outline around them.
@@ -170,7 +179,10 @@ each part is built:
   there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
   left out, and each frame's times in `DirtTownVR-frames.csv` beside the log (one row a frame, written with the log's
   timing line every ten seconds; `tools/profile_session.py` sums them up by step). Without it none of that is done, not
-  even the measuring.
+  even the measuring. With that line the log also says, for one run of the renderer for each eye, where the game's
+  three shadow maps lay (`src/stereo/shadow_probe.cpp`): the sun's bearing from the eye, each map's width and depth,
+  the eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and whether
+  the light matrices the maps were drawn with are the ones the pixels look the shadow up with.
 - **Timing:** every ten seconds the log has a line on where the time of a frame goes (`src/common/frame_times.h`): the
   graphics card, measured with two marks on the game's queue, before its first commands of a frame and after the mod's
   last ones (`src/xr/graphics_timer.cpp`); the processor, with the game's renderer apart from the rest; and the waits.
@@ -241,6 +253,7 @@ each part is built:
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset (unit tested) |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
+| `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye, from its shader constants, for the log (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |
 | `src/stereo/eye_mover.h`, `src/stereo/eye_mover.cpp` | the actions that move the view in a cab |
 | `src/stereo/figure_memory.h`, `src/stereo/figure_memory.cpp` | the player's own figure from the game's memory, before the game draws |
@@ -297,6 +310,7 @@ each part is built:
 | `tests/gamedata_test.cpp` | the unit tests of the search for the game's setting readers |
 | `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
+| `tests/shadow_probe_test.cpp` | the unit tests of reading the game's shadow maps from its view block |
 | `tests/seat_test.cpp` | the unit tests of the view fixed to the driver's seat |
 | `tests/walk_test.cpp` | the unit tests of first person on foot |
 | `tests/look_around_test.cpp` | the unit tests of looking around, in a cab and outside |

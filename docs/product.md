@@ -136,8 +136,10 @@ the game's draw list and read from its table of figures, instead of searching al
 the seat's frame from the machine was checked in the game and is not in step with the drawn driver while moving
 (`tools/seat_layout.py`), so the view stays on the driver, [x] headset test (2026-12-20: all of it right; the table of
 figures was not found, fixed), [x] the product owner's asks after it: the monitor's picture in the window's shape, not
-stretched; the lenses' hidden area black on the monitor; the hidden area a setting, on by default, [ ] the shadows with
-the sun to the side, [ ] headset test of those.
+stretched; the lenses' hidden area black on the monitor; the hidden area a setting, on by default, [x] the shadows that
+lighten around the player: the game's shadow shaders read, the lead (the view the pixels keep) ruled out, and what the
+game's three shadow maps cover around each eye in the log with `debug = on`, to find the cause in one session (backlog,
+Quality, item 2), [ ] headset test of those.
 
 Added (product owner, 2026-12-20): every performance improvement left in the backlog, in this sprint, released tonight.
 The development team first left some for after the release, and the product owner asked for all of them: the draw list,
@@ -296,10 +298,17 @@ that look right: kept as it is.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
 2. **Shadows that lighten or vanish around the eyes**: standing in a truck's shadow with the sun 90 degrees to the left or
-   right, the shadow turns lighter or goes (product owner, 2026-12-20; terrain not tried). A lead: the pixel shaders
-   keep the game's view-projection, which they need to find the lights near a pixel; if its shadows also choose their
-   map or fade by that view, they follow the game's camera instead of the eye, most of all with the sun to the side,
-   where the eye stands beside the game's camera across the light. To read first: the game's shadow shaders.
+   right, the shadow turns lighter or goes (product owner, 2026-12-20; terrain not tried). Read in the game's shaders
+   (sprint 13, `docs/architecture.md`): the lead was wrong. Pixels do not use the view for the sun's shadows, only
+   their place relative to the camera and three light matrices, which the mod does not touch and the game draws its
+   maps with anew for each eye. So the cause is in what the game makes of the eye's camera on the processor, which
+   the files do not show: how far its maps reach towards the sun and to the sides (the truck stands outside the eye's
+   view, towards the sun), what it draws into them, or the box of its finer "cab" map, inside which the first map only
+   counts for what is far from the ground. Not guessed at: with `debug = on` the log now has a line for each eye every
+   ten seconds, "stereo: shadows, eye ...". To do, once: stand in a truck's shadow with the sun to the left for half a
+   minute, where the shadow fails, then the same facing the sun, where it holds; the two lines side by side tell which
+   of the three it is (a reach towards the sun shorter than the truck is far; "in the cab map's box" below 1 only
+   where it fails; light matrices that are not the pixels').
 3. **White boundary lines on the beach** show with our mod and not with Laffer's. To find out: whether the flat game
    draws them; if not, we draw something we should not.
 

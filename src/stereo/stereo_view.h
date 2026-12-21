@@ -33,6 +33,7 @@
 #include "stereo/resize_finder.h"
 #include "stereo/figure_memory.h"
 #include "stereo/seat_view.h"
+#include "stereo/shadow_probe.h"
 #include "stereo/steady_camera.h"
 #include "stereo/walk_view.h"
 #include "ui/interface_mirror.h"
@@ -180,6 +181,8 @@ class StereoView {
     void findDrawList();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
     void noteFound(std::span<const float> block, std::span<const float> changed, bool forPixels);
+    void watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view);
+    void reportShadows();
     void moveEyes(double now);
     void save();
     void reportHidden(double now);
@@ -278,7 +281,10 @@ class StereoView {
         std::array<Found, kMostFound> found{};
     };
 
-    Scan scan_;                                 // since the last timing line, with the debug setting
+    Scan scan_;  // since the last timing line, with the debug setting
+    // What the game's shaders got for the shadows in one run of the renderer for each eye, since the last timing
+    // line, with the debug setting.
+    std::array<ShadowWatch, 2> shadowWatch_;
     const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
     std::optional<EyeView> shownEye_;           // the dominant eye, as last drawn, which the game's window shows
     // The game's image an eye was last in, when the mod's eye textures are made like it and so can stand in for it:

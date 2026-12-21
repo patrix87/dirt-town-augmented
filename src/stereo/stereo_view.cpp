@@ -277,6 +277,7 @@ void StereoView::countTime() {
         }
         log::info("stereo: matrices replaced in a frame, by block size and place{}", places);
         scan_ = {};
+        reportShadows();
         // With the log's line, every ten seconds: one write for some 1500 frames.
         frameTable_ << times_.takeRows();
         frameTable_.flush();
@@ -397,6 +398,9 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     if (eye_ == nullptr) {
         return data;
     }
+    if (settings_.debug) {
+        watchShadows(floats, forPixels, view);
+    }
     if (view && !replacement_ && isViewOf(*view, eye_->camera)) {
         replacement_.emplace(*view, eyeMatrices(*eye_, depthRange(*view)));
     }
@@ -420,6 +424,43 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
         }
     }
     return replaced == 0 ? data : std::as_bytes(copy);
+}
+
+// With the debug setting, while an eye is drawn: the game's constants that have to do with its shadows. view: the
+// block's, when it is a view block.
+void StereoView::watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view) {
+    ShadowWatch &watch = shadowWatch_.at(eyeIndex_);
+    if (!forPixels) {
+        watch.vertexBlock(block);
+    } else if (view && isViewOf(*view, eye_->camera)) {
+        watch.pixelView(block);
+    }
+}
+
+// With the debug setting, every ten seconds: where the game's shadow maps lay around each eye in one run of its
+// renderer, and whether the maps were drawn with the light matrices the pixels then looked the shadow up with. For the
+// shadows that lighten around the player with the sun to the side (docs/product.md).
+void StereoView::reportShadows() {
+    const auto describe = [](std::string_view name, const ShadowMap &map) {
+        return map.used
+                   ? std::format("; {} map {:.1f} m wide and {:.1f} m deep, the eye at {:.3f}, {:.3f}, depth {:.4f}, "
+                                 "reaching {:.1f} m towards the sun",
+                                 name, map.widthM, map.depthM, map.x, map.y, map.depth, map.reachM)
+                   : std::format("; {} map not used", name);
+    };
+    for (std::size_t index = 0; index < shadowWatch_.size(); index++) {
+        ShadowWatch &watch = shadowWatch_.at(index);
+        if (!watch.complete() || !watch.maps()) {
+            continue;
+        }
+        const ShadowMaps &maps = *watch.maps();
+        log::info(
+            "stereo: shadows, eye {}: the sun {:.0f} degrees to the left and {:.0f} up{}{}{}; in the cab map's box "
+            "below 1: {:.2f}; {} light matrices drew the maps, {} of them are the ones the pixels use",
+            index, maps.sunLeftDegrees, maps.sunUpDegrees, describe("sun", maps.sunMap), describe("far", maps.farMap),
+            describe("cab", maps.cabMap), maps.cabBox, watch.lights(), watch.lightsOfView());
+        watch = {};
+    }
 }
 
 // With the debug setting: where in a block of this size a matrix was replaced, the layout of the game's uniform data,
@@ -749,12 +790,20 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     }
     eye_ = &eye;
     eyeIndex_ = index;
+    if (settings_.debug && !shadowWatch_.at(index).complete()) {
+        shadowWatch_.at(index).start();
+    }
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
     eye_ = nullptr;
+    shadowWatch_.at(index).stop();
     endImageRedirect();
     if (!described_) {
         log::info("stereo: eye {}: {} matrices replaced, outlines {:.1f} pixels wide", index, replacements_,
                   outlineWidth_);
+        log::info(
+            "stereo: eye {}: the game's camera sees {:.0f} degrees upright, the one it draws the eye with {:.0f}, "
+            "from {} m to {} m",
+            index, call.camera->fovDegrees, eye.camera.fovDegrees, eye.camera.nearM, eye.camera.farM);
     }
     return keepImage(static_cast<SDL_GPUCommandBuffer *>(call.commands), index, expected);
 }
