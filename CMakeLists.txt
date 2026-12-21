@@ -90,6 +90,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/look_input.cpp"
     "${SRC}/stereo/look_around.h"
     "${SRC}/stereo/look_around.cpp"
+    "${SRC}/stereo/hidden_mesh.h"
+    "${SRC}/stereo/hidden_mesh.cpp"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
@@ -264,6 +266,7 @@ if(WIN32)
         "${SRC}/xr/headset.h"
         "${SRC}/xr/headset.cpp"
         "${SRC}/xr/headset_frame.cpp"
+        "${SRC}/xr/headset_mask.cpp"
         "${SRC}/xr/graphics_timer.h"
         "${SRC}/xr/graphics_timer.cpp"
         "${SRC}/xr/image_copier.h"
@@ -278,6 +281,10 @@ if(WIN32)
         "${SRC}/stereo/stereo_view.cpp"
         "${SRC}/stereo/image_redirect.h"
         "${SRC}/stereo/image_redirect.cpp"
+        "${SRC}/stereo/hidden_area.h"
+        "${SRC}/stereo/hidden_area.cpp"
+        "${SRC}/stereo/hidden_area_shaders.h"
+        "${SRC}/stereo/hidden_area_shaders.cpp"
         "${SRC}/stereo/render_hook.h"
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"

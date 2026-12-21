@@ -26,6 +26,7 @@
 #include "stereo/eye_camera.h"
 #include "stereo/eye_mover.h"
 #include "stereo/game_camera.h"
+#include "stereo/hidden_area.h"
 #include "stereo/look_around.h"
 #include "stereo/look_input.h"
 #include "stereo/renderer_finder.h"
@@ -101,9 +102,18 @@ class StereoView {
     // The game begins drawing into a texture.
     void passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth);
 
+    // The game has begun that pass.
+    void passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
+                   const SDL_GPUDepthStencilTargetInfo *depth);
+
     // The game releases a texture. On any thread.
     void textureReleased(const SDL_GPUTexture *texture) {
         finalImage_.compare_exchange_strong(texture, nullptr);
+    }
+
+    // The game creates a pipeline. Any thread, also without a headset.
+    void pipelineCreated(const SDL_GPUGraphicsPipelineCreateInfo &info) {
+        hiddenArea_.pipelineCreated(info);
     }
 
     // The game begins to give the shaders another object's constants.
@@ -175,6 +185,7 @@ class StereoView {
     SdlTable sdl_;
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
+    HiddenArea hiddenArea_;
     RendererFinder finder_;
     ResizeFinder resizeFinder_;
     std::optional<TrackingOrigin> origin_;
@@ -232,6 +243,7 @@ class StereoView {
     Pose gameCamera_;           // the game's own, in the world
     Role role_ = Role::driver;  // of the player's figure
     const EyeCamera *eye_ = nullptr;
+    std::size_t eyeIndex_ = 0;                        // 0 left, 1 right
     SDL_GPUTexture *target_ = nullptr;                // the last image a render call drew into
     std::optional<ViewReplacement> replacement_;      // the game's view of the eye's camera, and the eye's
     std::array<float, kViewBlockFloats> replaced_{};  // constants with the eye's view

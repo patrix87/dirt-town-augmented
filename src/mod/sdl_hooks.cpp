@@ -217,7 +217,19 @@ SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const
     if (stereo::StereoView *view = activeView(); view != nullptr) {
         view->passStarted(targets, count, depth);
     }
-    return state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
+    SDL_GPURenderPass *pass = state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
+    if (stereo::StereoView *view = activeView(); view != nullptr) {
+        view->passBegun(pass, targets, count, depth);
+    }
+    return pass;
+}
+
+// Any thread: the game may prepare its pipelines while it loads.
+SDL_GPUGraphicsPipeline *SDLCALL createPipeline(SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo *info) {
+    if (info != nullptr) {
+        state().view.pipelineCreated(*info);
+    }
+    return state().sdl.SDL_CreateGPUGraphicsPipeline(device, info);
 }
 
 // On any thread: the view must not take a new texture at the same address for the one it knew.
@@ -317,6 +329,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_SubmitGPUCommandBufferAndAcquireFence = &submitWithFence;
     game.SDL_BeginGPURenderPass = &beginRenderPass;
     game.SDL_ReleaseGPUTexture = &releaseTexture;
+    game.SDL_CreateGPUGraphicsPipeline = &createPipeline;
     game.SDL_DrawGPUPrimitives = &draw;
     game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
     game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;

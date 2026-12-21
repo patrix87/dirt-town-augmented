@@ -8,6 +8,7 @@
 #include <vector>
 #include "stereo/eye_camera.h"
 #include "stereo/game_camera.h"
+#include "stereo/hidden_mesh.h"
 #include "stereo/steady_camera.h"
 
 using dtvr::EyeView;
@@ -280,4 +281,38 @@ TEST(cab_view_ignores_a_short_change) {
     CHECK(after(kShort, inside));
     CHECK(after(kShort, outside));  // the first change does not count any more
     CHECK(!after(kLong, outside));
+}
+
+// The lenses' hidden area lands in the eye's picture where the eye's own projection puts the same points.
+TEST(hidden_area_is_where_the_eye_projects_it) {
+    constexpr float kNear = 1.0f;
+    const std::array<dtvr::ViewPoint, 3> points{{{-1.2f, 1.1f}, {0.9f, -1.0f}, {0.3f, 0.2f}}};
+    const std::vector<dtvr::stereo::MaskVertex> vertices = dtvr::stereo::maskVertices(points, kEye, kNear);
+    CHECK(vertices.size() == points.size());
+    CHECK_NEAR(vertices[0].x, -1.0, kTolerance);  // the left and the top edge
+    CHECK_NEAR(vertices[0].y, 1.0, kTolerance);
+    CHECK_NEAR(vertices[1].x, 1.0, kTolerance);  // the right and the bottom edge
+    CHECK_NEAR(vertices[1].y, -1.0, kTolerance);
+    const dtvr::stereo::EyeCamera eye{.camera = kCamera, .view = kEye, .worldFromEye = {}};
+    const std::array<double, 4> projected =
+        project(matricesOf(eye).viewProjection, {points[2].x, points[2].y, -1.0, 1.0});
+    CHECK_NEAR(vertices[2].x, projected[0], kTolerance);
+    CHECK_NEAR(vertices[2].y, projected[1], kTolerance);
+    CHECK(vertices[2].depth == kNear);
+    // An eye without a view has no picture to hide anything of.
+    CHECK(dtvr::stereo::maskVertices(points, EyeView{}, kNear).empty());
+}
+
+// The near end of the depth range is told by what the game clears depth to and how its pipelines test it.
+TEST(nearest_depth_follows_the_game) {
+    using dtvr::stereo::nearestDepth;
+    constexpr dtvr::stereo::DepthTests kReversed{.greater = 12, .less = 1};
+    constexpr dtvr::stereo::DepthTests kForward{.greater = 0, .less = 7};
+    constexpr float kInside = 0.5f;
+    CHECK(nearestDepth(0.0f, kReversed) == 1.0f);
+    CHECK(nearestDepth(1.0f, kForward) == 0.0f);
+    CHECK(!nearestDepth(0.0f, kForward));  // the pipelines say otherwise
+    CHECK(!nearestDepth(1.0f, kReversed));
+    CHECK(!nearestDepth(0.0f, {}));  // no pipeline tests depth yet
+    CHECK(!nearestDepth(kInside, kReversed));
 }

@@ -71,10 +71,15 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     if (settings_.debug) {
         startFrameTable();
     }
-    return headset_.start(queue, settings_.debug);
+    if (!headset_.start(queue, settings_.debug)) {
+        return false;
+    }
+    hiddenArea_.start(device, sdl);
+    return true;
 }
 
 void StereoView::stop() {
+    hiddenArea_.stop();
     headset_.stop();
     releaseEyeTextures();
     if (frameTable_.is_open()) {
@@ -358,6 +363,25 @@ void StereoView::countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets)
     scan_.laterPasses += intoEyes ? 1 : 0;
 }
 
+// In the passes that draw an eye's scene with a depth image of the scene's size, the lenses' hidden area goes into
+// that image first. The game's passes over the whole picture after the scene have no depth image, and stay as they are.
+void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
+                           const SDL_GPUDepthStencilTargetInfo *depth) {
+    if (eye_ == nullptr || pass == nullptr || depth == nullptr || depth->texture == nullptr) {
+        return;
+    }
+    const SDL_GPUTextureCreateInfo &info = textureInfo(depth->texture);
+    if (!described_) {
+        log::info("stereo: with a depth image of {} x {}, format {}, {}", info.width, info.height,
+                  static_cast<int>(info.format),
+                  depth->load_op == SDL_GPU_LOADOP_CLEAR ? std::format("cleared to {}", depth->clear_depth)
+                                                         : std::string("not cleared"));
+    }
+    if (info.width == sceneImage_.width && info.height == sceneImage_.height) {
+        hiddenArea_.draw(pass, eyeIndex_, std::span(targets, targets != nullptr ? count : 0), *depth);
+    }
+}
+
 std::span<const std::byte> StereoView::constants(std::span<const std::byte> data, bool forPixels) {
     const std::span floats(reinterpret_cast<const float *>(data.data()), data.size() / sizeof(float));
     const std::optional<ViewMatrices> view = readViewBlock(floats);
@@ -449,6 +473,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     steady.camera = &camera;
     const double before = timingNow();
     hiddenDraws_ = 0;
+    hiddenArea_.update(headset_, *views);
     // The dominant eye last: the game then shows it in its window.
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
@@ -699,6 +724,7 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
         redirectImage(expected, eyeTextures_.at(index));
     }
     eye_ = &eye;
+    eyeIndex_ = index;
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
     eye_ = nullptr;
     endImageRedirect();

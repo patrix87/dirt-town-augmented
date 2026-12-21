@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <vector>
 #include "common/eye_view.h"
 #include "common/panel.h"
 #include "xr/graphics_timer.h"
@@ -77,9 +78,24 @@ class Headset {
         return periodMs_;
     }
 
+    // The part of an eye's picture (0 left, 1 right) that its lens never shows, as triangles of three points each.
+    // Empty when the runtime tells none.
+    std::span<const ViewPoint> hiddenArea(std::size_t eye) const {
+        return hidden_.at(eye);
+    }
+
+    // Another number whenever a hidden area has changed.
+    std::uint32_t hiddenAreaVersion() const {
+        return hiddenVersion_;
+    }
+
     void stop();
 
   private:
+    static bool runtimeOffers(const char *extension);
+    void findHiddenAreaFunction();
+    void fetchHiddenAreas();
+    bool fetchHiddenArea(std::size_t eye);
     bool createInstance();
     bool findSystem();
     bool checkGraphicsCard(ID3D12Device *device);
@@ -108,6 +124,11 @@ class Headset {
     std::array<Swapchain, 2> eyes_;
     std::array<Swapchain, kMostPanels> panels_;
     bool running_ = false;
+
+    // OpenXR's visibility mask. The function is nullptr when the runtime has none, or after it failed.
+    PFN_xrGetVisibilityMaskKHR getHiddenArea_ = nullptr;
+    std::array<std::vector<ViewPoint>, 2> hidden_;
+    std::uint32_t hiddenVersion_ = 0;
 
     bool inFrame_ = false;
     XrTime displayTime_ = 0;

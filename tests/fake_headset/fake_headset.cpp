@@ -1,8 +1,11 @@
 // fake_headset.cpp - an OpenXR runtime for tests: a headset nobody wears. It has the functions the mod uses, wants
-// a picture from the moment it is put on, keeps both eyes still, and lets the test read what was shown. The OpenXR
+// a picture from the moment it is put on, keeps both eyes still, tells which corner of the pictures its lenses hide,
+// and lets the test read what was shown. The OpenXR
 // loader finds it through XR_RUNTIME_JSON.
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <queue>
@@ -31,6 +34,7 @@ constexpr std::uint32_t kEyeHeight = 110;
 constexpr XrTime kPutOnAt = 200;
 constexpr XrTime kLostFrom = 260;  // tracking, for some frames
 constexpr XrTime kLostUntil = 270;
+constexpr XrFovf kFov{.angleLeft = -0.9f, .angleRight = 0.8f, .angleUp = 0.85f, .angleDown = -0.85f};
 
 struct Swapchain {
     std::array<ComPtr<ID3D12Resource>, kImages> images;
@@ -47,7 +51,8 @@ struct Runtime {
     std::vector<XrCompositionLayerQuad> panels;  // of the last frame
     XrTime time = 1;
     int pictures = 0;
-    int wanted = 0;  // pictures
+    int wanted = 0;                  // pictures
+    bool hiddenAreaChanged = false;  // said so, once it was put on
 };
 
 Runtime &runtime() {
@@ -82,8 +87,9 @@ void setText(char (&out)[Size], std::string_view text) {
 
 XrResult XRAPI_CALL enumerateExtensions(const char * /*layer*/, std::uint32_t room, std::uint32_t *count,
                                         XrExtensionProperties *out) {
-    std::array<XrExtensionProperties, 1> extensions{{{XR_TYPE_EXTENSION_PROPERTIES}}};
+    std::array<XrExtensionProperties, 2> extensions{{{XR_TYPE_EXTENSION_PROPERTIES}, {XR_TYPE_EXTENSION_PROPERTIES}}};
     setText(extensions[0].extensionName, XR_KHR_D3D12_ENABLE_EXTENSION_NAME);
+    setText(extensions[1].extensionName, XR_KHR_VISIBILITY_MASK_EXTENSION_NAME);
     return giveList(extensions, room, count, out);
 }
 
@@ -140,7 +146,33 @@ XrResult XRAPI_CALL destroySession(XrSession /*session*/) {
     return XR_SUCCESS;
 }
 
+// What the lenses hide of each eye's picture: a triangle in its top left corner, on the plane 1 ahead of the eye.
+XrResult XRAPI_CALL visibilityMask(XrSession /*session*/, XrViewConfigurationType /*type*/, std::uint32_t /*view*/,
+                                   XrVisibilityMaskTypeKHR type, XrVisibilityMaskKHR *mask) {
+    constexpr float kSide = 0.5f;
+    const float left = std::tan(kFov.angleLeft);
+    const float top = std::tan(kFov.angleUp);
+    const std::array<XrVector2f, 3> corners{{{left, top}, {left, top - kSide}, {left + kSide, top}}};
+    const std::array<std::uint32_t, 3> indices{0, 1, 2};
+    if (type != XR_VISIBILITY_MASK_TYPE_HIDDEN_TRIANGLE_MESH_KHR) {
+        return XR_ERROR_VALIDATION_FAILURE;
+    }
+    static_cast<void>(giveList(corners, mask->vertexCapacityInput, &mask->vertexCountOutput, mask->vertices));
+    return giveList(indices, mask->indexCapacityInput, &mask->indexCountOutput, mask->indices);
+}
+
 XrResult XRAPI_CALL pollEvent(XrInstance /*instance*/, XrEventDataBuffer *buffer) {
+    if (runtime().states.empty() && runtime().time > kPutOnAt && !runtime().hiddenAreaChanged) {
+        runtime().hiddenAreaChanged = true;
+        const XrEventDataVisibilityMaskChangedKHR event{.type = XR_TYPE_EVENT_DATA_VISIBILITY_MASK_CHANGED_KHR,
+                                                        .next = nullptr,
+                                                        .session = handle<XrSession>(1),
+                                                        .viewConfigurationType =
+                                                            XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO,
+                                                        .viewIndex = 0};
+        std::memcpy(buffer, &event, sizeof event);
+        return XR_SUCCESS;
+    }
     if (runtime().states.empty()) {
         return XR_EVENT_UNAVAILABLE;
     }
@@ -177,7 +209,6 @@ XrResult XRAPI_CALL beginFrame(XrSession /*session*/, const XrFrameBeginInfo * /
 XrResult XRAPI_CALL locateViews(XrSession /*session*/, const XrViewLocateInfo * /*info*/, XrViewState *state,
                                 std::uint32_t /*room*/, std::uint32_t *count, XrView *views) {
     constexpr float kHalfEyeDistance = 0.032f;
-    constexpr XrFovf kFov{.angleLeft = -0.9f, .angleRight = 0.8f, .angleUp = 0.85f, .angleDown = -0.85f};
     *count = 2;
     if (runtime().time > kLostFrom && runtime().time <= kLostUntil) {
         state->viewStateFlags = 0;  // and the views mean nothing
@@ -307,6 +338,7 @@ const auto &functions() {
         std::pair{std::string_view("xrEnumerateViewConfigurationViews"), any(&viewSizes)},
         std::pair{std::string_view("xrCreateSession"), any(&createSession)},
         std::pair{std::string_view("xrDestroySession"), any(&destroySession)},
+        std::pair{std::string_view("xrGetVisibilityMaskKHR"), any(&visibilityMask)},
         std::pair{std::string_view("xrPollEvent"), any(&pollEvent)},
         std::pair{std::string_view("xrBeginSession"), any(&beginSession)},
         std::pair{std::string_view("xrEndSession"), any(&finish)},
@@ -343,8 +375,9 @@ std::uint32_t swapRedAndBlue(std::uint32_t pixel) {
     return (pixel & kGreenAndAlpha) | ((pixel & kLowest) << kToThird) | ((pixel >> kToThird) & kLowest);
 }
 
-// Copies the image into memory the processor can read, and waits for it.
-std::uint32_t topLeftPixel(const Swapchain &swapchain) {
+// Copies the image into memory the processor can read, and waits for it. middle: the pixel in the middle of the image,
+// not its top left one.
+std::uint32_t shownPixel(const Swapchain &swapchain, bool middle = false) {
     const Runtime &headset = runtime();
     ID3D12Resource *image = swapchain.images.at(swapchain.released).Get();
     const D3D12_RESOURCE_DESC description = image->GetDesc();
@@ -400,7 +433,10 @@ std::uint32_t topLeftPixel(const Swapchain &swapchain) {
     std::uint32_t pixel = 0;
     if (SUCCEEDED(headset.queue->Signal(fence.Get(), 1)) && SUCCEEDED(fence->SetEventOnCompletion(1, nullptr)) &&
         SUCCEEDED(readable->Map(0, nullptr, &memory))) {
-        std::memcpy(&pixel, memory, sizeof pixel);
+        const std::size_t row = middle ? description.Height / 2 : 0;
+        const std::size_t column = middle ? static_cast<std::size_t>(description.Width / 2) : 0;
+        const std::size_t offset = row * layout.Footprint.RowPitch + column * sizeof pixel;
+        std::memcpy(&pixel, static_cast<const std::byte *>(memory) + offset, sizeof pixel);
         readable->Unmap(0, nullptr);
     }
     return description.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB ? swapRedAndBlue(pixel) : pixel;
@@ -426,7 +462,11 @@ extern "C" int fakeHeadsetMissed() {
 }
 
 std::uint32_t fakeHeadsetPixel(int eye) {
-    return topLeftPixel(swapchainOf(runtime().shown.at(static_cast<std::size_t>(eye))));
+    return shownPixel(swapchainOf(runtime().shown.at(static_cast<std::size_t>(eye))));
+}
+
+std::uint32_t fakeHeadsetMiddlePixel(int eye) {
+    return shownPixel(swapchainOf(runtime().shown.at(static_cast<std::size_t>(eye))), true);
 }
 
 int fakeHeadsetPanels() {
@@ -440,5 +480,5 @@ void fakeHeadsetPanel(int index, FakePanel *panel) {
               .z = shown.pose.position.z,
               .width = shown.size.width,
               .height = shown.size.height,
-              .pixel = topLeftPixel(swapchainOf(shown.subImage.swapchain))};
+              .pixel = shownPixel(swapchainOf(shown.subImage.swapchain))};
 }

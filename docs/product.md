@@ -131,7 +131,8 @@ own, [x] French and German (the lint checks that they are complete), [x] key com
 buttons for every action, one or one held and another pressed, none by default (product owner, 2026-12-20; VR
 controllers later, kept in mind), [x] the fake game and the smoke test on their own copies of the mod, so they keep the
 log of the last game for a report, [x] the cursor's picture copied to the headset once, not in every frame, [x] the
-first eye drawn into the mod's own image, one full-size copy fewer a frame (not tested in a headset yet), [ ] the seat
+first eye drawn into the mod's own image, one full-size copy fewer a frame (not tested in a headset yet), [x] the
+lenses' hidden area not shaded (OpenXR visibility mask; not tested in a headset yet), [ ] the seat
 and the walker read from the player's machine (its seat's body and eye), with no third run of the renderer and no search
 of memory, [ ] headset test.
 
@@ -142,8 +143,8 @@ frame; the cursor copied once is done. Left for after the release, with the reas
 of change behind a one-eye flicker); the interface copied only when it changes (the game draws it anew in every frame,
 and telling a change costs about what the copy does); the renderer found in the game's code (only the first 60 frames,
 and fingerprints of code break with updates); the depth to the runtime (one more copy a frame, for runtimes that use it
-when a frame is late, not SteamVR's); the corners the lenses never show (a mask drawn into the game's own passes, a
-change too large for one evening).
+when a frame is late, not SteamVR's). The corners the lenses never show were judged too large for one evening, and
+then built the same evening (the step above).
 
 ## Product Backlog
 
@@ -193,8 +194,6 @@ what is left. What runs now, and what it should be:
 5. **The game's renderer and its resize found by watching its calls** for 60 and 30 frames at start, with a memory read
    at every call of every candidate. Wanted: found in its code, as the player's places are.
 6. Give the runtime the depth as well, so it can do better when a frame is late.
-7. Leave out the corners that the lenses never show. Last: they differ between headsets, and it relies on each runtime
-   to report them (OpenXR's visibility mask).
 
 Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): sitting 0.4 % of the frames late,
 turning the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most

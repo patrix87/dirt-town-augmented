@@ -53,6 +53,21 @@ each part is built:
      the headset is off: on a map the renderer is called from another place, without that function just before it. The
      mod then gives it the size the OpenXR runtime asks for, which has the runtime's own resolution setting in it, times
      the launcher's. The window, its menus and its mouse keep theirs.
+  5. *What the lenses hide:* the corners of each eye's picture that the headset's lenses never show are not shaded.
+     The OpenXR runtime tells them (`XR_KHR_visibility_mask`, where it has it: `src/xr/headset_mask.cpp`) as triangles
+     on the plane 1 ahead of the eye, when the session begins and again when it says they changed. With the eye's own
+     edges they become corners in its picture (`src/stereo/hidden_mesh.cpp`), kept in one buffer on the graphics card,
+     which is filled again only when they change. In each pass the game begins while an eye is drawn, with a depth
+     image of the scene's size that the pass clears, the mod draws the eye's triangles first, with a pipeline of its
+     own that writes only depth (`src/stereo/hidden_area.cpp`, its shaders in `src/stereo/hidden_area.hlsl`): the
+     depth nothing is in front of, so the game's depth test drops what it draws there later. Which depth that is, is
+     read from the game: the end of the range opposite to what the pass clears its depth to, and only when more of the
+     game's pipelines for that kind of depth image let that side pass than the other (the mod sees each pipeline the
+     game creates); the log says what was found. Else, and when the runtime tells no hidden area or anything fails,
+     the log says so once and all of each picture is drawn. What does not test depth is still drawn there, such as the
+     game's passes over the whole picture after the scene, and those corners hold whatever that leaves: the monitor,
+     which shows the dominant eye, shows them too. One draw of a few hundred corners for each such pass; nothing is
+     allocated in a frame.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
@@ -199,6 +214,7 @@ each part is built:
 | `src/xr/openxr_d3d12.h` | OpenXR's headers for Direct3D 12, and owning handles for its objects |
 | `src/xr/headset.h`, `src/xr/headset.cpp` | the OpenXR session on the game's queue: connecting, following its state, ending |
 | `src/xr/headset_frame.cpp` | the headset's frames: waiting for each, where the eyes will be, showing the pictures and panels |
+| `src/xr/headset_mask.cpp` | the part of each eye's picture the lenses never show, from OpenXR's visibility mask |
 | `src/xr/swapchain.h`, `src/xr/swapchain.cpp` | the images of one picture, an eye's or a panel's, that the OpenXR runtime shows |
 | `src/xr/graphics_timer.h`, `src/xr/graphics_timer.cpp` | how long the graphics card works on a frame |
 | `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue |
@@ -214,6 +230,9 @@ each part is built:
 | `src/stereo/game_code.h`, `src/stereo/game_code.cpp` | which game function an address is in, and which functions are called before it |
 | `src/stereo/call_inspector.h`, `src/stereo/call_inspector.cpp`, `src/stereo/call_thunks.asm` | watching the calls of game functions of unknown signature |
 | `src/stereo/game_camera.h`, `src/stereo/game_camera.cpp` | the game's camera and view block: recognising them, replacing the matrices (unit tested) |
+| `src/stereo/hidden_mesh.h`, `src/stereo/hidden_mesh.cpp` | the lenses' hidden area as corners in an eye's picture, and the depth to draw it at, from how the game uses depth (unit tested) |
+| `src/stereo/hidden_area.h`, `src/stereo/hidden_area.cpp` | the lenses' hidden area drawn into the eyes' depth images, so the game shades nothing there |
+| `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset (unit tested) |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |
@@ -277,7 +296,8 @@ each part is built:
 | `tests/look_around_test.cpp` | the unit tests of looking around, in a cab and outside |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
 | `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat and in VR |
-| `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears |
+| `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, and their compiled code |
+| `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |
 | `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |
