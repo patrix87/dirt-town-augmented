@@ -268,3 +268,18 @@ TEST(machine_name_looks_like_one) {
     CHECK(!looksLikeName("dozer\x01"));
     CHECK(!looksLikeName(std::string_view("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl")));
 }
+
+// The F8 dump's bytes in build 27535554, at 0x116907b.
+TEST(draw_list_found_in_the_games_dump) {
+    constexpr std::array<unsigned char, 22> kDump{0x49, 0x8B, 0x97, 0xB8, 0x6C, 0x01, 0x00, 0x49, 0x8B, 0x87, 0xB0,
+                                                  0x6C, 0x01, 0x00, 0x48, 0x8D, 0x14, 0xD2, 0x48, 0xC1, 0xE2, 0x05};
+    const std::vector<std::byte> dump = bytesOf(kDump);
+    const auto places = findDrawList(programOf(dump, true));
+    constexpr std::size_t kList = 0x16cb0;
+    constexpr std::size_t kCount = 0x16cb8;
+    CHECK(places.has_value() && places->list == kList && places->count == kCount);
+    CHECK(!findDrawList(programOf(dump, false)));
+    std::vector<std::byte> twice = dump;
+    twice.insert(twice.end(), dump.begin(), dump.end());
+    CHECK(!findDrawList(programOf(twice, true)));
+}

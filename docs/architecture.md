@@ -68,14 +68,16 @@ each part is built:
   - *In time:* the game tells the seat's place while it draws, when the view is settled already. But it keeps the place
     and the turn of what it draws in a list in its memory, before it draws. So just after getting in, the mod learns
     where (`src/stereo/figure_memory.cpp`): its renderer runs once more in each frame, before the eyes, looking straight
-    down at the driver, and what that draws into images of the scene's size is dropped (`StereoView::figureNow`). With the
-    seat from that, the mod looks through the game's memory, 4 MB in a frame, for the same numbers, and takes a place
-    that was right before the drawing in 20 frames. While parked, a place that is a frame behind looks right too; it
-    shows in the first frame in which the machine moves. From then on it only reads there. Each frame it compares that
-    with the driver the eyes' drawing shows, and learns again when they differ, as when the game puts its list in
-    another order. If it finds nothing, it goes on asking the renderer. No address is built in, only that the turn is 64
-    bytes before the place. Working the place out from the frames before was tried: the game's frames are not evenly
-    long, and the cab jittered.
+    down at the driver, and what that draws into images of the scene's size is dropped (`StereoView::figureNow`). With
+    the seat from that, the mod looks for the same numbers in that list, found in the game's code at start
+    (`findDrawList` in `src/gamedata/player_places.cpp`; `docs/game-memory.md`), a few hundred kilobytes in one frame;
+    only where it is not there, or not found, through all of the game's memory, 4 MB in a frame, which took seconds. It
+    takes a place that was right before the drawing in 20 frames. While parked, a place that is a frame behind looks
+    right too; it shows in the first frame in which the machine moves. From then on it only reads there. Each frame it
+    compares that with the driver the eyes' drawing shows, and learns again when they differ, as when the game puts its
+    list in another order. If it finds nothing, it goes on asking the renderer. No address is built in, only that the
+    turn is 64 bytes before the place. Working the place out from the frames before was tried: the game's frames are not
+    evenly long, and the cab jittered.
   - *The view* (`src/stereo/seat_view.cpp`) takes its height above the seat from the driver in the first 0.1 s after
     getting in, as it differs between machines, and keeps it. The mod remembers it for each kind of machine while the
     game runs, so the next time in that kind the view is in its place from the first frame, the player's offset too.

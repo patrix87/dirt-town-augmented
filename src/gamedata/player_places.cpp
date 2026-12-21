@@ -35,6 +35,12 @@ constexpr std::size_t kPointerBytes = 8;
 
 constexpr std::size_t kLongestName = 63;
 
+// mov rdx, [r15 + count]; mov rax, [r15 + list]; lea rdx, [rdx + rdx * 8]; shl rdx, 5 (build 27535554, 0x116907b).
+constexpr std::array<int, 22> kDrawListSize{0x49, 0x8B, 0x97, kAny, kAny, kAny, kAny, 0x49, 0x8B, 0x87, kAny,
+                                            kAny, kAny, kAny, 0x48, 0x8D, 0x14, 0xD2, 0x48, 0xC1, 0xE2, 0x05};
+constexpr std::size_t kDrawCountAt = 3;
+constexpr std::size_t kDrawListAt = 10;
+
 bool matches(std::span<const std::byte> bytes, std::size_t place, std::span<const int> pattern) {
     if (place + pattern.size() > bytes.size()) {
         return false;
@@ -237,6 +243,23 @@ std::optional<std::size_t> findViewRecord(const Program &program) {
         return true;
     });
     return count == 1 ? found : std::nullopt;
+}
+
+std::optional<DrawListPlaces> findDrawList(const Program &program) {
+    std::optional<DrawListPlaces> found;
+    int count = 0;
+    eachPlace(program, std::byte{kDrawListSize[0]}, kDrawListSize.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, kDrawListSize)) {
+                      found = DrawListPlaces{.list = number(code, place + kDrawListAt),
+                                             .count = number(code, place + kDrawCountAt)};
+                      ++count;
+                  }
+                  return true;
+              });
+    // The count is the pointer's neighbour, as in every growing list of the game's (and capacity after it).
+    const bool neighbours = found && found->count == found->list + kPointerBytes;
+    return count == 1 && neighbours ? found : std::nullopt;
 }
 
 std::string_view machineClass(std::string_view name) {

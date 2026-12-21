@@ -8,9 +8,20 @@
 #include <optional>
 #include <vector>
 #include "common/geometry.h"
+#include "gamedata/player_places.h"
 #include "stereo/figure_finder.h"
 
 namespace dtvr::stereo {
+
+// A part of the game's memory, in its own addresses.
+struct MemoryRange {
+    std::uint64_t from = 0;
+    std::size_t bytes = 0;
+};
+
+// The game's list of what it draws in this frame, read from the world its renderer is given; nothing when it does not
+// look like one.
+std::optional<MemoryRange> drawListIn(const void *world, const gamedata::DrawListPlaces &places);
 
 class FigureMemory {
   public:
@@ -20,8 +31,9 @@ class FigureMemory {
     // the walker of the frame before.
     std::optional<Pose> read(const Pose &gameCamera, const std::optional<Pose> &last = std::nullopt);
 
-    // The figure in the same frame, when the renderer had to be asked. Looks for it in a part of the memory.
-    void learn(const Pose &figure);
+    // The figure in the same frame, when the renderer had to be asked. Looks for it in the list the game draws from,
+    // when that is known, else in a part of all the memory in each frame.
+    void learn(const Pose &figure, const std::optional<MemoryRange> &drawList);
 
     // The figure the game has drawn in the same frame: a place that was read wrongly is not read again.
     void check(const Pose &drawn);

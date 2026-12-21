@@ -12,6 +12,7 @@
 #include <utility>
 #include "mod/game_gpu.h"
 #include "mod/log.h"
+#include "gamedata/reader_hook.h"
 #include "mod/module_paths.h"
 #include "stereo/render_hook.h"
 
@@ -30,6 +31,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     device_ = device;
     sdl_ = sdl;
     playerMachine_.find();
+    findDrawList();
     figures_.noteSearches(settings_.debug);
     padButtons_ = padButtonsUsed(settings_.keys);
     walkView_.lookUpAndDown(settings_.lookUpOnFoot);
@@ -242,6 +244,18 @@ void StereoView::countTime() {
 }
 
 // The table of each frame's times beside the log, for the debug setting (tools/profile_session.py reads it).
+// Once, at start: the list the player's figure is looked for in first, instead of all the game's memory.
+void StereoView::findDrawList() {
+    drawList_ = gamedata::findDrawList(gamedata::gameProgram());
+    if (drawList_) {
+        log::info("the game's draw list is at {:#x}, its count at {:#x} in the game's world", drawList_->list,
+                  drawList_->count);
+    } else {
+        log::write(
+            "the game's draw list was not found in its code; the player's figure is looked for in all its memory");
+    }
+}
+
 void StereoView::startFrameTable() {
     const std::filesystem::path file = modFolder() / kFrameTableFile;
     frameTable_.open(file, std::ios::binary);  // replaces the last session's
@@ -607,7 +621,7 @@ std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderC
     asking_ = false;
     timed(FrameTimes::Part::seat, before);
     if (figures_.found()) {
-        memory.learn(*figures_.found());
+        memory.learn(*figures_.found(), drawList_ ? drawListIn(call.world, *drawList_) : std::nullopt);
     } else {
         constexpr double kAgain = 0.25;  // seconds
         askAgainAt_ = now + kAgain;

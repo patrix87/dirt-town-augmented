@@ -28,6 +28,7 @@ struct Layout {
 };
 
 constexpr std::size_t kPlaceAt = offsetof(Layout, place);
+static_assert(kPlaceAt == gamedata::kDrawPlaceAt, "a figure in the draw list has the same layout");
 
 std::string_view nameOf(Role role) {
     return role == Role::driver ? "seat" : "walker";
@@ -61,6 +62,20 @@ bool holdsData(const MEMORY_BASIC_INFORMATION &region) {
 
 }  // namespace
 
+std::optional<MemoryRange> drawListIn(const void *world, const gamedata::DrawListPlaces &places) {
+    // Far more than the game draws: its scenes have hundreds of things in the list.
+    constexpr std::int64_t kMostEntries = 1'048'576;  // 2 to the 20th
+    const auto from = reinterpret_cast<std::uint64_t>(world);
+    std::uint64_t list = 0;
+    std::int64_t count = 0;
+    if (readMemory(from + places.list, &list, sizeof list) != sizeof list ||
+        readMemory(from + places.count, &count, sizeof count) != sizeof count || list == 0 || count <= 0 ||
+        count > kMostEntries) {
+        return std::nullopt;
+    }
+    return MemoryRange{.from = list, .bytes = static_cast<std::size_t>(count) * gamedata::kDrawEntryBytes};
+}
+
 std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::optional<Pose> &last) {
     const bool checked = std::exchange(checked_, false);
     std::optional<Pose> best;
@@ -82,12 +97,17 @@ std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::option
     return best;
 }
 
-void FigureMemory::learn(const Pose &figure) {
+void FigureMemory::learn(const Pose &figure, const std::optional<MemoryRange> &drawList) {
     if (std::exchange(reading_, false)) {
         log::info("stereo: the {} is asked from the game's renderer", nameOf(role_));
     }
     keepRight(figure);
     countRight(figure);
+    // The game's list of what it draws holds the figure (docs/game-memory.md): a few hundred kilobytes, where all the
+    // memory is gigabytes, searched 4 MB a frame for seconds after a map loads or in a new kind of machine.
+    if (places_.empty() && drawList) {
+        searchPart(drawList->from, std::min(drawList->bytes, kPartBytes), figure);
+    }
     if (places_.empty()) {
         search(figure);
     }

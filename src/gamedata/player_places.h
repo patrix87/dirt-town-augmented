@@ -50,6 +50,22 @@ struct ViewRecord {
     static constexpr std::int32_t kCabKind = 1;     // int32 at the record's start
 };
 
+// The game's list of what it draws, in the world: a pointer to its first entry and their count, each kDrawEntryBytes,
+// rebuilt each frame. The player's figure is one of them: its axes, as three times four floats, at the entry's start,
+// its place, as three doubles, at kDrawPlaceAt (docs/game-memory.md, "The draw list").
+struct DrawListPlaces {
+    std::size_t list = 0;   // a pointer to the first entry
+    std::size_t count = 0;  // int64: how many there are
+};
+
+constexpr std::size_t kDrawEntryBytes = 0x120;
+constexpr std::size_t kDrawPlaceAt = 0x40;
+
+// Found in the game's F8 dump, which loads both and works out the list's size: `mov rdx, [r15 + count]; mov rax, [r15 +
+// list]; lea rdx, [rdx + rdx * 8]; shl rdx, 5`, nine times 32 bytes an entry (build 27535554: list 0x16cb0, count
+// 0x16cb8, at 0x116907b). Nothing when that code is not found once.
+std::optional<DrawListPlaces> findDrawList(const Program &program);
+
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.
 std::string_view machineClass(std::string_view name);
