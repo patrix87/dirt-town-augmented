@@ -29,6 +29,9 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   off until you tick it in the launcher ("On foot, tools aim where you look"); the game's own crosshair, on the panel
   of the HUD, does not show that spot: a small dot does, seen by your dominant eye only. Tell us how it
   works for you.
+- On foot in first person, you can also **walk where you look**: forward is where your head points, not where the
+  game's camera does, as in most VR games. The mouse and the stick still turn you, and looking up or down changes
+  nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
 - **F4** switches the smoothing of edges on and off, to compare (the launcher's "Smooth edges" option is where it
   starts).
@@ -62,8 +65,8 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 The launcher has every setting on one page:
 
 - **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; tools on
-  foot that aim where you look (an experiment, off by default); horizon lock; the mouse and the gamepad looking around
-  in the cab; the driver hidden in the cab; the driver's seat bouncing.
+  foot that aim where you look, and walking where you look (two experiments, off by default); horizon lock; the mouse
+  and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
 - **Keys:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want, with
   Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one and
   press another (the game does not see the second while the first is held); Backspace takes them away. Actions have no

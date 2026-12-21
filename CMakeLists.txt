@@ -68,6 +68,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/settings.h"
     "${SRC}/common/text_file.h"
     "${SRC}/common/texts.h"
+    "${SRC}/common/walk_way.h"
     "${SRC}/common/utf8.h")
 target_include_directories(dtvr_common INTERFACE "${SRC}")
 
@@ -282,6 +283,8 @@ if(WIN32)
         "${SRC}/gamedata/driver_seat.h"
         "${SRC}/gamedata/aim_hook.h"
         "${SRC}/gamedata/aim_hook.cpp"
+        "${SRC}/gamedata/walk_hook.h"
+        "${SRC}/gamedata/walk_hook.cpp"
         "${SRC}/stereo/eye_mover.h"
         "${SRC}/stereo/eye_mover.cpp"
         "${SRC}/stereo/figure_memory.h"

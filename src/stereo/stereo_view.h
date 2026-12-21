@@ -204,6 +204,8 @@ class StereoView {
     void reportNoWalker(double now);
     void aimTools(const RenderCall &call, const GameCamera &steady, const xr::EyeViews &views);
     void reportAim(const GameCamera &game, double now);
+    void steerWalk(const RenderCall &call, const GameCamera &steady, const xr::EyeViews &views);
+    void reportWalk(double now);
 
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
@@ -337,8 +339,11 @@ class StereoView {
     bool refreshNoted_ = false;          // the headset's refresh rate is in the settings
     bool asked_ = false;                 // the headset, for its views
     bool aims_ = false;                  // the game's aim on foot is hooked, for the player's sight
+    bool walks_ = false;                 // the game's reading of the walk's controls is hooked, for the head's turn
     double aimLogAt_ = 0.0;              // seconds; the next lines on the aim, with the debug setting
     std::size_t aimFrames_ = 0;          // with the player's sight as the aim, since those lines
+    double walkLogAt_ = 0.0;             // seconds; the next line on the walk, with the debug setting
+    std::size_t walkFrames_ = 0;         // with the walk following the head, since that line
     std::optional<bool> firstEyeDrawn_;  // into the mod's texture, the last time; for the log
 };
 

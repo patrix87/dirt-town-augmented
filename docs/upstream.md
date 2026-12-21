@@ -57,6 +57,8 @@ Read what is new, note what matters to us below, and update this table.
 ## On foot
 
 - With the camera hook, the game's direction follows only the mouse and stick: walking and tools no longer follow the head.
+  Ours (sprint 14, `walk_where_you_look`): the game's camera is left alone, and the two walk controls are turned by
+  the head's turn as the game reads them (`docs/game-memory.md`, "The walk on foot").
 - **Aiming** (read on 2026-12-20, for `aim_from_eye`). Neither mod makes the tools aim where the player looks.
   - dirttown-vr-mod does nothing for it: its `aim` is the VR controller's pointer on the menu panel
     (`vr/xr_input.hpp`). It knows the tool in hand (the world's `equippedTool`) and changes it with the controller

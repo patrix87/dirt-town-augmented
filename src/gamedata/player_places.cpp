@@ -72,6 +72,20 @@ constexpr std::array<int, 86> kAimSetter{
 constexpr std::size_t kAimOriginAt = 69;
 constexpr std::size_t kAimFlagAt = 82;
 
+// Where the play screen reads the two walk controls and takes its camera's yaw for them (build 27535554, 0x97ac25):
+// mov edx, ahead; mov rcx, rdi; call reader; mov r9, rbp; mov r8d, r12d; mov edx, right; mov rcx, rdi;
+// vmovups xmm8, xmm0; call reader; vmovups xmm6, xmm0; lea r8, [rsp + ..]; vmovss xmm0, [r14 + yaw];
+// lea rdx, [rsp + ..]; call (sine and cosine).
+constexpr std::array<int, 66> kWalkRead{
+    0xBA, kAny, 0x00, 0x00, 0x00, 0x48, 0x89, 0xF9, 0xE8, kAny, kAny, kAny, kAny, 0x49, 0x89, 0xE9, 0x45,
+    0x89, 0xE0, 0xBA, kAny, 0x00, 0x00, 0x00, 0x48, 0x89, 0xF9, 0xC5, 0x78, 0x10, 0xC0, 0xE8, kAny, kAny,
+    kAny, kAny, 0xC5, 0xF8, 0x10, 0xF0, 0x4C, 0x8D, 0x84, 0x24, kAny, kAny, kAny, kAny, 0xC4, 0xC1, 0x7A,
+    0x10, 0x86, kAny, kAny, kAny, kAny, 0x48, 0x8D, 0x94, 0x24, kAny, kAny, kAny, kAny, 0xE8};
+constexpr std::size_t kWalkAheadAt = 1;
+constexpr std::size_t kWalkAheadCallAt = 9;  // the call's distance, from the 4 bytes' end
+constexpr std::size_t kWalkRightAt = 20;
+constexpr std::size_t kWalkRightCallAt = 32;  // the same
+
 bool matches(std::span<const std::byte> bytes, std::size_t place, std::span<const int> pattern) {
     if (place + pattern.size() > bytes.size()) {
         return false;
@@ -335,6 +349,38 @@ std::optional<std::size_t> findAimSetter(const Program &program) {
                       found = static_cast<std::size_t>(code.data() - program.bytes.data()) + place;
                       ++count;
                   }
+                  return true;
+              });
+    return count == 1 ? found : std::nullopt;
+}
+
+std::optional<WalkControls> findWalkControls(const Program &program) {
+    std::optional<WalkControls> found;
+    int count = 0;
+    eachPlace(program, std::byte{kWalkRead[0]}, kWalkRead.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (!matches(code, place, kWalkRead)) {
+                      return true;
+                  }
+                  ++count;
+                  // A call's distance is from its end, and counts both ways: the 32 bits wrap.
+                  const auto called = [&](std::size_t distanceAt) {
+                      const std::size_t start = static_cast<std::size_t>(code.data() - program.bytes.data());
+                      const auto end = static_cast<std::uint32_t>(start + place + distanceAt + sizeof(std::uint32_t));
+                      const std::uint32_t target = end + number(code, place + distanceAt);
+                      return std::size_t{target};
+                  };
+                  const std::size_t reader = called(kWalkAheadCallAt);
+                  const auto ahead = std::to_integer<std::uint8_t>(code[place + kWalkAheadAt]);
+                  const auto right = std::to_integer<std::uint8_t>(code[place + kWalkRightAt]);
+                  const bool inCode = std::ranges::any_of(program.sections, [&](const Section &section) {
+                      return section.code && reader >= section.begin && reader < section.begin + section.size;
+                  });
+                  // One function reads both, and they are two controls: 0 is none to the game.
+                  const bool sound =
+                      inCode && reader == called(kWalkRightCallAt) && ahead != right && ahead != 0 && right != 0;
+                  found = sound ? std::optional(WalkControls{.reader = reader, .ahead = ahead, .right = right})
+                                : std::nullopt;
                   return true;
               });
     return count == 1 ? found : std::nullopt;

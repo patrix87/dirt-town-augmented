@@ -50,6 +50,9 @@ struct Settings {
     // In first person on foot the game's tools aim where the player looks, from the dominant eye, instead of from the
     // game's camera behind the walker. Off until it is tested in a headset.
     bool aimFromEye = false;
+    // In first person on foot the walker walks where the player's head looks, seen from above, instead of where the
+    // game's camera does; the mouse and the stick still turn both. Off until it is tested in a headset.
+    bool walkWhereYouLook = false;
     // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
     // monitor shows it black.
     bool lensMask = true;
@@ -95,6 +98,7 @@ constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kDominantEye = "dominant_eye";
 constexpr std::string_view kAimFromEye = "aim_from_eye";
+constexpr std::string_view kWalkWhereYouLook = "walk_where_you_look";
 constexpr std::string_view kRight = "right";
 constexpr std::string_view kLeft = "left";
 constexpr std::string_view kLanguage = "language";
@@ -184,6 +188,8 @@ inline bool readOnFoot(std::string_view name, std::string_view value, Settings &
         readSwitch(value, settings.lookUpOnFoot);
     } else if (name == kAimFromEye) {
         readSwitch(value, settings.aimFromEye);
+    } else if (name == kWalkWhereYouLook) {
+        readSwitch(value, settings.walkWhereYouLook);
     } else {
         return false;
     }
@@ -264,6 +270,7 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            line(settings_text::kAimFromEye, settings.aimFromEye) +
+           line(settings_text::kWalkWhereYouLook, settings.walkWhereYouLook) +
            text(settings_text::kLanguage,
                 settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
            settings_text::modKeysText(settings.keys) + settings.eyes.text();

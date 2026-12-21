@@ -1,6 +1,7 @@
 // walk_view.h - first person on foot, which the game does not have: the view from the walker's eyes.
 // It looks where the game's camera does, to the side; up and down is for the player's own head, and as an option also
-// for the mouse and the stick. The walk goes that way too, as the game steers it by its camera.
+// for the mouse and the stick. The walk goes that way too, as the game steers it by its camera, or where the head
+// looks, as an option (src/gamedata/walk_hook.h).
 #pragma once
 #include <optional>
 #include "common/geometry.h"

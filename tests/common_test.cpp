@@ -119,6 +119,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.language = "pt-BR";
     changed.lensMask = false;
     changed.aimFromEye = true;
+    changed.walkWhereYouLook = true;
     constexpr int kHz = 144;
     changed.headsetHz = kHz;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
@@ -127,11 +128,12 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(!read.lensMask && read.headsetHz == kHz && read.aimFromEye);
-    CHECK(!dtvr::parseSettings("").aimFromEye);                             // off until the player asks for it
-    CHECK(dtvr::parseSettings("headset_hz = fast").headsetHz == 0);         // not a number: none known
-    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());  // "auto"
-    CHECK(dtvr::parseSettings("language = ../../x").language.empty());      // not a language's code
-    CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);     // not a value: the default
+    CHECK(!dtvr::parseSettings("").aimFromEye);                                 // off until the player asks for it
+    CHECK(read.walkWhereYouLook && !dtvr::parseSettings("").walkWhereYouLook);  // the same
+    CHECK(dtvr::parseSettings("headset_hz = fast").headsetHz == 0);             // not a number: none known
+    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());      // "auto"
+    CHECK(dtvr::parseSettings("language = ../../x").language.empty());          // not a language's code
+    CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);         // not a value: the default
     // An unknown name keeps the key it had; a file of an older version has none and keeps the defaults.
     CHECK(dtvr::parseSettings("key_horizon = Escape").keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);
     CHECK(dtvr::parseSettings("").keys.of(dtvr::KeyAction::firstPerson).key == dtvr::key::kF7);

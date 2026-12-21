@@ -95,14 +95,15 @@ player's language; not tested in a headset yet), [x] 90 Hz suggested in the laun
 in the README, [x] smoothing edges (SMAA in each eye, a launcher option under More, off by default; not tested in a
 headset yet: what to check is in Quality, item 1), [x] aiming in first person on foot along the player's line of
 sight, from the dominant eye, as a setting that is off (`aim_from_eye`; from the game's code only, not tested in a
-headset yet: `tools/aim_session.py` is the product owner's session for it), [ ] headset test.
+headset yet: `tools/aim_session.py` is the product owner's session for it), [x] walking where you look, as a setting
+that is off (`walk_where_you_look`; from the game's code only, not tested in a headset yet), [ ] headset test.
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
 aim where the player looks, but the game's crosshair stays on the interface's panel, so a dot of the mod's shows the
 aim to the dominant eye; on foot the view tilted down with the back to a hill, as the game's camera does by itself:
-the mouse and stick's tilt now counts only while the player tilts. Asked for in this sprint: walking where the player
-looks (a Fable agent is on it). Wished for: DLSS and DLAA, with SMAA as the first step (Quality, item 1).
+the mouse and stick's tilt now counts only while the player tilts. Asked for in this sprint, and built as a setting
+that is off: walking where the player looks. Wished for: DLSS and DLAA, with SMAA as the first step (Quality, item 1).
 
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
@@ -118,7 +119,13 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
    `py -3.12 tools/aim_session.py` and its six spoken steps (spray can ahead, far left and right with the head only,
    head leaned, at the feet, two grade sticks). Note where the paint and sticks land, and send `aim_session.txt`.
    Third person and the cabs as before; with the option off, as in v0.3.0.
-5. **As before:** the cab view in two machines, first person after getting out, the black lens corners, the monitor
+5. **Walking where you look:** "walk where you look" on and `debug = on`, first person (F7), on open ground, the
+   mouse and the stick untouched: push forward looking straight ahead, then with the head turned left, then right
+   (the walker should go where the head points each time, and the view should not turn by itself); look over a
+   shoulder and push forward; push right while looking left; turn with the mouse while walking (one turn, not two);
+   walk while looking at the feet. Then a ladder or stairs, the dirt bike, third person (F7) and a cab: as before.
+   The log's `walk:` lines say what the game read. With the option off, as in v0.3.0.
+6. **As before:** the cab view in two machines, first person after getting out, the black lens corners, the monitor
    in the window's shape.
 
 ## Product Backlog
@@ -196,7 +203,13 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    nothing; dirttown-vr-mod does nothing for aiming. The mod gives the function that sets the ray the player's line of
    sight: from the dominant eye, straight ahead of the head. To decide after the headset test: on by default; a mark
    in the headset for the spot aimed at, as nothing shows it now (the game's crosshair is on the HUD's panel, and
-   DirtTownVR draws a ring where the ray meets the scene); whether the walk should follow the head too.
+   DirtTownVR draws a ring where the ray meets the scene).
+   **Walking where the player looks** (product owner, 2026-12-21: "do it this sprint"): built in sprint 14, off by
+   default (`walk_where_you_look`), not tested in a headset yet. Found in the game's code (`docs/game-memory.md`, "The
+   walk on foot"): the play screen reads the two walk controls and turns them into a direction with its camera's
+   yaw; the mod turns the two controls by the head's turn from that camera as the game reads them, so forward is
+   where the head looks and the game's camera and the mouse are left alone. To decide after the headset test: on by
+   default.
 4. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still

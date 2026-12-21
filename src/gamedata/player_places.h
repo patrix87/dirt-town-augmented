@@ -94,6 +94,22 @@ std::optional<FigurePlaces> findFigures(const Program &program);
 // docs/game-memory.md, "The aim on foot"). Nothing when that code is not found once.
 std::optional<std::size_t> findAimSetter(const Program &program);
 
+// How the game reads what the player pushes to walk. Its play screen, in each frame the player is on foot, asks one
+// function for two controls, `float f(bindings *, uint8 control, uint8 layer, more *)`: how far ahead and how far to
+// the right, 1 for all the way; then it takes the sine and cosine of its camera's yaw and makes the walk's direction
+// in the world of them: ahead times (sin, -cos) plus right times (cos, sin), in x and z. That direction goes into the
+// tick's inputs, which steer the walker (build 27535554: the reader at 0x10b90, called at 0x97ac2d and 0x97ac44 with
+// controls 0x10 and 0x11, the yaw at world + 0x35ce0; docs/game-memory.md, "The walk on foot").
+struct WalkControls {
+    std::size_t reader = 0;  // the function, as bytes from the program's start
+    std::uint8_t ahead = 0;  // the control's number
+    std::uint8_t right = 0;
+};
+
+// Found by the play screen's code that reads the two and loads the yaw. Nothing when that code is not found once, the
+// two calls go to different functions or outside the code, or the two controls are one.
+std::optional<WalkControls> findWalkControls(const Program &program);
+
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.
 std::string_view machineClass(std::string_view name);

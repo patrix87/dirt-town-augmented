@@ -14,7 +14,9 @@
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 #include "common/aim_ray.h"
+#include "common/walk_way.h"
 #include "gamedata/aim_hook.h"
+#include "gamedata/walk_hook.h"
 #include "gamedata/reader_hook.h"
 #include "mod/mod_texts.h"
 #include "mod/module_paths.h"
@@ -84,6 +86,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     message_.start(device, sdl);
     aimMark_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
+    walks_ = settings_.walkWhereYouLook && gamedata::hookWalk();
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     return true;
 }
@@ -610,6 +613,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const bool lastDrawn = drawEye(original, steady, views->at(last), last);
     timed(FrameTimes::Part::drawing, before);
     aimTools(call, camera, *views);
+    steerWalk(call, camera, *views);
     reportHidden(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     followRenderers(call.renderer);
     shownEye_ = lastDrawn ? std::optional(views->at(last)) : std::nullopt;
@@ -677,6 +681,48 @@ void StereoView::reportAim(const GameCamera &game, double now) {
               notes.sight.origin.x, notes.sight.origin.y, notes.sight.origin.z,
               headingOf(notes.sight.direction).value_or(0.0) * kDegrees, pitch(notes.sight.direction),
               std::sqrt(dot(apart, apart)), std::acos(std::clamp(along, -1.0, 1.0)) * kDegrees);
+}
+
+// The walker's way until the next frame: in first person on foot, forward is where the player's head looks, seen from
+// above, as far from the game's camera of this frame as the head is turned; the game's camera's otherwise, and while
+// the head looks straight up or down. steady: the camera the eyes were placed from.
+void StereoView::steerWalk(const RenderCall &call, const GameCamera &steady, const xr::EyeViews &views) {
+    if (!walks_) {
+        return;
+    }
+    std::optional<double> turn;
+    if (walkView_.walker() && origin_) {
+        const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
+        const AimRay sight = sightRay(eyeCamera(steady, *origin_, views.at(0), aspect),
+                                      eyeCamera(steady, *origin_, views.at(1), aspect));
+        turn = headTurn(sight.direction, call.camera->yaw);
+    }
+    if (!turn) {
+        gamedata::walkAsGame();
+        return;
+    }
+    gamedata::walkTurned(*turn);
+    if (settings_.debug) {
+        reportWalk(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
+    }
+}
+
+// With the debug setting, every two seconds while the walk follows the head: what the game read and what it was
+// given, to check the reading of the game's code (docs/game-memory.md, "The walk on foot").
+void StereoView::reportWalk(double now) {
+    constexpr double kEvery = 2.0;  // seconds
+    constexpr double kDegrees = 180.0 / std::numbers::pi;
+    walkFrames_++;
+    if (now < walkLogAt_) {
+        return;
+    }
+    walkLogAt_ = now + kEvery;
+    const gamedata::WalkNotes notes = gamedata::takeWalkNotes();
+    log::info("walk: {} readings of the walk's controls in {} frames, {} turned to the head, on {} thread; the last "
+              "push {:.2f} ahead and {:.2f} right, given as {:.2f} and {:.2f}, the head {:.1f} degrees to the right",
+              notes.reads, walkFrames_, notes.turned, notes.otherThread ? "another" : "the render", notes.pushed.ahead,
+              notes.pushed.right, notes.given.ahead, notes.given.right, notes.turn * kDegrees);
+    walkFrames_ = 0;
 }
 
 // Only a copy of the whole of the picture the eyes were drawn in, as the game makes into its window: its own copies of

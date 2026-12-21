@@ -161,6 +161,67 @@ for the product owner's eyes only, that no tool reads the camera by another way.
 `camera.elevation_deg` (+0x664), `camera.look_up_deg` (+0x668), `camera.look_up_pivot` (+0x66c), `camera.spray_lift`
 (+0x670) and `camera.tool_side` (+0x674). A lead for a camera locked to the character (Quality of life), not used.
 
+### The walk on foot
+
+`findWalkControls` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/walk_hook.cpp` hooks it, for the
+setting `walk_where_you_look`. Read in the exe of build 27535554 on 2026-12-21, code only: not seen at work in the
+game yet.
+
+**The play screen makes the walk's direction, from its camera's yaw.** Where the player is on foot (a branch of the
+play screen, `0x969d30`, taken at `0x9723d0`), it reads two controls with one function, `0x10b90`: `float f(bindings
+*rcx, uint8 control (dl), uint8 layer (r8b), more *r9)`, which adds up what three kinds of device give for a control
+(three calls of `0x106b0`), 1 for all the way. Control 0x10 at `0x97ac2d` is how far ahead, control 0x11 at `0x97ac44`
+how far to the right. Then, at `0x97ac55`, it takes the sine and the cosine (`0x19cf900`) of the float at world
++0x35ce0, the yaw of the game's camera kept in the world (the one "The aim on foot" starts from), and makes four
+floats of which it keeps two:
+
+```text
+x = ahead * sin(yaw) + right * cos(yaw)
+z = right * sin(yaw) - ahead * cos(yaw)
+```
+
+So ahead is (sin, -cos), along -z at a yaw of 0 and to +x a quarter turn to the right, as the camera looks, and right
+is (cos, sin). The two floats (`[rsp + 0x5f0]` and `[rsp + 0x5d0]`) go into the record of the tick's inputs (0xe3
+bytes, stored at `0x977acb` into the list at world +0x15958; x and z at +0xd8 and +0xdc of it), which steers the
+walker when the world steps. The walker's own facing (walker +0x1190) and its camera's yaw and pitch (walker +0x1210,
++0x1214) are not read for it: the walker's step (`0x54c370`, the function at +0x18 of its class table `0x1f3f450`)
+turns the facing itself, and reads neither +0x1210 nor +0x1214.
+
+One exception: when the player's walker record (`0xd14420`, 0x7260 bytes a walker) has 1 or 4 in the int32 at
++0x18c4, the direction is made by `0x6566b0` instead, along the level direction kept at +0x18d0 and +0x18d8 of that
+record, turned to the camera's side of it: ahead goes along that line, right across it. What those two states are is
+not known (the record's writers are in `0x5f9da0` and `0x5faa50`).
+
+**The lever.** No function takes the yaw for the walk: the sine and cosine are taken in the middle of the play
+screen, by a function everything uses. Writing the camera's yaw at world +0x35ce0 would turn the game's camera, the
+aim and the view with it. But the two controls are read by a function, and the direction is linear in them: a pair
+turned by an angle gives exactly the direction the game would make with its camera's yaw plus that angle. So the hook
+is on `0x10b90`: for the two walk controls, in first person on foot, it reads both and gives the pair turned by the
+head's turn from the game's camera (`src/common/walk_way.h`). Only the play screen reads these two controls with it
+(12 calls of it in the code, 6 in the play screen, 6 in `0x7bd50` with other controls). In the exception above the
+game gets the turned pair too, and walks along its line by it.
+
+The code is found once, by the two readings and the load of the yaw, the control numbers, the distances and the
+places left out; the function is where both calls go:
+
+```text
+BA [ahead] 00 00 00 48 89 F9 E8 ?? ?? ?? ?? 49 89 E9 45 89 E0 BA [right] 00 00 00 48 89 F9 C5 78 10 C0
+E8 ?? ?? ?? ?? C5 F8 10 F0 4C 8D 84 24 ?? ?? ?? ?? C4 C1 7A 10 86 [yaw] 48 8D 94 24 ?? ?? ?? ?? E8
+```
+
+`mov edx, ahead; mov rcx, rdi; call reader; mov r9, rbp; mov r8d, r12d; mov edx, right; mov rcx, rdi; vmovups xmm8,
+xmm0; call reader; vmovups xmm6, xmm0; lea r8, [rsp + ..]; vmovss xmm0, [r14 + yaw]; lea rdx, [rsp + ..]; call`.
+`tests/walk_way_test.cpp` holds the real bytes.
+
+To find it again after an update: `refs` of the camera's yaw in the world (the play screen reads it in eight places;
+the one after two calls of the same small function is this), or `refs 0x10b90`'s like: the function is 152 bytes that
+call one function three times with `r8d` 0, 1 and 2 and add the results.
+
+What is sure: the code above. What is not, and what the log's `walk:` line with `debug = on` tells: that the play
+screen reads the two controls once in every frame on foot, and on which thread; that reading a control twice in a
+frame changes nothing (the reader's own writes seen are into its caller's buffers; the functions below it were not
+all read); and, for the product owner's feet only, that left is left.
+
 ## Leads
 
 Not read yet. Each one would replace a guess the mod makes now; in order of value.
