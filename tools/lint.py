@@ -139,7 +139,8 @@ def run_python():
     ok = True
     for name, command in (
         ("ruff", ["ruff", "check", "--output-format", "concise", "--quiet"]),
-        ("pyright", ["pyright"]),
+        # The packages the lint itself runs with, not those of whichever Python is first on the PATH.
+        ("pyright", ["pyright", "--pythonpath", sys.executable]),
         ("unittest", ["unittest", "discover", "--start-directory", "tools", "--pattern", "test_*.py", "--quiet"]),
     ):
         result = subprocess.run([sys.executable, "-m", *command], cwd=ROOT, capture_output=True, text=True)
@@ -198,7 +199,8 @@ def configure_lint_build():
     at configure time, so a new file would otherwise never be linted here (CI configures from scratch and would)."""
     database = LINT_BUILD / "compile_commands.json"
     sources = {p.resolve() for p in cpp_files() if p.suffix == ".cpp"}
-    if database.exists():
+    generated = [LINT_BUILD / "generated" / name for name in ("dtvr_version.h", "dtvr_english.h")]  # by CMake
+    if database.exists() and all(p.exists() for p in generated):
         compiled = {pathlib.Path(e["file"]).resolve() for e in json.loads(database.read_text(encoding="utf-8"))}
         if sources <= compiled:
             return database

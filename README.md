@@ -16,7 +16,7 @@ If something does not work, press **Save a report** in the launcher. It writes `
 launcher, with the mod's log, your versions of Windows and the game, your graphics card and your VR software. Your user
 folder's name is left out. Read it, then add it to your bug report.
 
-In the headset:
+In the headset (the keys are those the mod starts with; the launcher's Keys change them):
 
 - **F5** recenters the view.
 - **F7** switches between first and third person on foot. In first person, getting into a machine takes you to its cab
@@ -31,22 +31,47 @@ In the headset:
   front of you when you have turned away from it.
 - The picture has the resolution your VR software asks for. If the game does not run smoothly, lower the resolution in
   the launcher: at 70 % the graphics card draws 70 % of the pixels. It works with every headset.
+- The corners of the picture that the lenses of your headset never show are left out, where your VR software tells
+  them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
+  you can switch it off in the launcher, under More.
+- The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
   the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each kind of machine
   keeps its own place. In third person they do nothing.
 - The view does not follow the bucket: the launcher switches off the game's options for it ("Cab follows the bucket"
   and "Chase follows the bucket") each time it starts the game.
 
-The launcher has the settings: first person, the level horizon, whether the mouse and the gamepad turn the view in a
-cab, whether the driver's seat bounces, whether the driver is hidden in the cab, and the resolution. To update, unzip
-the new version over the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game
-runs without the mod. To report a problem, set `debug = on` in `DirtTownVR.ini`: the log, `DirtTownVR.log` beside the
-mod, then also tells where each frame's time goes and what the mod's searches saw.
+The launcher has every setting on one page:
+
+- **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; horizon
+  lock; the mouse and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
+- **Keys:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want, with
+  Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one and
+  press another (the game does not see the second while the first is held); Backspace takes them away. Actions have no
+  buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset keybinds**
+  puts them all back.
+- **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether the
+  launcher stays open while you play, and comes back when the game closes; a detailed log for problem reports; the
+  language, Windows' own by default.
+
+When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
+The mod, its settings and its log are in the `mod` folder beside the launcher. To update, unzip the new version over
+the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game runs without the mod.
+To report a problem, tick the detailed log, play until it happens, then press **Save a report**: the log,
+`DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the mod's searches saw, and
+`DirtTownVR-frames.csv` beside it has the times of every frame.
+
+The launcher is in English, French and German: it follows Windows' language, or the one chosen under **Language**.
+To translate it, copy `mod/lang/en.txt` to a file named after your language, such as `mod/lang/it.txt`, and change the
+words after each `=`; keep words in braces, such as `{key}`, which the launcher fills in. It shows up in the launcher's
+list of languages at once. Send it to us to have it in the next version.
 
 ## Known issues
 
 - Shadows flicker at some camera angles. The game does it without the mod too, so the mod cannot fix it.
 - Trees far away shimmer: the game smooths no edges, which shows more in a headset.
+- With the sun to your left or right, shadows right around you can turn lighter or disappear: the game places its
+  detailed shadows ahead of where you look, and the headset's wide view pushes them too far ahead. It will stay so.
 
 ## Acknowledgements
 

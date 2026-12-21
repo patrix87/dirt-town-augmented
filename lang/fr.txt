@@ -1,0 +1,71 @@
+# Le texte du lanceur en français, traduit de en.txt. Les mots entre accolades, comme {key}, sont remplis par le
+# lanceur : gardez-les. Une ligne absente s'affiche en anglais. Les lignes commençant par # sont des notes.
+# Ponctuation : une espace insécable avant le deux-points, aucune avant ? ou ; (usage de l'OQLF).
+
+language_name = Français
+
+# The title
+version = Version {version}
+update_available = Mise à jour disponible : v{version}
+
+# The checklist
+ready_to_play = Prêt à jouer en RV avec {runtime}
+game_installed = Dirt Town est installé
+game_missing = Dirt Town est introuvable : installez-le depuis Steam
+steam_running = Steam est ouvert
+steam_not_running = Steam n'est pas ouvert : lancez-le et connectez-vous
+mod_ready = Le mod est prêt
+mod_files_missing = Des fichiers manquent : décompressez de nouveau tout le mod
+vr_runtime = La RV passe par {runtime}
+vr_missing = Aucun logiciel de RV n'est configuré : dans ses paramètres, faites de SteamVR, ou du logiciel de votre casque, le runtime OpenXR
+
+# View
+heading_view = Vue
+first_person_view = Vue à la première personne ({key})
+look_up_on_foot = Permettre le mouvement vertical de la caméra à pied
+horizon_lock = Horizon fixe ({key})
+mouse_look = Regarder autour dans la cabine avec la souris et la manette
+hide_driver = Cacher le conducteur dans la cabine
+seat_bounces = Activer le débattement du siège du conducteur
+
+# More
+heading_more = Plus
+resolution = Résolution
+dominant_eye = Œil dominant :
+left_eye = Gauche
+right_eye = Droit
+lens_mask = Ne pas dessiner ce que les lentilles cachent (plus rapide)
+keep_open = Garder le lanceur ouvert
+detailed_log = Journal détaillé pour signaler un problème
+language = Langue
+same_as_windows = Comme le système d'exploitation
+
+# Keys
+heading_keys = Touches
+key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)
+key_horizon = Horizon fixe (activer ou désactiver)
+key_first_person = Première personne (activer ou désactiver)
+key_eyes_ahead = Décaler la tête vers l'avant
+key_eyes_back = Décaler la tête vers l'arrière
+key_eyes_left = Décaler la tête à gauche
+key_eyes_right = Décaler la tête à droite
+key_eyes_up = Décaler la tête vers le haut
+key_eyes_down = Décaler la tête vers le bas
+keyboard = Clavier
+gamepad = Manette
+press_a_key = Appuyez sur une touche...
+press_buttons = Appuyez...
+pad_hint = Appuyez sur un bouton, ou maintenez-en un et appuyez sur un autre; le jeu ne voit pas le second. Retour arrière efface, Échap garde le choix précédent.
+key_game_uses = {key} : le jeu ou Steam l'utilise aussi
+key_used_twice = {key} : aussi {action}
+reset_keybinds = Réinitialiser les touches
+
+# Buttons
+start_game = Lancer Dirt Town VR
+game_running = Dirt Town est ouvert
+save_report = Un problème? Enregistrer un rapport
+
+# Problems: {why} and {file} are Windows' own words and a file's place
+game_did_not_start = Dirt Town n'a pas démarré : {why}
+could_not_write = Impossible d'écrire {file}
+report_saved = Rapport enregistré : {file}

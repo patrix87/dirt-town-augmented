@@ -11,6 +11,7 @@
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
+#include "stereo/image_redirect.h"
 #include "stereo/stereo_view.h"
 #include "ui/interface_hooks.h"
 #include "ui/interface_mirror.h"
@@ -91,8 +92,9 @@ Sint16 SDLCALL getGamepadAxis(SDL_Gamepad *gamepad, SDL_GamepadAxis axis) {
 }
 
 bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
-    const bool down = state().sdl.SDL_GetGamepadButton(gamepad, button);
+    bool down = state().sdl.SDL_GetGamepadButton(gamepad, button);
     if (stereo::StereoView *view = activeView(); view != nullptr) {
+        down = !view->hidesButton(gamepad, button) && down;  // asked for every button: it notes the gamepad too
         if (button == SDL_GAMEPAD_BUTTON_DPAD_LEFT || button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
             view->lookInput().sideButton(down);
         } else if (button == SDL_GAMEPAD_BUTTON_DPAD_UP || button == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
@@ -215,7 +217,36 @@ SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const
     if (stereo::StereoView *view = activeView(); view != nullptr) {
         view->passStarted(targets, count, depth);
     }
-    return state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
+    SDL_GPURenderPass *pass = state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
+    if (stereo::StereoView *view = activeView(); view != nullptr) {
+        view->passBegun(pass, targets, count, depth);
+    }
+    return pass;
+}
+
+void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
+    stereo::StereoView *view = info != nullptr ? activeView() : nullptr;
+    if (view == nullptr) {
+        state().sdl.SDL_BlitGPUTexture(commands, info);
+        return;
+    }
+    SDL_GPUBlitInfo shown = *info;
+    view->windowBlit(shown);
+    state().sdl.SDL_BlitGPUTexture(commands, &shown);
+}
+
+// Any thread: the game may prepare its pipelines while it loads.
+SDL_GPUGraphicsPipeline *SDLCALL createPipeline(SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo *info) {
+    if (info != nullptr) {
+        state().view.pipelineCreated(*info);
+    }
+    return state().sdl.SDL_CreateGPUGraphicsPipeline(device, info);
+}
+
+// On any thread: the view must not take a new texture at the same address for the one it knew.
+void SDLCALL releaseTexture(SDL_GPUDevice *device, SDL_GPUTexture *texture) {
+    state().view.textureReleased(texture);
+    state().sdl.SDL_ReleaseGPUTexture(device, texture);
 }
 
 // Whether to leave out what the game draws now: it is only asked where the seat is, or it draws the driver.
@@ -292,6 +323,8 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     hooks.sdlVersion = sdlVersion;
     hooks.realSdl = game;
     ui::installInterfaceHooks(game, hooks.interfaceMirror);
+    // Below the hooks of this file, which so see the textures the game names.
+    stereo::installImageRedirect(game);
     hooks.sdl = game;
     game.SDL_PollEvent = &pollEvent;
     game.SDL_GetGamepadAxis = &getGamepadAxis;
@@ -306,6 +339,9 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_SubmitGPUCommandBuffer = &submit;
     game.SDL_SubmitGPUCommandBufferAndAcquireFence = &submitWithFence;
     game.SDL_BeginGPURenderPass = &beginRenderPass;
+    game.SDL_BlitGPUTexture = &blit;
+    game.SDL_ReleaseGPUTexture = &releaseTexture;
+    game.SDL_CreateGPUGraphicsPipeline = &createPipeline;
     game.SDL_DrawGPUPrimitives = &draw;
     game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
     game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;

@@ -1,17 +1,23 @@
 // launcher_test.cpp - the launcher's logic: Steam's file format, finding the game, planning its start.
 #include "test.h"
 #include <algorithm>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
+#include "common/mod_input.h"
 #include "common/text_file.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
 #include "launcher/key_values.h"
+#include "launcher/language_files.h"
+#include "launcher/pad_capture.h"
 #include "launcher/launcher_status.h"
+#include "launcher/release_check.h"
 #include "launcher/report.h"
 #include "launcher/steam_library.h"
 #include "launcher/vr_runtime.h"
@@ -119,6 +125,9 @@ TEST(game_start_names_the_mod_and_the_steam_app) {
 TEST(launcher_starts_only_when_everything_is_ready) {
     const dtvr::launcher::LauncherStatus ready = readyStatus();
     CHECK(dtvr::launcher::canStart(ready));
+    const dtvr::Texts english = dtvr::launcher::englishTexts();
+    CHECK(dtvr::launcher::readyText(ready, english) ==
+          english.of(dtvr::Text::readyToPlay, {{.name = "runtime", .value = "SteamVR"}}));
     auto noGame = ready;
     noGame.game.reset();
     auto noSteam = ready;
@@ -129,9 +138,77 @@ TEST(launcher_starts_only_when_everything_is_ready) {
     noRuntime.vrRuntime.reset();
     for (const auto &status : {noGame, noSteam, noMod, noRuntime}) {
         CHECK(!dtvr::launcher::canStart(status));
-        const auto lines = dtvr::launcher::statusLines(status);
+        const auto lines = dtvr::launcher::statusLines(status, english);
         CHECK(std::ranges::count(lines, false, &dtvr::launcher::StatusLine::ready) == 1);
     }
+}
+
+// lang/en.txt gives every text its words, once, and names no text that does not exist.
+TEST(english_has_every_text) {
+    const dtvr::Texts english = dtvr::launcher::englishTexts();
+    for (std::size_t i = 0; i < dtvr::kTexts; i++) {
+        CHECK(!english.of(static_cast<dtvr::Text>(i)).empty());
+    }
+    dtvr::Texts counted;
+    CHECK(counted.read(dtvr::launcher::englishFile()) == dtvr::kTexts);
+}
+
+TEST(translation_over_english) {
+    const fs::path folder = fs::temp_directory_path() / "dtvr_languages";
+    fs::create_directories(folder);
+    std::ofstream(folder / "fr.txt", std::ios::binary)
+        << "\xEF\xBB\xBF# notes\nlanguage_name = Français\nstart_game = Lancer Dirt Town\nnot_a_text = x\n";
+    const dtvr::Texts french = dtvr::launcher::loadTexts(folder, "fr");
+    CHECK(french.of(dtvr::Text::startGame) == "Lancer Dirt Town");
+    const dtvr::Texts english = dtvr::launcher::englishTexts();  // compared with, so lang/en.txt can be reworded
+    CHECK(french.of(dtvr::Text::saveReport) == english.of(dtvr::Text::saveReport));  // missing: English
+    const auto files = dtvr::launcher::languageFiles(folder);
+    CHECK(files.size() == 2 && files[0].code == "en" && files[1].name == "Français");
+    CHECK(dtvr::launcher::loadTexts(folder, "de").of(dtvr::Text::startGame) == english.of(dtvr::Text::startGame));
+    fs::remove_all(folder);
+}
+
+TEST(language_chosen_by_player_then_windows) {
+    const std::vector<std::string> available{"en", "fr", "de"};
+    CHECK(dtvr::chosenLanguage("de", "fr-CA", available) == "de");
+    CHECK(dtvr::chosenLanguage("", "fr-CA", available) == "fr");
+    CHECK(dtvr::chosenLanguage("it", "ja-JP", available) == "en");
+    CHECK(dtvr::chosenLanguage("", "", available) == "en");
+}
+
+TEST(pad_combo_chosen_when_the_buttons_are_let_go) {
+    dtvr::launcher::PadCapture capture;
+    constexpr std::uint32_t kView = dtvr::mod_input::bit(dtvr::pad::kView);
+    constexpr std::uint32_t kUp = dtvr::mod_input::bit(dtvr::pad::kDPadUp);
+    CHECK(!capture.update(kView));        // held: maybe for a combo
+    CHECK(!capture.update(kView | kUp));  // the second
+    CHECK(!capture.update(kView));
+    CHECK((capture.update(0) == dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp}));
+    CHECK(!capture.update(kUp));
+    CHECK((capture.update(0) == dtvr::PadCombo{.button = dtvr::pad::kDPadUp}));
+    CHECK(!capture.update(0));  // nothing pressed
+}
+
+TEST(texts_filled_in) {
+    CHECK(dtvr::filled("{key}: also {action}", {{.name = "key", .value = "F5"}, {.name = "action", .value = "X"}}) ==
+          "F5: also X");
+    CHECK(dtvr::filled("{unknown} and {", {{.name = "key", .value = "F5"}}) == "{unknown} and {");
+}
+
+TEST(newer_release_read_from_github) {
+    const auto release = dtvr::launcher::parseLatestRelease(
+        R"({"url": "x", "html_url": "https://github.com/patrix87/dirt-town-vr/releases/tag/v0.3.0",)"
+        R"( "id": 1, "tag_name": "v0.3.0", "name": "Dirt Town VR v0.3.0"})");
+    CHECK(release.has_value() && release->version == "0.3.0");
+    CHECK(release.has_value() && release->page.ends_with("/v0.3.0"));
+    CHECK(!dtvr::launcher::parseLatestRelease(R"({"tag_name": "v0.3", "html_url": "https://github.com/x"})"));
+    CHECK(!dtvr::launcher::parseLatestRelease(R"({"tag_name": "v1.0.0", "html_url": "https://evil.example/"})"));
+    CHECK(!dtvr::launcher::parseLatestRelease("not json"));
+    CHECK(dtvr::launcher::isNewer("0.3.0", "0.2.0"));
+    CHECK(dtvr::launcher::isNewer("0.10.0", "0.9.1"));  // numbers, not text
+    CHECK(!dtvr::launcher::isNewer("0.2.0", "0.2.0"));
+    CHECK(!dtvr::launcher::isNewer("0.1.0", "0.2.0"));
+    CHECK(!dtvr::launcher::isNewer("0.3.0", "0.0.0"));  // a local build
 }
 
 TEST(runtime_named_as_in_its_manifest) {

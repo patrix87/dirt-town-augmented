@@ -7,10 +7,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include "common/eye_offsets.h"
+#include "common/keys.h"
 #include "common/text_file.h"
 
 namespace dtvr {
@@ -34,7 +36,17 @@ struct Settings {
     // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
     // finding out why, not for playing. On in debug builds.
     bool debug = kDebugBuild;
-    EyeOffsets eyes{};  // where the player has moved the view in each cab
+    bool lookUpOnFoot = false;       // the mouse and the stick also tilt the view up and down in first person on foot
+    bool launcherStaysOpen = false;  // the launcher waits while the game runs, and comes back when it closes
+    // The player's dominant eye: the game's window shows it, and aiming on foot will come from it. OpenXR cannot tell
+    // it; most players' is the right one.
+    bool rightEyeDominant = true;
+    // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
+    // monitor shows it black.
+    bool lensMask = true;
+    std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
+    ModKeys keys{};          // the mod's keys
+    EyeOffsets eyes{};       // where the player has moved the view in each cab
 };
 
 constexpr int kLeastResolution = 40;  // percent
@@ -54,10 +66,18 @@ constexpr std::string_view kLevelHorizon = "level_horizon";
 constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
+constexpr std::string_view kLensMask = "lens_mask";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
+constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
+constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
+constexpr std::string_view kDominantEye = "dominant_eye";
+constexpr std::string_view kRight = "right";
+constexpr std::string_view kLeft = "left";
+constexpr std::string_view kLanguage = "language";
+constexpr std::string_view kAuto = "auto";  // the language: Windows' own
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
 
@@ -71,6 +91,45 @@ inline std::string_view trimmed(std::string_view text) {
 inline void readSwitch(std::string_view value, bool &setting) {
     if (value == kOn || value == kOff) {
         setting = value == kOn;
+    }
+}
+
+// One of the mod's key combos or gamepad buttons, by its name; a name the mod does not know keeps what it had.
+inline void readModKey(std::string_view name, std::string_view value, ModKeys &keys) {
+    for (std::size_t i = 0; i < kKeyActions; i++) {
+        const auto action = static_cast<KeyAction>(i);
+        if (kKeyActionInfo.at(i).setting == name) {
+            if (const std::optional<KeyCombo> combo = keyCombo(value)) {
+                keys.set(action, *combo);
+            }
+        } else if (kKeyActionInfo.at(i).padSetting == name) {
+            if (const std::optional<PadCombo> combo = padCombo(value)) {
+                keys.set(action, *combo);
+            }
+        }
+    }
+}
+
+inline std::string modKeysText(const ModKeys &keys) {
+    std::string text;
+    for (std::size_t i = 0; i < kKeyActions; i++) {
+        const auto action = static_cast<KeyAction>(i);
+        text += std::string(kKeyActionInfo.at(i).setting) + " = " + comboText(keys.of(action)) + "\n" +
+                std::string(kKeyActionInfo.at(i).padSetting) + " = " + padText(keys.padOf(action)) + "\n";
+    }
+    return text;
+}
+
+// A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
+inline void readLanguage(std::string_view value, std::string &setting) {
+    constexpr std::size_t kLongest = 16;  // longer than any language's code
+    const bool isCode = !value.empty() && value.size() <= kLongest && std::ranges::all_of(value, [](char letter) {
+        return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') || letter == '-';
+    });
+    if (value == kAuto) {
+        setting.clear();
+    } else if (isCode) {
+        setting = value;
     }
 }
 
@@ -115,6 +174,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.mouseLook);
         } else if (name == settings_text::kHideDriver) {
             settings_text::readSwitch(value, settings.hideDriver);
+        } else if (name == settings_text::kLensMask) {
+            settings_text::readSwitch(value, settings.lensMask);
         } else if (name == settings_text::kFirstPerson) {
             settings_text::readSwitch(value, settings.firstPerson);
         } else if (name == settings_text::kViewKey) {
@@ -123,6 +184,17 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
             settings_text::readSwitch(value, settings.debug);
+        } else if (name == settings_text::kLookUpOnFoot) {
+            settings_text::readSwitch(value, settings.lookUpOnFoot);
+        } else if (name == settings_text::kLauncherStaysOpen) {
+            settings_text::readSwitch(value, settings.launcherStaysOpen);
+        } else if (name == settings_text::kDominantEye &&
+                   (value == settings_text::kRight || value == settings_text::kLeft)) {
+            settings.rightEyeDominant = value == settings_text::kRight;
+        } else if (name == settings_text::kLanguage) {
+            settings_text::readLanguage(value, settings.language);
+        } else {
+            settings_text::readModKey(name, value, settings.keys);
         }
     }
     return settings;
@@ -141,7 +213,14 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kFirstPerson, settings.firstPerson) +
            text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
-           line(settings_text::kDebug, settings.debug) + settings.eyes.text();
+           line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
+           line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
+           line(settings_text::kLensMask, settings.lensMask) +
+           text(settings_text::kDominantEye,
+                std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
+           text(settings_text::kLanguage,
+                settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
+           settings_text::modKeysText(settings.keys) + settings.eyes.text();
 }
 
 // The defaults when there is no file yet.

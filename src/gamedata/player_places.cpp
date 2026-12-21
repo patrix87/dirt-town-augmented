@@ -18,15 +18,45 @@ constexpr std::array<int, 9> kFirst{0x83, 0xB9, kAny, kAny, kAny, kAny, 0x02, 0x
 constexpr std::size_t kControlsAt = 2;
 constexpr std::size_t kJumpAt = 8;  // the jump's distance, from the end of kFirst
 
-// second: mov eax, [rcx + index]; test eax, eax; js out; mov r8, [rcx + machines]; mov rdx, [rcx + machines + 8]
+// second, up to build 27366926: mov eax, [rcx + index]; test eax, eax; js out; mov r8, [rcx + machines];
+// mov rdx, [rcx + machines + 8], the list's begin and end.
 constexpr std::array<int, 24> kSecond{0x8B, 0x81, kAny, kAny, kAny, kAny, 0x85, 0xC0, 0x78, kAny, 0x4C, 0x8B,
                                       0x81, kAny, kAny, kAny, kAny, 0x48, 0x8B, 0x91, kAny, kAny, kAny, kAny};
 constexpr std::size_t kIndexAt = 2;
 constexpr std::size_t kFirstMachineAt = 13;
 constexpr std::size_t kEndMachineAt = 20;
+// second, from build 27535554 (2026-12-20): mov eax, [rcx + index]; test eax, eax; js out; cmp rax, [rcx + machines +
+// 8]; jae out; mov rdx, [rcx + machines], the list's pointer and count.
+constexpr std::array<int, 24> kCountedSecond{0x8B, 0x81, kAny, kAny, kAny, kAny, 0x85, 0xC0, 0x78, kAny, 0x48, 0x3B,
+                                             0x81, kAny, kAny, kAny, kAny, 0x73, kAny, 0x48, 0x8B, 0x91, kAny, kAny};
+constexpr std::size_t kCountAt = 13;
+constexpr std::size_t kCountedMachinesAt = 22;
 constexpr std::size_t kPointerBytes = 8;
 
 constexpr std::size_t kLongestName = 63;
+
+// mov rdx, [r15 + count]; mov rax, [r15 + list]; lea rdx, [rdx + rdx * 8]; shl rdx, 5 (build 27535554, 0x116907b).
+constexpr std::array<int, 22> kDrawListSize{0x49, 0x8B, 0x97, kAny, kAny, kAny, kAny, 0x49, 0x8B, 0x87, kAny,
+                                            kAny, kAny, kAny, 0x48, 0x8D, 0x14, 0xD2, 0x48, 0xC1, 0xE2, 0x05};
+constexpr std::size_t kDrawCountAt = 3;
+constexpr std::size_t kDrawListAt = 10;
+
+// mov rax, [rsi + count]; cmp rax, [rsi + room]; je ..; mov rdi, [rsp + ..]; mov rdx, rax; shl rdx, 5;
+// add rdx, [rsi + table]; mov [rdx], rdi; mov rdi, [rsp + ..]; mov [rdx + 8], r13; mov [rdx + 0x10], rdi;
+// mov [rdx + 0x18], rbp (build 27535554, 0xeab937).
+constexpr std::array<int, 65> kFigureAdded{
+    0x48, 0x8B, 0x86, kAny, kAny, kAny, kAny, 0x48, 0x3B, 0x86, kAny, kAny, kAny, kAny, 0x0F, 0x84, kAny,
+    kAny, kAny, kAny, 0x48, 0x8B, 0xBC, 0x24, kAny, kAny, kAny, kAny, 0x48, 0x89, 0xC2, 0x48, 0xC1, 0xE2,
+    0x05, 0x48, 0x03, 0x96, kAny, kAny, kAny, kAny, 0x48, 0x89, 0x3A, 0x48, 0x8B, 0xBC, 0x24, kAny, kAny,
+    kAny, kAny, 0x4C, 0x89, 0x6A, 0x08, 0x48, 0x89, 0x7A, 0x10, 0x48, 0x89, 0x6A, 0x18};
+constexpr std::size_t kFigureCountAt = 3;
+constexpr std::size_t kFigureRoomAt = 10;
+constexpr std::size_t kFigureTableAt = 38;
+
+// movsxd rdx, dword [rbx + player]; add rdx, [rbx + walkers]; cmp rdx, r8 (build 27535554, 0xe89667 and 47 more).
+constexpr std::array<int, 17> kPlayerWalker{0x48, 0x63, 0x93, kAny, kAny, kAny, kAny, 0x48, 0x03,
+                                            0x93, kAny, kAny, kAny, kAny, 0x4C, 0x39, 0xC2};
+constexpr std::size_t kPlayerWalkerAt = 3;
 
 bool matches(std::span<const std::byte> bytes, std::size_t place, std::span<const int> pattern) {
     if (place + pattern.size() > bytes.size()) {
@@ -54,6 +84,15 @@ std::optional<PlayerPlaces> placesAt(std::span<const std::byte> code, std::size_
         return std::nullopt;
     }
     const std::size_t second = place + kFirst.size() + std::to_integer<std::size_t>(code[place + kJumpAt]);
+    const std::size_t controls = number(code, place + kControlsAt);
+    if (matches(code, second, kCountedSecond) && second + kCountedMachinesAt + sizeof(std::uint32_t) <= code.size()) {
+        const std::uint32_t machines = number(code, second + kCountedMachinesAt);
+        if (number(code, second + kCountAt) != machines + kPointerBytes) {
+            return std::nullopt;
+        }
+        return PlayerPlaces{
+            .controls = controls, .index = number(code, second + kIndexAt), .machines = machines, .counted = true};
+    }
     if (!matches(code, second, kSecond)) {
         return std::nullopt;
     }
@@ -62,7 +101,7 @@ std::optional<PlayerPlaces> placesAt(std::span<const std::byte> code, std::size_
         return std::nullopt;
     }
     return PlayerPlaces{
-        .controls = number(code, place + kControlsAt), .index = number(code, second + kIndexAt), .machines = machines};
+        .controls = controls, .index = number(code, second + kIndexAt), .machines = machines, .counted = false};
 }
 
 // mov r32, [r64 + view]; sub that r32, 1; js  (build 27366926: 8B 96 00 55 01 00 83 EA 01 0F 88)
@@ -173,7 +212,7 @@ void eachPlace(const Program &program, std::byte first, std::size_t length, Visi
             continue;
         }
         const std::span<const std::byte> code = program.bytes.subspan(section.begin, section.size);
-        const auto last = code.end() - static_cast<std::ptrdiff_t>(length);
+        const auto last = code.end() - static_cast<std::ptrdiff_t>(length) + 1;  // one past the last place to look
         for (auto found = std::find(code.begin(), last, first); found != last;
              found = std::find(found + 1, last, first)) {
             if (!visit(code, static_cast<std::size_t>(found - code.begin()))) {
@@ -221,6 +260,54 @@ std::optional<std::size_t> findViewRecord(const Program &program) {
         return true;
     });
     return count == 1 ? found : std::nullopt;
+}
+
+std::optional<DrawListPlaces> findDrawList(const Program &program) {
+    std::optional<DrawListPlaces> found;
+    int count = 0;
+    eachPlace(program, std::byte{kDrawListSize[0]}, kDrawListSize.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, kDrawListSize)) {
+                      found = DrawListPlaces{.list = number(code, place + kDrawListAt),
+                                             .count = number(code, place + kDrawCountAt)};
+                      ++count;
+                  }
+                  return true;
+              });
+    // The count is the pointer's neighbour, as in every growing list of the game's (and capacity after it).
+    const bool neighbours = found && found->count == found->list + kPointerBytes;
+    return count == 1 && neighbours ? found : std::nullopt;
+}
+
+std::optional<FigurePlaces> findFigures(const Program &program) {
+    std::optional<std::size_t> table;
+    int tables = 0;
+    eachPlace(program, std::byte{kFigureAdded[0]}, kFigureAdded.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, kFigureAdded)) {
+                      const std::size_t start = number(code, place + kFigureTableAt);
+                      const bool neighbours = number(code, place + kFigureCountAt) == start + kPointerBytes &&
+                                              number(code, place + kFigureRoomAt) == start + 2 * kPointerBytes;
+                      table = neighbours ? std::optional(start) : std::nullopt;
+                      ++tables;
+                  }
+                  return true;
+              });
+    std::optional<std::size_t> player;
+    bool agree = true;
+    eachPlace(program, std::byte{kPlayerWalker[0]}, kPlayerWalker.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, kPlayerWalker)) {
+                      const std::size_t found = number(code, place + kPlayerWalkerAt);
+                      agree = !player || *player == found;
+                      player = found;
+                  }
+                  return agree;
+              });
+    if (tables != 1 || !table || !player || !agree) {
+        return std::nullopt;
+    }
+    return FigurePlaces{.table = *table, .player = *player};
 }
 
 std::string_view machineClass(std::string_view name) {

@@ -24,3 +24,7 @@ extern "C" __declspec(dllexport) void fakeHeadsetPanel(int index, FakePanel *pan
 
 // The top left pixel last shown to an eye (0 left, 1 right): red in the lowest byte, then green, blue and alpha.
 extern "C" __declspec(dllexport) std::uint32_t fakeHeadsetPixel(int eye);
+
+// The pixel in the middle of that picture. The fake headset's lenses hide a triangle in the top left corner of each
+// eye's picture, a fifth of its width, and nothing of the middle.
+extern "C" __declspec(dllexport) std::uint32_t fakeHeadsetMiddlePixel(int eye);

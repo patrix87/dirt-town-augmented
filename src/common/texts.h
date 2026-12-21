@@ -1,0 +1,184 @@
+// texts.h - every text the player reads, by name, and the language files that give them their words (lang/en.txt).
+// Pure code, for the launcher and the tests.
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace dtvr {
+
+// Each text, in the order of kTextNames.
+enum class Text : std::uint8_t {
+    languageName,  // the language's own name for itself, in the launcher's list of languages
+    version,
+    updateAvailable,
+    readyToPlay,
+    gameInstalled,
+    gameMissing,
+    steamRunning,
+    steamNotRunning,
+    modReady,
+    modFilesMissing,
+    vrRuntime,
+    vrMissing,
+    headingView,
+    firstPersonView,
+    lookUpOnFoot,
+    horizonLock,
+    mouseLook,
+    hideDriver,
+    seatBounces,
+    headingMore,
+    resolution,
+    dominantEye,
+    leftEye,
+    rightEye,
+    lensMask,
+    keepOpen,
+    detailedLog,
+    language,
+    sameAsWindows,
+    headingKeys,
+    keyRecenter,
+    keyHorizon,
+    keyFirstPerson,
+    keyEyesAhead,
+    keyEyesBack,
+    keyEyesLeft,
+    keyEyesRight,
+    keyEyesUp,
+    keyEyesDown,
+    pressAKey,
+    keyboard,
+    gamepad,
+    pressButtons,
+    padHint,
+    keyGameUses,
+    keyUsedTwice,
+    resetKeybinds,
+    startGame,
+    gameRunning,
+    saveReport,
+    gameDidNotStart,
+    couldNotWrite,
+    reportSaved,
+};
+constexpr std::size_t kTexts = 53;
+
+// Their names in the language files.
+constexpr std::array<std::string_view, kTexts> kTextNames{
+    "language_name",      "version",         "update_available",  "ready_to_play",     "game_installed",
+    "game_missing",       "steam_running",   "steam_not_running", "mod_ready",         "mod_files_missing",
+    "vr_runtime",         "vr_missing",      "heading_view",      "first_person_view", "look_up_on_foot",
+    "horizon_lock",       "mouse_look",      "hide_driver",       "seat_bounces",      "heading_more",
+    "resolution",         "dominant_eye",    "left_eye",          "right_eye",         "lens_mask",
+    "keep_open",          "detailed_log",    "language",          "same_as_windows",   "heading_keys",
+    "key_recenter",       "key_horizon",     "key_first_person",  "key_eyes_ahead",    "key_eyes_back",
+    "key_eyes_left",      "key_eyes_right",  "key_eyes_up",       "key_eyes_down",     "press_a_key",
+    "keyboard",           "gamepad",         "press_buttons",     "pad_hint",          "key_game_uses",
+    "key_used_twice",     "reset_keybinds",  "start_game",        "game_running",      "save_report",
+    "game_did_not_start", "could_not_write", "report_saved",
+};
+static_assert(static_cast<std::size_t>(Text::reportSaved) + 1 == kTexts, "a name for every text");
+
+// A word in braces in a text, such as {key}, and what it becomes.
+struct Fill {
+    std::string_view name;
+    std::string_view value;
+};
+
+// The text with each {name} replaced; a name it is not given stays as it is.
+inline std::string filled(std::string_view text, std::initializer_list<Fill> fills) {
+    std::string result;
+    std::size_t done = 0;  // what is in result already
+    while (done < text.size()) {
+        const std::size_t open = text.find('{', done);
+        const std::size_t close = open == std::string_view::npos ? open : text.find('}', open);
+        if (close == std::string_view::npos) {
+            break;
+        }
+        result += text.substr(done, open - done);
+        const std::string_view name = text.substr(open + 1, close - open - 1);
+        const Fill *fill =
+            std::find_if(fills.begin(), fills.end(), [&](const Fill &given) { return given.name == name; });
+        result += fill != fills.end() ? fill->value : text.substr(open, close - open + 1);
+        done = close + 1;
+    }
+    result += text.substr(done);
+    return result;
+}
+
+// The words of every text in one language.
+class Texts {
+  public:
+    const std::string &of(Text text) const {
+        return words_.at(static_cast<std::size_t>(text));
+    }
+
+    std::string of(Text text, std::initializer_list<Fill> fills) const {
+        return filled(of(text), fills);
+    }
+
+    // Lines of "name = words" over the words there are: a name it does not know, or a line without words, changes
+    // nothing. How many texts it gave words to.
+    std::size_t read(std::string_view file) {
+        constexpr std::string_view kByteOrderMark = "\xEF\xBB\xBF";  // Notepad may write one
+        if (file.starts_with(kByteOrderMark)) {
+            file.remove_prefix(kByteOrderMark.size());
+        }
+        std::size_t given = 0;
+        std::istringstream lines{std::string(file)};
+        for (std::string line; std::getline(lines, line);) {
+            const std::size_t equals = line.find('=');
+            if (line.starts_with('#') || equals == std::string::npos) {
+                continue;
+            }
+            const std::string_view name = trimmed(std::string_view(line).substr(0, equals));
+            const std::string_view words = trimmed(std::string_view(line).substr(equals + 1));
+            for (std::size_t i = 0; i < kTexts; i++) {
+                if (kTextNames.at(i) == name && !words.empty()) {
+                    words_.at(i) = words;
+                    given++;
+                }
+            }
+        }
+        return given;
+    }
+
+  private:
+    static std::string_view trimmed(std::string_view text) {
+        constexpr std::string_view kBlank = " \t\r";
+        const std::size_t begin = text.find_first_not_of(kBlank);
+        return begin == std::string_view::npos ? std::string_view()
+                                               : text.substr(begin, text.find_last_not_of(kBlank) - begin + 1);
+    }
+
+    std::array<std::string, kTexts> words_{};
+};
+
+constexpr std::string_view kEnglish = "en";
+
+// The language to show, by its file's name such as "fr": the player's choice, else Windows' own language (such as
+// "fr-CA"), else English. Only one of those there is a file for.
+inline std::string chosenLanguage(std::string_view choice, std::string_view windows,
+                                  const std::vector<std::string> &available) {
+    const auto has = [&](std::string_view code) {
+        return std::find(available.begin(), available.end(), code) != available.end();
+    };
+    if (!choice.empty() && has(choice)) {
+        return std::string(choice);
+    }
+    const std::string_view windowsLanguage = windows.substr(0, windows.find('-'));
+    if (!windowsLanguage.empty() && has(windowsLanguage)) {
+        return std::string(windowsLanguage);
+    }
+    return std::string(kEnglish);
+}
+
+}  // namespace dtvr

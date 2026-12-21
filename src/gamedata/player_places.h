@@ -15,7 +15,8 @@ namespace dtvr::gamedata {
 struct PlayerPlaces {
     std::size_t controls = 0;  // int32: what the player controls; kControlsMachine for a machine
     std::size_t index = 0;     // int32: which one, in the machine list
-    std::size_t machines = 0;  // the machine list: a pointer to the first machine pointer, then one past the last
+    std::size_t machines = 0;  // the machine list: a pointer to the first machine pointer, then the next 8 bytes:
+    bool counted = false;      // their count (build 27535554 on), or else one past the last pointer (before)
 };
 
 // The name of the player's own figure on foot: a machine to the game, as the dozer is.
@@ -48,6 +49,41 @@ struct ViewRecord {
     static constexpr std::size_t kUnlessAt = 0x25;  // byte
     static constexpr std::int32_t kCabKind = 1;     // int32 at the record's start
 };
+
+// The game's list of what it draws, in the world: a pointer to its first entry and their count, each kDrawEntryBytes,
+// rebuilt each frame. The player's figure is one of them: its axes, as three times four floats, at the entry's start,
+// its place, as three doubles, at kDrawPlaceAt (docs/game-memory.md, "The draw list").
+struct DrawListPlaces {
+    std::size_t list = 0;   // a pointer to the first entry
+    std::size_t count = 0;  // int64: how many there are
+};
+
+constexpr std::size_t kDrawEntryBytes = 0x120;
+constexpr std::size_t kDrawPlaceAt = 0x40;
+
+// Found in the game's F8 dump, which loads both and works out the list's size: `mov rdx, [r15 + count]; mov rax, [r15 +
+// list]; lea rdx, [rdx + rdx * 8]; shl rdx, 5`, nine times 32 bytes an entry (build 27535554: list 0x16cb0, count
+// 0x16cb8, at 0x116907b). Nothing when that code is not found once.
+std::optional<DrawListPlaces> findDrawList(const Program &program);
+
+// The game's table of the figures it draws, in the world, made again with the draw list: for each figure, the walker's
+// number and the number of its entry in the draw list. The player's figure is the one whose walker is the player's
+// (docs/game-memory.md, "The draw list").
+struct FigurePlaces {
+    std::size_t table = 0;   // a pointer to the first record, kFigureRecordBytes each; their count, an int64, 8 after
+    std::size_t player = 0;  // int32: the player's walker number
+};
+
+constexpr std::size_t kFigureRecordBytes = 0x20;
+constexpr std::size_t kFigureWalkerAt = 0;  // int64
+constexpr std::size_t kFigureEntryAt = 8;   // int64: the figure's entry in the draw list
+
+// The table is found where the game adds a figure to it: `mov rax, [rsi + count]; cmp rax, [rsi + room]; je; mov rdi,
+// [rsp + ..]; mov rdx, rax; shl rdx, 5; add rdx, [rsi + table]; mov [rdx], rdi`, then the record's other three stores
+// (build 27535554: table 0x17090, at 0xeab937). The player's walker where the game looks it up among the walkers,
+// `movsxd rdx, [rbx + player]; add rdx, [rbx + walkers]; cmp rdx, r8`, in many places that must agree (0x15c14).
+// Nothing when either is not found as expected.
+std::optional<FigurePlaces> findFigures(const Program &program);
 
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.

@@ -39,7 +39,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with
 SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash). The launcher's window is also drawn into
-`build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it.
+`build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it, and in each translation
+(`launcher_ready_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit.
 `cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the install
 rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
 code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
@@ -54,8 +55,9 @@ python tools/lint.py --fix   # formats every C++ and Python file first
 - **Formatting**: every C++ file with clang-format (`.clang-format`), every Python file with ruff, whole files.
 - **Markdown** (`.pymarkdown.json`): every `.md` file; prose wrapped at 120 columns, a language on every code block.
 - **Repository checks** (`tools/check_repo.py`): every file in `src` starts with `// <name> - <what it is>.`, is listed
-  in `CMakeLists.txt` and is described in `docs/architecture.md`; every path the documents name exists; UTF-8, LF line
-  endings, no tabs or trailing spaces.
+  in `CMakeLists.txt` and is described in `docs/architecture.md`; every path the documents name exists; every
+  translation in `lang` has every text of `lang/en.txt` and keeps its words in braces; UTF-8, LF line endings, no tabs
+  or trailing spaces.
 - **Python** (`pyproject.toml`): ruff for lint rules, likely bugs and unused code; pyright (the engine of Pylance)
   for types.
 - **CI workflows**: actionlint on `.github/workflows`.
@@ -75,6 +77,8 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 headset.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
+The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of
+the product owner's last game in `build/Release/mod`.
 
 CI cannot run the game or a headset. When a change touches what players see or feel, say plainly that it was not tested
 in a headset, list what the product owner should test, and never claim behaviour is unchanged on the strength of a
@@ -91,6 +95,7 @@ build.
 | `src/ui` | the game's interface and the mouse cursor in the headset |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
+| `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
 | `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`) |

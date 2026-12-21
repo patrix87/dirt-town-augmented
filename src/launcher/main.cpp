@@ -1,22 +1,31 @@
 // main.cpp - the launcher (Dirt Town VR.exe): checks that everything is there, starts the game with the mod, and
 // saves a report when it does not work.
+#include <chrono>
 #include <filesystem>
+#include <future>
 #include <fstream>
+#include <optional>
 #include <string>
+#include <vector>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "common/settings.h"
 #include "common/text_file.h"
+#include "common/texts.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
+#include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
 #include "launcher/launcher_window.h"
+#include "launcher/release_check.h"
 #include "launcher/report.h"
 #include "launcher/steam_library.h"
 #include "launcher/vr_runtime.h"
 #include "launcher/windows_steam.h"
 #include "launcher/windows_system.h"
+#include "launcher/windows_web.h"
+#include "dtvr_version.h"  // DTVR_VERSION_TEXT, written by CMake
 
 namespace {
 
@@ -41,7 +50,7 @@ LauncherStatus currentStatus(const std::filesystem::path &modDll) {
 }
 
 // Beside the launcher, then shows the folder. Empty on success, otherwise why there is no report.
-std::string saveReport(const LauncherStatus &status, const std::filesystem::path &modDll) {
+std::string saveReport(const LauncherStatus &status, const std::filesystem::path &modDll, const dtvr::Texts &texts) {
     const std::filesystem::path folder = modDll.parent_path().parent_path();
     const std::filesystem::path file = folder / "DirtTownVR-report.txt";
     const auto manifest = activeRuntimeManifest();
@@ -57,42 +66,137 @@ std::string saveReport(const LauncherStatus &status, const std::filesystem::path
     stream << text;
     stream.close();
     if (!stream) {
-        return "could not write " + dtvr::utf8(file);
+        return texts.of(dtvr::Text::couldNotWrite, {{.name = "file", .value = dtvr::utf8(file)}});
     }
-    return SDL_OpenURL(dtvr::utf8(folder).c_str()) ? std::string() : "the report is " + dtvr::utf8(file);
+    return SDL_OpenURL(dtvr::utf8(folder).c_str())
+               ? std::string()
+               : texts.of(dtvr::Text::reportSaved, {{.name = "file", .value = dtvr::utf8(file)}});
 }
 
-// Shows the window until the player closes it or the game has started.
-void run(LauncherWindow &window, const std::filesystem::path &modDll) {
-    const std::filesystem::path settingsFile = modDll.parent_path() / dtvr::kSettingsFile;
-    LauncherView view{.status = currentStatus(modDll),
-                      .settings = dtvr::loadSettings(settingsFile),
-                      .version = DTVR_VERSION_TEXT,
-                      .problem = {}};
-    Uint64 checked = SDL_GetTicks();
-    LauncherAction action = LauncherAction::None;
-    while (window.frame([&] { action = drawLauncher(view); })) {
+// The words for the player's choice of language, or Windows' own.
+void chooseTexts(LauncherView &view, const std::filesystem::path &languageFolder) {
+    view.languages = languageFiles(languageFolder);
+    std::vector<std::string> codes;
+    codes.reserve(view.languages.size());
+    for (const LanguageFile &file : view.languages) {
+        codes.push_back(file.code);
+    }
+    view.texts = loadTexts(languageFolder, dtvr::chosenLanguage(view.settings.language, windowsLanguage(), codes));
+}
+
+// Starts the game; false when it did not start (view.problem says why).
+bool start(LauncherView &view, const std::filesystem::path &modDll, std::optional<GameProcess> &game) {
+    // The view in a cab does not follow the bucket with the mod; the one from outside does not either then. Not being
+    // able to switch them off is no reason not to play.
+    if (!view.status.game) {
+        return false;
+    }
+    stopBucketFollowing(gameDataFolder());
+    const std::string why = startGame(planStart(view.status.game->folder, modDll), game);
+    view.problem = why.empty() ? why : view.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
+    return why.empty();
+}
+
+// Whether a newer release is out, asked at start out of the window's way. Nothing is said when GitHub cannot be
+// reached.
+std::future<std::optional<Release>> askLatestRelease() {
+    return std::async(std::launch::async, [] {
+        const std::optional<std::string> answer = httpsGet(kLatestReleaseHost, kLatestReleasePath);
+        return answer ? parseLatestRelease(*answer) : std::nullopt;
+    });
+}
+
+// What the launcher holds while its window is open.
+struct Session {
+    std::filesystem::path modDll;
+    std::filesystem::path settingsFile;
+    LauncherView view;
+    std::optional<std::future<std::optional<Release>>> latest;
+    std::optional<GameProcess> game;
+    Uint64 checked = 0;
+
+    // Once a frame: the checklist, the answer about the latest release, the game's end.
+    void update(LauncherWindow &window) {
         if (SDL_GetTicks() - checked >= kStatusEveryMs) {
             view.status = currentStatus(modDll);
             checked = SDL_GetTicks();
         }
-        if (action == LauncherAction::SaveSettings) {
-            view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;  // the mod may have written them since
-            view.problem = dtvr::saveSettings(settingsFile, view.settings)
-                               ? std::string()
-                               : "could not write " + dtvr::utf8(settingsFile);
-        }
-        if (action == LauncherAction::SaveReport) {
-            view.problem = saveReport(view.status, modDll);
-        }
-        if (action == LauncherAction::Start && view.status.game) {
-            // The view in a cab does not follow the bucket with the mod; the one from outside does not either then.
-            // Not being able to switch them off is no reason not to play.
-            stopBucketFollowing(gameDataFolder());
-            view.problem = startGame(planStart(view.status.game->folder, modDll));
-            if (view.problem.empty()) {
-                return;
+        if (latest && latest->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            const std::optional<Release> release = latest->get();
+            latest.reset();
+            if (release && isNewer(release->version, view.version)) {
+                view.update = release;
             }
+        }
+        if (game && !game->running()) {
+            game.reset();
+            view.gameRunning = false;
+            view.settings = dtvr::loadSettings(settingsFile);  // the game may have changed some (F6, F7, the eyes)
+            window.restore();
+        }
+    }
+
+    // What the player asked for. False once the launcher is done: the game started, and it is not to stay open.
+    bool act(LauncherAction action, LauncherWindow &window) {
+        switch (action) {
+            case LauncherAction::OpenUpdate:
+                if (view.update) {
+                    SDL_OpenURL(view.update->page.c_str());
+                }
+                break;
+            case LauncherAction::SaveSettings:
+                view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;  // the mod may have written them since
+                chooseTexts(view, modDll.parent_path() / kLanguageFolder);   // the player may have chosen another
+                view.problem = dtvr::saveSettings(settingsFile, view.settings)
+                                   ? std::string()
+                                   : view.texts.of(dtvr::Text::couldNotWrite,
+                                                   {{.name = "file", .value = dtvr::utf8(settingsFile)}});
+                break;
+            case LauncherAction::SaveReport:
+                view.problem = saveReport(view.status, modDll, view.texts);
+                break;
+            case LauncherAction::Start:
+                if (!game && start(view, modDll, game)) {
+                    if (!view.settings.launcherStaysOpen) {
+                        return false;
+                    }
+                    view.gameRunning = true;
+                    window.minimize();
+                }
+                break;
+            case LauncherAction::None:
+                break;
+        }
+        return true;
+    }
+};
+
+// Shows the window until the player closes it or the game has started; with the option, it waits while the game runs
+// and comes back when it closes.
+void run(LauncherWindow &window, const std::filesystem::path &modDll) {
+    const std::filesystem::path settingsFile = modDll.parent_path() / dtvr::kSettingsFile;
+    Session session{.modDll = modDll,
+                    .settingsFile = settingsFile,
+                    .view = {.status = currentStatus(modDll),
+                             .settings = dtvr::loadSettings(settingsFile),
+                             .version = DTVR_VERSION_TEXT,
+                             .problem = {},
+                             .gameRunning = false,
+                             .choosingKey = {},
+                             .choosingPad = false,
+                             .padCapture = {},
+                             .update = {},
+                             .texts = {},
+                             .languages = {}},
+                    .latest = askLatestRelease(),
+                    .game = {},
+                    .checked = SDL_GetTicks()};
+    chooseTexts(session.view, modDll.parent_path() / kLanguageFolder);
+    LauncherAction action = LauncherAction::None;
+    while (window.frame([&] { action = drawLauncher(session.view); })) {
+        session.update(window);
+        if (!session.act(action, window)) {
+            return;
         }
     }
 }

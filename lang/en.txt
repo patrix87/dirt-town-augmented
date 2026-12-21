@@ -1,0 +1,72 @@
+# The launcher's text in English: the one place to change its wording, and the model for a translation.
+# A translation is a copy of this file named after its language, such as fr.txt or de.txt, with the text after each =
+# changed. Words in braces, such as {key}, are filled in by the launcher: keep them, anywhere in the line. A line that
+# is missing is shown in English. Lines starting with # are notes.
+
+language_name = English
+
+# The title
+version = Version {version}
+update_available = Update available: v{version}
+
+# The checklist
+ready_to_play = Ready to play in VR with {runtime}
+game_installed = Dirt Town is installed
+game_missing = Dirt Town was not found: install it from Steam
+steam_running = Steam is running
+steam_not_running = Steam is not running: start it and sign in
+mod_ready = The mod is ready
+mod_files_missing = Files are missing: unzip the whole mod again
+vr_runtime = VR runs on {runtime}
+vr_missing = No VR software is set up: make SteamVR, or your headset's own, the OpenXR runtime in its settings
+
+# View
+heading_view = View
+first_person_view = First Person View ({key})
+look_up_on_foot = Allow vertical camera movement on foot
+horizon_lock = Horizon Lock ({key})
+mouse_look = Mouse and gamepad look around in the cab
+hide_driver = Hide the driver in the cab
+seat_bounces = Enable Driver Seat Travel
+
+# More
+heading_more = More
+resolution = Resolution
+dominant_eye = Dominant eye:
+left_eye = Left
+right_eye = Right
+lens_mask = Don't draw what the lenses hide (faster)
+keep_open = Keep the launcher open
+detailed_log = Detailed log for problem reports
+language = Language
+same_as_windows = Same as Operating System
+
+# Keys
+heading_keys = Keys
+key_recenter = Recenter (Hold to reset head offset)
+key_horizon = Horizon Lock Toggle
+key_first_person = First Person Toggle
+key_eyes_ahead = Head Offset Forward
+key_eyes_back = Head Offset Back
+key_eyes_left = Head Offset Left
+key_eyes_right = Head Offset Right
+key_eyes_up = Head Offset Up
+key_eyes_down = Head Offset Down
+keyboard = Keyboard
+gamepad = Gamepad
+press_a_key = Press a key...
+press_buttons = Press...
+pad_hint = Press a button, or hold one and press another; the game does not see the second. Backspace clears it, Escape keeps what there was.
+key_game_uses = {key}: the game or Steam uses it too
+key_used_twice = {key}: also {action}
+reset_keybinds = Reset keybinds
+
+# Buttons
+start_game = Start Dirt Town VR
+game_running = Dirt Town is running
+save_report = Something wrong? Save a report
+
+# Problems: {why} and {file} are Windows' own words and a file's place
+game_did_not_start = Dirt Town did not start: {why}
+could_not_write = Could not write {file}
+report_saved = The report is {file}

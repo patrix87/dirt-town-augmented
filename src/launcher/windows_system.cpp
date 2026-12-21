@@ -100,4 +100,13 @@ std::filesystem::path personalFolder() {
     return environmentText(L"USERPROFILE");
 }
 
+std::string windowsLanguage() {
+    std::array<wchar_t, LOCALE_NAME_MAX_LENGTH> name{};
+    const LCID locale = MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT);
+    if (LCIDToLocaleName(locale, name.data(), static_cast<int>(name.size()), 0) == 0) {
+        return {};
+    }
+    return utf8(std::filesystem::path(name.data()));
+}
+
 }  // namespace dtvr::launcher

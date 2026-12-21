@@ -28,6 +28,7 @@ struct Layout {
 };
 
 constexpr std::size_t kPlaceAt = offsetof(Layout, place);
+static_assert(kPlaceAt == gamedata::kDrawPlaceAt, "a figure in the draw list has the same layout");
 
 std::string_view nameOf(Role role) {
     return role == Role::driver ? "seat" : "walker";
@@ -61,8 +62,64 @@ bool holdsData(const MEMORY_BASIC_INFORMATION &region) {
 
 }  // namespace
 
+std::optional<MemoryRange> drawListIn(const void *world, const gamedata::DrawListPlaces &places) {
+    // Far more than the game draws: its scenes have hundreds of things in the list.
+    constexpr std::int64_t kMostEntries = 1'048'576;  // 2 to the 20th
+    const auto from = reinterpret_cast<std::uint64_t>(world);
+    std::uint64_t list = 0;
+    std::int64_t count = 0;
+    if (readMemory(from + places.list, &list, sizeof list) != sizeof list ||
+        readMemory(from + places.count, &count, sizeof count) != sizeof count || list == 0 || count <= 0 ||
+        count > kMostEntries) {
+        return std::nullopt;
+    }
+    return MemoryRange{.from = list, .bytes = static_cast<std::size_t>(count) * gamedata::kDrawEntryBytes};
+}
+
+std::optional<std::uint64_t> listedFigure(const void *world, const gamedata::DrawListPlaces &list,
+                                          const gamedata::FigurePlaces &figures) {
+    constexpr std::int64_t kMostFigures = 256;  // far more than the game draws at once
+    constexpr std::size_t kNumbers = gamedata::kFigureRecordBytes / sizeof(std::int64_t);
+    static_assert(gamedata::kFigureWalkerAt == 0 && gamedata::kFigureEntryAt == sizeof(std::int64_t));
+    const auto from = reinterpret_cast<std::uint64_t>(world);
+    const std::optional<MemoryRange> entries = drawListIn(world, list);
+    std::int32_t player = 0;
+    std::uint64_t table = 0;
+    std::int64_t count = 0;
+    if (!entries || readMemory(from + figures.player, &player, sizeof player) != sizeof player ||
+        readMemory(from + figures.table, &table, sizeof table) != sizeof table ||
+        readMemory(from + figures.table + sizeof table, &count, sizeof count) != sizeof count || table == 0 ||
+        count <= 0 || count > kMostFigures) {
+        return std::nullopt;
+    }
+    std::array<std::int64_t, kMostFigures * kNumbers> records{};
+    const std::size_t bytes = static_cast<std::size_t>(count) * gamedata::kFigureRecordBytes;
+    if (readMemory(table, records.data(), bytes) != bytes) {
+        return std::nullopt;
+    }
+    for (std::size_t i = 0; i < static_cast<std::size_t>(count); i++) {
+        const std::int64_t entry = records.at(i * kNumbers + 1);
+        if (records.at(i * kNumbers) != player) {
+            continue;
+        }
+        const auto offset = static_cast<std::size_t>(entry) * gamedata::kDrawEntryBytes;
+        return entry >= 0 && offset < entries->bytes ? std::optional(entries->from + offset + gamedata::kDrawPlaceAt)
+                                                     : std::nullopt;
+    }
+    return std::nullopt;
+}
+
 std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::optional<Pose> &last) {
     const bool checked = std::exchange(checked_, false);
+    if (listed_ && listedTrusted_) {
+        if (const std::optional<Pose> figure = figureAt(*listed_);
+            figure && offRole(role_, *figure, gameCamera, last)) {
+            if (!std::exchange(reading_, true)) {
+                log::info("stereo: the {} is read from the game's table of figures", nameOf(role_));
+            }
+            return figure;
+        }
+    }
     std::optional<Pose> best;
     std::uint64_t bestAddress = 0;
     for (Place &place : places_) {
@@ -82,22 +139,51 @@ std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::option
     return best;
 }
 
-void FigureMemory::learn(const Pose &figure) {
+void FigureMemory::learn(const Pose &figure, const std::optional<MemoryRange> &drawList) {
     if (std::exchange(reading_, false)) {
         log::info("stereo: the {} is asked from the game's renderer", nameOf(role_));
     }
     keepRight(figure);
     countRight(figure);
+    // The game's list of what it draws holds the figure (docs/game-memory.md): a few hundred kilobytes, where all the
+    // memory is gigabytes, searched 4 MB a frame for seconds after a map loads or in a new kind of machine.
+    if (places_.empty() && drawList) {
+        searchPart(drawList->from, std::min(drawList->bytes, kPartBytes), figure);
+    }
     if (places_.empty()) {
         search(figure);
     }
 }
 
 void FigureMemory::check(const Pose &drawn) {
+    checkListed(drawn);
     checked_ = true;
     keepRight(drawn);
     if (reading_) {
         countRight(drawn);  // otherwise they were counted when the figure was learned
+    }
+}
+
+// The table's entry is this frame's, never a copy from the frame before: one frame in which it is the drawn figure is
+// enough to read it.
+void FigureMemory::checkListed(const Pose &drawn) {
+    constexpr int kMostWrong = 30;  // frames, before it was right once
+    const std::optional<std::uint64_t> listed = std::exchange(listed_, std::nullopt);
+    if (!listed || listedGivenUp_) {
+        return;
+    }
+    const std::optional<Pose> figure = figureAt(*listed);
+    const bool right = figure && isSame(*figure, drawn);
+    if (right && !listedEverRight_) {
+        log::info("stereo: the {} is in the game's table of figures", nameOf(role_));
+    }
+    listedTrusted_ = right;
+    listedEverRight_ = listedEverRight_ || right;
+    listedWrong_ = right ? 0 : listedWrong_ + 1;
+    if (!listedEverRight_ && listedWrong_ >= kMostWrong) {
+        listedGivenUp_ = true;
+        log::info("stereo: the {} is not in the game's table of figures; it is looked for in the draw list",
+                  nameOf(role_));
     }
 }
 
@@ -123,6 +209,7 @@ void FigureMemory::keepRight(const Pose &figure) {
 }
 
 void FigureMemory::leave() {
+    listedTrusted_ = false;
     known_.reset();
     reading_ = false;
     searches_ = 0;

@@ -1,0 +1,2 @@
+// launcher.rc - the launcher's icon, in the exe: VR goggles on the machines' yellow (tools/make_icon.py draws it).
+1 ICON "launcher.ico"

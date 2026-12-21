@@ -3,30 +3,37 @@
 // Everything runs on the game's render thread, from the game's own SDL calls (src/mod/sdl_hooks.cpp).
 #pragma once
 #include <array>
+#include <atomic>
 #include <cstddef>
+#include <fstream>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
 #include <d3d12.h>
+#include <wrl/client.h>
 #include "common/frame_times.h"
+#include "common/mod_input.h"
 #include "common/settings.h"
 #include "gamedata/player_machine.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
+#include "mod/pad_buttons.h"
 #include "mod/sdl_table.h"
 #include "stereo/figure_finder.h"
 #include "stereo/cab_entry.h"
 #include "stereo/eye_camera.h"
 #include "stereo/eye_mover.h"
 #include "stereo/game_camera.h"
+#include "stereo/hidden_area.h"
 #include "stereo/look_around.h"
 #include "stereo/look_input.h"
 #include "stereo/renderer_finder.h"
 #include "stereo/resize_finder.h"
 #include "stereo/figure_memory.h"
 #include "stereo/seat_view.h"
+#include "stereo/shadow_probe.h"
 #include "stereo/steady_camera.h"
 #include "stereo/walk_view.h"
 #include "ui/interface_mirror.h"
@@ -71,6 +78,10 @@ class StereoView {
         return input_;
     }
 
+    // The game reads a button of its gamepad: whether to tell it the button is up, as the player presses it with a
+    // held one for one of the mod's actions.
+    bool hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button);
+
     // The game asks for its next window image, with the command buffer that will show it.
     void windowRequested(SDL_GPUCommandBuffer *commands);
 
@@ -91,6 +102,24 @@ class StereoView {
 
     // The game begins drawing into a texture.
     void passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth);
+
+    // The game has begun that pass.
+    void passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
+                   const SDL_GPUDepthStencilTargetInfo *depth);
+
+    // The game copies its picture into its window, in these terms: with the headset worn, the dominant eye's picture
+    // is cut to the window's shape, instead of stretched to it.
+    void windowBlit(SDL_GPUBlitInfo &info);
+
+    // The game releases a texture. On any thread.
+    void textureReleased(const SDL_GPUTexture *texture) {
+        finalImage_.compare_exchange_strong(texture, nullptr);
+    }
+
+    // The game creates a pipeline. Any thread, also without a headset.
+    void pipelineCreated(const SDL_GPUGraphicsPipelineCreateInfo &info) {
+        hiddenArea_.pipelineCreated(info);
+    }
 
     // The game begins to give the shaders another object's constants.
     void objectStarts() {
@@ -137,7 +166,8 @@ class StereoView {
     GameCamera outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now);
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
     bool drawEye(RenderFunction original, const RenderCall &call, const EyeView &view, std::size_t index);
-    bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index);
+    bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto);
+    void noteFirstEye(bool drawn);
     bool prepareEyeTextures(const SDL_GPUTextureCreateInfo &like);
     void releaseEyeTextures();
     void followRenderers(void *renderer);
@@ -147,6 +177,12 @@ class StereoView {
     double timingNow() const;
     void timed(FrameTimes::Part part, double before);
     void countTime();
+    void startFrameTable();
+    void findDrawList();
+    void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
+    void noteFound(std::span<const float> block, std::span<const float> changed, bool forPixels);
+    void watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view);
+    void reportShadows();
     void moveEyes(double now);
     void save();
     void reportHidden(double now);
@@ -156,14 +192,13 @@ class StereoView {
     SdlTable sdl_;
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
+    HiddenArea hiddenArea_;
     RendererFinder finder_;
     ResizeFinder resizeFinder_;
     std::optional<TrackingOrigin> origin_;
 
     Settings settings_;
-    Hotkey recenterKey_{VK_F5};
-    Hotkey horizonKey_{VK_F6};
-    Hotkey firstPersonKey_{VK_F7};
+    PadButtons pad_;
     CabView cabView_;
     SeatView seatView_;
     EyeMover eyeMover_;
@@ -172,13 +207,16 @@ class StereoView {
     WalkView walkView_;
     CabEntry cabEntry_;
     KeyPress viewKey_;
-    double askAgainAt_ = 0.0;     // the renderer for the walker, seconds
-    FigureSearch walkerSearch_;   // the last time the renderer was asked for the walker, in vain
-    double noWalkerLogAt_ = 0.0;  // seconds
+    double askAgainAt_ = 0.0;           // the renderer for the walker, seconds
+    std::optional<double> cabShownAt_;  // when the game began to show its cab view, by its memory; seconds
+    FigureSearch walkerSearch_;         // the last time the renderer was asked for the walker, in vain
+    double noWalkerLogAt_ = 0.0;        // seconds
     LookInput input_;
     LookAround look_;
     FigureFinder figures_;
     gamedata::PlayerMachine playerMachine_;
+    std::optional<gamedata::DrawListPlaces> drawList_;   // where the game's world keeps the list it draws from
+    std::optional<gamedata::FigurePlaces> figureTable_;  // and its table of the figures in that list
     std::string machineKey_;  // the kind of machine the player controls, from its name; the eye offset's key
     bool onFoot_ = false;     // by the game's memory
     bool seated_ = false;     // in a machine, by the game's memory
@@ -192,6 +230,8 @@ class StereoView {
     std::vector<DriverEyes> driverEyes_;  // for each kind of machine the player was in
 
     FrameTimes times_;
+    std::ofstream frameTable_;  // each frame's times, with the debug setting
+    static constexpr const char *kFrameTableFile = "DirtTownVR-frames.csv";
 
     // This frame.
     const xr::EyeViews *views_ = nullptr;
@@ -210,25 +250,63 @@ class StereoView {
     Pose gameCamera_;           // the game's own, in the world
     Role role_ = Role::driver;  // of the player's figure
     const EyeCamera *eye_ = nullptr;
+    std::size_t eyeIndex_ = 0;                        // 0 left, 1 right
     SDL_GPUTexture *target_ = nullptr;                // the last image a render call drew into
     std::optional<ViewReplacement> replacement_;      // the game's view of the eye's camera, and the eye's
     std::array<float, kViewBlockFloats> replaced_{};  // constants with the eye's view
 
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
-    // The left eye's picture where the headset takes it from: the game's own image, as the left eye is drawn last,
-    // or a copy where that image is not in the state the headset copy expects.
-    SDL_GPUTexture *leftImage_ = nullptr;
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
 
     double pictureScale_ = 1.0;     // of the eye being drawn
     double outlineWidth_ = 0.0;     // the last one, in pixels
     std::size_t replacements_ = 0;  // matrices, in the eye being drawn
+
+    struct Scan {
+        std::size_t frames = 0;
+        std::size_t blocks = 0;       // uniform blocks looked through for the view's matrices
+        std::size_t floats = 0;       // in them
+        std::size_t changed = 0;      // of the blocks
+        std::size_t laterPasses = 0;  // the game's, into the eyes' image after its renderer
+        std::size_t eyeCopies = 0;    // of the eye drawn first, out of the game's image
+
+        struct Found {
+            std::size_t size = 0;   // floats in the block
+            std::size_t place = 0;  // where in it a matrix was replaced, floats
+            bool pixels = false;    // in a pixel shader's block
+            std::size_t times = 0;
+        };
+
+        static constexpr std::size_t kMostFound = 24;
+        std::array<Found, kMostFound> found{};
+    };
+
+    Scan scan_;  // since the last timing line, with the debug setting
+    // What the game's shaders got for the shadows in one run of the renderer for each eye, since the last timing
+    // line, with the debug setting.
+    std::array<ShadowWatch, 2> shadowWatch_;
+    const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
+    std::optional<EyeView> shownEye_;           // the dominant eye, as last drawn, which the game's window shows
+    // The game's image an eye was last in, when the mod's eye textures are made like it and so can stand in for it:
+    // where the next frame's eyes are expected. The game is alive with it: it is forgotten when the game releases it,
+    // which may be on another thread.
+    std::atomic<const SDL_GPUTexture *> finalImage_ = nullptr;
+    std::optional<bool> firstEyeDrawn_;  // into the mod's texture, the last time; for the log
+    std::size_t firstEyeNotes_ = 0;      // in the log so far
+    // Where the headset takes the eye drawn last from, held until it has: the game may release its texture first.
+    Microsoft::WRL::ComPtr<ID3D12Resource> lastEyeImage_;
+    std::uint32_t padButtons_ = 0;  // the buttons of the player's combos; none: no gamepad is read
+    ActionsDown held_;              // the mod's actions held in this frame
+    Hotkey recenterKey_;
+    Hotkey horizonKey_;
+    Hotkey firstPersonKey_;
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;                   // the game's renderer runs only to tell where the seat is
     bool scenePass_ = false;                // what the game draws now goes into an image of the scene's size
     bool viewIsFixed_ = false;              // to the seat, in the last frame
     bool described_ = false;                // the first stereo frame is in the log
+    bool windowCropped_ = false;            // the window showed the eye in its shape, and the log says so
     std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
     std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
 };

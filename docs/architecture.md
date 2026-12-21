@@ -32,30 +32,68 @@ each part is built:
      projection's relation between depth and distance, which tells them from other matrices.
      Pixel shaders keep the game's view-projection: they only find the lights near a pixel with it, which the game has
      sorted into 16 x 9 x 16 cells of its own view. With the eye's, a light was cut off in one eye.
+     The sun's shadows do not go through the view at all (read in the game's compiled shaders, `mesh_fs.dxil` and
+     the others that sample `shadowMap`, with `dxc -dumpbin`): a pixel takes its place relative to the camera to a
+     place in one of three maps with three light matrices of the view block (`lightViewProj` at byte 128 around the
+     camera, `farLightViewProj` at 1616 beyond its edge, `cabLightViewProj` at 1520 for a finer box in which that
+     map replaces the first), and is lit outside of them. The game draws the three maps anew in each run of its
+     renderer, so once for each eye, with the same matrices (to vehicle parts in an 80-byte block, to terrain and
+     trees in the view block, to single objects multiplied with their place). Light matrices have no perspective,
+     so the mod replaces none of them: in a session's log the only places changed in a view block were 0, 16, 48
+     and the outline's width at 100.
      The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
      smaller in the eye's wide view, and then to a third: the game's outline shader draws four lines beside things that
      are thin for that width, such as distant pickets, instead of an outline around them.
-  3. *The picture:* the last 8-bit image the renderer drew into is copied for the right eye, with SDL's own functions, in
-     the game's commands. The left eye is drawn last and the game draws nothing more into that image, so it is taken
-     from there as it is, when SDL leaves it in the state the copy needs (one copy of the full size less a frame).
-     Once the game has submitted its commands, both are copied into the images of the OpenXR runtime.
+  3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
+     last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
+     (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye
+     drawn first cannot stay there, so the game draws it into a texture of the mod, made like the game's image: while
+     the renderer runs for that eye, every SDL call of the game that names its final image gets the mod's texture in
+     its place, as a target, to sample, to blit or to copy (`src/stereo/image_redirect.cpp`), so what the game draws
+     and reads is one image. Which image is the final one shows only after the eye, so it is taken to be the last
+     frame's, and forgotten when the game releases it. After the eye it is checked: when the game drew into another
+     image, as after a change of size, that one was left alone and holds the whole eye, which is copied from there with
+     SDL's own functions, in the game's commands, as before sprint 13; the log tells each change between the two. So
+     no copy of the full size is made in the game's commands. Once the game has submitted them, both eyes are copied
+     into the images of the OpenXR runtime.
   4. *The size:* the game sets the size of its scene with another function, which the renderer's caller calls just
      before it, every frame. It is found like the renderer: the functions called there are watched for 30 frames, and
      the one given the same renderer and a size of the window's shape is it. That is done in the main menu, also while
      the headset is off: on a map the renderer is called from another place, without that function just before it. The
      mod then gives it the size the OpenXR runtime asks for, which has the runtime's own resolution setting in it, times
      the launcher's. The window, its menus and its mouse keep theirs.
+  5. *What the lenses hide:* the corners of each eye's picture that the headset's lenses never show are not shaded.
+     The OpenXR runtime tells them (`XR_KHR_visibility_mask`, where it has it: `src/xr/headset_mask.cpp`) as triangles
+     on the plane 1 ahead of the eye, when the session begins and again when it says they changed. With the eye's own
+     edges they become corners in its picture (`src/stereo/hidden_mesh.cpp`), kept in one buffer on the graphics card,
+     which is filled again only when they change. In each pass the game begins while an eye is drawn, with a depth
+     image of the scene's size that the pass clears, the mod draws the eye's triangles first, with a pipeline of its
+     own that writes only depth (`src/stereo/hidden_area.cpp`, its shaders in `src/stereo/hidden_area.hlsl`): the
+     depth nothing is in front of, so the game's depth test drops what it draws there later. Which depth that is, is
+     read from the game: the end of the range opposite to what the pass clears its depth to, and only when more of the
+     game's pipelines for that kind of depth image let that side pass than the other (the mod sees each pipeline the
+     game creates); the log says what was found. Else, and when the runtime tells no hidden area or anything fails,
+     the log says so once and all of each picture is drawn. What does not test depth is still drawn there, such as the
+     game's passes over the whole picture after the scene, and those corners hold whatever that leaves. So in the
+     dominant eye, which the monitor shows, the mod then draws the same triangles black, in a pass of its own on the
+     game's picture (`HiddenArea::blacken`, a second pixel shader). One draw of a few hundred corners for each such
+     pass; nothing is allocated in a frame. It is a setting, on by default (`lens_mask`), as a player who shows the
+     monitor to others may rather not have black corners on it.
 
-  The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the scene,
-  whichever comes first. The window shows the left eye, stretched. While the headset
-  is off, the game draws for its window, at the window's size. When tracking is lost, the eyes stay
-  where they were last, and still turn with the head if that is known.
+  The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
+  scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
+  default): where the game copies its picture into its window, the mod takes the largest part of the eye with the
+  window's shape, around where the eye looks straight ahead (`src/stereo/mirror_crop.cpp`), so it is not stretched
+  (an eye of the Valve Index is taller than wide). While the headset is off, the game draws for its window, at the
+  window's size. When tracking is
+  lost, the eyes stay where they were last, and still turn with the head if that is known.
 - **Interface:** the game draws its menus, dialogs and HUD last, with Dear ImGui, onto the image of its window. The mod
   repeats each of those SDL calls at once in commands of its own, which draw on a transparent picture of the window's
   size (`src/ui/interface_mirror.cpp`). So the monitor keeps its interface, and the headset gets one without the scene.
   The OpenXR runtime shows it as a panel fixed in the room, 1.8 m wide, 1.5 m ahead of where the player last recentered;
   it draws panels sharper than a picture inside the eyes' images would be. The mouse cursor is a second, small panel
-  just in front, at the mouse's place in the window. It is there when the game shows Windows' cursor; in play the game
+  just in front, at the mouse's place in the window; its picture never changes, so it goes to the headset's images
+  once, and the runtime shows it from there. It is there when the game shows Windows' cursor; in play the game
   hides that one and may draw its own, which is part of the interface. Both also show without a scene, as while loading.
 - **The view in a cab** is at a fixed place above the driver's seat, and looks where the seat does. The game's own cab
   camera is not used for it: that one is on the driver's head, which the mouse turns and slides by up to 24 cm.
@@ -66,14 +104,18 @@ each part is built:
   - *In time:* the game tells the seat's place while it draws, when the view is settled already. But it keeps the place
     and the turn of what it draws in a list in its memory, before it draws. So just after getting in, the mod learns
     where (`src/stereo/figure_memory.cpp`): its renderer runs once more in each frame, before the eyes, looking straight
-    down at the driver, and what that draws into images of the scene's size is dropped (`StereoView::figureNow`). With the
-    seat from that, the mod looks through the game's memory, 4 MB in a frame, for the same numbers, and takes a place
-    that was right before the drawing in 20 frames. While parked, a place that is a frame behind looks right too; it
-    shows in the first frame in which the machine moves. From then on it only reads there. Each frame it compares that
-    with the driver the eyes' drawing shows, and learns again when they differ, as when the game puts its list in
-    another order. If it finds nothing, it goes on asking the renderer. No address is built in, only that the turn is 64
-    bytes before the place. Working the place out from the frames before was tried: the game's frames are not evenly
-    long, and the cab jittered.
+    down at the driver, and what that draws into images of the scene's size is dropped (`StereoView::figureNow`). With
+    the seat from that, the mod looks for the same numbers in that list, found in the game's code at start
+    (`findDrawList` in `src/gamedata/player_places.cpp`; `docs/game-memory.md`), a few hundred kilobytes in one frame;
+    only where it is not there, or not found, through all of the game's memory, 4 MB in a frame, which took seconds.
+    Better still, the game keeps a table of the figures it draws, with the walker each one is and its entry in the list
+    (`findFigures`): the player's entry is read there with no search, as soon as it was the drawn figure in one frame,
+    as it is never a copy from the frame before. Otherwise it takes a place that was right before the drawing in 20
+    frames. While parked, a place that is a frame behind looks right too; it shows in the first frame in which the
+    machine moves. From then on it only reads there. Each frame it compares that with the driver the eyes' drawing
+    shows, and learns again when they differ, as when the game puts its list in another order. If it finds nothing, it
+    goes on asking the renderer. No address is built in, only that the turn is 64 bytes before the place. Working the
+    place out from the frames before was tried: the game's frames are not evenly long, and the cab jittered.
   - *The view* (`src/stereo/seat_view.cpp`) takes its height above the seat from the driver in the first 0.1 s after
     getting in, as it differs between machines, and keeps it. The mod remembers it for each kind of machine while the
     game runs, so the next time in that kind the view is in its place from the first frame, the player's offset too.
@@ -135,12 +177,24 @@ each part is built:
   go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.
 - **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod measures and logs what is
   there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
-  left out. Without it none of that is done, not even the measuring.
+  left out, and each frame's times in `DirtTownVR-frames.csv` beside the log (one row a frame, written with the log's
+  timing line every ten seconds; `tools/profile_session.py` sums them up by step). Without it none of that is done, not
+  even the measuring. With that line the log also says, for one run of the renderer for each eye, where the game's
+  three shadow maps lay (`src/stereo/shadow_probe.cpp`): the sun's bearing from the eye, each map's width and depth,
+  the eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and whether
+  the light matrices the maps were drawn with are the ones the pixels look the shadow up with.
 - **Timing:** every ten seconds the log has a line on where the time of a frame goes (`src/common/frame_times.h`): the
   graphics card, measured with two marks on the game's queue, before its first commands of a frame and after the mod's
   last ones (`src/xr/graphics_timer.cpp`); the processor, with the game's renderer apart from the rest; and the waits.
 - **Settings:** `DirtTownVR.ini` beside the mod, read when the game starts. The launcher writes it, and the mod when the
-  player changes a setting in the game (`src/common/settings.h`).
+  player changes a setting in the game (`src/common/settings.h`). The mod's keys are kept there by their place on the
+  keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
+  Ctrl, Shift or Alt held for it; the mod reads them from SDL's keyboard state, which the game's window fills, with no
+  call to Windows in a frame. Each action can also have gamepad buttons, none by default: one, or one held and another
+  pressed. The mod reads them on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave
+  some, and tells the game a combo's second button is up while its first is held. Which actions are down is pure code
+  (`src/common/mod_input.h`): the combo with the most modifiers or a held button wins, so a plain key still works with
+  Shift held to run.
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -152,6 +206,12 @@ each part is built:
   mod's OpenXR loader looks for it, and saves a report for support on request: one text file beside the launcher with
   the versions, the checklist, the VR software and the mod's log, without the player's user folder. Its logic is
   portable and unit tested; the registry, the process start and the window are platform code.
+- **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
+  `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
+  text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
+  of it, such as `fr.txt` and `de.txt`; what it lacks stays English, and the lint checks that ours lack nothing. The
+  launcher shows the player's choice, else Windows' own language, else English (`src/launcher/language_files.cpp`).
+  The report for support stays in English. The preview draws each translation, to see that its words fit.
 
 ## Source map
 
@@ -160,7 +220,8 @@ each part is built:
 | `src/mod/dllmain.cpp` | the DLL entry point; starts nothing (Windows calls it under the loader lock) |
 | `src/mod/sdl_entry.cpp` | `SDL_DYNAPI_entry`: where the game loads the mod; starts the log, has the real SDL fill the table |
 | `src/mod/real_sdl.h`, `src/mod/real_sdl.cpp` | loading the real SDL and its two functions the mod needs |
-| `src/mod/hotkey.h`, `src/mod/hotkey.cpp` | a key of the mod on the keyboard |
+| `src/mod/hotkey.h`, `src/mod/hotkey.cpp` | a press of one of the mod's actions, and whether the game's window has the keyboard |
+| `src/mod/pad_buttons.h`, `src/mod/pad_buttons.cpp` | the buttons of the gamepad the game plays with, for the mod's actions |
 | `src/mod/key_press.h`, `src/mod/key_press.cpp` | pressing a key of the keyboard for the player |
 | `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownVR.log`: timestamped, flushed per line, any thread |
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
@@ -170,6 +231,7 @@ each part is built:
 | `src/xr/openxr_d3d12.h` | OpenXR's headers for Direct3D 12, and owning handles for its objects |
 | `src/xr/headset.h`, `src/xr/headset.cpp` | the OpenXR session on the game's queue: connecting, following its state, ending |
 | `src/xr/headset_frame.cpp` | the headset's frames: waiting for each, where the eyes will be, showing the pictures and panels |
+| `src/xr/headset_mask.cpp` | the part of each eye's picture the lenses never show, from OpenXR's visibility mask |
 | `src/xr/swapchain.h`, `src/xr/swapchain.cpp` | the images of one picture, an eye's or a panel's, that the OpenXR runtime shows |
 | `src/xr/graphics_timer.h`, `src/xr/graphics_timer.cpp` | how long the graphics card works on a frame |
 | `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue |
@@ -178,16 +240,22 @@ each part is built:
 | `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room (unit tested) |
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |
+| `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it |
 | `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hooks on the game's renderer and its resize function |
 | `src/stereo/renderer_finder.h`, `src/stereo/renderer_finder.cpp` | finding the game's renderer while the game runs |
 | `src/stereo/resize_finder.h`, `src/stereo/resize_finder.cpp` | finding the game's function that sets the size of the scene |
 | `src/stereo/game_code.h`, `src/stereo/game_code.cpp` | which game function an address is in, and which functions are called before it |
 | `src/stereo/call_inspector.h`, `src/stereo/call_inspector.cpp`, `src/stereo/call_thunks.asm` | watching the calls of game functions of unknown signature |
 | `src/stereo/game_camera.h`, `src/stereo/game_camera.cpp` | the game's camera and view block: recognising them, replacing the matrices (unit tested) |
+| `src/stereo/hidden_mesh.h`, `src/stereo/hidden_mesh.cpp` | the lenses' hidden area as corners in an eye's picture, and the depth to draw it at, from how the game uses depth (unit tested) |
+| `src/stereo/hidden_area.h`, `src/stereo/hidden_area.cpp` | the lenses' hidden area drawn into the eyes' depth images, so the game shades nothing there, and black in the eye the monitor shows |
+| `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
+| `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset (unit tested) |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
+| `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye, from its shader constants, for the log (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |
-| `src/stereo/eye_mover.h`, `src/stereo/eye_mover.cpp` | the keys that move the view in a cab |
+| `src/stereo/eye_mover.h`, `src/stereo/eye_mover.cpp` | the actions that move the view in a cab |
 | `src/stereo/figure_memory.h`, `src/stereo/figure_memory.cpp` | the player's own figure from the game's memory, before the game draws |
 | `src/stereo/walk_view.h`, `src/stereo/walk_view.cpp` | first person on foot (unit tested) |
 | `src/stereo/cab_entry.h`, `src/stereo/cab_entry.cpp` | when to ask the game for the cab view (unit tested) |
@@ -205,23 +273,32 @@ each part is built:
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/eye_offsets.h` | how far the player has moved the view in each machine's cab (unit tested) |
+| `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
+| `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, summed up for the log (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
 | `src/common/settings.h` | what the player can choose, and the file it is kept in (unit tested) |
 | `src/common/text_file.h` | reading a whole text file |
+| `src/common/texts.h` | every text the player reads, by name; a language file's words read over them, words in braces filled in, the language chosen (unit tested) |
 | `src/common/utf8.h` | file paths to and from UTF-8 text |
 | `src/launcher/key_values.h`, `src/launcher/key_values.cpp` | parser of Valve's KeyValues format, Steam's file format |
 | `src/launcher/steam_library.h`, `src/launcher/steam_library.cpp` | finding a game in Steam's libraries |
 | `src/launcher/game_start.h`, `src/launcher/game_start.cpp` | how the game is started with the mod: executable, folder, environment |
 | `src/launcher/windows_steam.h`, `src/launcher/windows_steam.cpp` | Windows: Steam's registry keys, starting the game's process |
-| `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version, the graphics cards |
+| `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version and language, the graphics cards |
 | `src/launcher/vr_runtime.h`, `src/launcher/vr_runtime.cpp` | the name of the VR software, from its OpenXR manifest (unit tested) |
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
-| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title, checklist, settings, error text and buttons, with Dear ImGui |
+| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title and version, the checklist in one line when ready, every option on one page (view and more on the left, the keys on the right), error text and buttons, with Dear ImGui |
+| `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
+| `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
+| `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
+| `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the key combo or the gamepad buttons the player presses to choose an action's, from Dear ImGui's |
+| `src/launcher/pad_capture.h`, `src/launcher/pad_capture.cpp` | a gamepad combo from the buttons pressed and let go (unit tested) |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3 |
+| `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
@@ -233,17 +310,23 @@ each part is built:
 | `tests/gamedata_test.cpp` | the unit tests of the search for the game's setting readers |
 | `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
+| `tests/shadow_probe_test.cpp` | the unit tests of reading the game's shadow maps from its view block |
 | `tests/seat_test.cpp` | the unit tests of the view fixed to the driver's seat |
 | `tests/walk_test.cpp` | the unit tests of first person on foot |
 | `tests/look_around_test.cpp` | the unit tests of looking around, in a cab and outside |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
 | `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat and in VR |
-| `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears |
+| `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, and their compiled code |
+| `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |
 | `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |
 | `tools/memory_watch.py` | watches the running game's memory while the player presses a key, to find what it changes (`docs/game-memory.md`) |
 | `tools/write_watch.py` | catches the game's code that writes a place in its memory, as a debugger (`docs/game-memory.md`) |
+| `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up |
+| `tools/pointer_path.py` | a spoken session that finds the pointers from the player's machine or the world to the seat and the walker |
+| `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
+| `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
 | `.github/workflows/build.yml` | CI: Windows build and tests, Linux tests, lint; also run by the release |

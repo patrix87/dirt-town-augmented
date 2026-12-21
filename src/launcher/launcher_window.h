@@ -22,6 +22,10 @@ class LauncherWindow {
     // closed the window.
     bool frame(const std::function<void()> &draw);
 
+    // Out of the way while the game runs, and back in front when it has closed.
+    void minimize();
+    void restore();
+
   private:
     struct Closer {
         void operator()(SDL_Window *window) const;

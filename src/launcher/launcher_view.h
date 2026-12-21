@@ -2,21 +2,34 @@
 // Needs a current Dear ImGui context; knows nothing of the window it is drawn in.
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <vector>
 #include "common/settings.h"
+#include "common/texts.h"
+#include "launcher/language_files.h"
+#include "launcher/pad_capture.h"
 #include "launcher/launcher_status.h"
+#include "launcher/release_check.h"
 
 namespace dtvr::launcher {
 
 // The size of the launcher's content, in pixels at a display scale of 100 %.
-constexpr int kViewWidth = 460;
-constexpr int kViewHeight = 540;
+constexpr int kViewWidth = 1060;
+constexpr int kViewHeight = 680;
 
 struct LauncherView {
     LauncherStatus status;
     Settings settings;  // the player changes them here
     std::string version;
-    std::string problem;  // what went wrong last; empty when there is nothing to say
+    std::string problem;                   // what went wrong last; empty when there is nothing to say
+    bool gameRunning = false;              // started from here, with the launcher kept open
+    std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for
+    bool choosingPad = false;              // gamepad buttons
+    PadCapture padCapture;
+    std::optional<Release> update;        // a newer release, when one is out
+    Texts texts;                          // in the player's language
+    std::vector<LanguageFile> languages;  // to choose from
 };
 
 // Sets the font and the colours, once, for this display scale (1 = 100 %).
@@ -27,6 +40,7 @@ enum class LauncherAction : std::uint8_t {
     SaveSettings,
     Start,       // the game
     SaveReport,  // for somebody who can help
+    OpenUpdate,  // the newer release's page
 };
 
 // Draws the whole window; what the player asked for.

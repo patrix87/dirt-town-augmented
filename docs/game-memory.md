@@ -58,6 +58,10 @@ three. Its start, `83 B9 [controls] 02 74 [jump]`, jumps to `8B 81 [index] 85 C0
 [machines + 8]`; that pair is in the code once. In dirttown-vr-mod's staging build 27489676 the places are `0x1589c`
 (index) and `0x154a0` (machines), and the same pattern finds them.
 
+Build 27535554 (2026-12-20) moved them (controls `0x15b60`, index `0x15b5c`) and changed the list to a pointer and a
+count (`0x15760`, `0x15768`): the check's second half became `8B 81 [index] 85 C0 78 ?? 48 3B 81 [count] 73 ?? 48 8B 91
+[machines]`. The mod knows both shapes. The view (`0x15b70`) and its record (`0x35800`) were found again unchanged.
+
 To find it again: `disasm` the old build's check, `find` its first bytes with the places as `??`, and follow the jump.
 `tests/gamedata_test.cpp` holds the check's real bytes.
 
@@ -101,14 +105,153 @@ Not read yet. Each one would replace a guess the mod makes now; in order of valu
 - **The walker and the seat.** The walker's place and the seat's place are now found by the figures the game draws and
   by a search of memory (`src/stereo/figure_finder.cpp`, `src/stereo/figure_memory.cpp`). The player's machine is
   known now (above), but the places the mod reads the figures at are not in its object: they are in a list the game
-  draws from. To look for: the same place in the machine's object.
+  draws from. The game's F8 dump has a machine's place from one of the machine's own functions: the call at
+  `0x111879c` in build 27366926 (`call qword ptr [rax + 0xe0]`, the machine's table of functions in `rax`), which
+  writes four doubles (x, y, z and one more, as the game's camera keeps its place) before the dump prints `position`.
+  Found in the exe since: every machine gives its seat's frame itself, and the player's walker is in the machine
+  list ("The seat's frame and the walker", below). `tools/pointer_path.py` looks for the path of pointers from the
+  player's machine (three steps) or the world (two) to the places the mod reads the seat and the walker at, in two
+  machines and on foot.
 - **The driver's eyes, from the machine's data.** Measured now from the game's camera at the first boarding
   (`src/stereo/seat_view.cpp`). Each machine's file has its own `eye` (three numbers, in the
   machine's frame), from the seat of its model, as the official modding examples show (`eye = [0.0, 1.753, 0.4935]`
   for the wheel loader); hence a different height in each. With the machine's place, the eyes are known without
   measuring. (`figure.sit_eye`, also three numbers, is the walker's own setting, in the code that reads `figure.*`.)
+  The seat's frame, below, has the eye in it already.
 - **In play or in a menu.** dirttown-vr-mod reads Dear ImGui's `WantCaptureMouse` and `WantCaptureKeyboard`, and the
   pause menu's flag in the play screen's code. The mod guesses from SDL's cursor now (`StereoView::inPlay`).
+
+### The seat's frame and the walker
+
+Read in the exe of build 27535554 on 2026-12-20, code only, then checked in the running game with
+`tools/seat_layout.py`, a spoken session of three minutes in a large loader, on foot and in a dozer, which writes
+`seat_layout.txt` beside the mod's log. The result (2026-12-20): the seat's frame is not in step with the driver the
+game draws while the machine moves. In the dozer the driver stayed within 4 mm of it while still, and was up to 8 cm
+and 1 degree off while driving; in the large loader up to 15 degrees, as its frame turns halfway to the front (the
+manual's `face_between`), which the mod's view does not follow. So the view stays on the drawn driver, and nothing
+here is used by the mod. Read from outside the game, at any moment of its frame, part of that may be the timing of
+the read: the mod, reading in the game's own frame, could look again.
+
+**A frame** is 0x60 bytes: the three axes of a body in the world (x, y, z; three floats and a fourth, 16 bytes each),
+16 bytes more, then the place in the world as three doubles and a fourth, at +0x40. It is the layout
+`src/stereo/figure_memory.cpp` already reads the figures in. The game's function for a physics body's frame fills
+it (`0x4b4180`, called by the F8 dump before it prints `position` and `rotation` of each body).
+
+**Every machine gives its seat's frame itself**: the function at +0x148 in the machine's table of functions (the
+pointer at the machine's start), `frame *f(frame *out, const machine *)`, with `out` in `rcx` and the machine in
+`rdx`. The game has 19 classes of machine (tables from `0x1f3ee90` to `0x1f43a20`), each with its own. All of those
+decoded only read: the turn of the body the seat is on, and its place plus the eye turned into the world, the eye's
+height first raised by how far the seat's spring is in. So one call, or the same reads, gives what the mod wants in
+a cab, in every machine, a mod's too, without the height it measures now.
+
+| Class table | Function | Seat's frame |
+| --- | --- | --- |
+| `0x1f3f870` | `0x1bcfa20` | a machine made from a file (a mod's): see below |
+| `0x1f40cd0` | `0x1bdeec0` | body frame at +0x1b80, eye at `[+0x1090] + 0x470`, spring at +0x1d14 (the dozer?) |
+| `0x1f41c30` | `0x1be3600` | body frame at +0x12a0, faces halfway to the frame at +0x1240, eye at `[+0x1210] + 0x8c0`, spring at +0x14a4 (the large loader?) |
+| `0x1f43a20` | `0x1beb920` | body frame at +0x17a0, eye at `[+0x1620] + 0x4e0`, no spring (the excavator) |
+| `0x1f41930` | `0x1be2d80` | body frame at +0x1300, eye at `[+0x11b8] + 0x7c0`, spring at +0x10a4 |
+| `0x1f41330`, `0x1f42a00`, `0x1f43720` | `0x1be0980`, `0x1be79e0`, `0x1beadc0` | body frame at +0x10c0, +0x10c0, +0x1120; eye at `[+0x1090]` + 0x3c0, 0x420, 0x3d0 |
+| `0x1f3ee90`, `0x1f40140`, `0x1f40650`, `0x1f40990`, `0x1f42590`, `0x1f43060` | | a copy of the frame at +0x10c0, +0x10c0, +0x1080, +0x1400, +0x1420, +0x1520: no seat |
+| `0x1f3f450`, `0x1f41f30`, `0x1f42d00` | `0x1bcd210`, `0x1be3d80`, `0x1be8190` | the walker and two like it: see below |
+| `0x1f41630`, `0x1f433a0` | `0x1be1bd0`, `0x1be9350` | not decoded: a pitched seat, and a frame made by `0x1be9420` |
+
+The eye is three floats, in the frame of the seat's body, metres. Halfway is the turn midway between the two bodies
+(`0x19e2040`: the place from the first frame and the eye, the two turns mixed half and half), the manual's
+`face_between`. Which class is which machine is a guess, except the excavator: the F8 dump prints its joints (slew,
+boom, stick) from the class it reads +0x1864 of, as that class's own functions do.
+
+How it was found: the game's own "seat's frame of a machine" at `0xe89620` (`out`, world, machine) calls it; when the
+player rides as a passenger it takes another way. To find it again, `find` its end, where the slot is:
+`48 8B 07 48 89 FA 48 89 F1 FF 90 [slot] 48 89 F0 48 83 C4 20 5B 5E 5F C3` (once in the code).
+
+**A machine made from a file** keeps a pointer to its definition at +0x1d70 and to its bodies' frames at +0x1d80:
+0x100 bytes for each body, in the file's order, the frame 0x20 in. The definition has what the file's `[[seat]]` says,
+put there by the function that reads it (`0x24ce40`, which names `body`, `eye`, `spring`, `part`, `fov_deg`): a byte
+at +0x510 when it has a seat, the seat's body as an int32 at +0x400 (its number among the bodies: `0x249580` looks
+the name up in the list at +0x20, +0x28 of the definition, 0x1d0 bytes a body, the name first), the eye as three
+floats at +0x410, the name at +0x428, the spring (hz, damping, travel) at +0x448, the part's name at +0x458, the
+field of view at +0x478, and the body of `face_between` at +0x4e0, -1 without. The spring's travel now is a float in
+the machine, +0x1148. The seat's function starts `48 83 EC 38 4C 8B 82 [frames] 48 89 C8 48 8B 8A [definition] 80
+B9 [has seat] 00 75` (once in the code), then `movsxd rdx, [rcx + 0x400]`, `vaddps xmm0, xmm0, [rcx + 0x410]` and
+`shl rdx, 8`. The game's own machines are not made from files: their eyes are in each class's own settings, as in
+the table.
+
+**The machine's place**, the four doubles the F8 dump prints as `position`, is the function at +0xf0 of the same
+table, with the same two arguments (`48 8D 8F ?? ?? 00 00 FF 90 [slot] C5 FE 6F 87`, once in the code, at
+`0x116dac5`); it was +0xe0 in build 27366926. The function at +0x100 lists the numbers of the machine's physics
+bodies (`48 89 D9 48 C7 84 24 ?? ?? 00 00 00 00 00 00 FF 90 [slot] 48 85 FF`, at `0x116db6f`).
+
+**A physics body** is found from its number as the F8 dump does (`0x4b4180`, then `0x16feac0`): the physics at
+world +0x4a40 (`4D 8D A7 [physics] 4C 89 E2 44 8B 00`), the pointer at +0x28 of it, the pointer at +0x38 of that,
+then at +0xf8 a pointer, and at +8 of what it points to the list of bodies: a count, and at +0x10 a pointer to
+pointers. The body is the entry at the number's low 23 bits, when its low bit is clear and the number at +0x80 of
+the body is the same. In the body: the centre of mass as doubles at +0, the turn as four floats (x, y, z, w) at
++0x20, the shape at +0x50. The body's own place is the centre less the shape's centre of mass turned into the world,
+which the shape's function at +0x18 gives; so reading a machine's frames, as above, is simpler than reading bodies.
+
+**The walker.** The player's own walker is always in the machine list, in a machine too: the entry numbered by
+the int32 at world +0x15c14 plus the int64 at world +0x15690 (`48 63 93 [player] 48 03 93 [walkers] 4C 39 C2`, 48
+times in the code with the same two places, one of them in `0xe89620` above). In the walker: the place as doubles
+at +0x1140, the velocity as floats at +0x1160, the yaw as a float in radians at +0x1190 (the F8 dump prints `facing`
+as pi less it, in degrees), the machine it rides as an int32 at +0x1200 (-1 on foot; `48 63 80 [rides] 4C 39 C0`)
+and the seat in it at +0x1204, the camera's yaw and pitch at +0x1210 and +0x1214. The walker's function at +0x148
+gives its frame as any machine's: the place less a small offset (`[+0x1220] + 0x3c0`, three floats) turned by the
+walker's turn, which `0x1be02f0` makes from the yaw, or copies from +0x1080 when the byte at +0x1062 is set. From
+the F8 dump's `walker %zu\nposition` (`0x116438e`).
+
+**A lead: the cab's rig.** The function at +0x158 (`48 8B 01 48 89 DA C5 F8 77 FF 90 [slot] 84 C0 74`, in
+`0xe763a0`) fills 0x540 bytes that begin with a frame and returns whether the machine has a rig; `0xe763a0` uses that
+frame, and the seat's frame when there is none. Ten classes have one. It may be the driver's head, with the cab's
+following of the bucket in it; not decoded.
+
+What is sure: the code above, and that the layout of a frame is the one the mod reads its figures in. What is not:
+which class is the loader and which the dozer; whether these frames are those of the frame being drawn or of the
+last physics step (a machine at 5 m/s moves 8 cm in a frame at 60 Hz); how the mod's driver sits in the seat's
+frame. `tools/seat_layout.py` writes all three: the class of each machine, and the driver in the seat's frame,
+moving and still.
+
+For the mod: calling the machine's function is one call for every class, but it is the game's code run by the mod;
+the functions decoded are plain reads, the two not decoded are not known to be. Reading the same places needs the
+table above for each build. Either way `src/stereo/figure_memory.cpp` and the third run of the renderer could go.
+
+### The draw list
+
+Read in the exe of build 27535554 on 2026-12-20, code only; `tools/pointer_path.py` had found, in the running game,
+that the places the mod reads the seat and the walker at are entries of it. The mod looks for the player's figure in it
+first, before all of the game's memory: `findDrawList` in `src/gamedata/player_places.cpp` finds it by the F8 dump's
+pair below, `src/stereo/figure_memory.cpp` searches it. With the figures' table below (`findFigures`), the mod reads
+the player's figure from its entry with no search at all, once that entry was the drawn figure in one frame; where it
+never is in the first 30 frames (as may be for a driver, a walker riding), it searches the list.
+
+The world keeps what it draws in one list: a pointer at world +0x16cb0, the count of its entries at +0x16cb8 (a
+count, not an end) and the room it has at +0x16cc0. The entries lie one after the other, 0x120 bytes each: entry
+`i` is at pointer + `i` * 0x120. An entry begins with a frame as above: the three axes (16 bytes each) at +0, the
+place as doubles at +0x40. It also has a kind as an int32 at +0x6c (the F8 dump counts the entries of kind 6 and 7
+under `[wood]`) and two bytes at +0xa8 and +0xb0 that later code sets; nothing in it was seen to name a machine.
+
+The function at `0xea53e0` builds it, the world in `rcx`: it sets the count to 0 (`0xea662c`) and the functions it
+calls add entries, about 70 places in the code. So the list is made again in every call, and an entry's number can
+change from frame to frame. The F8 dump reads it at `0x116907b`, both places in one pair of instructions:
+`49 8B 97 [count] 49 8B 87 [list] 48 8D 14 D2 48 C1 E2 05` (once in the code: `mov rdx, [r15 + count]; mov rax,
+[r15 + list]; lea rdx, [rdx + rdx*8]; shl rdx, 5`, the count times 0x120). A second place with both, in a function
+of 77 bytes at `0x124af30`: `48 3B 81 [count] 73 ?? 48 8D 04 C0 48 C1 E0 05 48 03 81 [list]` (once in the code).
+
+**Whose entry it is: the figures' table.** The same function keeps a table of the walkers it draws, emptied at
+`0xea95f7` and filled at `0xeab937`: a pointer at world +0x17090, a count at +0x17098, 0x20 bytes a figure: the
+walker's number (int64; the player's own is the int32 at world +0x15c14, and its entry in the machine list is that
+plus the int64 at world +0x15690), the number of its entry in the draw list (int64, +8), the number of its pose in
+another list (+0x10) and a pointer to its model (+0x18). `0xdcd1a0` reads a figure's frame through it: the entry's
+axes and its place at +0x40. Pattern, once in the code: `48 8B 86 [count] 48 3B 86 [room] 0F 84 ?? ?? ?? ?? 48 8B
+BC 24 ?? ?? ?? ?? 48 89 C2 48 C1 E2 05 48 03 96 [table] 48 89 3A`, followed by `4C 89 6A 08 48 89 7A 10 48 89 6A
+18`, the three other stores.
+
+So the mod can read the player's figure with no search: the figure in the table whose walker is the player's, then
+that entry of the draw list. Not known from the code: whether a walker in a seat is in the table as one on foot is
+(the driver is the player's walker, riding), and whether the figure's entry is the very one the mod reads now or
+another part of the same figure. A look at the running game settles both: the table's entry for the player beside
+the address in the mod's log. Failing that, searching the draw list alone (the count times 0x120 bytes, the place at
++0x40 of each entry) already replaces the search of all memory.
 
 dirttown-vr-mod keeps every place it reads in a table for each build, with its functions known by their hash
 (`vr/game_builds.cpp`). Its table is a good check of an offset found here: for build 27366926 it has the equipped tool

@@ -1,7 +1,9 @@
 // fake_game.cpp - a stand-in for Dirt Town: draws with SDL's GPU functions as the game does, with SDL3_DYNAMIC_API
 // naming the mod, so the whole mod runs without the game. Its renderer takes a camera and uploads a view block like the
-// game's, and paints its picture red or green, after the side of the game's camera it is called for.
-// Usage: dtvr_fake_game flat|vr <the mod's log>
+// game's, and paints its picture red or green, after the side of the game's camera it is called for. Late in the game
+// the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
+// Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
+// hide. Usage: dtvr_fake_game flat|vr <the mod's log>
 //   flat  without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr    with the fake headset: each eye must get its own picture
 // Exit code 77: no Direct3D 12 here, nothing tested.
@@ -19,6 +21,7 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <backends/imgui_impl_sdlgpu3.h>
+#include "fake_game/fake_scene_shaders.h"
 #include "fake_headset/fake_headset.h"
 #include "stereo/game_camera.h"
 
@@ -30,9 +33,17 @@ constexpr int kSkipped = 77;
 constexpr int kFrames = 400;      // the mod watches candidates for the game's functions for 90 of them
 constexpr int kMenuFrames = 110;  // the main menu, then the map; the fake headset is put on after that
 constexpr int kWindowSize = 64;
+constexpr int kTinted = 370;  // the frame from which the picture has blue in it
+constexpr int kSwapped =
+    385;  // the frame from which the game draws its picture into a new image, and the old one first
+constexpr Uint8 kNoBlue = 0;
+constexpr Uint8 kSwapBlue = 51;  // in the frame of the swap only
+constexpr Uint8 kAllBlue = 255;
 constexpr double kCameraX = 10.0;
 constexpr float kCabNear = 0.05f;  // metres
 constexpr ImU32 kSheet = IM_COL32(0, 0, 255, 128);
+constexpr SDL_GPUTextureFormat kPictureFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+constexpr SDL_GPUTextureFormat kDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 
 // Looks along -z, so the eyes are apart along x.
 constexpr GameCamera kCamera{.position = {kCameraX, 2.0, 5.0, 0.0},
@@ -48,6 +59,10 @@ struct Game {
     SDL_GPUDevice *device = nullptr;
     SDL_Window *window = nullptr;
     SDL_GPUTexture *picture = nullptr;
+    SDL_GPUTexture *oldPicture = nullptr;      // the one before the swap, still drawn into
+    SDL_GPUTexture *depth = nullptr;           // of the picture's size
+    SDL_GPUGraphicsPipeline *scene = nullptr;  // draws yellow where nothing is nearer
+    bool eyesWereRight = true;                 // at each change of the picture
     Uint32 width = 0;
     Uint32 height = 0;
     int frame = 0;
@@ -118,6 +133,14 @@ void uploadDriver(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
     SDL_PushGPUVertexUniformData(commands, 1, joints.data(), sizeof joints);
 }
 
+// How much blue the picture of a frame has, of 255.
+Uint8 blueAt(int frame) {
+    if (frame < kTinted) {
+        return kNoBlue;
+    }
+    return frame == kSwapped ? kSwapBlue : kAllBlue;
+}
+
 // With the arguments of the game's renderer.
 // NOLINTNEXTLINE(misc-const-correctness): the signature is the game's
 __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*world*/, const GameCamera *camera,
@@ -127,29 +150,100 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     uploadView(commands, *camera);
     uploadDriver(commands, *camera);
     SDL_GPUColorTargetInfo target{};
-    target.texture = game->picture;
     target.load_op = SDL_GPU_LOADOP_CLEAR;
     target.store_op = SDL_GPU_STOREOP_STORE;
+    if (game->oldPicture != nullptr) {
+        // White, into the image the mod expects the picture in: none of it may reach the headset.
+        target.texture = game->oldPicture;
+        target.clear_color = {1.0f, 1.0f, 1.0f, 1.0f};
+        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
+    }
+    target.texture = game->picture;
     target.clear_color = {camera->position[0] < kCameraX ? 1.0f : 0.0f, camera->position[0] > kCameraX ? 1.0f : 0.0f,
-                          0.0f, 1.0f};
-    SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
+                          static_cast<float>(blueAt(game->frame)) / static_cast<float>(kAllBlue), 1.0f};
+    // Reversed depth, as in the game: cleared to 0, the far end, and the greater depth is the nearer.
+    SDL_GPUDepthStencilTargetInfo depth{};
+    depth.texture = game->depth;
+    depth.clear_depth = 0.0f;
+    depth.load_op = SDL_GPU_LOADOP_CLEAR;
+    depth.store_op = SDL_GPU_STOREOP_STORE;
+    depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &target, 1, &depth);
+    SDL_BindGPUGraphicsPipeline(pass, game->scene);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
+// The pipeline of the scene: one triangle over the whole picture, with the depth test of reversed depth.
+SDL_GPUGraphicsPipeline *scenePipeline(SDL_GPUDevice *device) {
+    SDL_GPUShaderCreateInfo code{};
+    code.format = SDL_GPU_SHADERFORMAT_DXIL;
+    code.code = kFakeSceneVertexShader.data();
+    code.code_size = kFakeSceneVertexShader.size();
+    code.entrypoint = "vertexMain";
+    code.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+    SDL_GPUShader *vertexShader = SDL_CreateGPUShader(device, &code);
+    code.code = kFakeScenePixelShader.data();
+    code.code_size = kFakeScenePixelShader.size();
+    code.entrypoint = "pixelMain";
+    code.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    SDL_GPUShader *pixelShader = SDL_CreateGPUShader(device, &code);
+    SDL_GPUColorTargetDescription colour{};
+    colour.format = kPictureFormat;
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertexShader;
+    info.fragment_shader = pixelShader;
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER;
+    info.depth_stencil_state.enable_depth_test = true;
+    info.depth_stencil_state.enable_depth_write = true;
+    info.target_info.color_target_descriptions = &colour;
+    info.target_info.num_color_targets = 1;
+    info.target_info.depth_stencil_format = kDepthFormat;
+    info.target_info.has_depth_stencil_target = true;
+    SDL_GPUGraphicsPipeline *pipeline =
+        vertexShader != nullptr && pixelShader != nullptr ? SDL_CreateGPUGraphicsPipeline(device, &info) : nullptr;
+    SDL_ReleaseGPUShader(device, vertexShader);
+    SDL_ReleaseGPUShader(device, pixelShader);
+    return pipeline;
+}
+
+SDL_GPUTexture *newPicture(const Game &game) {
+    SDL_GPUTextureCreateInfo info{};
+    info.format = kPictureFormat;
+    info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    info.width = game.width;
+    info.height = game.height;
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    return SDL_CreateGPUTexture(game.device, &info);
+}
+
+// The depth image the scene is drawn with, of the picture's size.
+SDL_GPUTexture *newDepth(const Game &game) {
+    SDL_GPUTextureCreateInfo info{};
+    info.format = kDepthFormat;
+    info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    info.width = game.width;
+    info.height = game.height;
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    return SDL_CreateGPUTexture(game.device, &info);
 }
 
 // With the arguments of the game's function that sets the size of the scene.
 __declspec(noinline) void resize(void *renderer, std::uint32_t width, std::uint32_t height, float scale) {
     auto *game = static_cast<Game *>(renderer);
-    SDL_GPUTextureCreateInfo info{};
-    info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    info.width = static_cast<Uint32>(static_cast<float>(width) * scale);
-    info.height = static_cast<Uint32>(static_cast<float>(height) * scale);
-    info.layer_count_or_depth = 1;
-    info.num_levels = 1;
-    if (info.width != game->width || info.height != game->height) {
+    const auto newWidth = static_cast<Uint32>(static_cast<float>(width) * scale);
+    const auto newHeight = static_cast<Uint32>(static_cast<float>(height) * scale);
+    if (newWidth != game->width || newHeight != game->height) {
         SDL_ReleaseGPUTexture(game->device, game->picture);
-        game->picture = SDL_CreateGPUTexture(game->device, &info);
-        game->width = info.width;
-        game->height = info.height;
+        game->width = newWidth;
+        game->height = newHeight;
+        game->picture = newPicture(*game);
+        SDL_ReleaseGPUTexture(game->device, game->depth);
+        game->depth = newDepth(*game);
     }
 }
 
@@ -243,35 +337,48 @@ bool open(Game &game) {
         return false;
     }
     resize(&game, kWindowSize, kWindowSize, 1.0f);
+    game.scene = scenePipeline(game.device);
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::GetIO().DisplaySize = {kWindowSize, kWindowSize};
     ImGui_ImplSDLGPU3_InitInfo backend;
     backend.Device = game.device;
     backend.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(game.device, game.window);
-    return ImGui_ImplSDLGPU3_Init(&backend) && game.picture != nullptr;
+    return ImGui_ImplSDLGPU3_Init(&backend) && game.picture != nullptr && game.depth != nullptr &&
+           game.scene != nullptr;
 }
 
 void close(const Game &game) {
     ImGui_ImplSDLGPU3_Shutdown();
     ImGui::DestroyContext();
+    SDL_ReleaseGPUGraphicsPipeline(game.device, game.scene);
+    SDL_ReleaseGPUTexture(game.device, game.depth);
     SDL_ReleaseGPUTexture(game.device, game.picture);
+    SDL_ReleaseGPUTexture(game.device, game.oldPicture);
     SDL_ReleaseWindowFromGPUDevice(game.device, game.window);
     SDL_DestroyWindow(game.window);
     SDL_DestroyGPUDevice(game.device);
     SDL_Quit();
 }
 
-// What the fake headset was shown; it is loaded by the mod's OpenXR loader, in this process.
-bool eyesAreRight() {
+// What the fake headset was shown; it is loaded by the mod's OpenXR loader, in this process. The top left corner of
+// each picture is hidden by its lenses: the mod keeps the game's yellow out of it, and what it was cleared to is left,
+// but for the right eye, the dominant one, which the monitor shows: black there.
+// blue: how much of it the game's picture had, of 255.
+bool eyesAreRight(Uint8 blue) {
+    constexpr std::uint32_t kBlueShift = 16;
     constexpr std::uint32_t kRed = 0xFF0000FF;  // as bytes: red, green, blue, opaque
-    constexpr std::uint32_t kGreen = 0xFF00FF00;
+    constexpr std::uint32_t kBlack = 0xFF000000;
+    constexpr std::uint32_t kYellow = 0xFF00FFFF;
+    const std::uint32_t tint = std::uint32_t{blue} << kBlueShift;
     HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
     const auto pictures =
         reinterpret_cast<decltype(&fakeHeadsetPictures)>(GetProcAddress(headset, "fakeHeadsetPictures"));
     const auto pixel = reinterpret_cast<decltype(&fakeHeadsetPixel)>(GetProcAddress(headset, "fakeHeadsetPixel"));
     const auto missed = reinterpret_cast<decltype(&fakeHeadsetMissed)>(GetProcAddress(headset, "fakeHeadsetMissed"));
-    if (pictures == nullptr || pixel == nullptr || missed == nullptr || pictures() == 0) {
+    const auto middle =
+        reinterpret_cast<decltype(&fakeHeadsetMiddlePixel)>(GetProcAddress(headset, "fakeHeadsetMiddlePixel"));
+    if (pictures == nullptr || pixel == nullptr || middle == nullptr || missed == nullptr || pictures() == 0) {
         std::puts("fake_game: FAILED: the headset was shown nothing");
         return false;
     }
@@ -280,8 +387,27 @@ bool eyesAreRight() {
         std::printf("fake_game: FAILED: the headset missed %d pictures\n", missed());
         return false;
     }
-    std::printf("fake_game: %d pictures, left %08x, right %08x\n", pictures(), pixel(0), pixel(1));
-    return pixel(0) == kRed && pixel(1) == kGreen;
+    std::printf("fake_game: %d pictures, left %08x, right %08x in the hidden corner, %08x and %08x in the middle\n",
+                pictures(), pixel(0), pixel(1), middle(0), middle(1));
+    return pixel(0) == (kRed | tint) && pixel(1) == kBlack && middle(0) == kYellow && middle(1) == kYellow;
+}
+
+// Draws a frame, and at each change of the picture looks at what the headset was shown.
+bool drawWatchedFrame(Game &game) {
+    const int frame = game.frame;
+    if (frame == kSwapped) {
+        game.oldPicture = game.picture;
+        game.picture = newPicture(game);
+    }
+    if (!drawFrame(game) || game.picture == nullptr) {
+        return false;
+    }
+    // The last frame before a change, which the mod drew as it does all the time, and the frame of the swap, in
+    // which the picture was not where the mod expected it.
+    if (frame == kTinted - 1 || frame == kSwapped - 1 || frame == kSwapped) {
+        game.eyesWereRight = game.eyesWereRight && eyesAreRight(blueAt(frame));
+    }
+    return true;
 }
 
 // The interface hangs ahead as a half transparent panel, and the cursor at the mouse, in front of it.
@@ -367,11 +493,12 @@ int play(bool headset, const char *logFile) {
         return fail("window");
     }
     while (game.frame < kFrames) {
-        if (!drawFrame(game)) {
+        if (!(headset ? drawWatchedFrame(game) : drawFrame(game))) {
             return fail("frame");
         }
     }
-    const bool shown = (!headset || (eyesAreRight() && interfaceIsRight() && game.readWhileParked)) && seatIsStill() &&
+    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1)));
+    const bool shown = eyes && (!headset || (interfaceIsRight() && game.readWhileParked)) && seatIsStill() &&
                        bucketIsLeftAlone() && mirrorsAreFlat() && game.flatIsRight;
     close(game);
     const std::string log = logText(logFile);
@@ -383,8 +510,13 @@ int play(bool headset, const char *logFile) {
         }
         return count;
     };
+    // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap.
     const bool logged = headset ? times("stereo: 100 x 110 pixels per eye") > 0 &&
-                                      times("stereo: the seat is read from the game's memory") == 2
+                                      times("stereo: the seat is read from the game's memory") == 2 &&
+                                      times("headset: the lenses hide 1 and 1 triangles") == 2 &&
+                                      times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
+                                      times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
+                                      times("stereo: the eye drawn first is copied from the game's image") >= 2
                                 : times("headset: not connected; the game stays flat") > 0;
     std::puts(shown && logged ? "fake_game: ok" : "fake_game: FAILED");
     return shown && logged ? 0 : 1;

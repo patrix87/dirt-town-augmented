@@ -7,6 +7,33 @@ cmake_minimum_required(VERSION 3.25)
 set(DTVR_VERSION "0.0.0" CACHE STRING "Release version (X.Y.Z), set by the release workflow")
 project(DirtTownVR VERSION ${DTVR_VERSION} LANGUAGES CXX)
 
+# What the launcher and the log say the version is. A local build is 0.0.0, so it says where it comes from: the last
+# release and the commits since, as "0.2.0+25, local build". Read when CMake configures.
+set(DTVR_VERSION_SHOWN "${PROJECT_VERSION}")
+if(DTVR_VERSION STREQUAL "0.0.0")
+    find_package(Git QUIET)
+    if(GIT_FOUND)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" describe --tags --long --match "v*"
+                        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE DTVR_DESCRIBED
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        if(DTVR_DESCRIBED MATCHES "^v([0-9]+\\.[0-9]+\\.[0-9]+)-([0-9]+)-g")
+            set(DTVR_VERSION_SHOWN "${CMAKE_MATCH_1}+${CMAKE_MATCH_2}, local build")
+        endif()
+    endif()
+endif()
+# In a header, not a compiler definition: the assembler is given the definitions too, and its command line cannot take
+# spaces in one.
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
+     CONTENT "// dtvr_version.h - the version the launcher and the log show, written by CMake.\n#pragma once\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n")
+
+# The launcher's English, lang/en.txt, built in so that every text has words even without the file. Read again when
+# it changes. One raw string: MSVC takes up to 16 KB in one.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lang/en.txt")
+file(READ "${CMAKE_SOURCE_DIR}/lang/en.txt" DTVR_ENGLISH)
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_english.h"
+     CONTENT "// dtvr_english.h - lang/en.txt, written by CMake.\n#pragma once\n#include <string_view>\nconstexpr std::string_view kEnglishTexts = R\"dtvr_text(@DTVR_ENGLISH@)dtvr_text\";\n"
+     @ONLY)
+
 option(DTVR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(DTVR_BUILD_TESTS "Build the unit tests" ON)
 
@@ -30,6 +57,8 @@ endfunction()
 add_library(dtvr_common INTERFACE
     "${SRC}/common/eye_view.h"
     "${SRC}/common/eye_offsets.h"
+    "${SRC}/common/keys.h"
+    "${SRC}/common/mod_input.h"
     "${SRC}/common/frame_times.h"
     "${SRC}/common/geometry.h"
     "${SRC}/common/log_line.h"
@@ -37,6 +66,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"
     "${SRC}/common/text_file.h"
+    "${SRC}/common/texts.h"
     "${SRC}/common/utf8.h")
 target_include_directories(dtvr_common INTERFACE "${SRC}")
 
@@ -58,8 +88,14 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/seat_view.cpp"
     "${SRC}/stereo/look_input.h"
     "${SRC}/stereo/look_input.cpp"
+    "${SRC}/stereo/mirror_crop.h"
+    "${SRC}/stereo/mirror_crop.cpp"
     "${SRC}/stereo/look_around.h"
     "${SRC}/stereo/look_around.cpp"
+    "${SRC}/stereo/hidden_mesh.h"
+    "${SRC}/stereo/hidden_mesh.cpp"
+    "${SRC}/stereo/shadow_probe.h"
+    "${SRC}/stereo/shadow_probe.cpp"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
@@ -99,16 +135,25 @@ add_library(dtvr_launcher_core STATIC
     "${SRC}/launcher/report.h"
     "${SRC}/launcher/report.cpp"
     "${SRC}/launcher/game_options.h"
-    "${SRC}/launcher/game_options.cpp")
+    "${SRC}/launcher/game_options.cpp"
+    "${SRC}/launcher/release_check.h"
+    "${SRC}/launcher/release_check.cpp"
+    "${SRC}/launcher/language_files.h"
+    "${SRC}/launcher/language_files.cpp"
+    "${SRC}/launcher/pad_capture.h"
+    "${SRC}/launcher/pad_capture.cpp")
 if(WIN32)
     target_sources(dtvr_launcher_core PRIVATE
         "${SRC}/launcher/windows_steam.h"
         "${SRC}/launcher/windows_steam.cpp"
         "${SRC}/launcher/windows_system.h"
-        "${SRC}/launcher/windows_system.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE advapi32)
+        "${SRC}/launcher/windows_system.cpp"
+        "${SRC}/launcher/windows_web.h"
+        "${SRC}/launcher/windows_web.cpp")
+    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
+target_include_directories(dtvr_launcher_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
 dtvr_defaults(dtvr_launcher_core)
 
 if(WIN32)
@@ -196,6 +241,8 @@ if(WIN32)
         "${SRC}/mod/hotkey.cpp"
         "${SRC}/mod/key_press.h"
         "${SRC}/mod/key_press.cpp"
+        "${SRC}/mod/pad_buttons.h"
+        "${SRC}/mod/pad_buttons.cpp"
         "${SRC}/mod/log.h"
         "${SRC}/mod/log.cpp"
         "${SRC}/mod/module_paths.h"
@@ -223,6 +270,7 @@ if(WIN32)
         "${SRC}/xr/headset.h"
         "${SRC}/xr/headset.cpp"
         "${SRC}/xr/headset_frame.cpp"
+        "${SRC}/xr/headset_mask.cpp"
         "${SRC}/xr/graphics_timer.h"
         "${SRC}/xr/graphics_timer.cpp"
         "${SRC}/xr/image_copier.h"
@@ -235,6 +283,12 @@ if(WIN32)
         "${SRC}/ui/interface_hooks.cpp"
         "${SRC}/stereo/stereo_view.h"
         "${SRC}/stereo/stereo_view.cpp"
+        "${SRC}/stereo/image_redirect.h"
+        "${SRC}/stereo/image_redirect.cpp"
+        "${SRC}/stereo/hidden_area.h"
+        "${SRC}/stereo/hidden_area.cpp"
+        "${SRC}/stereo/hidden_area_shaders.h"
+        "${SRC}/stereo/hidden_area_shaders.cpp"
         "${SRC}/stereo/render_hook.h"
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"
@@ -249,7 +303,7 @@ if(WIN32)
     set_target_properties(dtvr_mod PROPERTIES
         OUTPUT_NAME "DirtTownVR"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/mod")
-    target_compile_definitions(dtvr_mod PRIVATE DTVR_VERSION_TEXT="${PROJECT_VERSION}")
+    target_include_directories(dtvr_mod PRIVATE "${CMAKE_BINARY_DIR}/generated")
     # SDL's headers only: the mod calls SDL through the game's table and the real SDL it loads, never links it.
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
@@ -261,7 +315,9 @@ if(WIN32)
     # What the launcher's window shows, apart from the window, so the preview can draw it too.
     add_library(dtvr_launcher_view STATIC
         "${SRC}/launcher/launcher_view.h"
-        "${SRC}/launcher/launcher_view.cpp")
+        "${SRC}/launcher/launcher_view.cpp"
+        "${SRC}/launcher/key_capture.h"
+        "${SRC}/launcher/key_capture.cpp")
     target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core imgui)
     dtvr_defaults(dtvr_launcher_view)
 
@@ -269,16 +325,21 @@ if(WIN32)
     add_executable(dtvr_launcher WIN32
         "${SRC}/launcher/main.cpp"
         "${SRC}/launcher/launcher_window.h"
-        "${SRC}/launcher/launcher_window.cpp")
+        "${SRC}/launcher/launcher_window.cpp"
+        "${SRC}/launcher/launcher.rc")
     set_target_properties(dtvr_launcher PROPERTIES
         OUTPUT_NAME "Dirt Town VR"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
-    target_compile_definitions(dtvr_launcher PRIVATE DTVR_VERSION_TEXT="${PROJECT_VERSION}")
+    target_include_directories(dtvr_launcher PRIVATE "${CMAKE_BINARY_DIR}/generated")
     target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view)
     dtvr_defaults(dtvr_launcher)
     add_dependencies(dtvr_launcher dtvr_mod)
     add_custom_command(TARGET dtvr_launcher POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher>")
+
+    # The language files beside the mod, at every build: a changed translation needs nothing else rebuilt.
+    add_custom_target(dtvr_languages ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/lang" "$<TARGET_FILE_DIR:dtvr_mod>/lang")
 endif()
 
 # The release layout, the one place it is defined: cmake --install build --config Release --prefix dist/dirt-town-vr
@@ -286,6 +347,7 @@ endif()
 if(WIN32)
     install(FILES "$<TARGET_FILE:dtvr_launcher>" "${SDL3_DLL}" DESTINATION .)
     install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" DESTINATION mod)
+    install(DIRECTORY lang/ DESTINATION mod/lang)
     install(FILES "${sdl3_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
     install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
     install(FILES "${openxr_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME OpenXR-LICENSE.txt)
@@ -318,7 +380,7 @@ if(DTVR_BUILD_TESTS)
         dtvr_defaults(dtvr_launcher_preview)
         add_custom_command(TARGET dtvr_launcher_preview POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
-        add_test(NAME dtvr_launcher_preview COMMAND dtvr_launcher_preview
+        add_test(NAME dtvr_launcher_preview COMMAND dtvr_launcher_preview "${CMAKE_SOURCE_DIR}/lang"
                  WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
 
         # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime, once with a
@@ -336,18 +398,26 @@ if(DTVR_BUILD_TESTS)
         target_include_directories(dtvr_fake_game PRIVATE "${CMAKE_SOURCE_DIR}/tests")
         target_link_libraries(dtvr_fake_game PRIVATE dtvr_stereo_math dtvr_ui_layout imgui sdl3_dll)
         dtvr_defaults(dtvr_fake_game)
+        # The fake game loads its own copy of the mod, in tests/<config>/mod: the mod writes its log and reads its
+        # settings beside its DLL, so the tests run with the default settings and leave the log of the player's last
+        # game in <config>/mod alone. A custom target copies at every build, also when only the mod changed.
+        set(DTVR_FAKE_GAME_MOD "${CMAKE_BINARY_DIR}/tests/$<CONFIG>/mod")
+        add_custom_target(dtvr_fake_game_mod
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${DTVR_FAKE_GAME_MOD}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DTVR_FAKE_GAME_MOD}")
+        add_dependencies(dtvr_fake_game_mod dtvr_mod)
         # The preview copies SDL3.dll to where the fake game finds it.
-        add_dependencies(dtvr_fake_game dtvr_mod dtvr_fake_headset dtvr_launcher_preview)
+        add_dependencies(dtvr_fake_game dtvr_fake_game_mod dtvr_fake_headset dtvr_launcher_preview)
         set(DTVR_RUNTIME_flat "${CMAKE_BINARY_DIR}/no_runtime.json")
         set(DTVR_RUNTIME_vr "${CMAKE_BINARY_DIR}/tests/fake_headset_$<CONFIG>.json")
         foreach(mode IN ITEMS flat vr)
             add_test(NAME dtvr_fake_game_${mode}
-                     COMMAND dtvr_fake_game ${mode} "$<TARGET_FILE_DIR:dtvr_mod>/DirtTownVR.log")
+                     COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log")
             set_tests_properties(dtvr_fake_game_${mode} PROPERTIES
                 SKIP_RETURN_CODE 77
                 RESOURCE_LOCK mod_log
                 TIMEOUT 60
-                ENVIRONMENT "SDL3_DYNAMIC_API=$<TARGET_FILE:dtvr_mod>;XR_RUNTIME_JSON=${DTVR_RUNTIME_${mode}}")
+                ENVIRONMENT "SDL3_DYNAMIC_API=${DTVR_FAKE_GAME_MOD}/DirtTownVR.dll;XR_RUNTIME_JSON=${DTVR_RUNTIME_${mode}}")
         endforeach()
     endif()
 endif()

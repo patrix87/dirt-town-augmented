@@ -1,11 +1,13 @@
 // common_test.cpp - the pure helpers of src/common: log lines and SDL version numbers.
 #include "test.h"
+#include <array>
 #include <string>
 #include <string_view>
 #include "common/eye_offsets.h"
 #include "common/frame_times.h"
 #include "common/settings.h"
 #include "common/log_line.h"
+#include "common/mod_input.h"
 #include "common/sdl_version.h"
 
 TEST(log_line_has_aligned_seconds) {
@@ -32,6 +34,88 @@ TEST(settings_survive_their_file) {
     CHECK(read.levelHorizon && read.seatTravel && !read.mouseLook);
     CHECK(!read.hideDriver && !read.firstPerson && read.viewKey == 'V' && read.resolution == 70);
     CHECK(read.debug == !dtvr::kDebugBuild);
+}
+
+TEST(keys_have_names_both_ways) {
+    for (int code = 0; code < 256; code++) {
+        const std::string_view name = dtvr::keyName(code);
+        CHECK(name.empty() || dtvr::keyCode(name) == code);
+    }
+    CHECK(dtvr::keyName(dtvr::key::kF5) == "F5");
+    CHECK(dtvr::keyName(dtvr::key::kPageDown) == "PageDown");
+    CHECK(dtvr::keyName(dtvr::key::kLetterA) == "A");
+    CHECK(dtvr::keyName(dtvr::key::kDigit0) == "0");
+    CHECK(dtvr::keyName(dtvr::key::kKeypad0) == "Keypad0");
+    CHECK(!dtvr::keyCode("Escape"));  // the game's menu
+    CHECK(!dtvr::keyCode(""));
+    CHECK(dtvr::gameUses({.key = dtvr::key::kF1}) && !dtvr::gameUses({.key = dtvr::key::kF5}));
+    CHECK((dtvr::gameUses({.key = 43, .modifiers = dtvr::modifier::kShift}) && !dtvr::gameUses({.key = 43})));  // Tab
+}
+
+TEST(key_and_pad_combos_have_names_both_ways) {
+    const dtvr::KeyCombo ctrlShiftF5{.key = dtvr::key::kF5,
+                                     .modifiers = dtvr::modifier::kCtrl | dtvr::modifier::kShift};
+    CHECK(dtvr::comboText(ctrlShiftF5) == "Ctrl+Shift+F5");
+    CHECK(dtvr::keyCombo("Ctrl+Shift+F5") == ctrlShiftF5);
+    CHECK(dtvr::keyCombo("Shift+Ctrl+F5") == ctrlShiftF5);  // in any order
+    CHECK(dtvr::keyCombo("KeypadPlus") == dtvr::KeyCombo{.key = 87});
+    CHECK(!dtvr::keyCombo("Win+F5") && !dtvr::keyCombo("Ctrl+") && !dtvr::keyCombo("Ctrl"));
+    const dtvr::PadCombo viewUp{.held = 4, .button = 11};
+    CHECK(dtvr::padText(viewUp) == "View+DPadUp" && dtvr::padCombo("View+DPadUp") == viewUp);
+    CHECK(dtvr::padText({}) == "none" && dtvr::padCombo("none") == dtvr::PadCombo{});
+    CHECK((dtvr::padCombo("A") == dtvr::PadCombo{.held = dtvr::pad::kNone, .button = 0}));
+    CHECK(!dtvr::padCombo("A+A") && !dtvr::padCombo("Guide") && !dtvr::padCombo("+A") && !dtvr::padCombo(""));
+}
+
+TEST(actions_down_from_keys_and_buttons) {
+    dtvr::ModKeys keys;  // F5 recenters, F6 levels the horizon
+    keys.set(dtvr::KeyAction::firstPerson, dtvr::KeyCombo{.key = dtvr::key::kF5, .modifiers = dtvr::modifier::kCtrl});
+    std::array<bool, 512> state{};
+    const auto down = [&](std::uint32_t buttons = 0) {
+        return dtvr::actionsDown(keys, {.keys = state.data(), .buttons = buttons});
+    };
+    state[dtvr::key::kF5] = true;
+    CHECK(down().has(dtvr::KeyAction::recenter) && !down().has(dtvr::KeyAction::firstPerson));
+    state[dtvr::key::kLeftShift] = true;  // held to run: F5 still recenters
+    CHECK(down().has(dtvr::KeyAction::recenter));
+    state[dtvr::key::kRightCtrl] = true;  // Ctrl+F5 has an action of its own: only that one
+    CHECK(down().has(dtvr::KeyAction::firstPerson) && !down().has(dtvr::KeyAction::recenter));
+    state = {};
+    using namespace dtvr::pad;
+    keys.set(dtvr::KeyAction::horizon, dtvr::PadCombo{.held = kNone, .button = kDPadUp});
+    keys.set(dtvr::KeyAction::eyesUp, dtvr::PadCombo{.held = kView, .button = kDPadUp});
+    constexpr std::uint32_t kViewBit = dtvr::mod_input::bit(kView);
+    constexpr std::uint32_t kUpBit = dtvr::mod_input::bit(kDPadUp);
+    CHECK(down(kUpBit).has(dtvr::KeyAction::horizon) && !down(kUpBit).has(dtvr::KeyAction::eyesUp));
+    CHECK(down(kViewBit | kUpBit).has(dtvr::KeyAction::eyesUp) &&
+          !down(kViewBit | kUpBit).has(dtvr::KeyAction::horizon));
+    CHECK(down(kViewBit).bits == 0);
+    CHECK(dtvr::padButtonsUsed(keys) == (kViewBit | kUpBit) && dtvr::padButtonsUsed({}) == 0);
+    CHECK(dtvr::hiddenFromGame(keys, kDPadUp, kViewBit | kUpBit) && !dtvr::hiddenFromGame(keys, kDPadUp, kUpBit));
+    CHECK(!dtvr::hiddenFromGame(keys, kView, kViewBit | kUpBit));  // the held one: the game sees it
+}
+
+TEST(mod_keys_and_new_options_survive_their_file) {
+    dtvr::Settings changed;
+    changed.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kHome, .modifiers = 4});  // Alt
+    changed.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kLetterA});
+    changed.keys.set(dtvr::KeyAction::horizon, dtvr::PadCombo{.held = dtvr::pad::kLB, .button = dtvr::pad::kButtonA});
+    changed.lookUpOnFoot = true;
+    changed.launcherStaysOpen = true;
+    changed.rightEyeDominant = false;
+    changed.language = "pt-BR";
+    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
+    CHECK(read.keys == changed.keys);
+    CHECK(read.keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);  // unchanged
+    CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
+    CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
+    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());  // "auto"
+    CHECK(dtvr::parseSettings("language = ../../x").language.empty());      // not a language's code
+    CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);     // not a value: the default
+    // An unknown name keeps the key it had; a file of an older version has none and keeps the defaults.
+    CHECK(dtvr::parseSettings("key_horizon = Escape").keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);
+    CHECK(dtvr::parseSettings("").keys.of(dtvr::KeyAction::firstPerson).key == dtvr::key::kF7);
+    CHECK(dtvr::parseSettings("pad_horizon = B+B").keys.padOf(dtvr::KeyAction::horizon) == dtvr::PadCombo{});
 }
 
 TEST(resolution_is_a_share_of_the_pixels) {
@@ -76,6 +160,25 @@ TEST(frame_times_tell_where_the_time_goes) {
     CHECK(says("Processor 7.0 ms"));
     CHECK(says("2.0 drawing, 0.0 asking for the seat, 5.0 the game's own."));
     CHECK(says("Waiting for the headset 3.0 ms"));
+}
+
+TEST(frame_times_keep_each_frame_as_a_row) {
+    constexpr double kPeriod = 10.0;  // milliseconds
+    constexpr double kDay = 1'700'000'000'000.0;
+    constexpr double kWaiting = 3.0;
+    constexpr double kSeat = 1.5;
+    dtvr::FrameTimes times;
+    times.keepRows();
+    for (int i = 0; i <= 2; i++) {
+        times.add(dtvr::FrameTimes::Part::headset, kWaiting);
+        times.add(dtvr::FrameTimes::Part::seat, kSeat);
+        static_cast<void>(times.endFrame(i * kPeriod, kPeriod, kDay + i * kPeriod));
+    }
+    const std::string rows = times.takeRows();
+    CHECK(rows == "1700000000010,10.000,7.000,3.000,0.000,0.000,1.500,0.000\n"
+                  "1700000000020,10.000,7.000,3.000,0.000,0.000,1.500,0.000\n");
+    CHECK(times.takeRows().empty());
+    CHECK(dtvr::FrameTimes::kRowsHeader.starts_with("day_ms,frame_ms,processor_ms"));
 }
 
 TEST(view_is_moved_in_each_cab_apart) {

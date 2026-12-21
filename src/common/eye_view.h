@@ -15,6 +15,12 @@ struct EyeView {
     double down = 0.0;
 };
 
+// A point of what an eye sees, on the plane 1 ahead of it: x to the right, y up, as tangents like the edges above.
+struct ViewPoint {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
 // The place and heading in the room that count as the middle: where the head was at the last recenter.
 struct TrackingOrigin {
     Vector3 position;

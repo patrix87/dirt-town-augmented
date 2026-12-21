@@ -1,11 +1,15 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
-// that it draws. Writes launcher_ready.png and launcher_not_ready.png into the current folder.
+// that it draws. Writes launcher_ready.png, launcher_not_ready.png and launcher_keys.png into the current folder, and
+// given the folder of the language files, the same in each translation (launcher_ready_fr.png...), to see that it fits.
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <memory>
+#include <string>
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui.h>
+#include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
 
 namespace {
@@ -57,26 +61,77 @@ bool savePreview(LauncherView view, const char *file) {
     return SDL_SavePNG(surface.get(), file);
 }
 
-bool savePreviews() {
+// The ready window, a key used twice and a gamepad button being chosen, in the language of the file named code.
+bool saveTranslation(LauncherView ready, const LauncherView &keys, const std::filesystem::path &folder,
+                     const std::string &code) {
+    ready.texts = dtvr::launcher::loadTexts(folder, code);
+    LauncherView clash = keys;
+    clash.texts = ready.texts;
+    LauncherView choosing = clash;
+    choosing.choosingKey = dtvr::KeyAction::eyesDown;
+    choosing.choosingPad = true;
+    return savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
+           savePreview(clash, ("launcher_keys_" + code + ".png").c_str()) &&
+           savePreview(choosing, ("launcher_choosing_" + code + ".png").c_str());
+}
+
+// languageFolder: the language files to draw too, or empty for English only.
+bool savePreviews(const std::filesystem::path &languageFolder) {
     const LauncherView ready{.status = {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "1"},
                                         .steamRunning = true,
                                         .modPresent = true,
                                         .vrRuntime = "SteamVR"},
                              .settings = {.levelHorizon = true, .seatTravel = false},
                              .version = "1.2.3",
-                             .problem = {}};
+                             .problem = {},
+                             .gameRunning = false,
+                             .choosingKey = {},
+                             .choosingPad = false,
+                             .padCapture = {},
+                             .update = {},
+                             .texts = dtvr::launcher::englishTexts(),
+                             .languages = {{.code = "en", .name = "English"}}};
     const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = true, .vrRuntime = {}},
                                 .settings = {.levelHorizon = true, .seatTravel = false},
                                 .version = "1.2.3",
-                                .problem = "could not start dirttown.exe (Windows error 5)"};
-    return savePreview(ready, "launcher_ready.png") && savePreview(notReady, "launcher_not_ready.png");
+                                .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
+                                .gameRunning = false,
+                                .choosingKey = {},
+                                .choosingPad = false,
+                                .padCapture = {},
+                                .update = {},
+                                .texts = dtvr::launcher::englishTexts(),
+                                .languages = {}};
+    LauncherView keys = ready;
+    keys.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
+    keys.settings.keys.set(dtvr::KeyAction::horizon, dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
+    keys.settings.keys.set(dtvr::KeyAction::recenter,
+                           dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
+    keys.settings.keys.set(dtvr::KeyAction::firstPerson, dtvr::PadCombo{.button = dtvr::pad::kLeftStick});
+    keys.gameRunning = true;
+    keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
+    if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
+        !savePreview(keys, "launcher_keys.png")) {
+        return false;
+    }
+    if (languageFolder.empty()) {
+        return true;
+    }
+    for (const dtvr::launcher::LanguageFile &language : dtvr::launcher::languageFiles(languageFolder)) {
+        if (language.code != dtvr::kEnglish && !saveTranslation(ready, keys, languageFolder, language.code)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 }  // namespace
 
-int main() {
+// argv[1], if given: the folder of the language files.
+// NOLINTNEXTLINE(misc-const-correctness): the standard fixes main's parameters as char **
+int main(int argc, char **argv) {
     try {
-        if (savePreviews()) {
+        if (savePreviews(argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::path())) {
             std::puts("launcher_preview: ok");
             return 0;
         }

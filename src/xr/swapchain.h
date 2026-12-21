@@ -20,12 +20,18 @@ class Swapchain {
     // The whole of the last released image.
     XrSwapchainSubImage shown() const;
 
+    // Whether an image was released since the images were made: the runtime shows the last one again as it is.
+    bool holdsPicture() const {
+        return holdsPicture_;
+    }
+
   private:
     SwapchainHandle swapchain_;
     std::vector<XrSwapchainImageD3D12KHR> images_;
     std::int32_t width_ = 0;
     std::int32_t height_ = 0;
     DXGI_FORMAT source_ = DXGI_FORMAT_UNKNOWN;
+    bool holdsPicture_ = false;
 };
 
 }  // namespace dtvr::xr

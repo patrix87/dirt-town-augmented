@@ -48,10 +48,18 @@ void Headset::stop() {
     session_.reset();
     instance_.reset();
     system_ = XR_NULL_SYSTEM_ID;
+    getHiddenArea_ = nullptr;
+    for (std::vector<ViewPoint> &area : hidden_) {
+        area.clear();
+    }
+    hiddenVersion_++;
 }
 
 bool Headset::createInstance() {
-    const char *const extension = XR_KHR_D3D12_ENABLE_EXTENSION_NAME;
+    // The lenses' hidden area is asked for only where the runtime knows it.
+    const bool hiddenAreas = runtimeOffers(XR_KHR_VISIBILITY_MASK_EXTENSION_NAME);
+    const std::array<const char *, 2> extensions{XR_KHR_D3D12_ENABLE_EXTENSION_NAME,
+                                                 XR_KHR_VISIBILITY_MASK_EXTENSION_NAME};
     // NOLINTNEXTLINE(bugprone-signed-bitwise): inside OpenXR's version macro
     constexpr XrVersion kOpenXr10 = XR_API_VERSION_1_0;  // every runtime has 1.0
     XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO};
@@ -60,8 +68,8 @@ bool Headset::createInstance() {
                             .engineName = "Dirt Town",
                             .engineVersion = 1,
                             .apiVersion = kOpenXr10};
-    info.enabledExtensionCount = 1;
-    info.enabledExtensionNames = &extension;
+    info.enabledExtensionCount = hiddenAreas ? 2 : 1;
+    info.enabledExtensionNames = extensions.data();
     XrInstance instance = XR_NULL_HANDLE;
     if (!check(xrCreateInstance(&info, &instance), "xrCreateInstance (is SteamVR or another OpenXR runtime set up?)")) {
         return false;
@@ -71,6 +79,11 @@ bool Headset::createInstance() {
     if (check(xrGetInstanceProperties(instance, &runtime), "xrGetInstanceProperties")) {
         log::info("headset: OpenXR runtime {} {}.{}.{}", runtime.runtimeName, XR_VERSION_MAJOR(runtime.runtimeVersion),
                   XR_VERSION_MINOR(runtime.runtimeVersion), XR_VERSION_PATCH(runtime.runtimeVersion));
+    }
+    if (hiddenAreas) {
+        findHiddenAreaFunction();
+    } else {
+        log::write("headset: the runtime does not tell the lenses' hidden area; all of each picture is drawn");
     }
     return true;
 }
@@ -182,6 +195,8 @@ void Headset::handleEvents() {
     while (instance_ && xrPollEvent(instance_.get(), &event) == XR_SUCCESS) {
         if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
             handleState(reinterpret_cast<const XrEventDataSessionStateChanged *>(&event)->state);
+        } else if (event.type == XR_TYPE_EVENT_DATA_VISIBILITY_MASK_CHANGED_KHR) {
+            fetchHiddenAreas();
         } else if (event.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) {
             log::write("headset: the OpenXR runtime is closing; the game goes on, flat");
             stop();
@@ -199,6 +214,7 @@ void Headset::handleState(XrSessionState sessionState) {
             running_ = check(xrBeginSession(session_.get(), &info), "xrBeginSession");
             if (running_) {
                 log::write("headset: showing the game");
+                fetchHiddenAreas();
             }
             break;
         }

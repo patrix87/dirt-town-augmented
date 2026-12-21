@@ -1,6 +1,6 @@
 // walk_view.h - first person on foot, which the game does not have: the view from the walker's eyes.
-// It looks where the game's camera does, to the side only: up and down is for the player's own head. The walk goes that
-// way too, as the game steers it by its camera.
+// It looks where the game's camera does, to the side; up and down is for the player's own head, and as an option also
+// for the mouse and the stick. The walk goes that way too, as the game steers it by its camera.
 #pragma once
 #include <optional>
 #include "common/geometry.h"
@@ -21,6 +21,17 @@ class WalkView {
         offset_ = offset;
     }
 
+    // Whether the mouse and the stick tilt the view up and down too: then it tilts as far as the game's camera has from
+    // where it was when the walk began, or since level() (the game's camera behind the walker always looks down).
+    void lookUpAndDown(bool looks) {
+        looksUp_ = looks;
+    }
+
+    // The game's camera's tilt now is level, from the next frame.
+    void level() {
+        levelPitch_.reset();
+    }
+
     // The walker in the last frame.
     const std::optional<Pose> &walker() const {
         return walker_;
@@ -29,6 +40,8 @@ class WalkView {
   private:
     std::optional<Pose> walker_;
     Vector3 offset_;
+    bool looksUp_ = false;
+    std::optional<float> levelPitch_;  // the game's camera's, radians
 };
 
 }  // namespace dtvr::stereo

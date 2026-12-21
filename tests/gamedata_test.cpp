@@ -141,6 +141,35 @@ TEST(player_places_are_read_from_the_games_check) {
     CHECK(places.has_value() && places->machines == kMachines);
 }
 
+namespace {
+
+// The same check in build 27535554 (2026-12-20), at 0xd145f0: the machine list is now its pointer and its count.
+constexpr std::array<unsigned char, 80> kCountedWalksCheck{
+    0x48, 0x83, 0xec, 0x28, 0x83, 0xb9, 0x60, 0x5b, 0x01, 0x00, 0x02, 0x74, 0x0b, 0x31, 0xc0, 0x48,
+    0x83, 0xc4, 0x28, 0xc3, 0x0f, 0x1f, 0x40, 0x00, 0x8b, 0x81, 0x5c, 0x5b, 0x01, 0x00, 0x85, 0xc0,
+    0x78, 0xeb, 0x48, 0x3b, 0x81, 0x68, 0x57, 0x01, 0x00, 0x73, 0xe2, 0x48, 0x8b, 0x91, 0x60, 0x57,
+    0x01, 0x00, 0x48, 0x8b, 0x14, 0xc2, 0x48, 0x85, 0xd2, 0x74, 0xd2, 0x48, 0x8b, 0x89, 0xb0, 0x25,
+    0x01, 0x00, 0xe8, 0x39, 0x8c, 0xfe, 0xff, 0x48, 0x85, 0xc0, 0x0f, 0x95, 0xc0, 0xeb, 0xc0, 0x90};
+
+}  // namespace
+
+TEST(player_places_are_read_from_the_updated_games_check) {
+    std::vector<std::byte> bytes(16);
+    for (const unsigned char value : kCountedWalksCheck) {
+        bytes.push_back(static_cast<std::byte>(value));
+    }
+    bytes.resize(bytes.size() + 16);
+    const auto places = findPlayerPlaces(programOf(bytes, true));
+    constexpr std::size_t kNewControls = 0x15b60;
+    constexpr std::size_t kNewIndex = 0x15b5c;
+    constexpr std::size_t kNewMachines = 0x15760;
+    CHECK(places.has_value());
+    CHECK(places.has_value() && places->controls == kNewControls && places->index == kNewIndex);
+    CHECK(places.has_value() && places->machines == kNewMachines && places->counted);
+    const auto old = findPlayerPlaces(programOf(codeWith(1), true));
+    CHECK(old.has_value() && !old->counted);
+}
+
 TEST(player_places_only_in_code_found_once) {
     CHECK(!findPlayerPlaces(programOf(codeWith(1), false)));
     CHECK(!findPlayerPlaces(programOf(codeWith(2), true)));
@@ -238,4 +267,49 @@ TEST(machine_name_looks_like_one) {
     CHECK(!looksLikeName("Loader"));
     CHECK(!looksLikeName("dozer\x01"));
     CHECK(!looksLikeName(std::string_view("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijkl")));
+}
+
+// The F8 dump's bytes in build 27535554, at 0x116907b.
+TEST(draw_list_found_in_the_games_dump) {
+    constexpr std::array<unsigned char, 22> kDump{0x49, 0x8B, 0x97, 0xB8, 0x6C, 0x01, 0x00, 0x49, 0x8B, 0x87, 0xB0,
+                                                  0x6C, 0x01, 0x00, 0x48, 0x8D, 0x14, 0xD2, 0x48, 0xC1, 0xE2, 0x05};
+    const std::vector<std::byte> dump = bytesOf(kDump);
+    const auto places = findDrawList(programOf(dump, true));
+    constexpr std::size_t kList = 0x16cb0;
+    constexpr std::size_t kCount = 0x16cb8;
+    CHECK(places.has_value() && places->list == kList && places->count == kCount);
+    CHECK(!findDrawList(programOf(dump, false)));
+    std::vector<std::byte> twice = dump;
+    twice.insert(twice.end(), dump.begin(), dump.end());
+    CHECK(!findDrawList(programOf(twice, true)));
+}
+
+// The bytes of build 27535554: where the game adds a figure to its table (0xeab937), and a look-up of the player's
+// walker (0xe89667).
+TEST(figures_table_found_where_the_game_fills_it) {
+    constexpr std::array<unsigned char, 65> kAdded{
+        0x48, 0x8B, 0x86, 0x98, 0x70, 0x01, 0x00, 0x48, 0x3B, 0x86, 0xA0, 0x70, 0x01, 0x00, 0x0F, 0x84, 0xA0,
+        0x6F, 0x00, 0x00, 0x48, 0x8B, 0xBC, 0x24, 0x80, 0x00, 0x00, 0x00, 0x48, 0x89, 0xC2, 0x48, 0xC1, 0xE2,
+        0x05, 0x48, 0x03, 0x96, 0x90, 0x70, 0x01, 0x00, 0x48, 0x89, 0x3A, 0x48, 0x8B, 0xBC, 0x24, 0xA0, 0x00,
+        0x00, 0x00, 0x4C, 0x89, 0x6A, 0x08, 0x48, 0x89, 0x7A, 0x10, 0x48, 0x89, 0x6A, 0x18};
+    constexpr std::array<unsigned char, 17> kLookUp{0x48, 0x63, 0x93, 0x14, 0x5C, 0x01, 0x00, 0x48, 0x03,
+                                                    0x93, 0x90, 0x56, 0x01, 0x00, 0x4C, 0x39, 0xC2};
+    std::vector<std::byte> code = bytesOf(kAdded);
+    const std::vector<std::byte> lookUp = bytesOf(kLookUp);
+    code.insert(code.end(), lookUp.begin(), lookUp.end());
+    code.insert(code.end(), lookUp.begin(), lookUp.end());  // many look-ups, all of the same place
+    const auto places = findFigures(programOf(code, true));
+    constexpr std::size_t kTable = 0x17090;
+    constexpr std::size_t kPlayer = 0x15c14;
+    CHECK(places.has_value() && places->table == kTable && places->player == kPlayer);
+    std::array<unsigned char, kLookUp.size()> otherLookUp =
+        kLookUp;  // a look-up of another place: the code is not as expected
+    constexpr std::size_t kPlayerByte = 3;
+    constexpr unsigned char kOtherPlayer = 0x18;
+    otherLookUp.at(kPlayerByte) = kOtherPlayer;
+    std::vector<std::byte> other = code;
+    const std::vector<std::byte> otherBytes = bytesOf(otherLookUp);
+    other.insert(other.end(), otherBytes.begin(), otherBytes.end());
+    CHECK(!findFigures(programOf(other, true)));
+    CHECK(!findFigures(programOf(lookUp, true)));
 }

@@ -45,7 +45,10 @@ LauncherWindow::~LauncherWindow() {
 }
 
 bool LauncherWindow::open(const char *title) {
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    // The icon in the launcher's exe (src/launcher/launcher.rc) for its window and taskbar button too.
+    SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON, "1");
+    SDL_SetHint(SDL_HINT_WINDOWS_INTRESOURCE_ICON_SMALL, "1");
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         return false;
     }
     const float reported = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
@@ -67,6 +70,15 @@ bool LauncherWindow::open(const char *title) {
     ImGui_ImplSDLRenderer3_Init(renderer_.get());
     imguiReady_ = true;
     return true;
+}
+
+void LauncherWindow::minimize() {
+    SDL_MinimizeWindow(window_.get());
+}
+
+void LauncherWindow::restore() {
+    SDL_RestoreWindow(window_.get());
+    SDL_RaiseWindow(window_.get());
 }
 
 bool LauncherWindow::frame(const std::function<void()> &draw) {

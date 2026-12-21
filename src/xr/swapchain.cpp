@@ -26,6 +26,7 @@ XrResult Swapchain::fit(XrSession session, const D3D12_RESOURCE_DESC &image) {
         return XR_SUCCESS;
     }
     swapchain_.reset();
+    holdsPicture_ = false;
     std::uint32_t count = 0;
     XrResult result = xrEnumerateSwapchainFormats(session, 0, &count, nullptr);
     std::vector<std::int64_t> offered(count);
@@ -82,7 +83,9 @@ XrResult Swapchain::acquire(ID3D12Resource *&image) {
 }
 
 XrResult Swapchain::release() {
-    return xrReleaseSwapchainImage(swapchain_.get(), nullptr);
+    const XrResult result = xrReleaseSwapchainImage(swapchain_.get(), nullptr);
+    holdsPicture_ = holdsPicture_ || XR_SUCCEEDED(result);
+    return result;
 }
 
 XrSwapchainSubImage Swapchain::shown() const {

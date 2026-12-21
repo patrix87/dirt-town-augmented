@@ -8,6 +8,8 @@
 #include <vector>
 #include "stereo/eye_camera.h"
 #include "stereo/game_camera.h"
+#include "stereo/hidden_mesh.h"
+#include "stereo/mirror_crop.h"
 #include "stereo/steady_camera.h"
 
 using dtvr::EyeView;
@@ -280,4 +282,64 @@ TEST(cab_view_ignores_a_short_change) {
     CHECK(after(kShort, inside));
     CHECK(after(kShort, outside));  // the first change does not count any more
     CHECK(!after(kLong, outside));
+}
+
+// The lenses' hidden area lands in the eye's picture where the eye's own projection puts the same points.
+TEST(hidden_area_is_where_the_eye_projects_it) {
+    constexpr float kNear = 1.0f;
+    const std::array<dtvr::ViewPoint, 3> points{{{-1.2f, 1.1f}, {0.9f, -1.0f}, {0.3f, 0.2f}}};
+    const std::vector<dtvr::stereo::MaskVertex> vertices = dtvr::stereo::maskVertices(points, kEye, kNear);
+    CHECK(vertices.size() == points.size());
+    CHECK_NEAR(vertices[0].x, -1.0, kTolerance);  // the left and the top edge
+    CHECK_NEAR(vertices[0].y, 1.0, kTolerance);
+    CHECK_NEAR(vertices[1].x, 1.0, kTolerance);  // the right and the bottom edge
+    CHECK_NEAR(vertices[1].y, -1.0, kTolerance);
+    const dtvr::stereo::EyeCamera eye{.camera = kCamera, .view = kEye, .worldFromEye = {}};
+    const std::array<double, 4> projected =
+        project(matricesOf(eye).viewProjection, {points[2].x, points[2].y, -1.0, 1.0});
+    CHECK_NEAR(vertices[2].x, projected[0], kTolerance);
+    CHECK_NEAR(vertices[2].y, projected[1], kTolerance);
+    CHECK(vertices[2].depth == kNear);
+    // An eye without a view has no picture to hide anything of.
+    CHECK(dtvr::stereo::maskVertices(points, EyeView{}, kNear).empty());
+}
+
+// The near end of the depth range is told by what the game clears depth to and how its pipelines test it.
+TEST(nearest_depth_follows_the_game) {
+    using dtvr::stereo::nearestDepth;
+    constexpr dtvr::stereo::DepthTests kReversed{.greater = 12, .less = 1};
+    constexpr dtvr::stereo::DepthTests kForward{.greater = 0, .less = 7};
+    constexpr float kInside = 0.5f;
+    CHECK(nearestDepth(0.0f, kReversed) == 1.0f);
+    CHECK(nearestDepth(1.0f, kForward) == 0.0f);
+    CHECK(!nearestDepth(0.0f, kForward));  // the pipelines say otherwise
+    CHECK(!nearestDepth(1.0f, kReversed));
+    CHECK(!nearestDepth(0.0f, {}));  // no pipeline tests depth yet
+    CHECK(!nearestDepth(kInside, kReversed));
+}
+
+// A Valve Index eye, 2848 x 3168 pixels with uneven edges (its runtime's tangents), in a 16:9 window.
+TEST(mirror_shows_the_eye_in_the_windows_shape) {
+    constexpr std::uint32_t kEyeWidth = 2848;
+    constexpr std::uint32_t kEyeHeight = 3168;
+    constexpr std::uint32_t kWindowWidth = 3840;
+    constexpr std::uint32_t kWindowHeight = 2160;
+    const dtvr::EyeView eye{.position = {}, .orientation = {}, .left = -1.39, .right = 0.98, .up = 1.11, .down = -1.11};
+    const dtvr::stereo::PictureRect crop =
+        dtvr::stereo::mirrorCrop(kEyeWidth, kEyeHeight, kWindowWidth, kWindowHeight, eye);
+    CHECK(crop.width == kEyeWidth && crop.x == 0);
+    constexpr std::uint32_t kHeight = 1602;  // 2848 * 9 / 16
+    CHECK(crop.height == kHeight);
+    CHECK(crop.y == (kEyeHeight - kHeight) / 2);  // the eye's up and down are even: in the middle
+    const dtvr::EyeView wide{.position = {}, .orientation = {}, .left = -1.0, .right = 1.0, .up = 0.5, .down = -0.5};
+    constexpr std::uint32_t kSquare = 1000;
+    const dtvr::stereo::PictureRect sides = dtvr::stereo::mirrorCrop(kSquare * 2, kSquare, kSquare, kSquare, wide);
+    CHECK(sides.width == kSquare && sides.height == kSquare && sides.x == kSquare / 2 && sides.y == 0);
+    const dtvr::EyeView looksDown{
+        .position = {}, .orientation = {}, .left = -1.0, .right = 1.0, .up = 0.1, .down = -1.9};
+    const dtvr::stereo::PictureRect low = dtvr::stereo::mirrorCrop(kSquare, kSquare * 2, kSquare, kSquare, looksDown);
+    CHECK(low.y == 0);  // straight ahead near the top: the part stays inside
+    const dtvr::stereo::PictureRect same =
+        dtvr::stereo::mirrorCrop(kWindowWidth, kWindowHeight, kWindowWidth, kWindowHeight, eye);
+    CHECK(same.x == 0 && same.y == 0 && same.width == kWindowWidth && same.height == kWindowHeight);
 }
