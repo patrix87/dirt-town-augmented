@@ -136,6 +136,12 @@ predictability matter more than cleverness.
 - **Never take the game down:** check every SDL, D3D12, OpenXR and Win32 result; on failure log once and turn the
   feature off. No exceptions, no asserts that fire in release builds.
 - **Per-frame code stays cheap** (no allocation, file I/O or unbounded logging), and logging is rate-limited.
+- **Performance first** (product owner, 2026-12-21): in VR a late frame is felt at once, and the other VR mods for
+  this game perform very well. Every change is chosen by its cost per frame first, and says it (CPU and GPU) in its
+  commit message and, where it matters, in `docs/architecture.md`. Read what the mod needs from the game's memory
+  rather than working it out from what the game draws; do not touch the frame buffer (no depth reads, no passes over
+  the picture) unless that is the feature; nothing runs each frame that can run once or only on a change; an optional
+  feature that is off costs nothing (no passes, no hooks installed). The game's renderer runs twice a frame, never more.
 - **Threads:** a comment says which thread a function runs on; never block the game thread; shared data through a lock
   or `std::atomic`.
 
