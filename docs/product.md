@@ -158,16 +158,17 @@ stand-alone product", and to "use the SDK in any manner that would cause it to b
 license": the mod's own code stays MIT, NVIDIA's two parts (`nvngx_dlss.dll`, and the NGX library linked into
 `DirtTownVR.dll`) stay NVIDIA's, with their licence in the release's `licenses` folder, and the README says so. It is
 "licensed for you to develop applications only for their use in systems with NVIDIA GPUs": the mod starts it on NVIDIA
-cards only. For the product owner to decide or do, as the one who agrees to it: (1) "you must attribute the use of the
-applicable SDK and include the NVIDIA Marks on splash screens, in the about box of the application (if present), and in
-credits for game applications": the README's acknowledgements name NVIDIA DLSS in words; the mod has no splash screen
-and no about box, and uses no NVIDIA logo, as a use of the marks is to be shown to NVIDIA first ("submit a sample of
-each proposed use of NVIDIA's Marks at least two (2) weeks prior to the desired implementation"). (2) "You are required
-to notify NVIDIA prior to commercial release of an application": the mod is free; a notice is still a courtesy. (3) The
-mod is called an application here, though it is a mod of someone else's game, made without an NVIDIA application ID (the
-SDK allows a project ID of one's own); NVIDIA can "temporarily disable the DLSS integration" of one that has faults. (4)
-The release grows by `nvngx_dlss.dll`, 59 MB (some 25 MB in the zip). Until the product owner has read the licence, a
-release with it should wait: `release:skip`, or a build without the DLL, which runs as before, without DLAA.
+cards only. Read and accepted by the product owner on 2026-12-21, with the decisions below. (1) "you must attribute the
+use of the applicable SDK and include the NVIDIA Marks on splash screens, in the about box of the application (if
+present), and in credits for game applications": the README's acknowledgements name NVIDIA DLSS in words; the mod has no
+splash screen and no about box, and uses no NVIDIA logo, as a use of the marks is to be shown to NVIDIA first ("submit a
+sample of each proposed use of NVIDIA's Marks at least two (2) weeks prior to the desired implementation"). (2) "You are
+required to notify NVIDIA prior to commercial release of an application": the mod is free; a notice is still a courtesy.
+(3) The mod is called an application here, though it is a mod of someone else's game, made without an NVIDIA application
+ID (the SDK allows a project ID of one's own); NVIDIA can "temporarily disable the DLSS integration" of one that has
+faults. (4) The release grows by `nvngx_dlss.dll`, 59 MB (some 25 MB in the zip). A release with it waits for the
+product owner's test of DLAA in the headset (decided 2026-12-21). Attribution stays the README's plain-text credit and
+the licence in the `licenses` folder, with no NVIDIA logo (decided 2026-12-21).
 
 Cost, measured in the fake game with eyes of 2848 x 3168 on the product owner's kind of card (RTX 4090): 2.4 ms of the
 graphics card in every frame for both eyes (2.62 ms a frame against 0.26 without, 0.33 with SMAA), 0.2 ms of the
