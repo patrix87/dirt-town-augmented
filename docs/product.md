@@ -124,6 +124,10 @@ the log, the mod's least, and lines that thin flicker while the head moves: the 
 a third (as before) to all of the game's width. Asked: anisotropic filtering: on by default, 16 times, set once as the
 game makes its samplers (it sharpens textures at a slant, not the edges of things).
 
+The outside tester on the outline width (2026-12-21, in DirtTownVR, whose percent is ours): 80 % looks best; from 90 to
+130 % the grade sticks start to break up, from 140 % vehicles' edges too. Our default, 33 %, gives 1-pixel lines that
+shimmer.
+
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
 1. **The launcher:** after one run of the game at 144 Hz, the faint 90 Hz hint under the ready line; the new options
@@ -177,15 +181,13 @@ started through the launcher (Stability, item 1), which the product owner can ch
 The mod uses no more of the processor and the graphics card than its task needs (product owner, 2026-12-19 and 20):
 every piece of work in a frame is asked whether it has to run, and whether it is done the best way; the game's renderer
 runs twice a frame, once for each eye; what the mod needs to know is read from the game's memory. Sprints 12 and 13 did
-that work (see Done, by sprint). Nothing is planned; left to confirm with the outside tester on v0.3.0, as it was felt
-on their weaker PC:
+that work (see Done, by sprint). Nothing is planned.
 
-- **Spikes for 20 to 30 s after a map loads**, on the graphics card and the processor. Most likely the search of all the
-  game's memory for the walker, gone in sprint 13.
-- **The view stutters when the cab turns**, more while streaming, hardly at all with Laffer's mod in the same place
-  (v0.1.0, still in v0.2.0). `tools/profile_session.py` shows in which step frames come late, and whose time it is.
-- **The processor's time while digging**, about 1.5 ms over Laffer's mod (v0.1.0, v0.2.0). The tester's `DirtTownVR.log`
-  with `debug = on` shows the mod's part.
+The outside tester on v0.3.0 (2026-12-21, a weaker PC than the product owner's, Valve Index at 80 Hz, reprojection off):
+performance and the picture better than v0.2.0, the stutters much reduced, the graphics card's times very steady, the
+game's settings raised to High. The processor's times spike while moving dirt, the game's own world steps (measured in
+sprint 12). With the world still, v0.3.0 and DirtTownVR v1.1.6 gave exactly the same frame times, depending only on
+where the player looked: the limit is the game's drawing, not the mods'.
 
 Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): sitting 0.4 % of the frames late, turning
 the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most of it the
@@ -199,12 +201,15 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
 
 ### Stability and compatibility
 
-1. **Controls the game forgets when started through the launcher** (outside tester, v0.1.0 and v0.2.0): some bindings,
-   such as the throttle and brake axes of every machine, need binding again. The launcher only changes the three
-   "follows the bucket" lines of `settings.machine.toml`, so not that. A guess: with the mod the game's SDL calls go to
-   our SDL, which may name some devices (a wheel, pedals) otherwise than the SDL inside the game, so the game does not
-   match them to its saved bindings. The game's log names each device it opens: the tester's, with and without the mod,
-   would tell. Next sprint; the product owner has controllers of his own to check it with (2026-12-20).
+1. **Controls the game forgets when started through the launcher** (outside tester, v0.1.0 to v0.3.0): the throttle and
+   brake axes of every machine need binding again. Found by the tester (2026-12-21, Thrustmaster T3PM pedals, T248
+   wheel, two TCA sticks): with our mod the pedals' axes have other names, "pedal x" and "pedal y", where the flat game
+   and DirtTownVR name them "pedal y" and "pedal axis3", so the saved bindings point at other axes. The cause is ours:
+   the game's SDL calls go to the SDL 3.4.0 the mod ships, which numbers the axes otherwise than the SDL built into the
+   game. That one is a newer build of its own ("SDL-vendored" in the exe; it knows the Switch 2 controller and libusb,
+   which 3.4.0 does not; 3.4.0 has GameInput, off by default on Windows, which the game's lacks). Ways, to check with
+   the product owner's own controllers: an SDL release as close to the game's as its function table allows, or the
+   joystick hints that make 3.4.0 number axes as the game's build does. Next sprint (product owner, 2026-12-20).
 2. **The Dirt Town Mod Loader**: dirttown-vr-mod 1.7 works with its patched play screen (`docs/upstream.md`). To find
    out whether ours does, and what it needs.
 3. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by its
