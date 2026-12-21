@@ -3,6 +3,7 @@
 // Everything runs on the game's render thread, from the game's own SDL calls (src/mod/sdl_hooks.cpp).
 #pragma once
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <fstream>
 #include <cstdint>
@@ -100,6 +101,11 @@ class StereoView {
     // The game begins drawing into a texture.
     void passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth);
 
+    // The game releases a texture. On any thread.
+    void textureReleased(const SDL_GPUTexture *texture) {
+        finalImage_.compare_exchange_strong(texture, nullptr);
+    }
+
     // The game begins to give the shaders another object's constants.
     void objectStarts() {
         figures_.objectStarts();
@@ -145,7 +151,8 @@ class StereoView {
     GameCamera outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now);
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
     bool drawEye(RenderFunction original, const RenderCall &call, const EyeView &view, std::size_t index);
-    bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index);
+    bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto);
+    void noteFirstEye(bool drawn);
     bool prepareEyeTextures(const SDL_GPUTextureCreateInfo &like);
     void releaseEyeTextures();
     void followRenderers(void *renderer);
@@ -242,6 +249,7 @@ class StereoView {
         std::size_t floats = 0;       // in them
         std::size_t changed = 0;      // of the blocks
         std::size_t laterPasses = 0;  // the game's, into the eyes' image after its renderer
+        std::size_t eyeCopies = 0;    // of the eye drawn first, out of the game's image
 
         struct Found {
             std::size_t size = 0;   // floats in the block
@@ -256,6 +264,12 @@ class StereoView {
 
     Scan scan_;                                 // since the last timing line, with the debug setting
     const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
+    // The game's image an eye was last in, when the mod's eye textures are made like it and so can stand in for it:
+    // where the next frame's eyes are expected. The game is alive with it: it is forgotten when the game releases it,
+    // which may be on another thread.
+    std::atomic<const SDL_GPUTexture *> finalImage_ = nullptr;
+    std::optional<bool> firstEyeDrawn_;  // into the mod's texture, the last time; for the log
+    std::size_t firstEyeNotes_ = 0;      // in the log so far
     // Where the headset takes the eye drawn last from, held until it has: the game may release its texture first.
     Microsoft::WRL::ComPtr<ID3D12Resource> lastEyeImage_;
     std::uint32_t padButtons_ = 0;  // the buttons of the player's combos; none: no gamepad is read

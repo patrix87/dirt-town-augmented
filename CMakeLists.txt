@@ -276,6 +276,8 @@ if(WIN32)
         "${SRC}/ui/interface_hooks.cpp"
         "${SRC}/stereo/stereo_view.h"
         "${SRC}/stereo/stereo_view.cpp"
+        "${SRC}/stereo/image_redirect.h"
+        "${SRC}/stereo/image_redirect.cpp"
         "${SRC}/stereo/render_hook.h"
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"

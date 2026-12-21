@@ -14,6 +14,7 @@
 #include "mod/log.h"
 #include "gamedata/reader_hook.h"
 #include "mod/module_paths.h"
+#include "stereo/image_redirect.h"
 #include "stereo/render_hook.h"
 
 namespace dtvr::stereo {
@@ -21,6 +22,38 @@ namespace {
 
 Uint64 area(const SDL_GPUTextureCreateInfo &info) {
     return static_cast<Uint64>(info.width) * info.height;
+}
+
+// Whether a texture of the mod can be given to SDL in the place of this image of the game: one flat picture.
+bool canStandIn(const SDL_GPUTextureCreateInfo &image) {
+    return image.type == SDL_GPU_TEXTURETYPE_2D && image.layer_count_or_depth == 1 &&
+           image.sample_count == SDL_GPU_SAMPLECOUNT_1;
+}
+
+// How the mod's texture for an eye is made, for a picture in this image of the game.
+SDL_GPUTextureCreateInfo eyeTextureLike(const SDL_GPUTextureCreateInfo &image) {
+    SDL_GPUTextureCreateInfo info{};
+    info.type = SDL_GPU_TEXTURETYPE_2D;
+    info.format = image.format;
+    info.width = image.width;
+    info.height = image.height;
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    if (canStandIn(image)) {
+        // Whatever the game does with its image, it can do with this one.
+        info.usage = image.usage;
+        info.num_levels = image.num_levels;
+    }
+    // To be sampled: SDL then leaves it in the ALL_SHADER_RESOURCE state the headset expects, after each use.
+    info.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    return info;
+}
+
+bool isSameTexture(const SDL_GPUTextureCreateInfo &one, const SDL_GPUTextureCreateInfo &other) {
+    return one.type == other.type && one.format == other.format && one.usage == other.usage &&
+           one.width == other.width && one.height == other.height &&
+           one.layer_count_or_depth == other.layer_count_or_depth && one.num_levels == other.num_levels &&
+           one.sample_count == other.sample_count;
 }
 
 }  // namespace
@@ -226,8 +259,9 @@ void StereoView::countTime() {
         log::info("stereo: in a frame, {:.0f} uniform blocks looked through, {:.0f} floats, {:.0f} changed",
                   static_cast<double>(scan_.blocks) / frames, static_cast<double>(scan_.floats) / frames,
                   static_cast<double>(scan_.changed) / frames);
-        log::info("stereo: in a frame, {:.1f} of the game's passes into the eyes' image after its renderer",
-                  static_cast<double>(scan_.laterPasses) / frames);
+        log::info("stereo: in a frame, {:.1f} of the game's passes into the eyes' image after its renderer, {:.2f} "
+                  "copies of the eye drawn first out of it",
+                  static_cast<double>(scan_.laterPasses) / frames, static_cast<double>(scan_.eyeCopies) / frames);
         std::string places;
         for (const Scan::Found &found : scan_.found) {
             if (found.times != 0) {
@@ -656,21 +690,42 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     replacement_.reset();
     pictureScale_ = pictureScale(*call.camera, view);
     replacements_ = 0;
+    // The eye drawn first goes straight into the mod's texture, which is given to SDL wherever the game names its
+    // final image while it draws this eye: no copy out of that image, which the other eye is drawn into next. Which
+    // image that is shows only after the eye, so it is taken to be the one of the eye before, and checked afterwards.
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    const SDL_GPUTexture *const expected = index != last ? finalImage_.load() : nullptr;
+    if (expected != nullptr) {
+        redirectImage(expected, eyeTextures_.at(index));
+    }
     eye_ = &eye;
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
     eye_ = nullptr;
+    endImageRedirect();
     if (!described_) {
         log::info("stereo: eye {}: {} matrices replaced, outlines {:.1f} pixels wide", index, replacements_,
                   outlineWidth_);
     }
-    return keepImage(static_cast<SDL_GPUCommandBuffer *>(call.commands), index);
+    return keepImage(static_cast<SDL_GPUCommandBuffer *>(call.commands), index, expected);
 }
 
-bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index) {
-    if (target_ == nullptr || !prepareEyeTextures(textureInfo(target_))) {
+// drawnInto: the game's image the mod's texture of this eye was given to SDL for while the eye was drawn; nullptr:
+// none.
+bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto) {
+    if (target_ == nullptr) {
+        return false;
+    }
+    // The eye is in the mod's texture when the game's final image was the expected one, and the game has not released
+    // it meanwhile. Else the game drew the eye into another image, which was left alone and has all of it: it is
+    // copied from there, as without the redirect. What the game drew into the expected image went into the mod's
+    // texture, which the copy then replaces whole, and the game's image has what it had: the other eye's renderer
+    // call, the same one, draws it anew before anything reads it.
+    const bool drawn = drawnInto != nullptr && target_ == drawnInto && finalImage_.load() == drawnInto;
+    if (!prepareEyeTextures(textureInfo(target_))) {
         return false;
     }
     eyeImage_ = target_;
+    finalImage_ = canStandIn(textureInfo(target_)) ? target_ : nullptr;
     // The eye drawn last stays in the game's image, which the game draws nothing more into before the headset takes it
     // (0 passes in a frame, sprint 12): no copy of its own, one full-size copy less in each frame. Only when SDL leaves
     // that image in the state the headset's copy expects, as for a texture that can be sampled. The image's Direct3D
@@ -683,6 +738,11 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index) {
         if (sampled) {
             return true;
         }
+    } else {
+        noteFirstEye(drawn);
+        if (drawn) {
+            return true;
+        }
     }
     SDL_GPUCopyPass *pass = sdl_.SDL_BeginGPUCopyPass(commands);
     const SDL_GPUTextureLocation from{.texture = target_, .mip_level = 0, .layer = 0, .x = 0, .y = 0, .z = 0};
@@ -693,21 +753,27 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index) {
     return true;
 }
 
+// In the log: where the eye drawn first comes from, when that changes. Only the first times: a game that changed its
+// final image all the time would fill the log.
+void StereoView::noteFirstEye(bool drawn) {
+    constexpr std::size_t kMostNotes = 20;
+    scan_.eyeCopies += drawn ? 0 : 1;
+    if (firstEyeDrawn_ == drawn || firstEyeNotes_ >= kMostNotes) {
+        return;
+    }
+    firstEyeDrawn_ = drawn;
+    firstEyeNotes_++;
+    log::write(drawn ? "stereo: the eye drawn first is drawn into the mod's own image"
+                     : "stereo: the eye drawn first is copied from the game's image");
+}
+
 bool StereoView::prepareEyeTextures(const SDL_GPUTextureCreateInfo &like) {
-    if (eyeTextures_[0] != nullptr && like.width == eyeTextureInfo_.width && like.height == eyeTextureInfo_.height &&
-        like.format == eyeTextureInfo_.format) {
+    const SDL_GPUTextureCreateInfo wanted = eyeTextureLike(like);
+    if (eyeTextures_[0] != nullptr && isSameTexture(wanted, eyeTextureInfo_)) {
         return true;
     }
     releaseEyeTextures();
-    eyeTextureInfo_ = {};
-    eyeTextureInfo_.type = SDL_GPU_TEXTURETYPE_2D;
-    eyeTextureInfo_.format = like.format;
-    // To be sampled: SDL then leaves it in the ALL_SHADER_RESOURCE state the headset expects.
-    eyeTextureInfo_.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    eyeTextureInfo_.width = like.width;
-    eyeTextureInfo_.height = like.height;
-    eyeTextureInfo_.layer_count_or_depth = 1;
-    eyeTextureInfo_.num_levels = 1;
+    eyeTextureInfo_ = wanted;
     for (SDL_GPUTexture *&texture : eyeTextures_) {
         texture = sdl_.SDL_CreateGPUTexture(device_, &eyeTextureInfo_);
     }
@@ -721,6 +787,7 @@ bool StereoView::prepareEyeTextures(const SDL_GPUTextureCreateInfo &like) {
 }
 
 void StereoView::releaseEyeTextures() {
+    finalImage_ = nullptr;  // nothing can stand in for it now
     lastEyeImage_.Reset();
     for (SDL_GPUTexture *&texture : eyeTextures_) {
         if (texture != nullptr) {

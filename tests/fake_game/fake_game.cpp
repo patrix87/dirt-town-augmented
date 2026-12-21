@@ -1,6 +1,7 @@
 // fake_game.cpp - a stand-in for Dirt Town: draws with SDL's GPU functions as the game does, with SDL3_DYNAMIC_API
 // naming the mod, so the whole mod runs without the game. Its renderer takes a camera and uploads a view block like the
-// game's, and paints its picture red or green, after the side of the game's camera it is called for.
+// game's, and paints its picture red or green, after the side of the game's camera it is called for. Late in the game
+// the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Usage: dtvr_fake_game flat|vr <the mod's log>
 //   flat  without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr    with the fake headset: each eye must get its own picture
@@ -30,6 +31,12 @@ constexpr int kSkipped = 77;
 constexpr int kFrames = 400;      // the mod watches candidates for the game's functions for 90 of them
 constexpr int kMenuFrames = 110;  // the main menu, then the map; the fake headset is put on after that
 constexpr int kWindowSize = 64;
+constexpr int kTinted = 370;  // the frame from which the picture has blue in it
+constexpr int kSwapped =
+    385;  // the frame from which the game draws its picture into a new image, and the old one first
+constexpr Uint8 kNoBlue = 0;
+constexpr Uint8 kSwapBlue = 51;  // in the frame of the swap only
+constexpr Uint8 kAllBlue = 255;
 constexpr double kCameraX = 10.0;
 constexpr float kCabNear = 0.05f;  // metres
 constexpr ImU32 kSheet = IM_COL32(0, 0, 255, 128);
@@ -48,6 +55,8 @@ struct Game {
     SDL_GPUDevice *device = nullptr;
     SDL_Window *window = nullptr;
     SDL_GPUTexture *picture = nullptr;
+    SDL_GPUTexture *oldPicture = nullptr;  // the one before the swap, still drawn into
+    bool eyesWereRight = true;             // at each change of the picture
     Uint32 width = 0;
     Uint32 height = 0;
     int frame = 0;
@@ -118,6 +127,14 @@ void uploadDriver(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
     SDL_PushGPUVertexUniformData(commands, 1, joints.data(), sizeof joints);
 }
 
+// How much blue the picture of a frame has, of 255.
+Uint8 blueAt(int frame) {
+    if (frame < kTinted) {
+        return kNoBlue;
+    }
+    return frame == kSwapped ? kSwapBlue : kAllBlue;
+}
+
 // With the arguments of the game's renderer.
 // NOLINTNEXTLINE(misc-const-correctness): the signature is the game's
 __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*world*/, const GameCamera *camera,
@@ -127,29 +144,41 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     uploadView(commands, *camera);
     uploadDriver(commands, *camera);
     SDL_GPUColorTargetInfo target{};
-    target.texture = game->picture;
     target.load_op = SDL_GPU_LOADOP_CLEAR;
     target.store_op = SDL_GPU_STOREOP_STORE;
+    if (game->oldPicture != nullptr) {
+        // White, into the image the mod expects the picture in: none of it may reach the headset.
+        target.texture = game->oldPicture;
+        target.clear_color = {1.0f, 1.0f, 1.0f, 1.0f};
+        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
+    }
+    target.texture = game->picture;
     target.clear_color = {camera->position[0] < kCameraX ? 1.0f : 0.0f, camera->position[0] > kCameraX ? 1.0f : 0.0f,
-                          0.0f, 1.0f};
+                          static_cast<float>(blueAt(game->frame)) / static_cast<float>(kAllBlue), 1.0f};
     SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
+}
+
+SDL_GPUTexture *newPicture(const Game &game) {
+    SDL_GPUTextureCreateInfo info{};
+    info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    info.width = game.width;
+    info.height = game.height;
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    return SDL_CreateGPUTexture(game.device, &info);
 }
 
 // With the arguments of the game's function that sets the size of the scene.
 __declspec(noinline) void resize(void *renderer, std::uint32_t width, std::uint32_t height, float scale) {
     auto *game = static_cast<Game *>(renderer);
-    SDL_GPUTextureCreateInfo info{};
-    info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    info.width = static_cast<Uint32>(static_cast<float>(width) * scale);
-    info.height = static_cast<Uint32>(static_cast<float>(height) * scale);
-    info.layer_count_or_depth = 1;
-    info.num_levels = 1;
-    if (info.width != game->width || info.height != game->height) {
+    const auto newWidth = static_cast<Uint32>(static_cast<float>(width) * scale);
+    const auto newHeight = static_cast<Uint32>(static_cast<float>(height) * scale);
+    if (newWidth != game->width || newHeight != game->height) {
         SDL_ReleaseGPUTexture(game->device, game->picture);
-        game->picture = SDL_CreateGPUTexture(game->device, &info);
-        game->width = info.width;
-        game->height = info.height;
+        game->width = newWidth;
+        game->height = newHeight;
+        game->picture = newPicture(*game);
     }
 }
 
@@ -256,6 +285,7 @@ void close(const Game &game) {
     ImGui_ImplSDLGPU3_Shutdown();
     ImGui::DestroyContext();
     SDL_ReleaseGPUTexture(game.device, game.picture);
+    SDL_ReleaseGPUTexture(game.device, game.oldPicture);
     SDL_ReleaseWindowFromGPUDevice(game.device, game.window);
     SDL_DestroyWindow(game.window);
     SDL_DestroyGPUDevice(game.device);
@@ -263,9 +293,12 @@ void close(const Game &game) {
 }
 
 // What the fake headset was shown; it is loaded by the mod's OpenXR loader, in this process.
-bool eyesAreRight() {
+// blue: how much of it the game's picture had, of 255.
+bool eyesAreRight(Uint8 blue) {
+    constexpr std::uint32_t kBlueShift = 16;
     constexpr std::uint32_t kRed = 0xFF0000FF;  // as bytes: red, green, blue, opaque
     constexpr std::uint32_t kGreen = 0xFF00FF00;
+    const std::uint32_t tint = std::uint32_t{blue} << kBlueShift;
     HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
     const auto pictures =
         reinterpret_cast<decltype(&fakeHeadsetPictures)>(GetProcAddress(headset, "fakeHeadsetPictures"));
@@ -281,7 +314,25 @@ bool eyesAreRight() {
         return false;
     }
     std::printf("fake_game: %d pictures, left %08x, right %08x\n", pictures(), pixel(0), pixel(1));
-    return pixel(0) == kRed && pixel(1) == kGreen;
+    return pixel(0) == (kRed | tint) && pixel(1) == (kGreen | tint);
+}
+
+// Draws a frame, and at each change of the picture looks at what the headset was shown.
+bool drawWatchedFrame(Game &game) {
+    const int frame = game.frame;
+    if (frame == kSwapped) {
+        game.oldPicture = game.picture;
+        game.picture = newPicture(game);
+    }
+    if (!drawFrame(game) || game.picture == nullptr) {
+        return false;
+    }
+    // The last frame before a change, which the mod drew as it does all the time, and the frame of the swap, in
+    // which the picture was not where the mod expected it.
+    if (frame == kTinted - 1 || frame == kSwapped - 1 || frame == kSwapped) {
+        game.eyesWereRight = game.eyesWereRight && eyesAreRight(blueAt(frame));
+    }
+    return true;
 }
 
 // The interface hangs ahead as a half transparent panel, and the cursor at the mouse, in front of it.
@@ -367,11 +418,12 @@ int play(bool headset, const char *logFile) {
         return fail("window");
     }
     while (game.frame < kFrames) {
-        if (!drawFrame(game)) {
+        if (!(headset ? drawWatchedFrame(game) : drawFrame(game))) {
             return fail("frame");
         }
     }
-    const bool shown = (!headset || (eyesAreRight() && interfaceIsRight() && game.readWhileParked)) && seatIsStill() &&
+    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1)));
+    const bool shown = eyes && (!headset || (interfaceIsRight() && game.readWhileParked)) && seatIsStill() &&
                        bucketIsLeftAlone() && mirrorsAreFlat() && game.flatIsRight;
     close(game);
     const std::string log = logText(logFile);
@@ -383,8 +435,11 @@ int play(bool headset, const char *logFile) {
         }
         return count;
     };
+    // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap.
     const bool logged = headset ? times("stereo: 100 x 110 pixels per eye") > 0 &&
-                                      times("stereo: the seat is read from the game's memory") == 2
+                                      times("stereo: the seat is read from the game's memory") == 2 &&
+                                      times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
+                                      times("stereo: the eye drawn first is copied from the game's image") >= 2
                                 : times("headset: not connected; the game stays flat") > 0;
     std::puts(shown && logged ? "fake_game: ok" : "fake_game: FAILED");
     return shown && logged ? 0 : 1;

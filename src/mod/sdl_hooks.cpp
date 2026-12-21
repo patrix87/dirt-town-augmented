@@ -11,6 +11,7 @@
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
+#include "stereo/image_redirect.h"
 #include "stereo/stereo_view.h"
 #include "ui/interface_hooks.h"
 #include "ui/interface_mirror.h"
@@ -219,6 +220,12 @@ SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const
     return state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
 }
 
+// On any thread: the view must not take a new texture at the same address for the one it knew.
+void SDLCALL releaseTexture(SDL_GPUDevice *device, SDL_GPUTexture *texture) {
+    state().view.textureReleased(texture);
+    state().sdl.SDL_ReleaseGPUTexture(device, texture);
+}
+
 // Whether to leave out what the game draws now: it is only asked where the seat is, or it draws the driver.
 bool leavesOut() {
     stereo::StereoView *view = activeView();
@@ -293,6 +300,8 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     hooks.sdlVersion = sdlVersion;
     hooks.realSdl = game;
     ui::installInterfaceHooks(game, hooks.interfaceMirror);
+    // Below the hooks of this file, which so see the textures the game names.
+    stereo::installImageRedirect(game);
     hooks.sdl = game;
     game.SDL_PollEvent = &pollEvent;
     game.SDL_GetGamepadAxis = &getGamepadAxis;
@@ -307,6 +316,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_SubmitGPUCommandBuffer = &submit;
     game.SDL_SubmitGPUCommandBufferAndAcquireFence = &submitWithFence;
     game.SDL_BeginGPURenderPass = &beginRenderPass;
+    game.SDL_ReleaseGPUTexture = &releaseTexture;
     game.SDL_DrawGPUPrimitives = &draw;
     game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
     game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;

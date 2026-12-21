@@ -130,7 +130,8 @@ text in one file per language (`lang/en.txt` the English, built in as the fallba
 own, [x] French and German (the lint checks that they are complete), [x] key combos (Ctrl, Shift, Alt) and gamepad
 buttons for every action, one or one held and another pressed, none by default (product owner, 2026-12-20; VR
 controllers later, kept in mind), [x] the fake game and the smoke test on their own copies of the mod, so they keep the
-log of the last game for a report, [x] the cursor's picture copied to the headset once, not in every frame, [ ] the seat
+log of the last game for a report, [x] the cursor's picture copied to the headset once, not in every frame, [x] the
+first eye drawn into the mod's own image, one full-size copy fewer a frame (not tested in a headset yet), [ ] the seat
 and the walker read from the player's machine (its seat's body and eye), with no third run of the renderer and no search
 of memory, [ ] headset test.
 
@@ -180,9 +181,11 @@ what is left. What runs now, and what it should be:
    its parts' places (doubles) and turns itself, the way the game's F8 dump reads them (place at +0x40 of a part).
    Wanted: the seat as the machine's `cab_seat` part, and the walker as its own machine's, read directly, with no
    renderer call and no search, which also gets the player out of a machine in one frame (Stability, item 1).
-2. **Three copies of the full picture a frame.** The eye drawn first is copied out of the game's image, then both into
-   the headset's images; the dominant eye, drawn last, is taken from the game's image (sprint 12). Wanted: two, with the
-   eye drawn first drawn into an image of the mod's own (given to the game's last pass in its place).
+2. **Three copies of the full picture a frame.** Done in sprint 13: two, both into the headset's images. The dominant
+   eye, drawn last, is taken from the game's image (sprint 12), and the eye drawn first is drawn into an image of the
+   mod's own, given to the game's SDL calls in the place of its final image. To check in the headset: both eyes alike
+   (edges, outlines, colours, nothing of the other eye or of an earlier frame), also after a change of resolution, and
+   in the log "the eye drawn first is drawn into the mod's own image".
 3. **The player's figure looked for in each push** in first person and in a cab, to leave it out of the eyes. Wanted:
    one matrix compared with the place read from memory (with item 1).
 4. **The interface panel copied to the headset in every frame**, and the cursor's picture too. Wanted: the panel only

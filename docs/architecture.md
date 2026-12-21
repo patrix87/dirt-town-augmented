@@ -35,11 +35,18 @@ each part is built:
      The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
      smaller in the eye's wide view, and then to a third: the game's outline shader draws four lines beside things that
      are thin for that width, such as distant pickets, instead of an outline around them.
-  3. *The picture:* the last 8-bit image the renderer drew into is copied for the eye drawn first, with SDL's own
-     functions, in the game's commands, right after it is drawn. The eye drawn last (the dominant one) stays in that
-     image, which the game draws nothing more into before the headset takes it (counted with `debug = on`: 0 passes a
-     frame, sprint 12), when SDL leaves it in the state the copy needs: one copy of the full size less a frame. Once the
-     game has submitted its commands, both are copied into the images of the OpenXR runtime.
+  3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
+     last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
+     (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye
+     drawn first cannot stay there, so the game draws it into a texture of the mod, made like the game's image: while
+     the renderer runs for that eye, every SDL call of the game that names its final image gets the mod's texture in
+     its place, as a target, to sample, to blit or to copy (`src/stereo/image_redirect.cpp`), so what the game draws
+     and reads is one image. Which image is the final one shows only after the eye, so it is taken to be the last
+     frame's, and forgotten when the game releases it. After the eye it is checked: when the game drew into another
+     image, as after a change of size, that one was left alone and holds the whole eye, which is copied from there with
+     SDL's own functions, in the game's commands, as before sprint 13; the log tells each change between the two. So
+     no copy of the full size is made in the game's commands. Once the game has submitted them, both eyes are copied
+     into the images of the OpenXR runtime.
   4. *The size:* the game sets the size of its scene with another function, which the renderer's caller calls just
      before it, every frame. It is found like the renderer: the functions called there are watched for 30 frames, and
      the one given the same renderer and a size of the window's shape is it. That is done in the main menu, also while
@@ -200,6 +207,7 @@ each part is built:
 | `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room (unit tested) |
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |
+| `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it |
 | `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hooks on the game's renderer and its resize function |
 | `src/stereo/renderer_finder.h`, `src/stereo/renderer_finder.cpp` | finding the game's renderer while the game runs |
 | `src/stereo/resize_finder.h`, `src/stereo/resize_finder.cpp` | finding the game's function that sets the size of the scene |
