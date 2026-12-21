@@ -56,8 +56,7 @@ xr::PanelImage HeadsetMessage::panel(double now) {
     return {.image = textureResource(picture_),
             .panel = messagePanel(static_cast<double>(kMessageWidth) / kMessageHeight),
             .unchanged = !std::exchange(fresh_, false),
-            .onHead = true,
-            .eyes = xr::PanelEyes::both};
+            .onHead = true};
 }
 
 }  // namespace dtvr::ui

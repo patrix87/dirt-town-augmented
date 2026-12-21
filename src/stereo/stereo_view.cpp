@@ -85,7 +85,6 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     hiddenArea_.start(device, sdl);
     smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
     message_.start(device, sdl);
-    aimMark_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
     spots_ = aims_ && gamedata::hookAimSpot();
     walks_ = settings_.walkWhereYouLook && gamedata::hookWalk();
@@ -94,7 +93,6 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
 }
 
 void StereoView::stop() {
-    aimMark_.stop();
     message_.stop();
     smoothedImages_ = {};
     smoothedWindow_ = nullptr;
@@ -238,7 +236,6 @@ void StereoView::endFrame() {
     std::array<xr::PanelImage, xr::Headset::kMostPanels> panels{};
     const auto interfacePanels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
     std::ranges::copy(interfacePanels, panels.begin());
-    panels.at(ui::InterfaceMirror::kPanels + 1) = aimMarkPanel();
     panels.at(ui::InterfaceMirror::kPanels) =
         message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     if (sceneSubmitted_) {
@@ -280,15 +277,6 @@ void StereoView::noteRefreshRate() {
         settings_.headsetHz = hertz;
         save();
     }
-}
-
-// Where the tools aim: in first person on foot, with the game's aim given the player's sight, in play.
-xr::PanelImage StereoView::aimMarkPanel() {
-    const bool rightEye = settings_.rightEyeDominant;
-    const bool shown = aims_ && walkView_.walker().has_value() && inPlay() && views_ != nullptr;
-    const Vector3 between = shown ? views_->at(1).position - views_->at(0).position : Vector3{};
-    const double eyeAside = std::sqrt(dot(between, between)) / 2.0;  // half the distance between the eyes
-    return aimMark_.panel(shown, rightEye ? eyeAside : -eyeAside, rightEye);
 }
 
 // Whether the headset shows the game. It can miss a picture for a moment, and a change of the scene's size takes time.

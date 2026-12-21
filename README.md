@@ -26,9 +26,10 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - On foot in first person, the game's tools (the spray can, the grade sticks, the drill and the others) can aim
   **where you look**: along a line from your dominant eye, straight ahead of your head, instead of from the game's own
   camera behind your character. Turn your head to aim; the mouse and the stick still turn you. It is an experiment,
-  off until you tick it in the launcher ("On foot, tools aim where you look"); the game's own crosshair, on the panel
-  of the HUD, does not show that spot: a small dot does, seen by your dominant eye only. Tell us how it
-  works for you.
+  off until you tick it in the launcher ("On foot, tools aim where you look"). The game's own crosshair, on the panel
+  of the HUD, does not show that spot: a small round spot in the world does, where the tool in your hand would hit the
+  ground or an object within your reach, as the game shows for its drill, a little smaller. Tell us how it works for
+  you.
 - On foot in first person, you can also **walk where you look**: forward is where your head points, not where the
   game's camera does, as in most VR games. The mouse and the stick still turn you, and looking up or down changes
   nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").

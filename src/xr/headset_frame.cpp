@@ -19,19 +19,7 @@ EyeView eyeView(const XrView &view) {
             .down = std::tan(view.fov.angleDown)};
 }
 
-XrEyeVisibility visibilityOf(PanelEyes eyes) {
-    switch (eyes) {
-        case PanelEyes::left:
-            return XR_EYE_VISIBILITY_LEFT;
-        case PanelEyes::right:
-            return XR_EYE_VISIBILITY_RIGHT;
-        case PanelEyes::both:
-            break;
-    }
-    return XR_EYE_VISIBILITY_BOTH;
-}
-
-XrCompositionLayerQuad panelLayer(const Panel &panel, XrSpace space, const XrSwapchainSubImage &image, PanelEyes eyes) {
+XrCompositionLayerQuad panelLayer(const Panel &panel, XrSpace space, const XrSwapchainSubImage &image) {
     const auto narrow = [](double value) {
         return static_cast<float>(value);
     };
@@ -41,7 +29,7 @@ XrCompositionLayerQuad panelLayer(const Panel &panel, XrSpace space, const XrSwa
             .next = nullptr,
             .layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT,
             .space = space,
-            .eyeVisibility = visibilityOf(eyes),
+            .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
             .subImage = image,
             .pose = {.orientation = {narrow(turn.x), narrow(turn.y), narrow(turn.z), narrow(turn.w)},
                      .position = {narrow(center.x), narrow(center.y), narrow(center.z)}},
@@ -150,8 +138,7 @@ bool Headset::endWithLayers(bool eyes, std::span<const PanelImage> panels) {
         if (panels[i].image == nullptr) {
             continue;
         }
-        quads.at(i) = panelLayer(panels[i].panel, panels[i].onHead ? head_.get() : room_.get(), panels_.at(i).shown(),
-                                 panels[i].eyes);
+        quads.at(i) = panelLayer(panels[i].panel, panels[i].onHead ? head_.get() : room_.get(), panels_.at(i).shown());
         layers.at(count++) = reinterpret_cast<const XrCompositionLayerBaseHeader *>(&quads.at(i));
     }
     const XrFrameEndInfo end{.type = XR_TYPE_FRAME_END_INFO,

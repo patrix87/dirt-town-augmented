@@ -16,8 +16,4 @@ Panel cursorPanel(const Panel &interfacePanel, double fromLeft, double fromTop);
 // is read without hiding what the player looks at. aspect: width over height of its picture.
 Panel messagePanel(double aspect);
 
-// The aim mark, fixed to the head, in the head's space: straight ahead of an eye eyeAside metres from the middle of the
-// head (to the right positive), for that eye only.
-Panel aimMarkPanel(double eyeAside);
-
 }  // namespace dtvr::ui

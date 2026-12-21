@@ -16,10 +16,6 @@ constexpr double kCursorAhead = 0.005;  // of the interface, towards the player
 constexpr double kMessageDistance = 1.0;
 constexpr double kMessageBelow = 0.21;
 constexpr double kMessageWidth = 0.3;
-// 2 m ahead and 2 cm wide: 0.6 degrees, the size of the game's own crosshair on a monitor. Seen by one eye, its
-// distance only sets its size.
-constexpr double kAimMarkDistance = 2.0;
-constexpr double kAimMarkSize = 0.02;
 
 }  // namespace
 
@@ -46,13 +42,6 @@ Panel messagePanel(double aspect) {
             .orientation = {},
             .width = kMessageWidth,
             .height = kMessageWidth / aspect};
-}
-
-Panel aimMarkPanel(double eyeAside) {
-    return {.center = kForward * kAimMarkDistance + Vector3{eyeAside, 0.0, 0.0},
-            .orientation = {},
-            .width = kAimMarkSize,
-            .height = kAimMarkSize};
 }
 
 }  // namespace dtvr::ui

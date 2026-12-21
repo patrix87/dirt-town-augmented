@@ -110,9 +110,7 @@ add_library(dtvr_ui_layout STATIC
     "${SRC}/ui/cursor_image.h"
     "${SRC}/ui/cursor_image.cpp"
     "${SRC}/ui/panel_layout.h"
-    "${SRC}/ui/panel_layout.cpp"
-    "${SRC}/ui/aim_mark_image.h"
-    "${SRC}/ui/aim_mark_image.cpp")
+    "${SRC}/ui/panel_layout.cpp")
 target_link_libraries(dtvr_ui_layout PUBLIC dtvr_common)
 dtvr_defaults(dtvr_ui_layout)
 
@@ -316,8 +314,6 @@ if(WIN32)
         "${SRC}/ui/headset_message.cpp"
         "${SRC}/ui/panel_picture.h"
         "${SRC}/ui/panel_picture.cpp"
-        "${SRC}/ui/aim_mark.h"
-        "${SRC}/ui/aim_mark.cpp"
         "${SRC}/stereo/stereo_view.h"
         "${SRC}/stereo/stereo_view.cpp"
         "${SRC}/stereo/image_redirect.h"

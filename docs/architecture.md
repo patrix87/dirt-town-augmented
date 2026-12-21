@@ -130,8 +130,8 @@ each part is built:
 - **90 Hz suggested:** the mod writes the headset's refresh rate into the settings once a run (`headset_hz`); above
   100 Hz the launcher suggests 90 under its ready line, as the game's 60 steps of its world a second take more than a
   frame at 120 or 144 Hz while digging (sprint 12's measurements).
-- **The panels** keep their place in the list the headset gets (the interface, the cursor, a message, the aim mark),
-  as it keeps one picture for each; a panel can be fixed to the head (OpenXR's view space) and seen by one eye only.
+- **The panels** keep their place in the list the headset gets (the interface, the cursor, a message), as it keeps
+  one picture for each; a panel can be fixed to the head (OpenXR's view space).
   The mod's own pictures go to the graphics card once, when they change (`src/ui/panel_picture.cpp`).
 - **The view in a cab** is at a fixed place above the driver's seat, and looks where the seat does. The game's own cab
   camera is not used for it: that one is on the driver's head, which the mouse turns and slides by up to 24 cm.
@@ -223,10 +223,25 @@ each part is built:
   it under a lock, for a few copies. It counts for a quarter of a second at most, and not in third person, in a machine
   or in a menu's scene: there, and where the function is not found (the log says so once), the game aims as it always
   does. With `debug = on` the log says every two seconds what the game asked for and what it got (`tools/aim_session.py`
-  reads that in a spoken session). The game's own crosshair is part of its interface, on the panel, and does not show
-  the spot. The game's own crosshair is on the interface's panel, which hangs still in the room: so with the option a
-  small dot of the mod's (`src/ui/aim_mark.cpp`) shows where the tools aim, fixed to the head, straight ahead of the
-  dominant eye and seen by that eye only, as a red dot sight is: right at every distance.
+  reads that in a spoken session).
+- **The spot where the tools aim**, with the same option. The game's own crosshair is part of its interface, on the
+  panel, which hangs still in the room, and does not show where the tools aim. But the game draws a round spot in the
+  world where its drill would be set up: its renderer asks one function where the spot is and whether it is a good
+  place, and draws it into the scene, in each run, so in each eye, at its place in depth. A hook on that function
+  (`src/gamedata/aim_spot_hook.cpp`; found by the renderer's call of it, `findAimSpot` in
+  `src/gamedata/player_places.cpp`; `docs/game-memory.md`, "The drill's spot") gives the renderer, where the drill has
+  no spot, the point the game's own aim meets: what the game worked out for the player's sight, so the spot is where
+  the tool will hit. Only while the player's sight is the aim (first person on foot), the tool in the hand is one that
+  is aimed (sticks, the chain, dynamite, an anchor, the spray can, flags; not the camera, whose pictures it would be
+  in, nor the detonator) and the aim meets something within the player's reach, which is as far as the game's tools
+  work. The spot is the drill's, a little smaller: the game's radius for it (its setting `drill_dot`, 0.03 m, kept as
+  wide to the eye from 8 m on) is written 0.7 times as big for a run of the renderer that draws the mod's spot, and
+  the game's own again for the next that draws the drill's or none (`src/common/aim_spot.h`); the renderer reads it
+  right after the function returns and nothing else of the game does. Where the function is not found the log says so
+  once and only the drill has a spot. It costs, in each run of the renderer, the game's own function and a few reads
+  of the world (the tool, the aim's byte, four doubles, one float): no picture is read, no panel is shown and nothing
+  is drawn by the mod. With `debug = on` the log's `aim spot:` line says every two seconds how often the renderer
+  asked and what it was given.
 - **Walking where the player looks**, as an option, off by default (`walk_where_you_look`): in first person on foot,
   forward is where the player's head looks, seen from above, and the mouse and the stick turn the walker as before.
   The game turns the two walk controls, ahead and right, into a direction of the world with its camera's yaw, in the
@@ -318,8 +333,6 @@ each part is built:
 | `src/stereo/foot_look.h`, `src/stereo/foot_look.cpp` | the player's own tilt of the view on foot, from the mouse and the stick at the game's speed (unit tested) |
 | `src/ui/headset_message.h`, `src/ui/headset_message.cpp` | a message in the headset for two seconds when a key of the mod changes something |
 | `src/ui/panel_picture.h`, `src/ui/panel_picture.cpp` | a picture of the mod's own sent to the graphics card for a panel |
-| `src/ui/aim_mark.h`, `src/ui/aim_mark.cpp` | the aim mark on foot: a dot straight ahead of the dominant eye, seen by that eye only |
-| `src/ui/aim_mark_image.h`, `src/ui/aim_mark_image.cpp` | the aim mark's picture, a white dot in a dark ring (unit tested) |
 | `src/mod/mod_texts.h`, `src/mod/mod_texts.cpp` | the words of the mod's messages, from the launcher's language files in the player's language |
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |

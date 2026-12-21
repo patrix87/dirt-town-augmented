@@ -39,7 +39,6 @@
 #include "stereo/steady_camera.h"
 #include "stereo/walk_view.h"
 #include "common/texts.h"
-#include "ui/aim_mark.h"
 #include "ui/headset_message.h"
 #include "ui/interface_mirror.h"
 #include "xr/headset.h"
@@ -191,7 +190,6 @@ class StereoView {
     }
 
     double playerTilt(float gameYaw, double now);
-    xr::PanelImage aimMarkPanel();
     void noteRefreshRate();
     void findDrawList();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
@@ -213,7 +211,6 @@ class StereoView {
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
     ui::HeadsetMessage message_;
-    ui::AimMark aimMark_;
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;
     RendererFinder finder_;

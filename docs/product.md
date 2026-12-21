@@ -96,7 +96,9 @@ in the README, [x] smoothing edges (SMAA in each eye, a launcher option under Mo
 headset yet: what to check is in Quality, item 1), [x] aiming in first person on foot along the player's line of
 sight, from the dominant eye, as a setting that is off (`aim_from_eye`; from the game's code only, not tested in a
 headset yet: `tools/aim_session.py` is the product owner's session for it), [x] walking where you look, as a setting
-that is off (`walk_where_you_look`; from the game's code only, not tested in a headset yet), [ ] headset test.
+that is off (`walk_where_you_look`; from the game's code only, not tested in a headset yet), [x] a spot in the world
+where the tools on foot aim, drawn by the game as its drill's, in the place of the dot fixed to the head (with
+`aim_from_eye`; from the game's code only, not tested in a headset yet), [ ] headset test.
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
@@ -108,8 +110,14 @@ that is off: walking where the player looks. Wished for: DLSS and DLAA, with SMA
 Second look (product owner, 2026-12-21), done: the messages 1 m ahead, in front of the interface, which they went
 through at 1.5 m; on foot the view's tilt is now the mouse's and the stick's own, at the game's speed, as the game's
 camera's tilt also stopped at its limits ("I can't always look up"). Asked: the jackhammer's round spot in the world for
-every tool, smaller, instead of the dot; SMAA seems to switch FXAA off and smooth nothing ("everything is sharper, the
-shimmering is still there"): both being looked into.
+every tool, smaller, instead of the dot (done, below); SMAA seems to switch FXAA off and smooth nothing ("everything is
+sharper, the shimmering is still there"): being looked into.
+
+The spot (product owner, 2026-12-21): "the jackhammer already has a nice round spot in 3D
+space; why not use the same thing for the other tools, maybe a bit smaller". Done, from the game's code: the game's
+renderer draws the drill's spot where one function tells it, and the mod has that function give the point the game's
+aim meets for the other tools, 0.7 times as big (`docs/game-memory.md`, "The drill's spot"). The dot fixed to the
+head, for the dominant eye only, is deleted.
 
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
@@ -125,6 +133,13 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
    `py -3.12 tools/aim_session.py` and its six spoken steps (spray can ahead, far left and right with the head only,
    head leaned, at the feet, two grade sticks). Note where the paint and sticks land, and send `aim_session.txt`.
    Third person and the cabs as before; with the option off, as in v0.3.0.
+   **The spot:** with the same option, in first person, take each tool in turn (grade sticks, chain, dynamite,
+   anchor, spray can, flags) and look at the ground near the feet, at a rock, at a machine, at a tree, then far
+   away: a white round spot, a little smaller than the drill's, in both eyes, lying on what the tool would hit, and
+   the paint or the stick lands on it; no spot past the reach of the tools, with nothing in the hand, with the camera
+   or the detonator; the drill's own spot as before, and as big as before, after another tool was in the hand; no
+   spot in third person or in a cab; the spot is not left in a place after the tool is put away. The log (with
+   `debug = on`) has `aim spot:` lines: send it if no spot shows.
 5. **Walking where you look:** "walk where you look" on and `debug = on`, first person (F7), on open ground, the
    mouse and the stick untouched: push forward looking straight ahead, then with the head turned left, then right
    (the walker should go where the head points each time, and the view should not turn by itself); look over a
@@ -207,9 +222,10 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    "The aim on foot"): every tool on foot aims along one ray, which the play screen sets in each frame from its
    camera's place along its direction, never from the mouse's place, which is why DirtTownVR's moved mouse point did
    nothing; dirttown-vr-mod does nothing for aiming. The mod gives the function that sets the ray the player's line of
-   sight: from the dominant eye, straight ahead of the head. To decide after the headset test: on by default; a mark
-   in the headset for the spot aimed at, as nothing shows it now (the game's crosshair is on the HUD's panel, and
-   DirtTownVR draws a ring where the ray meets the scene).
+   sight: from the dominant eye, straight ahead of the head. To decide after the headset test: on by default. The spot
+   aimed at is shown by the game itself, as its drill's spot is: a round spot in the world where the tool would hit,
+   in both eyes (DirtTownVR draws a ring of its own where the ray meets the scene, from the depth buffer; the game's
+   crosshair stays on the HUD's panel).
    **Walking where the player looks** (product owner, 2026-12-21: "do it this sprint"): built in sprint 14, off by
    default (`walk_where_you_look`), not tested in a headset yet. Found in the game's code (`docs/game-memory.md`, "The
    walk on foot"): the play screen reads the two walk controls and turns them into a direction with its camera's
