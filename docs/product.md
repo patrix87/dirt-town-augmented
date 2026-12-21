@@ -97,6 +97,13 @@ headset yet: what to check is in Quality, item 1), [x] aiming in first person on
 sight, from the dominant eye, as a setting that is off (`aim_from_eye`; from the game's code only, not tested in a
 headset yet: `tools/aim_session.py` is the product owner's session for it), [ ] headset test.
 
+Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
+0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
+aim where the player looks, but the game's crosshair stays on the interface's panel, so a dot of the mod's shows the
+aim to the dominant eye; on foot the view tilted down with the back to a hill, as the game's camera does by itself:
+the mouse and stick's tilt now counts only while the player tilts. Asked for in this sprint: walking where the player
+looks (a Fable agent is on it). Wished for: DLSS and DLAA, with SMAA as the first step (Quality, item 1).
+
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
 1. **The launcher:** after one run of the game at 144 Hz, the faint 90 Hz hint under the ready line; the new options
@@ -216,7 +223,7 @@ Watched, not planned: the game once started behind the launcher for the tester, 
 The picture as good as the flat game's, in both eyes. The tester found it sharp, with clean outlines and grade sticks
 that look right: kept as it is.
 
-1. **Smoothing edges, and the shimmering trees in the distance** (product owner, 2026-12-20: the change players would
+1. **Smoothing edges, and the shimmering trees in the distance** (product owner, 2026-12-20 and 21: the change players would
    notice most). A setting in the launcher, off by default or as the player chooses, as it is heavy. Thin leaves far
    away cover less than a pixel. The game smooths edges with FXAA from its Medium settings (`fxaa_fs` in its shaders;
    the tester saw jagged edges on Low). Ways, in order:

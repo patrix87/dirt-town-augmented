@@ -80,16 +80,16 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
         return false;
     }
     hiddenArea_.start(device, sdl);
-    if (settings_.smoothing == Smoothing::smaa) {
-        smoothing_.start(device, sdl);
-    }
+    smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
     message_.start(device, sdl);
+    aimMark_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     return true;
 }
 
 void StereoView::stop() {
+    aimMark_.stop();
     message_.stop();
     smoothedImages_ = {};
     smoothedWindow_ = nullptr;
@@ -160,6 +160,13 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
         message_.show(texts_.of(settings_.firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
         save();
     }
+    if (smoothingKey_.pressed(held_.has(KeyAction::smoothing))) {
+        const bool smoothOn = settings_.smoothing != Smoothing::smaa;
+        settings_.smoothing = smoothOn ? Smoothing::smaa : Smoothing::off;
+        log::write(smoothOn ? "stereo: edges smoothed (SMAA)" : "stereo: edges not smoothed by the mod");
+        message_.show(texts_.of(smoothOn ? Text::messageSmoothingOn : Text::messageSmoothingOff), now);
+        save();
+    }
     if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
         settings_.levelHorizon = !settings_.levelHorizon;
         log::write(settings_.levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
@@ -226,6 +233,7 @@ void StereoView::endFrame() {
     std::array<xr::PanelImage, xr::Headset::kMostPanels> panels{};
     const auto interfacePanels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
     std::ranges::copy(interfacePanels, panels.begin());
+    panels.at(ui::InterfaceMirror::kPanels + 1) = aimMarkPanel();
     panels.at(ui::InterfaceMirror::kPanels) =
         message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     if (sceneSubmitted_) {
@@ -267,6 +275,15 @@ void StereoView::noteRefreshRate() {
         settings_.headsetHz = hertz;
         save();
     }
+}
+
+// Where the tools aim: in first person on foot, with the game's aim given the player's sight, in play.
+xr::PanelImage StereoView::aimMarkPanel() {
+    const bool rightEye = settings_.rightEyeDominant;
+    const bool shown = aims_ && walkView_.walker().has_value() && inPlay() && views_ != nullptr;
+    const Vector3 between = shown ? views_->at(1).position - views_->at(0).position : Vector3{};
+    const double eyeAside = std::sqrt(dot(between, between)) / 2.0;  // half the distance between the eyes
+    return aimMark_.panel(shown, rightEye ? eyeAside : -eyeAside, rightEye);
 }
 
 // Whether the headset shows the game. It can miss a picture for a moment, and a change of the scene's size takes time.
@@ -327,7 +344,7 @@ void StereoView::countTime() {
         log::info("stereo: matrices replaced in a frame, by block size and place{}", places);
         scan_ = {};
         reportShadows();
-        if (smoothing_.works()) {
+        if (smooths()) {
             log::write("stereo: the graphics card's time has the smoothing of both eyes' edges (SMAA) in it");
         }
         // With the log's line, every ten seconds: one write for some 1500 frames.
@@ -459,7 +476,7 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     // With the mod's smoothing, the game's own FXAA is left out of the eyes: SMAA is made for a picture as it was
     // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all,
     // docs/upstream.md). The game's pass still runs, and gives the picture as it is.
-    const bool smoothed = forPixels && view && smoothing_.works();
+    const bool smoothed = forPixels && view && smooths();
     if (!replacement_ || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
         return smoothed && withoutFxaa(floats, replaced_, false) ? std::as_bytes(std::span(replaced_)) : data;
     }
@@ -808,6 +825,14 @@ GameCamera StereoView::cabCamera(const GameCamera &game, const GameCamera &seat,
     return look_.turned(level);
 }
 
+// On foot: whether the player tilts the game's camera in this frame, with the mouse, the stick or the arrow keys, as
+// the game also tilts it by itself, with the ground behind the walker. In a cab the look around reads the same input.
+bool StereoView::playerTilts(float gamePitch, double now) {
+    const double tilted = footPitch_ ? static_cast<double>(gamePitch - *footPitch_) : 0.0;
+    footPitch_ = gamePitch;
+    return input_.update(gamePitch, tilted, now).tilts;
+}
+
 // The camera on foot, and for a machine seen from outside. Also gets the player into the cab view, when the view is to
 // be from the figure's head all the time.
 GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now) {
@@ -816,7 +841,8 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     // Not from a menu: the main menu has figures too. A menu during the walk changes nothing.
     const bool looks = settings_.firstPerson && !inMachine && !seated_ && (walked || inPlay());
     const GameCamera eyes =
-        walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt);
+        walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt,
+                         looks && playerTilts(call.camera->pitch, now));
     const bool walks = walkView_.walker().has_value();
     if (settings_.firstPerson && !inMachine && !seated_ && !walks) {
         reportNoWalker(now);
@@ -948,7 +974,7 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
 // of the mod (src/stereo/edge_smoothing.cpp), which the headset then takes in the place of where keepImage() left the
 // eye, and which the game's window shows for the dominant eye. When that fails, the eye is shown as it was kept.
 void StereoView::smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index) {
-    if (!smoothing_.works()) {
+    if (!smooths()) {
         return;
     }
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;

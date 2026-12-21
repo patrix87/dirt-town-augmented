@@ -38,6 +38,7 @@
 #include "stereo/steady_camera.h"
 #include "stereo/walk_view.h"
 #include "common/texts.h"
+#include "ui/aim_mark.h"
 #include "ui/headset_message.h"
 #include "ui/interface_mirror.h"
 #include "xr/headset.h"
@@ -182,6 +183,14 @@ class StereoView {
     void timed(FrameTimes::Part part, double before);
     void countTime();
     void startFrameTable();
+
+    // Whether each eye's edges are smoothed now: the setting, which a key switches in play, and SMAA working.
+    bool smooths() const {
+        return settings_.smoothing == Smoothing::smaa && smoothing_.works();
+    }
+
+    bool playerTilts(float gamePitch, double now);
+    xr::PanelImage aimMarkPanel();
     void noteRefreshRate();
     void findDrawList();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
@@ -201,6 +210,7 @@ class StereoView {
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
     ui::HeadsetMessage message_;
+    ui::AimMark aimMark_;
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;
     RendererFinder finder_;
@@ -218,6 +228,7 @@ class StereoView {
     CabEntry cabEntry_;
     KeyPress viewKey_;
     double askAgainAt_ = 0.0;           // the renderer for the walker, seconds
+    std::optional<float> footPitch_;    // the game's camera's tilt in the last frame on foot, radians
     std::optional<double> cabShownAt_;  // when the game began to show its cab view, by its memory; seconds
     FigureSearch walkerSearch_;         // the last time the renderer was asked for the walker, in vain
     double noWalkerLogAt_ = 0.0;        // seconds
@@ -315,6 +326,7 @@ class StereoView {
     Hotkey recenterKey_;
     Hotkey horizonKey_;
     Hotkey firstPersonKey_;
+    Hotkey smoothingKey_;
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;                // the game's renderer runs only to tell where the seat is

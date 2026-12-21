@@ -27,8 +27,11 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   **where you look**: along a line from your dominant eye, straight ahead of your head, instead of from the game's own
   camera behind your character. Turn your head to aim; the mouse and the stick still turn you. It is an experiment,
   off until you tick it in the launcher ("On foot, tools aim where you look"); the game's own crosshair, on the panel
-  of the HUD, does not show that spot. Tell us how it works for you.
+  of the HUD, does not show that spot: a small dot does, seen by your dominant eye only. Tell us how it
+  works for you.
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
+- **F4** switches the smoothing of edges on and off, to compare (the launcher's "Smooth edges" option is where it
+  starts).
 - Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
   in the launcher's language.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the

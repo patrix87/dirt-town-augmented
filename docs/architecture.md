@@ -125,11 +125,14 @@ each part is built:
   the middle of the view, as dirttown-vr-mod's notices (`src/ui/headset_message.cpp`). Its picture is drawn on the
   processor with Windows' own font, white on a dark plate, only when a message changes (`src/ui/message_image.cpp`),
   and sent to the graphics card in commands of its own; the frames only show it, and the headset copies it once. Its
-  words are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`).
+  words are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). 0.45 m wide: 0.8 m was
+  far too big in the product owner's test.
 - **90 Hz suggested:** the mod writes the headset's refresh rate into the settings once a run (`headset_hz`); above
   100 Hz the launcher suggests 90 under its ready line, as the game's 60 steps of its world a second take more than a
-  frame at 120 or 144 Hz while digging (sprint 12's measurements). The panels keep their
-  place in the list the headset gets (the interface, the cursor, a message), as it keeps one picture for each.
+  frame at 120 or 144 Hz while digging (sprint 12's measurements).
+- **The panels** keep their place in the list the headset gets (the interface, the cursor, a message, the aim mark),
+  as it keeps one picture for each; a panel can be fixed to the head (OpenXR's view space) and seen by one eye only.
+  The mod's own pictures go to the graphics card once, when they change (`src/ui/panel_picture.cpp`).
 - **The view in a cab** is at a fixed place above the driver's seat, and looks where the seat does. The game's own cab
   camera is not used for it: that one is on the driver's head, which the mouse turns and slides by up to 24 cm.
   - *The seat* is found through the driver the game draws (`src/stereo/figure_finder.cpp`). A figure comes with one
@@ -189,35 +192,40 @@ each part is built:
   reads them (`src/gamedata/flat_mirrors.cpp`).
 - **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
-  head. The walker is found like the driver: it is the figure that stands upright, to 0.01 degrees, 0.5 to 7 m ahead of
-  the game's camera and within 1.5 m of the middle of its view, of any size (the game draws it 4 to 6 % larger at
-  times), and once found, the upright figure within 0.5 m of where it was a frame before, wherever the camera looks. It
-  is not drawn for the eyes. The game's camera behind a machine is the walker's, so a driver is told apart by its lean:
-  in the headset tests the walker leaned 0.0000 degrees, a parked loader's driver 0.26, 9 to 13 m ahead, and the rider
-  of the dirt bike 0.14 and more, so first person stops on the bike. Until it is found, the log says every 10 seconds
-  what the search saw. Whether the player walks or sits in a machine is read from the game's world
-  (`src/gamedata/player_machine.cpp`); seated, the walker is not looked for. When the player sits in a machine with a
-  cab, not the dirt bike, and the game shows its chase view (`src/stereo/cab_entry.cpp`): at once by the game's
-  memory, which has the cab view the game remembers from the first frame; else after 0.1 seconds by the camera; the mod
-  then sets the game's own record of its view to the cab, as its key does (`src/gamedata/player_machine.cpp`), or, where
-  that record is not found or not as expected, presses the game's key to change the view, C, once. Behind a machine
-  the renderer is not asked for anything: seated, the walker is not looked for, and the seat only in the cab view.
+  head, and as an option also for the mouse and the stick: then the view tilts as far as the game's camera does, only in
+  frames in which the player tilts it (`src/stereo/look_input.cpp`, as in a cab), as the game's camera behind the walker
+  also tilts by itself, down over a hill behind the walker (product owner's test, 2026-12-21). The walker is found like
+  the driver: it is the figure that stands upright, to 0.01 degrees, 0.5 to 7 m ahead of the game's camera and within
+  1.5 m of the middle of its view, of any size (the game draws it 4 to 6 % larger at times), and once found, the upright
+  figure within 0.5 m of where it was a frame before, wherever the camera looks. It is not drawn for the eyes. The
+  game's camera behind a machine is the walker's, so a driver is told apart by its lean: in the headset tests the walker
+  leaned 0.0000 degrees, a parked loader's driver 0.26, 9 to 13 m ahead, and the rider of the dirt bike 0.14 and more,
+  so first person stops on the bike. Until it is found, the log says every 10 seconds what the search saw. Whether the
+  player walks or sits in a machine is read from the game's world (`src/gamedata/player_machine.cpp`); seated, the
+  walker is not looked for. When the player sits in a machine with a cab, not the dirt bike, and the game shows its
+  chase view (`src/stereo/cab_entry.cpp`): at once by the game's memory, which has the cab view the game remembers from
+  the first frame; else after 0.1 seconds by the camera; the mod then sets the game's own record of its view to the cab,
+  as its key does (`src/gamedata/player_machine.cpp`), or, where that record is not found or not as expected, presses
+  the game's key to change the view, C, once. Behind a machine the renderer is not asked for anything: seated, the
+  walker is not looked for, and the seat only in the cab view.
 - **Aiming on foot**, as an option, off by default (`aim_from_eye`): in first person the game's tools aim along the
   player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
   player walks, from its camera's place along its camera's direction: the camera behind the walker, not the walker's
   eyes the player sees from. The game's function that sets the ray is found by its beginning (`findAimSetter` in
-  `src/gamedata/player_places.cpp`; `docs/game-memory.md`, "The aim on foot") and hooked
-  (`src/gamedata/aim_hook.cpp`): in first person on foot it is given the player's sight instead, and works out what
-  that ray meets itself, as it does for its own. The sight is from the dominant eye, straight ahead of the head:
-  midway between where the two eyes' pictures face, as a headset may turn each picture outwards (`sightRay` in
-  `src/stereo/eye_camera.cpp`). The mod knows it when it draws a frame, and the game aims before the next one, when its
-  camera may have moved and turned: so the sight is kept as that frame's camera saw it, from its place and turned with
-  its heading, and put back into the world from the camera the game aims with (`src/common/aim_ray.h`). The render
-  thread writes it and the game's thread reads it under a lock, for a few copies. It counts for a quarter of a second
-  at most, and not in third person, in a machine or in a menu's scene: there, and where the function is not found
-  (the log says so once), the game aims as it always does. With `debug = on` the log says every two seconds what the
-  game asked for and what it got (`tools/aim_session.py` reads that in a spoken session). The game's own crosshair is
-  part of its interface, on the panel, and does not show the spot.
+  `src/gamedata/player_places.cpp`; `docs/game-memory.md`, "The aim on foot") and hooked (`src/gamedata/aim_hook.cpp`):
+  in first person on foot it is given the player's sight instead, and works out what that ray meets itself, as it does
+  for its own. The sight is from the dominant eye, straight ahead of the head: midway between where the two eyes'
+  pictures face, as a headset may turn each picture outwards (`sightRay` in `src/stereo/eye_camera.cpp`). The mod knows
+  it when it draws a frame, and the game aims before the next one, when its camera may have moved and turned: so the
+  sight is kept as that frame's camera saw it, from its place and turned with its heading, and put back into the world
+  from the camera the game aims with (`src/common/aim_ray.h`). The render thread writes it and the game's thread reads
+  it under a lock, for a few copies. It counts for a quarter of a second at most, and not in third person, in a machine
+  or in a menu's scene: there, and where the function is not found (the log says so once), the game aims as it always
+  does. With `debug = on` the log says every two seconds what the game asked for and what it got (`tools/aim_session.py`
+  reads that in a spoken session). The game's own crosshair is part of its interface, on the panel, and does not show
+  the spot. The game's own crosshair is on the interface's panel, which hangs still in the room: so with the option a
+  small dot of the mod's (`src/ui/aim_mark.cpp`) shows where the tools aim, fixed to the head, straight ahead of the
+  dominant eye and seen by that eye only, as a red dot sight is: right at every distance.
 - **In third person** the view is the game's camera.
 - **Level horizon:** an option; the camera loses its roll before the eyes are placed, and the view fixed to the seat its
   pitch too (`src/stereo/steady_camera.cpp`). Whether the game shows its cab view or its chase view is read from the
@@ -291,6 +299,9 @@ each part is built:
 | `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room (unit tested) |
 | `src/ui/message_image.h`, `src/ui/message_image.cpp` | a message's picture, drawn with Windows' font: white letters on a dark plate |
 | `src/ui/headset_message.h`, `src/ui/headset_message.cpp` | a message in the headset for two seconds when a key of the mod changes something |
+| `src/ui/panel_picture.h`, `src/ui/panel_picture.cpp` | a picture of the mod's own sent to the graphics card for a panel |
+| `src/ui/aim_mark.h`, `src/ui/aim_mark.cpp` | the aim mark on foot: a dot straight ahead of the dominant eye, seen by that eye only |
+| `src/ui/aim_mark_image.h`, `src/ui/aim_mark_image.cpp` | the aim mark's picture, a white dot in a dark ring (unit tested) |
 | `src/mod/mod_texts.h`, `src/mod/mod_texts.cpp` | the words of the mod's messages, from the launcher's language files in the player's language |
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |

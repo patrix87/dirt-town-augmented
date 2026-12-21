@@ -63,9 +63,10 @@ TEST(walk_view_is_level_at_the_eyes) {
     CHECK(eyes.yaw == game.yaw && eyes.pitch == 0.0f);
 }
 
-TEST(walking_view_tilts_with_the_game_only_as_an_option) {
+TEST(walking_view_tilts_with_the_player_only_as_an_option) {
     constexpr float kDown = -0.3f;  // radians: the game's camera behind the walker looks down
     constexpr float kTilt = 0.2f;
+    constexpr float kHill = -0.25f;  // the game's camera over a hill behind the walker, looking down more
     constexpr float kClose = 1e-6f;
     const Pose walker{};
     GameCamera game{};
@@ -73,12 +74,15 @@ TEST(walking_view_tilts_with_the_game_only_as_an_option) {
     dtvr::stereo::WalkView view;
     CHECK(view.camera(game, walker).pitch == 0.0f);
     view.lookUpAndDown(true);
-    view.level();
-    CHECK_NEAR(view.camera(game, walker).pitch, 0.0f, kClose);  // where the walk began is level
+    CHECK_NEAR(view.camera(game, walker, true).pitch, 0.0f, kClose);  // where the walk began is level
     game.pitch = kDown + kTilt;
-    CHECK_NEAR(view.camera(game, walker).pitch, kTilt, kClose);
+    CHECK_NEAR(view.camera(game, walker, true).pitch, kTilt, kClose);  // the player tilted it
+    game.pitch = kDown + kTilt + kHill;
+    CHECK_NEAR(view.camera(game, walker, false).pitch, kTilt, kClose);  // the game did, by itself: not followed
+    view.level();
+    CHECK_NEAR(view.camera(game, walker).pitch, 0.0f, kClose);
     view.lookUpAndDown(false);
-    CHECK(view.camera(game, walker).pitch == 0.0f);
+    CHECK(view.camera(game, walker, true).pitch == 0.0f);
 }
 
 TEST(view_is_changed_once_after_getting_into_a_machine) {
