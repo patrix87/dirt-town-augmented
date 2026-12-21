@@ -456,8 +456,12 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     if (view && !replacement_ && isViewOf(*view, eye_->camera)) {
         replacement_.emplace(*view, eyeMatrices(*eye_, depthRange(*view)));
     }
+    // With the mod's smoothing, the game's own FXAA is left out of the eyes: SMAA is made for a picture as it was
+    // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all,
+    // docs/upstream.md). The game's pass still runs, and gives the picture as it is.
+    const bool smoothed = forPixels && view && smoothing_.works();
     if (!replacement_ || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
-        return data;
+        return smoothed && withoutFxaa(floats, replaced_, false) ? std::as_bytes(std::span(replaced_)) : data;
     }
     const std::span copy = std::span(replaced_).first(floats.size());
     const std::size_t replaced =
@@ -467,15 +471,26 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
         copy[kOutlineWidthAt] = static_cast<float>(outlineWidth_);
     }
     replacements_ += replaced;
-    if (settings_.debug) {
-        scan_.blocks++;
-        scan_.floats += floats.size();
-        scan_.changed += replaced == 0 ? 0 : 1;
-        if (replaced != 0) {
-            noteFound(floats, copy, forPixels);
-        }
+    countBlock(floats, copy, replaced, forPixels);
+    if (smoothed && withoutFxaa(floats, copy, replaced != 0)) {
+        return std::as_bytes(copy);
     }
     return replaced == 0 ? data : std::as_bytes(copy);
+}
+
+// With the debug setting: one more of the game's blocks looked through for the view's matrices, of which so many were
+// replaced in `changed`.
+void StereoView::countBlock(std::span<const float> block, std::span<const float> changed, std::size_t replaced,
+                            bool forPixels) {
+    if (!settings_.debug) {
+        return;
+    }
+    scan_.blocks++;
+    scan_.floats += block.size();
+    scan_.changed += replaced == 0 ? 0 : 1;
+    if (replaced != 0) {
+        noteFound(block, changed, forPixels);
+    }
 }
 
 // With the debug setting, while an eye is drawn: the game's constants that have to do with its shadows. view: the

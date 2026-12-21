@@ -216,7 +216,10 @@ that look right: kept as it is.
    2. SMAA for each eye: better edges than FXAA, from one frame, so no ghosting and no motion vectors. **Built in
       sprint 14**, as a launcher option under More, off by default (`smoothing = smaa`): SMAA 1x at its High
       preset, three passes over each eye after the game's renderer, into a texture of the mod that the headset and
-      the monitor then show (`docs/architecture.md`, Stereo view, item 6). Not tested in a headset yet, and its cost
+      the monitor then show (`docs/architecture.md`, Stereo view, item 6). With it on, the game's own FXAA is left
+      out of the eyes, by its switch in the view block: SMAA is made for the picture as drawn, and DirtTownVR
+      removed its smoothing after the game's FXAA as it showed hardly at all. That is its own commit, to take back
+      if the headset says both together look better. Not tested in a headset yet, and its cost
       not measured: an estimate of 0.5 to 1 ms of the graphics card for both eyes of 2848 x 3168 on an RTX 4090,
       where the game's own post-processing takes 0.6 ms and all of its frame 5 to 6 (its log); several times that
       on a mid-range card; and 126 MB of the card's memory at that size. DirtTownVR's own edge smoothing, in the
@@ -225,8 +228,9 @@ that look right: kept as it is.
       machines, buildings and poles against the sky and the ground; the game's ink outlines and thin lines (wires,
       grade sticks), which must stay sharp and not break up; the HUD and menus, which are on their own panel and
       must look the same; the monitor, which shows the smoothed eye; the hidden corners, still black on the
-      monitor; and the timing line's graphics card time (`debug = on`), on and off. It will not steady the
-      shimmering leaves: no smoothing of one frame does.
+      monitor; and the timing line's graphics card time (`debug = on`), on and off. Also whether the picture is
+      sharper than with the game's FXAA, as it should be, and nothing else changed with it off: the lighting, the
+      bloom and the outlines. It will not steady the shimmering leaves: no smoothing of one frame does.
    3. Later, behind the same inputs: FSR 3.1 (every graphics card, open source) and DLSS or DLAA (NVIDIA RTX), as
       smoothing over frames or to draw fewer pixels. They need the depth, a small shift of the camera each frame and a
       motion for every pixel, which the game does not make (only what stands still could be worked out), and a history

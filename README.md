@@ -43,9 +43,10 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   you can switch it off in the launcher, under More.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: tick **Smooth edges** in the launcher, under More. The
-  mod then smooths the jagged edges in each eye's picture (with SMAA), and on the monitor. It is off by default: it is
-  three more passes over every picture, which a fast card hardly notices and a slower one does. If the game no
-  longer runs smoothly with it, switch it off again or lower the resolution.
+  mod then smooths the jagged edges in each eye's picture (with SMAA, in the place of the game's own FXAA, which
+  blurs more), and on the monitor. It is off by default: it is three more passes over every picture, which a fast
+  card hardly notices and a slower one does. If the game no longer runs smoothly with it, switch it off again or
+  lower the resolution.
 - **90 Hz plays smoother than 120 or 144 Hz.** The game moves its world 60 times a second, and while you dig that
   takes more time than a frame has at 120 or 144 Hz, so frames come late. Set your headset to 90 Hz in your VR
   software (in SteamVR: Settings, Video, refresh rate). The launcher reminds you when your headset last ran faster.

@@ -57,6 +57,16 @@ bool isViewOf(const ViewMatrices &matrices, const GameCamera &camera);
 // value the outline shader steps aside by to find an edge (up to four times as far, for poles and the like).
 constexpr std::size_t kOutlineWidthAt = 100;
 
+// The switch of the game's FXAA in its view block: the first of its "flags" constants, at byte 448. Only the shader of
+// the renderer's last pass reads it, fxaa_fs, in the block its pixels get: below 0.5 it gives the picture as it is
+// (read in every compiled shader of the game with dxc -dumpbin, build 27535554).
+constexpr std::size_t kFxaaSwitchAt = 112;
+
+// Leaves the game's FXAA out of a view block, for a picture the mod smooths itself: out gets the block with the
+// switch off. copied: out has the block already, with the eye's view in it, and only the switch is changed.
+// False, and nothing is written, when the block has not a view block's size, out is smaller, or the FXAA is off in it.
+bool withoutFxaa(std::span<const float> block, std::span<float> out, bool copied);
+
 // How depth comes out of a view-projection: a point at distance d ahead has the depth offset / d - scale.
 struct DepthRange {
     double scale = 0.0;

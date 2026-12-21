@@ -181,6 +181,31 @@ TEST(view_block_is_recognised_and_replaced) {
     CHECK(block[kInverseAt * 2] == kFiller && block.back() == kFiller);  // the rest of the block is untouched
 }
 
+TEST(the_games_fxaa_is_left_out_of_a_view_block) {
+    constexpr float kOn = 1.0f;
+    constexpr float kStale = -3.0f;
+    std::vector<float> block(dtvr::stereo::kViewBlockFloats, kFiller);
+    block[dtvr::stereo::kFxaaSwitchAt] = kOn;
+    std::vector<float> out(block.size(), kStale);
+    CHECK(dtvr::stereo::withoutFxaa(block, out, false));
+    CHECK(out[dtvr::stereo::kFxaaSwitchAt] == 0.0f && block[dtvr::stereo::kFxaaSwitchAt] == kOn);
+    out[dtvr::stereo::kFxaaSwitchAt] = kOn;
+    CHECK(out == block);  // the rest is the game's
+    // A block that has the eye's view in it already keeps it.
+    std::vector<float> replaced(block.size(), kStale);
+    CHECK(dtvr::stereo::withoutFxaa(block, replaced, true));
+    CHECK(replaced[dtvr::stereo::kFxaaSwitchAt] == 0.0f && replaced.front() == kStale && replaced.back() == kStale);
+    // Off already, as on the game's Low settings: nothing to do, and nothing copied.
+    block[dtvr::stereo::kFxaaSwitchAt] = 0.0f;
+    std::vector<float> untouched(block.size(), kStale);
+    CHECK(!dtvr::stereo::withoutFxaa(block, untouched, false) && untouched.front() == kStale);
+    // Not a view block, or no room for it.
+    const std::vector<float> other(dtvr::stereo::kViewBlockFloats - 4, kOn);
+    CHECK(!dtvr::stereo::withoutFxaa(other, untouched, false));
+    block[dtvr::stereo::kFxaaSwitchAt] = kOn;
+    CHECK(!dtvr::stereo::withoutFxaa(block, std::span(untouched).first(4), false));
+}
+
 TEST(blocks_without_the_view_are_not_copied) {
     const auto mine = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5));
     const auto other = matricesOf(dtvr::stereo::eyeCamera(gameCamera(2.0f), {}, eyeAt({}, {}), 1.5));

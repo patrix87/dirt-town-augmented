@@ -83,7 +83,12 @@ each part is built:
      passes over each eye's picture. The game's renderer smooths each eye itself with FXAA, the last pass of its
      post-processing (its Medium graphics settings and up; `docs/product.md`, Quality, says how that was found). The
      mod's is SMAA 1x (Jimenez, Echevarria, Sousa and Gutierrez, 2012), which follows each edge along its length
-     and rebuilds the line the stair steps stand for, from one frame, so with no ghosting. Once an eye's picture is
+     and rebuilds the line the stair steps stand for, from one frame, so with no ghosting. It takes the place of the
+     game's FXAA in the eyes: SMAA is made for a picture as it was drawn, and DirtTownVR's own smoothing after the
+     game's FXAA showed hardly at all (`docs/upstream.md`). The game's FXAA pass always runs, and gives the picture as
+     it is when the first of the `flags` in the view block its pixels get is below 0.5; no other shader of the game
+     reads that value. So while an eye is drawn and the smoothing works, the mod gives the game's pixel shaders their
+     view block with it at 0 (`withoutFxaa` in `src/stereo/game_camera.cpp`). Once an eye's picture is
      kept (item 3), `src/stereo/edge_smoothing.cpp` draws it again in the game's commands: the edges, where the
      brightness steps by more than a tenth (the game's bytes are sRGB values, as SMAA wants them for that); how much
      of each edge pixel the edge covers, with SMAA's two tables; and the picture with each edge pixel mixed with its

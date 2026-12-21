@@ -185,6 +185,7 @@ class StereoView {
     void noteRefreshRate();
     void findDrawList();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
+    void countBlock(std::span<const float> block, std::span<const float> changed, std::size_t replaced, bool forPixels);
     void noteFound(std::span<const float> block, std::span<const float> changed, bool forPixels);
     void watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view);
     void reportShadows();
