@@ -32,9 +32,6 @@ item 7).
 - Foveated rendering.
 - Flat mode switch: a key that switches between VR and the normal flat game, with the flat game still shown in the
   headset (on a virtual screen) as well as on the monitor.
-- The game's own cab camera as an option: in the flat game it sits in the driver's head, which sways with the
-  driver and slides up to 24 cm as the mouse looks around; the mod's view is fixed above the seat instead. To decide
-  whether it is wanted at all.
 - SimHub motion and force feedback, probably as a separate mod.
 
 ### Out
@@ -74,10 +71,26 @@ no-VR launcher for SimHub players).
 
 Kept up to date during the sprint, so work can resume after an interruption: the goal, the decisions, the steps done.
 
-### Sprint 14: planning
+### Sprint 14: messages in the headset, 90 Hz, smoothing edges, aiming
 
-Branch: `sprint-14`, from `main` after v0.3.0 (2026-12-20). The product owner plans the sprint from the backlog below:
-its goal, its items, its order. Nothing is built before.
+Branch: `sprint-14`, from `main` after v0.3.0 (2026-12-20). Theme: quality of life and the picture.
+
+**Goal:** the mod tells the player in the headset what a key changed, suggests the refresh rate the game runs smoothly
+at, smooths edges in each eye as a setting, and aims the tools from the player's dominant eye.
+
+Priorities, in this order (product owner, 2026-12-20):
+
+1. A message in the headset when a key changes something, such as "First person: on" (Quality of life, item 1).
+2. 90 Hz suggested, with the reason: the game steps its world 60 times a second, and digging takes more than a frame at
+   120 or 144 Hz (Quality of life, item 2).
+3. Smoothing edges in each eye, a setting in the launcher, as it is heavy (Quality, item 1).
+4. Aiming in first person from the dominant eye (Quality of life, item 3).
+
+Decided at the planning (product owner, 2026-12-20): the controls the game forgets wait for the next sprint, and the
+product owner can check them with controllers of his own; the game's own cab camera goes to the icebox; the cab mirrors
+already follow the head (below).
+
+Steps: [ ] the message in the headset, [ ] 90 Hz, [ ] smoothing edges, [ ] aiming, [ ] headset test.
 
 ## Product Backlog
 
@@ -88,11 +101,8 @@ before. The current sprint's item is in "Current sprint".
 Sources: the product owner's headset tests, and a first outside tester on 2026-12-18 (a streamer, Agathos_Deimon, with a
 weaker PC, comparing with Laffer's mod in the same places at the same resolution).
 
-Proposed order (development team, 2026-12-20, from the product owner's planning remarks; the product owner decides):
-
-1. **Quality:** smoothing edges in each eye, as a launcher setting, as it costs the graphics card (Quality, item 1).
-2. **Quality of life:** a message in the headset when a key changes something (Quality of life, item 2), an easy win.
-3. **Quality of life:** aiming in first person from the dominant eye (Quality of life, item 1).
+Sprint 14 takes four items, in the order of "Current sprint". The next sprint: the controls the game forgets when
+started through the launcher (Stability, item 1), which the product owner can check with controllers of his own.
 
 ### Performance
 
@@ -113,7 +123,7 @@ Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): si
 the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most of it the
 game's own drawing. While digging, a frame is late every two or three, at the rhythm of the game's 60 steps of its world
 a second: in those frames the game's own work outside the renderer reaches 8.6 ms, more than a frame at 144 Hz (6.9 ms).
-So that stutter is the game's; 120 or 90 Hz gives each frame 8.3 or 11.1 ms (Quality of life, item 3). The view's
+So that stutter is the game's; 120 or 90 Hz gives each frame 8.3 or 11.1 ms (Quality of life, item 2). The view's
 matrices are looked for in some 550 uniform blocks and 50 000 floats a frame, tens of microseconds: not worth narrowing.
 
 For reference, the game's own times (its log, `gpu cost` and `tick cost`) on an RTX 4090 in Valley before sprint 11: 6.1
@@ -126,7 +136,7 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    "follows the bucket" lines of `settings.machine.toml`, so not that. A guess: with the mod the game's SDL calls go to
    our SDL, which may name some devices (a wheel, pedals) otherwise than the SDL inside the game, so the game does not
    match them to its saved bindings. The game's log names each device it opens: the tester's, with and without the mod,
-   would tell.
+   would tell. Next sprint; the product owner has controllers of his own to check it with (2026-12-20).
 2. **The Dirt Town Mod Loader**: dirttown-vr-mod 1.7 works with its patched play screen (`docs/upstream.md`). To find
    out whether ours does, and what it needs.
 3. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by its
@@ -141,15 +151,15 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
 
 ### Quality of life
 
-1. **Aiming in first person** (product owner, 2026-12-19 and 20: "a huge quality of life"): the tools point where the
+1. **A message in the headset when a key changes something**, such as "First person: on" (product owner: an easy win).
+   The mod draws nothing of its own in the headset yet: a small panel, as the cursor's.
+2. **90 Hz suggested** for a headset that runs faster: the game steps its world 60 times a second, and digging takes
+   more than a frame at 120 or 144 Hz (Performance, measured). In the launcher's checklist or the README, with the
+   reason.
+3. **Aiming in first person** (product owner, 2026-12-19 and 20: "a huge quality of life"): the tools point where the
    player looks, from the dominant eye (a setting since sprint 13). Aiming is hard now: the game aims from its own
    camera behind the walker, while the player sees from the walker's eyes. DirtTownVR tried aiming where the player
    looks and removed it (`docs/upstream.md`): read why first, and how dirttown-vr-mod does it.
-2. **A message in the headset when a key changes something**, such as "First person: on" (product owner: an easy win).
-   The mod draws nothing of its own in the headset yet: a small panel, as the cursor's.
-3. **90 Hz suggested** for a headset that runs faster: the game steps its world 60 times a second, and digging takes
-   more than a frame at 120 or 144 Hz (Performance, measured). In the launcher's checklist or the README, with the
-   reason.
 4. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
@@ -189,8 +199,6 @@ that look right: kept as it is.
       by default.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
-2. **Cab mirrors that follow the head**: the game reflects each mirror from its own camera's place; DirtTownVR corrects
-   it for the eye's place with a shear along the mirror (`docs/upstream.md`).
 
 Fixed: the white boundary lines on the beach, which showed with our mod and not with Laffer's: gone, says the outside
 tester (product owner, 2026-12-20).
@@ -245,6 +253,13 @@ it was, why it was left, and who decided when. An item comes back to the backlog
   owner, 2026-12-20)
 - **An option for the bucket cameras, and eye positions to see or put back in the launcher:** proposed for the launcher.
   Left: not wanted. (product owner, 2026-12-20)
+- **The game's own cab camera as an option:** the camera in the driver's head, which sways with the driver and slides up
+  to 24 cm as the mouse looks around, as in the flat game; the mod's view is fixed above the seat. Left: not wanted.
+  (product owner, 2026-12-20)
+- **Cab mirrors corrected for the head:** DirtTownVR shears each mirror's scene for the eye's place, as the game
+  reflects it from its own camera's (`docs/upstream.md`). Left: not needed: the mod gives the game's renderer each eye's
+  own camera, so the game reflects each mirror from each eye already, and its view changes as the head moves (the
+  product owner saw it). (product owner and development team, 2026-12-20)
 
 ### Done, by sprint
 
