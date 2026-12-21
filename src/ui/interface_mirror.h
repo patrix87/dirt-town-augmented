@@ -36,6 +36,8 @@ class InterfaceMirror {
     // The game has submitted these commands.
     void submitted(const SDL_GPUCommandBuffer *gameCommands);
 
+    static constexpr std::size_t kPanels = 2;  // the interface, and the cursor or none
+
     // This frame's interface and cursor in the room, once submitted; none when the game drew no interface. Valid until
     // the next frame.
     std::span<const xr::PanelImage> panels(const TrackingOrigin &origin);
@@ -66,7 +68,7 @@ class InterfaceMirror {
     SDL_GPURenderPass *gamePass_ = nullptr;
     SDL_GPURenderPass *pass_ = nullptr;
     bool submitted_ = false;
-    std::array<xr::PanelImage, xr::Headset::kMostPanels> panels_{};
+    std::array<xr::PanelImage, kPanels> panels_{};
 };
 
 }  // namespace dtvr::ui

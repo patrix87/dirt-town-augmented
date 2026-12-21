@@ -68,3 +68,11 @@ save_report = Probleme? Bericht speichern
 game_did_not_start = Dirt Town ist nicht gestartet: {why}
 could_not_write = {file} konnte nicht geschrieben werden
 report_saved = Bericht gespeichert: {file}
+
+# Messages in the headset, when a key of the mod changes something
+message_recentered = Neu zentriert
+message_first_person_on = Ego-Perspektive: an
+message_first_person_off = Ego-Perspektive: aus
+message_horizon_on = Horizont fixiert: an
+message_horizon_off = Horizont fixiert: aus
+message_offset_reset = Kopfversatz zurückgesetzt

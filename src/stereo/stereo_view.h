@@ -36,6 +36,8 @@
 #include "stereo/shadow_probe.h"
 #include "stereo/steady_camera.h"
 #include "stereo/walk_view.h"
+#include "common/texts.h"
+#include "ui/headset_message.h"
 #include "ui/interface_mirror.h"
 #include "xr/headset.h"
 
@@ -191,6 +193,8 @@ class StereoView {
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
     ui::InterfaceMirror &interface_;
+    ui::HeadsetMessage message_;
+    Texts texts_;  // the messages' words, in the player's language
     xr::Headset headset_;
     HiddenArea hiddenArea_;
     RendererFinder finder_;

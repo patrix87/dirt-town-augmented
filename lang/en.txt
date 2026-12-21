@@ -70,3 +70,11 @@ save_report = Something wrong? Save a report
 game_did_not_start = Dirt Town did not start: {why}
 could_not_write = Could not write {file}
 report_saved = The report is {file}
+
+# Messages in the headset, when a key of the mod changes something
+message_recentered = Recentered
+message_first_person_on = First person: on
+message_first_person_off = First person: off
+message_horizon_on = Horizon lock: on
+message_horizon_off = Horizon lock: off
+message_offset_reset = Head offset reset

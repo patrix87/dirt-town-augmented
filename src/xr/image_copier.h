@@ -15,7 +15,7 @@ struct ImageCopy {
 
 class ImageCopier {
   public:
-    static constexpr std::size_t kMostImages = 4;  // in one call of copy
+    static constexpr std::size_t kMostImages = 5;  // in one call of copy: two eyes and three panels
 
     HRESULT start(ID3D12Device *device, ID3D12CommandQueue *queue);
     // Keeps the images copied from until the graphics card is done with them: their owner may release them at once.

@@ -210,10 +210,11 @@ std::span<const xr::PanelImage> InterfaceMirror::panels(const TrackingOrigin &or
         return {};
     }
     const Panel panel = interfacePanel(origin, static_cast<double>(pictureInfo_.width) / pictureInfo_.height);
-    panels_[0] = {.image = textureResource(picture_), .panel = panel, .fixed = false};
+    panels_[0] = {.image = textureResource(picture_), .panel = panel, .unchanged = false, .onHead = false};
+    panels_[1] = {};
     const std::optional<Pointer> pointer = pointerIn(window_, sdl_);
     if (!pointer) {
-        return std::span(panels_).first(1);
+        return panels_;
     }
     if (!cursorShown_) {
         cursorShown_ = true;
@@ -221,7 +222,8 @@ std::span<const xr::PanelImage> InterfaceMirror::panels(const TrackingOrigin &or
     }
     panels_[1] = {.image = textureResource(cursor_),
                   .panel = cursorPanel(panel, pointer->fromLeft, pointer->fromTop),
-                  .fixed = true};
+                  .unchanged = true,
+                  .onHead = false};
     return panels_;
 }
 

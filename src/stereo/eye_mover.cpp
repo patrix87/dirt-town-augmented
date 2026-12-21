@@ -21,7 +21,7 @@ EyeMover::Change EyeMover::move(Vector3 &offset, ActionsDown down, double now) {
         resetFrom_ = std::numeric_limits<double>::infinity();  // once for each time it is held
         offset = {};
         moving_ = false;
-        return Change::done;
+        return Change::reset;
     }
     const auto way = [down](KeyAction more, KeyAction less) {
         return (down.has(more) ? 1.0 : 0.0) - (down.has(less) ? 1.0 : 0.0);

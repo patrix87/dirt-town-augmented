@@ -15,7 +15,8 @@ class EyeMover {
     enum class Change : std::uint8_t {
         none,
         moving,
-        done,  // the last key was let go, or the place was reset
+        done,   // the last key was let go
+        reset,  // the recentering key was held: the view is back where the driver's eyes are
     };
 
     // For each frame in a cab: moves this offset, in the seat's axes. down: the mod's actions held in this frame. now:

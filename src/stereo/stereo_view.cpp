@@ -13,6 +13,7 @@
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 #include "gamedata/reader_hook.h"
+#include "mod/mod_texts.h"
 #include "mod/module_paths.h"
 #include "stereo/image_redirect.h"
 #include "stereo/mirror_crop.h"
@@ -76,10 +77,13 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
         return false;
     }
     hiddenArea_.start(device, sdl);
+    message_.start(device, sdl);
+    texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     return true;
 }
 
 void StereoView::stop() {
+    message_.stop();
     hiddenArea_.stop();
     headset_.stop();
     releaseEyeTextures();
@@ -129,7 +133,12 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
     const bool looksAhead = input_.looksAhead() && viewIsFixed_;
     held_ = actionsDown(settings_.keys,
                         {.keys = sdl_.SDL_GetKeyboardState(nullptr), .buttons = pad_.down(sdl_, padButtons_)});
-    if (recenterKey_.pressed(held_.has(KeyAction::recenter)) || looksAhead || !origin_) {
+    const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
+    const bool recenterPressed = recenterKey_.pressed(held_.has(KeyAction::recenter));
+    if (recenterPressed || looksAhead || !origin_) {
+        if (origin_) {  // not the first frame's, which the player did not ask for
+            message_.show(texts_.of(Text::messageRecentered), now);
+        }
         origin_ = originAt(views[0], views[1]);
         look_.center();
         walkView_.level();
@@ -138,11 +147,13 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
     if (firstPersonKey_.pressed(held_.has(KeyAction::firstPerson))) {
         settings_.firstPerson = !settings_.firstPerson;
         log::write(settings_.firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
+        message_.show(texts_.of(settings_.firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
         save();
     }
     if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
         settings_.levelHorizon = !settings_.levelHorizon;
         log::write(settings_.levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
+        message_.show(texts_.of(settings_.levelHorizon ? Text::messageHorizonOn : Text::messageHorizonOff), now);
         save();
     }
 }
@@ -176,7 +187,10 @@ void StereoView::moveEyes(double now) {
     if (change != EyeMover::Change::none) {
         settings_.eyes.set(key, offset);
     }
-    if (change == EyeMover::Change::done) {
+    if (change == EyeMover::Change::reset) {
+        message_.show(texts_.of(Text::messageOffsetReset), now);
+    }
+    if (change == EyeMover::Change::done || change == EyeMover::Change::reset) {
         log::info("stereo: the view is moved {:.2f} m to the right, {:.2f} up and {:.2f} ahead", offset.x, offset.y,
                   -offset.z);
         save();
@@ -198,7 +212,12 @@ void StereoView::submitted(SDL_GPUCommandBuffer *commands) {
 
 void StereoView::endFrame() {
     const double before = timingNow();
-    const auto panels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
+    // Each in its own place, as the headset keeps one picture for each: the interface, the cursor, a message.
+    std::array<xr::PanelImage, xr::Headset::kMostPanels> panels{};
+    const auto interfacePanels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
+    std::ranges::copy(interfacePanels, panels.begin());
+    panels.at(ui::InterfaceMirror::kPanels) =
+        message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     if (sceneSubmitted_) {
         const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
         const auto image = [&](std::size_t eye) {

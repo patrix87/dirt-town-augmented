@@ -90,7 +90,8 @@ Decided at the planning (product owner, 2026-12-20): the controls the game forge
 product owner can check them with controllers of his own; the game's own cab camera goes to the icebox; the cab mirrors
 already follow the head (below).
 
-Steps: [ ] the message in the headset, [ ] 90 Hz, [ ] smoothing edges, [ ] aiming, [ ] headset test.
+Steps: [x] the message in the headset (recentering, first person, the level horizon, the head offset put back; in the
+player's language; not tested in a headset yet), [ ] 90 Hz, [ ] smoothing edges, [ ] aiming, [ ] headset test.
 
 ## Product Backlog
 
@@ -152,6 +153,7 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
 ### Quality of life
 
 1. **A message in the headset when a key changes something**, such as "First person: on" (product owner: an easy win).
+   Built in sprint 14.
    The mod draws nothing of its own in the headset yet: a small panel, as the cursor's.
 2. **90 Hz suggested** for a headset that runs faster: the game steps its world 60 times a second, and digging takes
    more than a frame at 120 or 144 Hz (Performance, measured). In the launcher's checklist or the README, with the

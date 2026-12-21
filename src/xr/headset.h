@@ -27,11 +27,13 @@ using EyeViews = std::array<EyeView, 2>;  // left, right
 // Pictures for the headset are in the ALL_SHADER_RESOURCE state, and drawn by work already on the queue.
 using EyeImages = std::array<ID3D12Resource *, 2>;
 
-// A picture on a panel in the room, with premultiplied alpha.
+// A picture on a panel in the room, or fixed to the head, with premultiplied alpha. Each panel keeps its place in the
+// list it is given in from frame to frame; one without an image is not shown in that frame.
 struct PanelImage {
-    ID3D12Resource *image = nullptr;
-    Panel panel;
-    bool fixed = false;  // the picture never changes: copied to the headset once, then shown from there
+    ID3D12Resource *image = nullptr;  // nullptr: not shown
+    Panel panel;                      // in the room, or in the head's space (x right, y up, -z ahead) when onHead
+    bool unchanged = false;           // the same picture as the last time it was shown: not copied again
+    bool onHead = false;
 };
 
 class Headset {
@@ -59,7 +61,7 @@ class Headset {
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
 
-    static constexpr std::size_t kMostPanels = 2;
+    static constexpr std::size_t kMostPanels = 3;
 
     // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
     void workStarts() {
@@ -118,6 +120,7 @@ class Headset {
     XrSystemId system_ = XR_NULL_SYSTEM_ID;
     SessionHandle session_;
     SpaceHandle room_;  // OpenXR's LOCAL space: origin at the head's starting place, metres, y up
+    SpaceHandle head_;  // OpenXR's VIEW space: the head, metres, x right, y up, -z ahead
     ImageSize eyeSize_;
     ImageCopier copier_;
     GraphicsTimer timer_;

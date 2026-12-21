@@ -68,24 +68,78 @@ enum class Text : std::uint8_t {
     gameDidNotStart,
     couldNotWrite,
     reportSaved,
+    messageRecentered,
+    messageFirstPersonOn,
+    messageFirstPersonOff,
+    messageHorizonOn,
+    messageHorizonOff,
+    messageOffsetReset,
 };
-constexpr std::size_t kTexts = 53;
+constexpr std::size_t kTexts = 59;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
-    "language_name",      "version",         "update_available",  "ready_to_play",     "game_installed",
-    "game_missing",       "steam_running",   "steam_not_running", "mod_ready",         "mod_files_missing",
-    "vr_runtime",         "vr_missing",      "heading_view",      "first_person_view", "look_up_on_foot",
-    "horizon_lock",       "mouse_look",      "hide_driver",       "seat_bounces",      "heading_more",
-    "resolution",         "dominant_eye",    "left_eye",          "right_eye",         "lens_mask",
-    "keep_open",          "detailed_log",    "language",          "same_as_windows",   "heading_keys",
-    "key_recenter",       "key_horizon",     "key_first_person",  "key_eyes_ahead",    "key_eyes_back",
-    "key_eyes_left",      "key_eyes_right",  "key_eyes_up",       "key_eyes_down",     "press_a_key",
-    "keyboard",           "gamepad",         "press_buttons",     "pad_hint",          "key_game_uses",
-    "key_used_twice",     "reset_keybinds",  "start_game",        "game_running",      "save_report",
-    "game_did_not_start", "could_not_write", "report_saved",
+    "language_name",
+    "version",
+    "update_available",
+    "ready_to_play",
+    "game_installed",
+    "game_missing",
+    "steam_running",
+    "steam_not_running",
+    "mod_ready",
+    "mod_files_missing",
+    "vr_runtime",
+    "vr_missing",
+    "heading_view",
+    "first_person_view",
+    "look_up_on_foot",
+    "horizon_lock",
+    "mouse_look",
+    "hide_driver",
+    "seat_bounces",
+    "heading_more",
+    "resolution",
+    "dominant_eye",
+    "left_eye",
+    "right_eye",
+    "lens_mask",
+    "keep_open",
+    "detailed_log",
+    "language",
+    "same_as_windows",
+    "heading_keys",
+    "key_recenter",
+    "key_horizon",
+    "key_first_person",
+    "key_eyes_ahead",
+    "key_eyes_back",
+    "key_eyes_left",
+    "key_eyes_right",
+    "key_eyes_up",
+    "key_eyes_down",
+    "press_a_key",
+    "keyboard",
+    "gamepad",
+    "press_buttons",
+    "pad_hint",
+    "key_game_uses",
+    "key_used_twice",
+    "reset_keybinds",
+    "start_game",
+    "game_running",
+    "save_report",
+    "game_did_not_start",
+    "could_not_write",
+    "report_saved",
+    "message_recentered",
+    "message_first_person_on",
+    "message_first_person_off",
+    "message_horizon_on",
+    "message_horizon_off",
+    "message_offset_reset",
 };
-static_assert(static_cast<std::size_t>(Text::reportSaved) + 1 == kTexts, "a name for every text");
+static_assert(static_cast<std::size_t>(Text::messageOffsetReset) + 1 == kTexts, "a name for every text");
 
 // A word in braces in a text, such as {key}, and what it becomes.
 struct Fill {
@@ -163,6 +217,7 @@ class Texts {
 };
 
 constexpr std::string_view kEnglish = "en";
+constexpr const char *kLanguageFolder = "lang";  // the language files, beside the mod
 
 // The language to show, by its file's name such as "fr": the player's choice, else Windows' own language (such as
 // "fr-CA"), else English. Only one of those there is a file for.

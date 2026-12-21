@@ -95,6 +95,13 @@ each part is built:
   just in front, at the mouse's place in the window; its picture never changes, so it goes to the headset's images
   once, and the runtime shows it from there. It is there when the game shows Windows' cursor; in play the game
   hides that one and may draw its own, which is part of the interface. Both also show without a scene, as while loading.
+- **Messages in the headset:** when a key of the mod changes something (recentering, first person, the level horizon,
+  the head offset put back), a short message shows for two seconds, fixed to the head, 1.5 m ahead and 0.32 m below
+  the middle of the view, as dirttown-vr-mod's notices (`src/ui/headset_message.cpp`). Its picture is drawn on the
+  processor with Windows' own font, white on a dark plate, only when a message changes (`src/ui/message_image.cpp`),
+  and sent to the graphics card in commands of its own; the frames only show it, and the headset copies it once. Its
+  words are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). The panels keep their
+  place in the list the headset gets (the interface, the cursor, a message), as it keeps one picture for each.
 - **The view in a cab** is at a fixed place above the driver's seat, and looks where the seat does. The game's own cab
   camera is not used for it: that one is on the driver's head, which the mouse turns and slides by up to 24 cm.
   - *The seat* is found through the driver the game draws (`src/stereo/figure_finder.cpp`). A figure comes with one
@@ -238,6 +245,9 @@ each part is built:
 | `src/ui/interface_mirror.h`, `src/ui/interface_mirror.cpp` | the game's interface as a picture of its own, and the panels for it and the cursor |
 | `src/ui/interface_hooks.h`, `src/ui/interface_hooks.cpp` | the SDL functions the game draws its interface with, repeated for that picture |
 | `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room (unit tested) |
+| `src/ui/message_image.h`, `src/ui/message_image.cpp` | a message's picture, drawn with Windows' font: white letters on a dark plate |
+| `src/ui/headset_message.h`, `src/ui/headset_message.cpp` | a message in the headset for two seconds when a key of the mod changes something |
+| `src/mod/mod_texts.h`, `src/mod/mod_texts.cpp` | the words of the mod's messages, from the launcher's language files in the player's language |
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |
 | `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it |
