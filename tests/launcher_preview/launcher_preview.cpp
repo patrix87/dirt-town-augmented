@@ -81,7 +81,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                         .steamRunning = true,
                                         .modPresent = true,
                                         .vrRuntime = "SteamVR"},
-                             .settings = {.levelHorizon = true, .seatTravel = false},
+                             .settings = {.levelHorizon = true, .seatTravel = false, .headsetHz = 144},
                              .version = "1.2.3",
                              .problem = {},
                              .gameRunning = false,

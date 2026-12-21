@@ -74,8 +74,9 @@ enum class Text : std::uint8_t {
     messageHorizonOn,
     messageHorizonOff,
     messageOffsetReset,
+    refreshHint,
 };
-constexpr std::size_t kTexts = 59;
+constexpr std::size_t kTexts = 60;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -138,8 +139,9 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "message_horizon_on",
     "message_horizon_off",
     "message_offset_reset",
+    "refresh_hint",
 };
-static_assert(static_cast<std::size_t>(Text::messageOffsetReset) + 1 == kTexts, "a name for every text");
+static_assert(static_cast<std::size_t>(Text::refreshHint) + 1 == kTexts, "a name for every text");
 
 // A word in braces in a text, such as {key}, and what it becomes.
 struct Fill {

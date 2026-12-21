@@ -180,6 +180,7 @@ class StereoView {
     void timed(FrameTimes::Part part, double before);
     void countTime();
     void startFrameTable();
+    void noteRefreshRate();
     void findDrawList();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
     void noteFound(std::span<const float> block, std::span<const float> changed, bool forPixels);
@@ -193,9 +194,8 @@ class StereoView {
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
     ui::InterfaceMirror &interface_;
-    ui::HeadsetMessage message_;
-    Texts texts_;  // the messages' words, in the player's language
     xr::Headset headset_;
+    ui::HeadsetMessage message_;
     HiddenArea hiddenArea_;
     RendererFinder finder_;
     ResizeFinder resizeFinder_;
@@ -239,7 +239,6 @@ class StereoView {
 
     // This frame.
     const xr::EyeViews *views_ = nullptr;
-    bool asked_ = false;            // the headset, for its views
     std::optional<double> wornMs_;  // when it last wanted a picture
     SDL_GPUCommandBuffer *windowCommands_ = nullptr;
     SDL_GPUCommandBuffer *sceneCommands_ = nullptr;  // both eyes are drawn with it
@@ -289,30 +288,33 @@ class StereoView {
     // What the game's shaders got for the shadows in one run of the renderer for each eye, since the last timing
     // line, with the debug setting.
     std::array<ShadowWatch, 2> shadowWatch_;
+    Texts texts_;                               // the messages' words, in the player's language
     const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
     std::optional<EyeView> shownEye_;           // the dominant eye, as last drawn, which the game's window shows
     // The game's image an eye was last in, when the mod's eye textures are made like it and so can stand in for it:
     // where the next frame's eyes are expected. The game is alive with it: it is forgotten when the game releases it,
     // which may be on another thread.
     std::atomic<const SDL_GPUTexture *> finalImage_ = nullptr;
-    std::optional<bool> firstEyeDrawn_;  // into the mod's texture, the last time; for the log
-    std::size_t firstEyeNotes_ = 0;      // in the log so far
+    std::size_t firstEyeNotes_ = 0;  // in the log so far
     // Where the headset takes the eye drawn last from, held until it has: the game may release its texture first.
     Microsoft::WRL::ComPtr<ID3D12Resource> lastEyeImage_;
-    std::uint32_t padButtons_ = 0;  // the buttons of the player's combos; none: no gamepad is read
-    ActionsDown held_;              // the mod's actions held in this frame
+    std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
+    std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
+    std::uint32_t padButtons_ = 0;          // the buttons of the player's combos; none: no gamepad is read
+    ActionsDown held_;                      // the mod's actions held in this frame
     Hotkey recenterKey_;
     Hotkey horizonKey_;
     Hotkey firstPersonKey_;
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
-    bool asking_ = false;                   // the game's renderer runs only to tell where the seat is
-    bool scenePass_ = false;                // what the game draws now goes into an image of the scene's size
-    bool viewIsFixed_ = false;              // to the seat, in the last frame
-    bool described_ = false;                // the first stereo frame is in the log
-    bool windowCropped_ = false;            // the window showed the eye in its shape, and the log says so
-    std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
-    std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
+    bool asking_ = false;                // the game's renderer runs only to tell where the seat is
+    bool scenePass_ = false;             // what the game draws now goes into an image of the scene's size
+    bool viewIsFixed_ = false;           // to the seat, in the last frame
+    bool described_ = false;             // the first stereo frame is in the log
+    bool windowCropped_ = false;         // the window showed the eye in its shape, and the log says so
+    bool refreshNoted_ = false;          // the headset's refresh rate is in the settings
+    bool asked_ = false;                 // the headset, for its views
+    std::optional<bool> firstEyeDrawn_;  // into the mod's texture, the last time; for the log
 };
 
 }  // namespace dtvr::stereo

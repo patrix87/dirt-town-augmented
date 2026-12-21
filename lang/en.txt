@@ -19,6 +19,7 @@ mod_ready = The mod is ready
 mod_files_missing = Files are missing: unzip the whole mod again
 vr_runtime = VR runs on {runtime}
 vr_missing = No VR software is set up: make SteamVR, or your headset's own, the OpenXR runtime in its settings
+refresh_hint = Your headset ran at {hz} Hz. Set it to 90 Hz in your VR software for smoother digging: the game moves its world 60 times a second.
 
 # View
 heading_view = View

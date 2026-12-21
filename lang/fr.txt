@@ -18,6 +18,7 @@ mod_ready = Le mod est prêt
 mod_files_missing = Des fichiers manquent : décompressez de nouveau tout le mod
 vr_runtime = La RV passe par {runtime}
 vr_missing = Aucun logiciel de RV n'est configuré : dans ses paramètres, faites de SteamVR, ou du logiciel de votre casque, le runtime OpenXR
+refresh_hint = Votre casque tournait à {hz} Hz. Réglez-le à 90 Hz dans votre logiciel de RV pour creuser plus fluidement : le jeu fait avancer son monde 60 fois par seconde.
 
 # View
 heading_view = Vue

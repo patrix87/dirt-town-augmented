@@ -3,6 +3,7 @@
 #include "stereo/stereo_view.h"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <limits>
@@ -230,6 +231,7 @@ void StereoView::endFrame() {
         headset_.endFrame(nullptr, panels);
     }
     timed(FrameTimes::Part::headset, before);
+    noteRefreshRate();
     countTime();
     asked_ = false;
     views_ = nullptr;
@@ -237,6 +239,20 @@ void StereoView::endFrame() {
     sceneCommands_ = nullptr;
     windowSubmitted_ = false;
     sceneSubmitted_ = false;
+}
+
+// Once a run, for the launcher's suggestion of 90 Hz: the refresh rate the headset runs at, kept in the settings.
+void StereoView::noteRefreshRate() {
+    constexpr double kMsPerSecond = 1000.0;
+    if (refreshNoted_ || headset_.periodMs() <= 0.0) {
+        return;
+    }
+    refreshNoted_ = true;
+    const auto hertz = static_cast<int>(std::lround(kMsPerSecond / headset_.periodMs()));
+    if (hertz != settings_.headsetHz && hertz > 0 && hertz <= kMostRefresh) {
+        settings_.headsetHz = hertz;
+        save();
+    }
 }
 
 // Whether the headset shows the game. It can miss a picture for a moment, and a change of the scene's size takes time.

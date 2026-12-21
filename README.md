@@ -37,6 +37,9 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
   you can switch it off in the launcher, under More.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
+- **90 Hz plays smoother than 120 or 144 Hz.** The game moves its world 60 times a second, and while you dig that
+  takes more time than a frame has at 120 or 144 Hz, so frames come late. Set your headset to 90 Hz in your VR
+  software (in SteamVR: Settings, Video, refresh rate). The launcher reminds you when your headset last ran faster.
 - The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
   the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each kind of machine
   keeps its own place. In third person they do nothing.

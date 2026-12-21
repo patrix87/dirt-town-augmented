@@ -44,12 +44,19 @@ struct Settings {
     // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
     // monitor shows it black.
     bool lensMask = true;
+    // The refresh rate the headset last ran at, hertz, written by the mod; 0 before. The launcher suggests 90 Hz above
+    // kSmoothRefresh, as the game moves its world 60 times a second.
+    int headsetHz = 0;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     EyeOffsets eyes{};       // where the player has moved the view in each cab
 };
 
 constexpr int kLeastResolution = 40;  // percent
+// Hertz. Above it, digging is not smooth: the game's 60 steps of its world a second take up to 8.6 ms of a frame while
+// digging (sprint 12's session on an RTX 4090), more than a frame at 120 Hz (8.3 ms), less than one at 90 Hz (11.1 ms).
+constexpr int kSmoothRefresh = 100;
+constexpr int kMostRefresh = 1000;
 constexpr int kMostResolution = 150;
 
 // One side of a picture that has this share of the pixels, for the side of the whole one. Even, as video hardware and
@@ -67,6 +74,7 @@ constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
+constexpr std::string_view kHeadsetHz = "headset_hz";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
@@ -180,6 +188,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.firstPerson);
         } else if (name == settings_text::kViewKey) {
             settings_text::readKey(value, settings.viewKey);
+        } else if (name == settings_text::kHeadsetHz) {
+            settings_text::readNumber(value, 0, kMostRefresh, settings.headsetHz);
         } else if (name == settings_text::kResolution) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
@@ -216,6 +226,7 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kLensMask, settings.lensMask) +
+           text(settings_text::kHeadsetHz, std::to_string(settings.headsetHz)) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            text(settings_text::kLanguage,

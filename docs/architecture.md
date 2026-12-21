@@ -100,7 +100,10 @@ each part is built:
   the middle of the view, as dirttown-vr-mod's notices (`src/ui/headset_message.cpp`). Its picture is drawn on the
   processor with Windows' own font, white on a dark plate, only when a message changes (`src/ui/message_image.cpp`),
   and sent to the graphics card in commands of its own; the frames only show it, and the headset copies it once. Its
-  words are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). The panels keep their
+  words are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`).
+- **90 Hz suggested:** the mod writes the headset's refresh rate into the settings once a run (`headset_hz`); above
+  100 Hz the launcher suggests 90 under its ready line, as the game's 60 steps of its world a second take more than a
+  frame at 120 or 144 Hz while digging (sprint 12's measurements). The panels keep their
   place in the list the headset gets (the interface, the cursor, a message), as it keeps one picture for each.
 - **The view in a cab** is at a fixed place above the driver's seat, and looks where the seat does. The game's own cab
   camera is not used for it: that one is on the driver's head, which the mouse turns and slides by up to 24 cm.
