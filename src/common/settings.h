@@ -30,7 +30,8 @@ enum class Smoothing : std::uint8_t {
     off,   // as the game draws them, with its own FXAA from its Medium graphics settings
     smaa,  // SMAA 1x in each eye, in the place of the game's FXAA: three more passes over each picture
     // The same, but each eye shows what SMAA found in the place of what it makes of it: the picture dimmed, with the
-    // edges and the pixels it would mix in colours. To see in the headset whether the smoothing finds the edges.
+    // edges and the pixels it would mix in colours. To see in the headset whether the smoothing finds the edges:
+    // only with the debug setting, and SMAA without it.
     edges,
 };
 

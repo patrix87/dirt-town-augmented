@@ -79,39 +79,40 @@ each part is built:
      game's picture (`HiddenArea::blacken`, a second pixel shader). One draw of a few hundred corners for each such
      pass; nothing is allocated in a frame. It is a setting, on by default (`lens_mask`), as a player who shows the
      monitor to others may rather not have black corners on it.
-  6. *Smoothing edges:* a setting, off by default (`smoothing = smaa`), as it costs the graphics card three more
-     passes over each eye's picture. The game's renderer smooths each eye itself with FXAA, the last pass of its
-     post-processing (its Medium graphics settings and up; `docs/product.md`, Quality, says how that was found). The
-     mod's is SMAA 1x (Jimenez, Echevarria, Sousa and Gutierrez, 2012), which follows each edge along its length
-     and rebuilds the line the stair steps stand for, from one frame, so with no ghosting. It takes the place of the
-     game's FXAA in the eyes: SMAA is made for a picture as it was drawn, and DirtTownVR's own smoothing after the
+  6. *Smoothing edges:* a setting, off by default (`smoothing = smaa`), as it costs the graphics card three more passes
+     over each eye's picture. While it is off it costs nothing in a frame: no pass, no texture touched, and its textures
+     and pipelines are only made when it first smooths. The game's renderer smooths each eye itself with FXAA, the last
+     pass of its post-processing (its Medium graphics settings and up; `docs/product.md`, Quality, says how that was
+     found). The mod's is SMAA 1x (Jimenez, Echevarria, Sousa and Gutierrez, 2012), which follows each edge along its
+     length and rebuilds the line the stair steps stand for, from one frame, so with no ghosting. It takes the place of
+     the game's FXAA in the eyes: SMAA is made for a picture as it was drawn, and DirtTownVR's own smoothing after the
      game's FXAA showed hardly at all (`docs/upstream.md`). The game's FXAA pass always runs, and gives the picture as
      it is when the first of the `flags` in the view block its pixels get is below 0.5; no other shader of the game
      reads that value. So while an eye is drawn and the smoothing works, the mod gives the game's pixel shaders their
-     view block with it at 0 (`withoutFxaa` in `src/stereo/game_camera.cpp`). Once an eye's picture is
-     kept (item 3), `src/stereo/edge_smoothing.cpp` draws it again in the game's commands: the edges, where the
-     brightness steps by more than a tenth (the game's bytes are sRGB values, as SMAA wants them for that); how much
-     of each edge pixel the edge covers, with SMAA's two tables; and the picture with each edge pixel mixed with its
-     neighbour, in linear light, into a texture of the mod for that eye. Pixels beside no edge keep their bytes. The
-     headset takes that texture in the eye's place, and the game's window shows the dominant eye's, so the monitor has
-     the smoothed picture too; the game's own image is only read. The lenses' hidden area is smoothed with the rest:
-     its edge is never seen. The first two passes are the reference implementation's `SMAA.hlsl` and its tables
-     (MIT licence, [iryoku/smaa](https://github.com/iryoku/smaa)), which the build downloads, checked by their
-     hashes; the third is the mod's own, as the reference lets the sampler mix, which is only right for a texture the
-     graphics card knows as sRGB. The shaders (`src/stereo/edge_smoothing.hlsl`) take the picture's size from the
-     texture, so no constants go through the game's commands. The textures are made once for a size of picture: 14
-     bytes a pixel, 126 MB for two eyes of 2848 x 3168. When anything fails the log says so once and the eyes are
-     shown as the game drew them. With `debug = on` the log's timing says that the graphics card's time has it in:
-     its own share cannot be measured apart inside the game's commands, so compare that line with the setting on
-     and off.
-     Whether SMAA finds the edges of the game's picture cannot be seen in the smoothed picture itself, so a third
-     value of the setting shows it (`smoothing = edges`; with `debug = on` the smoothing key goes from off to SMAA to
-     this view and back to off): the first two passes run as always, and a fourth pixel shader, `edgesViewMain`,
-     takes the place of the third. Each eye, and the monitor, then has the picture at a quarter of its brightness and
-     over it, in full colours, every pixel with a step: red for a step to the pixel on the left, green for one to
-     the pixel above, and blue with them (magenta, cyan, white) where the second pass gave the pixel a weight, so
-     where the third would mix it. Red or green alone is a step along a straight row or column of pixels, which
-     needs no mixing. The game's FXAA is left out as with SMAA, so the view shows what SMAA works on.
+     view block with it at 0 (`withoutFxaa` in `src/stereo/game_camera.cpp`). Once an eye's picture is kept (item 3),
+     `src/stereo/edge_smoothing.cpp` draws it again in the game's commands: the edges, where the brightness steps by
+     more than a tenth (the game's bytes are sRGB values, as SMAA wants them for that); how much of each edge pixel the
+     edge covers, with SMAA's two tables; and the picture with each edge pixel mixed with its neighbour, in linear
+     light, into a texture of the mod for that eye. Pixels beside no edge keep their bytes. The headset takes that
+     texture in the eye's place, and the game's window shows the dominant eye's, so the monitor has the smoothed picture
+     too; the game's own image is only read. The lenses' hidden area is smoothed with the rest: its edge is never seen.
+     The first two passes are the reference implementation's `SMAA.hlsl` and its tables (MIT licence,
+     [iryoku/smaa](https://github.com/iryoku/smaa)), which the build downloads, checked by their hashes; the third is
+     the mod's own, as the reference lets the sampler mix, which is only right for a texture the graphics card knows as
+     sRGB. The shaders (`src/stereo/edge_smoothing.hlsl`) take the picture's size from the texture, so no constants go
+     through the game's commands. The textures are made once for a size of picture: 14 bytes a pixel, 126 MB for two
+     eyes of 2848 x 3168. When anything fails the log says so once and the eyes are shown as the game drew them. With
+     `debug = on` the log's timing says that the graphics card's time has it in: its own share cannot be measured apart
+     inside the game's commands, so compare that line with the setting on and off. Whether SMAA finds the edges of the
+     game's picture cannot be seen in the smoothed picture itself, so a third value of the setting shows it, only with
+     `debug = on` (`smoothing = edges`, which is SMAA without it; the smoothing key then goes from off to SMAA to this
+     view and back to off): the first two passes run as always, and a fourth pixel shader, `edgesViewMain`, takes the
+     place of the third, so it is three passes too. Its pipeline is made when the view is first asked for. Each eye, and
+     the monitor, then has the picture at a quarter of its brightness and over it, in full colours, every pixel with a
+     step: red for a step to the pixel on the left, green for one to the pixel above, and blue with them (magenta, cyan,
+     white) where the second pass gave the pixel a weight, so where the third would mix it. Red or green alone is a step
+     along a straight row or column of pixels, which needs no mixing. The game's FXAA is left out as with SMAA, so the
+     view shows what SMAA works on.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by

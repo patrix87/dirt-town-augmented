@@ -106,12 +106,14 @@ SDL_GPUTexture *EdgeSmoothing::smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTex
     const std::array<SDL_GPUTextureSamplerBinding, 3> forEdgesView{{{.texture = picture, .sampler = single_},
                                                                     {.texture = edges_, .sampler = single_},
                                                                     {.texture = weights_, .sampler = single_}}};
+    // Three passes either way: the view of the edges takes the place of the blend.
+    SDL_GPUGraphicsPipeline *const edgesView = showEdges ? edgesViewPipeline() : nullptr;
     const bool found = draw(commands, {.into = edges_, .pipeline = edgesPipeline_, .cleared = true}, forEdges) &&
                        draw(commands, {.into = weights_, .pipeline = weightsPipeline_, .cleared = false}, forWeights);
     const bool drawn =
         found &&
-        (showEdges ? draw(commands, {.into = into, .pipeline = edgesViewPipeline_, .cleared = false}, forEdgesView)
-                   : draw(commands, {.into = into, .pipeline = blendPipeline_, .cleared = false}, forBlend));
+        (edgesView != nullptr ? draw(commands, {.into = into, .pipeline = edgesView, .cleared = false}, forEdgesView)
+                              : draw(commands, {.into = into, .pipeline = blendPipeline_, .cleared = false}, forBlend));
     return drawn ? into : nullptr;
 }
 
@@ -217,12 +219,25 @@ bool EdgeSmoothing::upload(SDL_GPUTexture *table, std::span<const unsigned char>
     return sent;
 }
 
-bool EdgeSmoothing::createPipelines(SDL_GPUTextureFormat picture) {
-    releasePipelines();
-    if ((sdl_.SDL_GetGPUShaderFormats(device_) & SDL_GPU_SHADERFORMAT_DXIL) == 0) {
-        turnOff("the game's graphics device takes no DXIL shaders");
-        return false;
+// The pipeline that shows the edges, made when it is first asked for: only a player with the debug setting does.
+// nullptr, told once in the log, when it cannot be made: the picture is then smoothed as always.
+SDL_GPUGraphicsPipeline *EdgeSmoothing::edgesViewPipeline() {
+    if (edgesViewPipeline_ == nullptr && !noEdgesView_) {
+        SDL_GPUShader *const vertexShader = createVertexShader();
+        if (vertexShader != nullptr) {
+            edgesViewPipeline_ =
+                createPipeline(vertexShader, smoothingEdgesViewShader(), "edgesViewMain", 3, blendFormat_);
+            sdl_.SDL_ReleaseGPUShader(device_, vertexShader);  // the pipeline keeps it
+        }
+        noEdgesView_ = edgesViewPipeline_ == nullptr;
+        if (noEdgesView_) {
+            log::info("stereo: the edges SMAA finds are not shown: no pipeline for it: {}", sdl_.SDL_GetError());
+        }
     }
+    return edgesViewPipeline_;
+}
+
+SDL_GPUShader *EdgeSmoothing::createVertexShader() {
     const std::span<const std::uint8_t> code = smoothingVertexShader();
     const SDL_GPUShaderCreateInfo info{.code_size = code.size(),
                                        .code = code.data(),
@@ -234,17 +249,24 @@ bool EdgeSmoothing::createPipelines(SDL_GPUTextureFormat picture) {
                                        .num_storage_buffers = 0,
                                        .num_uniform_buffers = 0,
                                        .props = 0};
-    SDL_GPUShader *const vertexShader = sdl_.SDL_CreateGPUShader(device_, &info);
+    return sdl_.SDL_CreateGPUShader(device_, &info);
+}
+
+bool EdgeSmoothing::createPipelines(SDL_GPUTextureFormat picture) {
+    releasePipelines();
+    if ((sdl_.SDL_GetGPUShaderFormats(device_) & SDL_GPU_SHADERFORMAT_DXIL) == 0) {
+        turnOff("the game's graphics device takes no DXIL shaders");
+        return false;
+    }
+    SDL_GPUShader *const vertexShader = createVertexShader();
     if (vertexShader != nullptr) {
         edgesPipeline_ = createPipeline(vertexShader, smoothingEdgesShader(), "edgesMain", 1, kEdgesFormat);
         weightsPipeline_ = createPipeline(vertexShader, smoothingWeightsShader(), "weightsMain", 3, kWeightsFormat);
         blendPipeline_ = createPipeline(vertexShader, smoothingBlendShader(), "blendMain", 2, picture);
-        edgesViewPipeline_ = createPipeline(vertexShader, smoothingEdgesViewShader(), "edgesViewMain", 3, picture);
         sdl_.SDL_ReleaseGPUShader(device_, vertexShader);  // the pipelines keep it
     }
     blendFormat_ = picture;
-    if (edgesPipeline_ == nullptr || weightsPipeline_ == nullptr || blendPipeline_ == nullptr ||
-        edgesViewPipeline_ == nullptr) {
+    if (edgesPipeline_ == nullptr || weightsPipeline_ == nullptr || blendPipeline_ == nullptr) {
         turnOff("no shaders or pipelines for it");
         return false;
     }

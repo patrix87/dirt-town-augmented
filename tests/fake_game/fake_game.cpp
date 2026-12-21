@@ -668,7 +668,9 @@ void writeSettings(const char *logFile, Mode mode) {
     std::error_code ignored;
     std::filesystem::remove(file, ignored);
     if (mode == Mode::smooth || mode == Mode::edges) {
-        std::ofstream(file, std::ios::binary) << (mode == Mode::smooth ? "smoothing = smaa\n" : "smoothing = edges\n");
+        // The view of the edges only shows with the debug setting.
+        std::ofstream(file, std::ios::binary)
+            << (mode == Mode::smooth ? "smoothing = smaa\n" : "smoothing = edges\ndebug = on\n");
     }
 }
 

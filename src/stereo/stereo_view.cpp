@@ -1031,7 +1031,7 @@ void StereoView::smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index) {
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const bool inGameImage = index == last && (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
     SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, inGameImage ? target_ : eyeTextures_.at(index), index,
-                                                       settings_.smoothing == Smoothing::edges);
+                                                       settings_.smoothing == Smoothing::edges && settings_.debug);
     smoothedImages_.at(index) = smoothed != nullptr ? textureResource(smoothed) : nullptr;
     if (index == last) {
         smoothedWindow_ = smoothed;
