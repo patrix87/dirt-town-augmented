@@ -108,6 +108,21 @@ TEST(smoothing_is_off_until_the_player_chooses_smaa) {
     CHECK(dtvr::parseSettings("smoothing = taa").smoothing == dtvr::Smoothing::off);
 }
 
+TEST(the_view_of_smaas_edges_is_a_setting_and_comes_after_smaa_with_the_debug_setting) {
+    using dtvr::Smoothing;
+    dtvr::Settings chosen;
+    chosen.smoothing = Smoothing::edges;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing = edges\n") != std::string::npos);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::edges);
+    // The key: on and off, and with the debug setting the edges between them.
+    CHECK(dtvr::nextSmoothing(Smoothing::off, false) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::off, true) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true) == Smoothing::edges);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, true) == Smoothing::off);
+}
+
 TEST(mod_keys_and_new_options_survive_their_file) {
     dtvr::Settings changed;
     changed.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kHome, .modifiers = 4});  // Alt

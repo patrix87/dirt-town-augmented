@@ -29,7 +29,19 @@ constexpr bool kDebugBuild = true;
 enum class Smoothing : std::uint8_t {
     off,   // as the game draws them, with its own FXAA from its Medium graphics settings
     smaa,  // SMAA 1x in each eye, in the place of the game's FXAA: three more passes over each picture
+    // The same, but each eye shows what SMAA found in the place of what it makes of it: the picture dimmed, with the
+    // edges and the pixels it would mix in colours. To see in the headset whether the smoothing finds the edges.
+    edges,
 };
+
+// The smoothing the key for it switches to. It switches between off and SMAA; with the debug setting, the view of
+// SMAA's edges comes after SMAA.
+constexpr Smoothing nextSmoothing(Smoothing now, bool debug) {
+    if (now == Smoothing::off) {
+        return Smoothing::smaa;
+    }
+    return now == Smoothing::smaa && debug ? Smoothing::edges : Smoothing::off;
+}
 
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
@@ -89,6 +101,7 @@ constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
+constexpr std::string_view kEdges = "edges";
 constexpr std::string_view kHeadsetHz = "headset_hz";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
@@ -145,11 +158,20 @@ inline std::string modKeysText(const ModKeys &keys) {
     return text;
 }
 
-// "off" or "smaa"; anything else keeps what it had.
+// "off", "smaa" or "edges"; anything else keeps what it had.
 inline void readSmoothing(std::string_view value, Smoothing &setting) {
     if (value == kOff || value == kSmaa) {
         setting = value == kSmaa ? Smoothing::smaa : Smoothing::off;
+    } else if (value == kEdges) {
+        setting = Smoothing::edges;
     }
+}
+
+constexpr std::string_view smoothingText(Smoothing setting) {
+    if (setting == Smoothing::off) {
+        return kOff;
+    }
+    return setting == Smoothing::smaa ? kSmaa : kEdges;
 }
 
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
@@ -264,8 +286,7 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kLensMask, settings.lensMask) +
-           text(settings_text::kSmoothing,
-                std::string(settings.smoothing == Smoothing::smaa ? settings_text::kSmaa : settings_text::kOff)) +
+           text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kHeadsetHz, std::to_string(settings.headsetHz)) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +

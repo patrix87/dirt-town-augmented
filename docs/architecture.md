@@ -104,6 +104,14 @@ each part is built:
      shown as the game drew them. With `debug = on` the log's timing says that the graphics card's time has it in:
      its own share cannot be measured apart inside the game's commands, so compare that line with the setting on
      and off.
+     Whether SMAA finds the edges of the game's picture cannot be seen in the smoothed picture itself, so a third
+     value of the setting shows it (`smoothing = edges`; with `debug = on` the smoothing key goes from off to SMAA to
+     this view and back to off): the first two passes run as always, and a fourth pixel shader, `edgesViewMain`,
+     takes the place of the third. Each eye, and the monitor, then has the picture at a quarter of its brightness and
+     over it, in full colours, every pixel with a step: red for a step to the pixel on the left, green for one to
+     the pixel above, and blue with them (magenta, cyan, white) where the second pass gave the pixel a weight, so
+     where the third would mix it. Red or green alone is a step along a straight row or column of pixels, which
+     needs no mixing. The game's FXAA is left out as with SMAA, so the view shows what SMAA works on.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
@@ -345,7 +353,7 @@ each part is built:
 | `src/stereo/game_camera.h`, `src/stereo/game_camera.cpp` | the game's camera and view block: recognising them, replacing the matrices (unit tested) |
 | `src/stereo/hidden_mesh.h`, `src/stereo/hidden_mesh.cpp` | the lenses' hidden area as corners in an eye's picture, and the depth to draw it at, from how the game uses depth (unit tested) |
 | `src/stereo/hidden_area.h`, `src/stereo/hidden_area.cpp` | the lenses' hidden area drawn into the eyes' depth images, so the game shades nothing there, and black in the eye the monitor shows |
-| `src/stereo/edge_smoothing.h`, `src/stereo/edge_smoothing.cpp` | the edges in each eye's picture smoothed with SMAA, in three passes after the game has drawn the eye, as a setting |
+| `src/stereo/edge_smoothing.h`, `src/stereo/edge_smoothing.cpp` | the edges in each eye's picture smoothed with SMAA, in three passes after the game has drawn the eye, as a setting; or the edges it found shown over the picture |
 | `src/stereo/edge_smoothing.hlsl`, `src/stereo/edge_smoothing_shaders.h`, `src/stereo/edge_smoothing_shaders.cpp` | the shaders of those passes, around SMAA's reference implementation, and their compiled code with the commands that make it |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
@@ -422,8 +430,8 @@ each part is built:
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, and in VR with smoothed edges |
-| `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, and their compiled code |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, and in VR with the edges the smoothing found shown |
+| `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, and their compiled code |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |

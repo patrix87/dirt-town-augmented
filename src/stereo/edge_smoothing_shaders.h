@@ -15,4 +15,8 @@ std::span<const std::uint8_t> smoothingEdgesShader();
 std::span<const std::uint8_t> smoothingWeightsShader();
 std::span<const std::uint8_t> smoothingBlendShader();
 
+// In the place of the third pass: the picture dimmed, with what the first two passes found in colours over it
+// ("edgesViewMain", three textures: the picture, the edges and the weights).
+std::span<const std::uint8_t> smoothingEdgesViewShader();
+
 }  // namespace dtvr::stereo

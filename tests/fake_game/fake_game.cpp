@@ -3,10 +3,15 @@
 // game's, and paints its picture red or green, after the side of the game's camera it is called for. Late in the game
 // the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
-// hide. Usage: dtvr_fake_game flat|vr|smooth <the mod's log>
+// hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
+// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|edges <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
-//   vr      with the fake headset: each eye must get its own picture
-//   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part must be softer
+//   vr      with the fake headset: each eye must get its own picture, as the game drew it
+//   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
+//           edge of the ground must be softer, the faint edge in the ground as it was
+//   edges   the same with the setting that shows what the smoothing found: the picture dimmed, the edges marked
+// With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
+// look at.
 // Exit code 77: no Direct3D 12 here, nothing tested.
 #include <algorithm>
 #include <array>
@@ -47,6 +52,31 @@ constexpr ImU32 kSheet = IM_COL32(0, 0, 255, 128);
 constexpr SDL_GPUTextureFormat kPictureFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr SDL_GPUTextureFormat kDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 
+// What a run tests.
+enum class Mode : std::uint8_t {
+    flat,
+    vr,
+    smooth,
+    edges
+};
+
+// The fake headset's eyes, in pixels.
+constexpr int kEyeWidth = 100;
+constexpr int kEyeHeight = 110;
+
+// The colours of the scene, as bytes: red in the lowest, then green, blue and alpha. And the rows of the picture its
+// parts are in, as fake_scene.hlsl draws them at the eyes' size.
+constexpr std::uint32_t kYellow = 0xFF00FFFF;
+constexpr std::uint32_t kGround = 0xFF0099FF;       // orange
+constexpr std::uint32_t kFaintGround = 0xFF0091FF;  // an orange a little darker: no edge to the smoothing
+constexpr std::uint32_t kLine = 0xFF003333;         // dark
+constexpr int kCornerRows = 50;                     // the hidden corner's edge is above this row, and nothing else
+constexpr int kLineTop = 52;                        // the thin line and what smoothing mixes beside it
+constexpr int kLineBottom = 68;
+constexpr int kGroundTop = 68;  // the edge of the ground, and what smoothing mixes beside it
+constexpr int kGroundBottom = 80;
+constexpr int kFaintTop = 85;  // from here down, the ground and its faint edge only
+
 // Looks along -z, so the eyes are apart along x.
 constexpr GameCamera kCamera{.position = {kCameraX, 2.0, 5.0, 0.0},
                              .yaw = 0.0f,
@@ -68,6 +98,7 @@ struct Game {
     Uint32 width = 0;
     Uint32 height = 0;
     int frame = 0;
+    Mode mode = Mode::flat;
     const char *logFile = nullptr;  // the mod's
     bool readWhileParked = false;   // the seat, from memory
     bool flatIsRight = false;       // the picture has the window's shape while the headset is off
@@ -363,16 +394,31 @@ void close(const Game &game) {
     SDL_Quit();
 }
 
+// A colour at a quarter of its brightness, as the graphics card rounds it to bytes; alpha as it is.
+std::uint32_t dimmedColour(std::uint32_t colour) {
+    constexpr std::uint32_t kByte = 0xFF;
+    constexpr std::uint32_t kBits = 8;
+    constexpr std::uint32_t kAlphaShift = 24;
+    std::uint32_t dimmed = colour & (kByte << kAlphaShift);
+    for (std::uint32_t shift = 0; shift < kAlphaShift; shift += kBits) {
+        dimmed |= ((((colour >> shift) & kByte) + 2) / 4) << shift;
+    }
+    return dimmed;
+}
+
 // What the fake headset was shown; it is loaded by the mod's OpenXR loader, in this process. The top left corner of
 // each picture is hidden by its lenses: the mod keeps the game's yellow out of it, and what it was cleared to is left,
 // but for the right eye, the dominant one, which the monitor shows: black there.
-// blue: how much of it the game's picture had, of 255.
-bool eyesAreRight(Uint8 blue) {
+// blue: how much of it the game's picture had, of 255. dimmed: the mod shows the edges it found, over the picture at a
+// quarter of its brightness.
+bool eyesAreRight(Uint8 blue, bool dimmed) {
     constexpr std::uint32_t kBlueShift = 16;
     constexpr std::uint32_t kRed = 0xFF0000FF;  // as bytes: red, green, blue, opaque
     constexpr std::uint32_t kBlack = 0xFF000000;
-    constexpr std::uint32_t kYellow = 0xFF00FFFF;
     const std::uint32_t tint = std::uint32_t{blue} << kBlueShift;
+    const auto shown = [dimmed](std::uint32_t colour) {
+        return dimmed ? dimmedColour(colour) : colour;
+    };
     HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
     const auto pictures =
         reinterpret_cast<decltype(&fakeHeadsetPictures)>(GetProcAddress(headset, "fakeHeadsetPictures"));
@@ -391,50 +437,142 @@ bool eyesAreRight(Uint8 blue) {
     }
     std::printf("fake_game: %d pictures, left %08x, right %08x in the hidden corner, %08x and %08x in the middle\n",
                 pictures(), pixel(0), pixel(1), middle(0), middle(1));
-    return pixel(0) == (kRed | tint) && pixel(1) == kBlack && middle(0) == kYellow && middle(1) == kYellow;
+    return pixel(0) == shown(kRed | tint) && pixel(1) == kBlack && middle(0) == shown(kYellow) &&
+           middle(1) == shown(kYellow);
 }
 
-// How many pixels of the picture an eye was last shown are between the colour of its hidden corner and the scene's
-// yellow: the steps of that corner's slanted edge, where the mod has smoothed them. -1: no picture, or a pixel of
-// another colour, which nothing may make.
-int mixedPixels(int eye) {
-    constexpr std::size_t kRoom = std::size_t{128} * 128;  // pixels, more than an eye of the fake headset has
-    constexpr std::uint32_t kYellow = 0xFF00FFFF;
-    constexpr std::uint32_t kByte = 0xFF;
-    constexpr std::uint32_t kBytes = 4;
-    constexpr std::uint32_t kBits = 8;
+// The picture an eye was last shown, row by row from the top. Empty: none, or not of the fake headset's size.
+std::vector<std::uint32_t> shownPicture(int eye) {
     HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
     const auto picture = reinterpret_cast<decltype(&fakeHeadsetPicture)>(GetProcAddress(headset, "fakeHeadsetPicture"));
-    std::vector<std::uint32_t> pixels(kRoom);
+    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(kEyeWidth) * kEyeHeight);
     const int count = picture != nullptr ? picture(eye, pixels.data(), static_cast<int>(pixels.size())) : 0;
-    if (count <= 0 || static_cast<std::size_t>(count) > pixels.size()) {
-        return -1;
-    }
-    pixels.resize(static_cast<std::size_t>(count));
-    const std::uint32_t corner = pixels.front();
-    int mixed = 0;
-    for (const std::uint32_t pixel : pixels) {
-        for (std::uint32_t i = 0; i < kBytes; i++) {
-            const std::uint32_t one = (corner >> (i * kBits)) & kByte;
-            const std::uint32_t other = (kYellow >> (i * kBits)) & kByte;
-            const std::uint32_t here = (pixel >> (i * kBits)) & kByte;
-            if (here < std::min(one, other) || here > std::max(one, other)) {
-                return -1;
-            }
-        }
-        mixed += pixel != corner && pixel != kYellow ? 1 : 0;
-    }
-    return mixed;
+    return count == kEyeWidth * kEyeHeight ? pixels : std::vector<std::uint32_t>();
 }
 
-// The hidden corner's edge is a stair of hard steps as the game draws it. With the mod's smoothing each eye has
-// pixels between the two colours along it, and only there: a few for each step. Without, none.
-bool edgesAreRight(bool smoothed) {
-    constexpr int kMostMixed = 200;  // of 11 000 pixels: the edge crosses some 30 rows
-    const int left = mixedPixels(0);
-    const int right = mixedPixels(1);
-    std::printf("fake_game: %d and %d pixels between the colours of the hidden corner and the scene\n", left, right);
-    return smoothed ? left > 0 && left <= kMostMixed && right > 0 && right <= kMostMixed : left == 0 && right == 0;
+// How many pixels of these rows of a picture are of some kind.
+template <class Kind>
+int countPixels(const std::vector<std::uint32_t> &picture, int firstRow, int rowsEnd, Kind kind) {
+    const auto first = picture.begin() + static_cast<std::ptrdiff_t>(firstRow) * kEyeWidth;
+    const auto end = picture.begin() + static_cast<std::ptrdiff_t>(rowsEnd) * kEyeWidth;
+    return static_cast<int>(std::count_if(first, end, kind));
+}
+
+// One of the three colours of a pixel, of 255: 0 red, 1 green, 2 blue.
+std::uint32_t part(std::uint32_t pixel, std::uint32_t which) {
+    constexpr std::uint32_t kByte = 0xFF;
+    constexpr std::uint32_t kBits = 8;
+    return (pixel >> (which * kBits)) & kByte;
+}
+
+// Whether each colour of a pixel is between those of two others, and the pixel is neither: a mix of the two.
+bool isMixOf(std::uint32_t pixel, std::uint32_t one, std::uint32_t other) {
+    for (std::uint32_t i = 0; i < 3; i++) {
+        if (part(pixel, i) < std::min(part(one, i), part(other, i)) ||
+            part(pixel, i) > std::max(part(one, i), part(other, i))) {
+            return false;
+        }
+    }
+    return pixel != one && pixel != other;
+}
+
+// A pixel the mod's view of the edges has marked: each colour full or none, and not black.
+bool isMark(std::uint32_t pixel) {
+    constexpr std::uint32_t kFull = 0xFF;
+    constexpr std::uint32_t kColours = 0x00FFFFFF;
+    const auto fullOrNone = [pixel](std::uint32_t which) {
+        return part(pixel, which) == 0 || part(pixel, which) == kFull;
+    };
+    return (pixel & kColours) != 0 && fullOrNone(0) && fullOrNone(1) && fullOrNone(2);
+}
+
+// A marked step to the pixel above that the smoothing would mix: green and blue.
+bool isMixedStepAbove(std::uint32_t pixel) {
+    constexpr std::uint32_t kFull = 0xFF;
+    return part(pixel, 1) == kFull && part(pixel, 2) == kFull;
+}
+
+// The hidden corner's edge, the thin line and the edge of the ground are stairs of hard steps as the game draws them.
+// Without the mod's smoothing an eye has the scene's colours only. With it, pixels between the two colours along
+// each, a few for each step, and the faint edge in the ground as it was.
+bool pictureIsRight(const std::vector<std::uint32_t> &picture, bool smoothed) {
+    if (picture.empty()) {
+        return false;
+    }
+    const std::uint32_t corner = picture.front();
+    const auto beside = [](std::uint32_t one, std::uint32_t other) {
+        return [one, other](std::uint32_t pixel) {
+            return isMixOf(pixel, one, other);
+        };
+    };
+    const int atCorner = countPixels(picture, 0, kCornerRows, beside(corner, kYellow));
+    const int atLine = countPixels(picture, kLineTop, kLineBottom, beside(kLine, kYellow));
+    const int atGround = countPixels(picture, kGroundTop, kGroundBottom, beside(kGround, kYellow));
+    const int atFaint = countPixels(picture, kFaintTop, kEyeHeight,
+                                    [](std::uint32_t pixel) { return pixel != kGround && pixel != kFaintGround; });
+    const int others = countPixels(picture, 0, kEyeHeight, [corner](std::uint32_t pixel) {
+        return pixel != corner && pixel != kYellow && pixel != kLine && pixel != kGround && pixel != kFaintGround;
+    });
+    std::printf("fake_game: %d pixels mixed at the hidden corner, %d at the line, %d at the ground, %d at its faint "
+                "edge; %d in all not of the scene's colours\n",
+                atCorner, atLine, atGround, atFaint, others);
+    if (!smoothed) {
+        return others == 0;
+    }
+    // Of 11 000 pixels. The corner's edge crosses some 30 rows; the line has 12 steps of 8 pixels, the ground's edge
+    // 8 of 12, and a step's whole length is mixed on both sides.
+    constexpr int kMostAtCorner = 200;
+    constexpr int kLeastAtLine = 60;
+    constexpr int kLeastAtGround = 100;
+    return atCorner > 0 && atCorner <= kMostAtCorner && atLine >= kLeastAtLine && atGround >= kLeastAtGround &&
+           atFaint == 0 && others == atCorner + atLine + atGround;
+}
+
+// With the setting that shows what the smoothing found: every pixel is the scene's at a quarter of its brightness or
+// a mark; the hidden corner's edge, the line and the edge of the ground are marked, and that edge, which steps to the
+// pixel above, as one the smoothing would mix; the faint edge in the ground is not.
+bool edgesAreShown(const std::vector<std::uint32_t> &picture) {
+    if (picture.empty()) {
+        return false;
+    }
+    constexpr std::uint32_t kMostDimmed = 64;  // a quarter of 255
+    const int atCorner = countPixels(picture, 0, kCornerRows, isMark);
+    const int atLine = countPixels(picture, kLineTop, kLineBottom, isMark);
+    const int atGround = countPixels(picture, kGroundTop, kGroundBottom, isMixedStepAbove);
+    const int atFaint = countPixels(picture, kFaintTop, kEyeHeight, isMark);
+    const int others = countPixels(picture, 0, kEyeHeight, [](std::uint32_t pixel) {
+        return !isMark(pixel) &&
+               (part(pixel, 0) > kMostDimmed || part(pixel, 1) > kMostDimmed || part(pixel, 2) > kMostDimmed);
+    });
+    std::printf("fake_game: %d pixels marked at the hidden corner, %d at the line, %d as mixed at the ground, %d at "
+                "its faint edge; %d neither marked nor dimmed\n",
+                atCorner, atLine, atGround, atFaint, others);
+    constexpr int kLeastAtLine = 150;   // the line's 100 pixels and the 100 below it step to the pixel above
+    constexpr int kLeastAtGround = 80;  // of the edge's 100 pixels
+    return atCorner > 0 && atLine >= kLeastAtLine && atGround >= kLeastAtGround && atFaint == 0 && others == 0;
+}
+
+// Both eyes' last pictures, for what the run tests.
+bool picturesAreRight(Mode mode) {
+    const std::vector<std::uint32_t> left = shownPicture(0);
+    const std::vector<std::uint32_t> right = shownPicture(1);
+    if (mode == Mode::edges) {
+        return edgesAreShown(left) && edgesAreShown(right);
+    }
+    return pictureIsRight(left, mode == Mode::smooth) && pictureIsRight(right, mode == Mode::smooth);
+}
+
+// The left eye's last picture as a PNG file in the current folder, to look at. Nothing is tested with it.
+void savePicture(const char *name) {
+    constexpr int kBytes = 4;
+    std::vector<std::uint32_t> picture = shownPicture(0);
+    SDL_Surface *const surface = picture.empty() ? nullptr
+                                                 : SDL_CreateSurfaceFrom(kEyeWidth, kEyeHeight, SDL_PIXELFORMAT_RGBA32,
+                                                                         picture.data(), kEyeWidth * kBytes);
+    if (surface == nullptr || !SDL_SavePNG(surface, (std::string("fake_game_") + name + ".png").c_str())) {
+        std::printf("fake_game: no picture written: %s\n", SDL_GetError());
+    }
+    SDL_DestroySurface(surface);
 }
 
 // Draws a frame, and at each change of the picture looks at what the headset was shown.
@@ -450,7 +588,7 @@ bool drawWatchedFrame(Game &game) {
     // The last frame before a change, which the mod drew as it does all the time, and the frame of the swap, in
     // which the picture was not where the mod expected it.
     if (frame == kTinted - 1 || frame == kSwapped - 1 || frame == kSwapped) {
-        game.eyesWereRight = game.eyesWereRight && eyesAreRight(blueAt(frame));
+        game.eyesWereRight = game.eyesWereRight && eyesAreRight(blueAt(frame), game.mode == Mode::edges);
     }
     return true;
 }
@@ -523,19 +661,21 @@ bool bucketIsLeftAlone() {
     return values[0] == 0.0f && values[1] != 0.0f && values[2] != 0.0f;
 }
 
-// The mod reads its settings beside its log, at the game's first SDL call: none but in the run with smoothing, so that
-// each run has the defaults but for what it tests.
-void writeSettings(const char *logFile, bool smoothed) {
+// The mod reads its settings beside its log, at the game's first SDL call: none but in the runs with smoothing, so
+// that each run has the defaults but for what it tests.
+void writeSettings(const char *logFile, Mode mode) {
     const std::filesystem::path file = std::filesystem::path(logFile).parent_path() / "DirtTownVR.ini";
     std::error_code ignored;
     std::filesystem::remove(file, ignored);
-    if (smoothed) {
-        std::ofstream(file, std::ios::binary) << "smoothing = smaa\n";
+    if (mode == Mode::smooth || mode == Mode::edges) {
+        std::ofstream(file, std::ios::binary) << (mode == Mode::smooth ? "smoothing = smaa\n" : "smoothing = edges\n");
     }
 }
 
-int play(bool headset, bool smoothed, const char *logFile) {
-    writeSettings(logFile, smoothed);
+int play(Mode mode, const char *name, const char *logFile) {
+    const bool headset = mode != Mode::flat;
+    const bool smoothed = mode == Mode::smooth || mode == Mode::edges;
+    writeSettings(logFile, mode);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return fail("SDL_Init");
     }
@@ -546,6 +686,7 @@ int play(bool headset, bool smoothed, const char *logFile) {
         return kSkipped;
     }
     game.logFile = logFile;
+    game.mode = mode;
     if (!open(game)) {
         return fail("window");
     }
@@ -554,8 +695,11 @@ int play(bool headset, bool smoothed, const char *logFile) {
             return fail("frame");
         }
     }
-    const bool eyes =
-        !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1)) && edgesAreRight(smoothed));
+    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode == Mode::edges) &&
+                                   picturesAreRight(mode));
+    if (headset) {
+        savePicture(name);
+    }
     const bool shown = eyes && (!headset || (interfaceIsRight() && game.readWhileParked)) && seatIsStill() &&
                        bucketIsLeftAlone() && mirrorsAreFlat() && game.flatIsRight;
     close(game);
@@ -588,9 +732,10 @@ int play(bool headset, bool smoothed, const char *logFile) {
 int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
-        const std::string_view mode = argc == kArguments ? argv[1] : "";
-        const bool smoothed = mode == "smooth";
-        return argc == kArguments ? play(mode == "vr" || smoothed, smoothed, argv[2]) : 1;
+        const std::string_view name = argc == kArguments ? argv[1] : "";
+        constexpr std::array<std::string_view, 4> kModes{"flat", "vr", "smooth", "edges"};  // in the order of Mode
+        const auto mode = std::ranges::find(kModes, name);
+        return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {
         std::printf("fake_game: FAILED %s\n", error.what());
         return 1;

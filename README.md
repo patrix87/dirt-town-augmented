@@ -35,7 +35,8 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
 - **F4** switches the smoothing of edges on and off, to compare (the launcher's "Smooth edges" option is where it
-  starts).
+  starts). With the detailed log on, a third press shows what the smoothing found instead: a dark picture with every
+  jagged edge drawn in bright colours.
 - Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
   in the launcher's language.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the

@@ -1,5 +1,5 @@
-// edge_smoothing.cpp - SMAA on the graphics card: two tables, two samplers, a pipeline for each of the three passes,
-// and the textures the passes draw into, made once for a size of picture.
+// edge_smoothing.cpp - SMAA on the graphics card: two tables, two samplers, a pipeline for each of the three passes
+// and one that shows what the first two found, and the textures the passes draw into, made once for a size of picture.
 #include "stereo/edge_smoothing.h"
 #include <cstring>
 #include <functional>
@@ -71,8 +71,8 @@ void EdgeSmoothing::releaseTextures() {
 }
 
 void EdgeSmoothing::releasePipelines() {
-    for (SDL_GPUGraphicsPipeline *&pipeline :
-         {std::ref(edgesPipeline_), std::ref(weightsPipeline_), std::ref(blendPipeline_)}) {
+    for (SDL_GPUGraphicsPipeline *&pipeline : {std::ref(edgesPipeline_), std::ref(weightsPipeline_),
+                                               std::ref(blendPipeline_), std::ref(edgesViewPipeline_)}) {
         if (pipeline != nullptr) {
             sdl_.SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
             pipeline = nullptr;
@@ -87,7 +87,8 @@ void EdgeSmoothing::turnOff(const char *why) {
     off_ = true;
 }
 
-SDL_GPUTexture *EdgeSmoothing::smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye) {
+SDL_GPUTexture *EdgeSmoothing::smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye,
+                                      bool showEdges) {
     if (!works() || commands == nullptr || picture == nullptr) {
         return nullptr;
     }
@@ -102,9 +103,15 @@ SDL_GPUTexture *EdgeSmoothing::smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTex
                                                                   {.texture = searchTable_, .sampler = mixing_}}};
     const std::array<SDL_GPUTextureSamplerBinding, 2> forBlend{
         {{.texture = picture, .sampler = single_}, {.texture = weights_, .sampler = single_}}};
-    const bool drawn = draw(commands, {.into = edges_, .pipeline = edgesPipeline_, .cleared = true}, forEdges) &&
-                       draw(commands, {.into = weights_, .pipeline = weightsPipeline_, .cleared = false}, forWeights) &&
-                       draw(commands, {.into = into, .pipeline = blendPipeline_, .cleared = false}, forBlend);
+    const std::array<SDL_GPUTextureSamplerBinding, 3> forEdgesView{{{.texture = picture, .sampler = single_},
+                                                                    {.texture = edges_, .sampler = single_},
+                                                                    {.texture = weights_, .sampler = single_}}};
+    const bool found = draw(commands, {.into = edges_, .pipeline = edgesPipeline_, .cleared = true}, forEdges) &&
+                       draw(commands, {.into = weights_, .pipeline = weightsPipeline_, .cleared = false}, forWeights);
+    const bool drawn =
+        found &&
+        (showEdges ? draw(commands, {.into = into, .pipeline = edgesViewPipeline_, .cleared = false}, forEdgesView)
+                   : draw(commands, {.into = into, .pipeline = blendPipeline_, .cleared = false}, forBlend));
     return drawn ? into : nullptr;
 }
 
@@ -232,10 +239,12 @@ bool EdgeSmoothing::createPipelines(SDL_GPUTextureFormat picture) {
         edgesPipeline_ = createPipeline(vertexShader, smoothingEdgesShader(), "edgesMain", 1, kEdgesFormat);
         weightsPipeline_ = createPipeline(vertexShader, smoothingWeightsShader(), "weightsMain", 3, kWeightsFormat);
         blendPipeline_ = createPipeline(vertexShader, smoothingBlendShader(), "blendMain", 2, picture);
+        edgesViewPipeline_ = createPipeline(vertexShader, smoothingEdgesViewShader(), "edgesViewMain", 3, picture);
         sdl_.SDL_ReleaseGPUShader(device_, vertexShader);  // the pipelines keep it
     }
     blendFormat_ = picture;
-    if (edgesPipeline_ == nullptr || weightsPipeline_ == nullptr || blendPipeline_ == nullptr) {
+    if (edgesPipeline_ == nullptr || weightsPipeline_ == nullptr || blendPipeline_ == nullptr ||
+        edgesViewPipeline_ == nullptr) {
         turnOff("no shaders or pipelines for it");
         return false;
     }

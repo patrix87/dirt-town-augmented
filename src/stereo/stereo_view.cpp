@@ -164,10 +164,16 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
         save();
     }
     if (smoothingKey_.pressed(held_.has(KeyAction::smoothing))) {
-        const bool smoothOn = settings_.smoothing != Smoothing::smaa;
-        settings_.smoothing = smoothOn ? Smoothing::smaa : Smoothing::off;
-        log::write(smoothOn ? "stereo: edges smoothed (SMAA)" : "stereo: edges not smoothed by the mod");
-        message_.show(texts_.of(smoothOn ? Text::messageSmoothingOn : Text::messageSmoothingOff), now);
+        settings_.smoothing = nextSmoothing(settings_.smoothing, settings_.debug);
+        if (settings_.smoothing == Smoothing::edges) {
+            // Only with the debug setting, so in English as the log is.
+            log::write("stereo: the edges SMAA finds are shown, in the place of the smoothed picture");
+            message_.show("SMAA: edges found", now);
+        } else {
+            const bool smoothOn = settings_.smoothing == Smoothing::smaa;
+            log::write(smoothOn ? "stereo: edges smoothed (SMAA)" : "stereo: edges not smoothed by the mod");
+            message_.show(texts_.of(smoothOn ? Text::messageSmoothingOn : Text::messageSmoothingOff), now);
+        }
         save();
     }
     if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
@@ -1014,16 +1020,18 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     return kept;
 }
 
-// With the smoothing setting, once an eye's picture is kept: the picture again with its edges smoothed, in a texture
-// of the mod (src/stereo/edge_smoothing.cpp), which the headset then takes in the place of where keepImage() left the
-// eye, and which the game's window shows for the dominant eye. When that fails, the eye is shown as it was kept.
+// With the smoothing setting, once an eye's picture is kept: the picture again with its edges smoothed, or with the
+// edges SMAA found shown over it, in a texture of the mod (src/stereo/edge_smoothing.cpp), which the headset then
+// takes in the place of where keepImage() left the eye, and which the game's window shows for the dominant eye. When
+// that fails, the eye is shown as it was kept.
 void StereoView::smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index) {
     if (!smooths()) {
         return;
     }
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const bool inGameImage = index == last && (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
-    SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, inGameImage ? target_ : eyeTextures_.at(index), index);
+    SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, inGameImage ? target_ : eyeTextures_.at(index), index,
+                                                       settings_.smoothing == Smoothing::edges);
     smoothedImages_.at(index) = smoothed != nullptr ? textureResource(smoothed) : nullptr;
     if (index == last) {
         smoothedWindow_ = smoothed;

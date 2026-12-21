@@ -184,9 +184,10 @@ class StereoView {
     void countTime();
     void startFrameTable();
 
-    // Whether each eye's edges are smoothed now: the setting, which a key switches in play, and SMAA working.
+    // Whether each eye's edges are smoothed now, or SMAA's edges shown: the setting, which a key switches in play,
+    // and SMAA working.
     bool smooths() const {
-        return settings_.smoothing == Smoothing::smaa && smoothing_.works();
+        return settings_.smoothing != Smoothing::off && smoothing_.works();
     }
 
     double playerTilt(float gameYaw, double now);

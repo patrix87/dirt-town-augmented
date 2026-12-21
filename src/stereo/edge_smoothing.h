@@ -24,9 +24,11 @@ class EdgeSmoothing {
     // values: draws it with its edges smoothed, in these commands, into a texture of the mod made like it, which is
     // returned and stays as it is until the same eye's next call. `picture` is only read. nullptr: nothing was
     // drawn, and the picture is to be shown as it is.
+    // showEdges: the texture gets what SMAA found instead, to look at: the picture dimmed, and in colours over it
+    // the edges (red: to the pixel on the left, green: to the one above) and the pixels it would mix (blue with them).
     // The textures are made at the first call and when the picture's size or format changes; a frame allocates
     // nothing.
-    SDL_GPUTexture *smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye);
+    SDL_GPUTexture *smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye, bool showEdges);
 
   private:
     // One of the three passes: a triangle over all of `into`, with these textures.
@@ -59,7 +61,8 @@ class EdgeSmoothing {
     SDL_GPUGraphicsPipeline *edgesPipeline_ = nullptr;
     SDL_GPUGraphicsPipeline *weightsPipeline_ = nullptr;
     SDL_GPUGraphicsPipeline *blendPipeline_ = nullptr;
-    SDL_GPUTextureFormat blendFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;  // of the picture blendPipeline_ draws into
+    SDL_GPUGraphicsPipeline *edgesViewPipeline_ = nullptr;  // in the place of the blend, to look at the edges
+    SDL_GPUTextureFormat blendFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;  // of the picture the last two draw into
     // Of the pictures' size. The edges and the weights are used by one eye after the other.
     SDL_GPUTexture *edges_ = nullptr;
     SDL_GPUTexture *weights_ = nullptr;

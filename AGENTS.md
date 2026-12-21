@@ -74,7 +74,9 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 ## Testing limits: say what was not tested
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
-headset, and with it and the mod's smoothing of edges.
+headset, with it and the mod's smoothing of edges, and with it and the view of the edges the smoothing found. The runs
+with the fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png` and
+`fake_game_edges.png`, to look at.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
 The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of

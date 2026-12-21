@@ -333,9 +333,12 @@ bool drawMoreOptions(LauncherView &view) {
     changed = ImGui::RadioButton(texts.of(Text::rightEye).c_str(), &eye, 1) || changed;
     settings.rightEyeDominant = eye == 1;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
-    bool smoothed = settings.smoothing == Smoothing::smaa;
-    changed = ImGui::Checkbox(texts.of(Text::smoothEdges).c_str(), &smoothed) || changed;
-    settings.smoothing = smoothed ? Smoothing::smaa : Smoothing::off;
+    // The view of SMAA's edges, which only the settings file or the key in play chooses, stays until the box changes.
+    bool smoothed = settings.smoothing != Smoothing::off;
+    if (ImGui::Checkbox(texts.of(Text::smoothEdges).c_str(), &smoothed)) {
+        settings.smoothing = smoothed ? Smoothing::smaa : Smoothing::off;
+        changed = true;
+    }
     changed = ImGui::Checkbox(texts.of(Text::keepOpen).c_str(), &settings.launcherStaysOpen) || changed;
     changed = ImGui::Checkbox(texts.of(Text::detailedLog).c_str(), &settings.debug) || changed;
     changed = drawLanguage(view) || changed;
