@@ -341,7 +341,8 @@ each part is built:
 | `src/xr/headset_mask.cpp` | the part of each eye's picture the lenses never show, from OpenXR's visibility mask |
 | `src/xr/swapchain.h`, `src/xr/swapchain.cpp` | the images of one picture, an eye's or a panel's, that the OpenXR runtime shows |
 | `src/xr/graphics_timer.h`, `src/xr/graphics_timer.cpp` | how long the graphics card works on a frame |
-| `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue |
+| `src/xr/queue_commands.h`, `src/xr/queue_commands.cpp` | commands of the mod's own on the game's Direct3D 12 queue, after the work already on it: a list, three allocators and a fence |
+| `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue, in such commands |
 | `src/ui/interface_mirror.h`, `src/ui/interface_mirror.cpp` | the game's interface as a picture of its own, and the panels for it and the cursor |
 | `src/ui/interface_hooks.h`, `src/ui/interface_hooks.cpp` | the SDL functions the game draws its interface with, repeated for that picture |
 | `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room (unit tested) |

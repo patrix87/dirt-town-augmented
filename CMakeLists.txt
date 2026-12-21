@@ -300,6 +300,8 @@ if(WIN32)
         "${SRC}/xr/headset_mask.cpp"
         "${SRC}/xr/graphics_timer.h"
         "${SRC}/xr/graphics_timer.cpp"
+        "${SRC}/xr/queue_commands.h"
+        "${SRC}/xr/queue_commands.cpp"
         "${SRC}/xr/image_copier.h"
         "${SRC}/xr/image_copier.cpp"
         "${SRC}/xr/swapchain.h"
