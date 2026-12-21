@@ -871,12 +871,13 @@ GameCamera StereoView::cabCamera(const GameCamera &game, const GameCamera &seat,
     return look_.turned(level);
 }
 
-// On foot: whether the player tilts the game's camera in this frame, with the mouse, the stick or the arrow keys, as
-// the game also tilts it by itself, with the ground behind the walker. In a cab the look around reads the same input.
-bool StereoView::playerTilts(float gamePitch, double now) {
-    const double tilted = footPitch_ ? static_cast<double>(gamePitch - *footPitch_) : 0.0;
-    footPitch_ = gamePitch;
-    return input_.update(gamePitch, tilted, now).tilts;
+// On foot, each frame, also when it is not used, so no counts wait for the next walk: the player's own tilt with the
+// mouse and the stick, radians up.
+double StereoView::playerTilt(float gameYaw, double now) {
+    const LookInput::Foot foot = input_.takeFoot();
+    const double seconds = footAt_ ? now - *footAt_ : 0.0;
+    footAt_ = now;
+    return footLook_.tilt(foot.mouseRight, foot.mouseDown, foot.stickDown, gameYaw, seconds);
 }
 
 // The camera on foot, and for a machine seen from outside. Also gets the player into the cab view, when the view is to
@@ -886,9 +887,9 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     const bool walked = walkView_.walker().has_value();
     // Not from a menu: the main menu has figures too. A menu during the walk changes nothing.
     const bool looks = settings_.firstPerson && !inMachine && !seated_ && (walked || inPlay());
+    const double tilt = playerTilt(call.camera->yaw, now);
     const GameCamera eyes =
-        walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt,
-                         looks && playerTilts(call.camera->pitch, now));
+        walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt, tilt);
     const bool walks = walkView_.walker().has_value();
     if (settings_.firstPerson && !inMachine && !seated_ && !walks) {
         reportNoWalker(now);

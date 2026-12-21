@@ -105,6 +105,12 @@ aim to the dominant eye; on foot the view tilted down with the back to a hill, a
 the mouse and stick's tilt now counts only while the player tilts. Asked for in this sprint, and built as a setting
 that is off: walking where the player looks. Wished for: DLSS and DLAA, with SMAA as the first step (Quality, item 1).
 
+Second look (product owner, 2026-12-21), done: the messages 1 m ahead, in front of the interface, which they went
+through at 1.5 m; on foot the view's tilt is now the mouse's and the stick's own, at the game's speed, as the game's
+camera's tilt also stopped at its limits ("I can't always look up"). Asked: the jackhammer's round spot in the world for
+every tool, smaller, instead of the dot; SMAA seems to switch FXAA off and smooth nothing ("everything is sharper, the
+shimmering is still there"): both being looked into.
+
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 
 1. **The launcher:** after one run of the game at 144 Hz, the faint 90 Hz hint under the ready line; the new options

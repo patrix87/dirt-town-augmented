@@ -26,6 +26,7 @@
 #include "stereo/edge_smoothing.h"
 #include "stereo/eye_camera.h"
 #include "stereo/eye_mover.h"
+#include "stereo/foot_look.h"
 #include "stereo/game_camera.h"
 #include "stereo/hidden_area.h"
 #include "stereo/look_around.h"
@@ -189,7 +190,7 @@ class StereoView {
         return settings_.smoothing == Smoothing::smaa && smoothing_.works();
     }
 
-    bool playerTilts(float gamePitch, double now);
+    double playerTilt(float gameYaw, double now);
     xr::PanelImage aimMarkPanel();
     void noteRefreshRate();
     void findDrawList();
@@ -229,8 +230,9 @@ class StereoView {
     WalkView walkView_;
     CabEntry cabEntry_;
     KeyPress viewKey_;
-    double askAgainAt_ = 0.0;           // the renderer for the walker, seconds
-    std::optional<float> footPitch_;    // the game's camera's tilt in the last frame on foot, radians
+    double askAgainAt_ = 0.0;       // the renderer for the walker, seconds
+    std::optional<double> footAt_;  // the last frame's time, for the stick's tilt; seconds
+    FootLook footLook_;
     std::optional<double> cabShownAt_;  // when the game began to show its cab view, by its memory; seconds
     FigureSearch walkerSearch_;         // the last time the renderer was asked for the walker, in vain
     double noWalkerLogAt_ = 0.0;        // seconds

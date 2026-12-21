@@ -90,6 +90,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/seat_view.cpp"
     "${SRC}/stereo/look_input.h"
     "${SRC}/stereo/look_input.cpp"
+    "${SRC}/stereo/foot_look.h"
+    "${SRC}/stereo/foot_look.cpp"
     "${SRC}/stereo/mirror_crop.h"
     "${SRC}/stereo/mirror_crop.cpp"
     "${SRC}/stereo/look_around.h"
