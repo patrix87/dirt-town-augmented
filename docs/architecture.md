@@ -273,6 +273,7 @@ each part is built:
 | `tools/write_watch.py` | catches the game's code that writes a place in its memory, as a debugger (`docs/game-memory.md`) |
 | `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up |
 | `tools/pointer_path.py` | a spoken session that finds the pointers from the player's machine or the world to the seat and the walker |
+| `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
 | `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
