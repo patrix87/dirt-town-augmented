@@ -1,7 +1,11 @@
 // sdl_hooks.cpp - following the game through its SDL calls: the headset starts with the game's graphics device, gets a
 // frame with each of the game's frames, and stops before the device goes.
 #include "mod/sdl_hooks.h"
+#include <cstdint>
 #include <memory>
+#include <span>
+#include <string_view>
+#include <vector>
 #include <windows.h>
 #include <MinHook.h>
 #include "common/settings.h"
@@ -12,6 +16,7 @@
 #include "mod/log.h"
 #include "mod/module_paths.h"
 #include "stereo/image_redirect.h"
+#include "stereo/outline_ring.h"
 #include "stereo/stereo_view.h"
 #include "ui/interface_hooks.h"
 #include "ui/interface_mirror.h"
@@ -251,6 +256,35 @@ SDL_GPUSampler *SDLCALL createSampler(SDL_GPUDevice *device, const SDL_GPUSample
     return state().sdl.SDL_CreateGPUSampler(device, &sharp);
 }
 
+// Any thread, once for each shader the game makes: with a headset, its outline shader gets the steps of its ring on
+// whole pixels, so distant grade sticks get an outline around them and not lines beside them
+// (src/stereo/outline_ring.h). The game's own when it is not the known file. Nothing in a frame, and the same work on
+// the graphics card.
+SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCreateInfo *info) {
+    const bool isOutline = info != nullptr && state().device != nullptr && info->code != nullptr &&
+                           info->format == SDL_GPU_SHADERFORMAT_DXIL && info->stage == SDL_GPU_SHADERSTAGE_FRAGMENT &&
+                           info->entrypoint != nullptr &&
+                           std::string_view(info->entrypoint) == stereo::kOutlineShaderEntry;
+    if (!isOutline) {
+        return state().sdl.SDL_CreateGPUShader(device, info);
+    }
+    const std::vector<std::uint8_t> changed = stereo::outlineRingOnPixels(std::span(info->code, info->code_size));
+    if (changed.empty()) {
+        log::info("outlines: the game's outline shader is not the one the mod knows; it is used as it is");
+        return state().sdl.SDL_CreateGPUShader(device, info);
+    }
+    SDL_GPUShaderCreateInfo ring = *info;
+    ring.code = changed.data();
+    SDL_GPUShader *const shader = state().sdl.SDL_CreateGPUShader(device, &ring);  // SDL keeps a copy of the code
+    if (shader == nullptr) {
+        log::info("outlines: SDL refused the outline shader with its ring on whole pixels ({}); the game's is used",
+                  state().sdl.SDL_GetError());
+        return state().sdl.SDL_CreateGPUShader(device, info);
+    }
+    log::info("outlines: the game's outline shader looks for edges on whole pixels");
+    return shader;
+}
+
 // Any thread: the game may prepare its pipelines while it loads.
 SDL_GPUGraphicsPipeline *SDLCALL createPipeline(SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo *info) {
     if (info != nullptr) {
@@ -359,6 +393,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_ReleaseGPUTexture = &releaseTexture;
     game.SDL_CreateGPUGraphicsPipeline = &createPipeline;
     game.SDL_CreateGPUSampler = &createSampler;
+    game.SDL_CreateGPUShader = &createShader;
     game.SDL_DrawGPUPrimitives = &draw;
     game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
     game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;

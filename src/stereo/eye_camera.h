@@ -29,7 +29,8 @@ AimRay sightRay(const EyeCamera &dominant, const EyeCamera &other);
 // How much smaller things are in the eye's picture than in the game's own, for the same height in pixels.
 double pictureScale(const GameCamera &game, const EyeView &eye);
 
-// The width of outlines in the eye's picture, from the game's for a picture of the same height, both in pixels.
+// The width of outlines in the eye's picture, from the game's for a picture of the same height, both in pixels: whole
+// pixels, at least one. share: the player's, 1 for all of it.
 double outlineWidth(double gameWidth, double pictureScale, double share);
 
 // The eye's exact view, with the head's roll and the uneven edges, and the depths the game works with.

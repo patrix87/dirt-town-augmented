@@ -50,9 +50,11 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - The corners of the picture that the lenses of your headset never show are left out, where your VR software tells
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
   you can switch it off in the launcher, under More.
-- **Outline width** (launcher, More): the game's black outlines in the headset, 80 % of their width on a monitor; lower
-  it if grade sticks break up, raise it if outlines flicker. **Sharp textures at a slant** (on) keeps the ground ahead
-  sharp.
+- **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
+  **Outline width** (launcher, More): the game's black outlines in the headset, as a share of their width on a monitor,
+  in whole pixels: at 80 %, one pixel at most headsets' resolutions, the width that keeps thin sticks outlined; raise it
+  if outlines flicker, but distant sticks then get lines beside them again. **Sharp textures at a slant** (on) keeps the
+  ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA** or **DLAA** beside **Smooth edges** in
   the launcher, under More. Both take the place of the game's own FXAA, which blurs more, and show on the monitor too.

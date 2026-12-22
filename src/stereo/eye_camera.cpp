@@ -104,13 +104,15 @@ double pictureScale(const GameCamera &game, const EyeView &eye) {
 }
 
 double outlineWidth(double gameWidth, double pictureScale, double share) {
-    // The game looks for a marker picket on a ring around each pixel, at 8 places, and draws the outline where it finds
-    // it. Things thinner than 0.7 times the ring's radius get four lines beside them instead of an outline. At the
-    // game's own width those were all pickets under 5 pixels on a Valve Index (measured in a screenshot, 2026-12-16);
-    // at a third of it, only those under 2 pixels are left. But lines a pixel wide flicker while the head moves, most
-    // on vehicles (product owner's test, 2026-12-21): share is the player's choice, a third to all of the width.
-    constexpr double kLeast = 1.0;  // pixels; below half a pixel there would be no outlines
-    return std::max(gameWidth * pictureScale * share, kLeast);
+    // The game looks for a marked thing (a grade stick, a picket) on a ring around each pixel, at 8 places, and draws
+    // the outline where it finds it: 4 straight across at twice the width, 4 at the diagonals, at the width with the
+    // mod's ring (outline_ring.h). On whole pixels every place lands on a pixel; between pixels, where the texture it
+    // reads is filtered, a thin stick is missed, and gets lines beside it instead of an outline. At 1 pixel the pixels
+    // next to any stick find it; at 2 or more, sticks thinner than that are missed by the pixels next to them again.
+    // The game's own width is 1.3 pixels for every 1000 of the picture's height (2.91 for 2240), for its narrow view:
+    // smaller by as much as things are smaller in the eye's wider one (0.35 on a Valve Index), then the player's share.
+    constexpr double kLeast = 1.0;  // pixels; below that there would be no outlines
+    return std::max(std::round(gameWidth * pictureScale * share), kLeast);
 }
 
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth) {

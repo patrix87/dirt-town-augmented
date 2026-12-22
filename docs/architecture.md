@@ -41,13 +41,20 @@ each part is built:
      trees in the view block, to single objects multiplied with their place). Light matrices have no perspective,
      so the mod replaces none of them: in a session's log the only places changed in a view block were 0, 16, 48
      and the outline's width at 100.
-     The width of the game's outlines, in pixels, is in the same constants. It is made smaller by as much as things are
-     smaller in the eye's wide view, and then to a share the player chooses in the launcher (`outline_width`, a third to
-     all of it, 80 % by default: the outside tester's best, in DirtTownVR whose percent is ours; from 90 % grade sticks
-     break up): the game's outline shader draws four lines beside things that are thin for that width, such as distant
-     pickets, instead of an outline around them, but lines a pixel wide flicker while the head moves, most on vehicles
-     (product owner's test, 2026-12-21). Nothing in a frame: the mod writes that number in the constants it replaces
-     anyway.
+     The width of the game's outlines, in pixels, is in the same constants: 1.3 pixels for every 1000 of the picture's
+     height (2.91 for 2240), for the game's narrow view. It is made smaller by as much as things are smaller in the
+     eye's wide view (0.35 on a Valve Index), then to a share the player chooses in the launcher (`outline_width`, a
+     third to all of it, 80 % by default: the outside tester's best, in DirtTownVR whose percent is ours), and rounded
+     to whole pixels, at least one: 1 at most headsets' resolutions. Nothing in a frame: the mod writes that number in
+     the constants it replaces anyway. The game's outline shader, `outline_fs`, draws an outline at a pixel that finds a
+     marked thing on a ring of 8 places around it, 4 straight across at twice the width and 4 at the diagonals, 0.707 of
+     that across and up: between pixels, where the texture it reads is filtered, so the pixel next to a stick a pixel or
+     two wide misses it and the one two pixels away does not, and distant sticks get lines beside them, in the flat game
+     too. With a headset the mod hands the game that shader with the diagonals at half of it
+     (`src/stereo/outline_ring.cpp`, as the game makes it, in `src/mod/sdl_hooks.cpp`): at 1 pixel every place is then
+     on a pixel, and the pixels next to any stick find it. 70 bytes of the file change in place, and its checksum, which
+     Direct3D checks; only when the file is the known one, byte for byte, else the game's is used. The same work on the
+     graphics card, nothing in a frame. `tools/outline_ring.py` makes the change from the game's file.
   3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
      last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
      (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye
@@ -428,6 +435,7 @@ each part is built:
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
+| `src/stereo/outline_ring.h`, `src/stereo/outline_ring.cpp` | the game's outline shader with the diagonal steps of its ring on whole pixels, so distant grade sticks keep their outline |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
 | `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye, from its shader constants, for the log (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |
@@ -512,6 +520,7 @@ each part is built:
 | `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up |
 | `tools/pointer_path.py` | a spoken session that finds the pointers from the player's machine or the world to the seat and the walker |
 | `tools/aim_session.py` | a spoken session that checks aiming on foot along the player's sight, from the mod's log (`tools/test_aim_session.py`) |
+| `tools/outline_ring.py` | makes the change of `src/stereo/outline_ring.cpp` from the game's outline shader, with its checksum |
 | `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
 | `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |

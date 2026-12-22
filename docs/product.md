@@ -102,7 +102,8 @@ head (with `aim_from_eye`; from the game's code only, not tested in a headset ye
 picture's own size, as a third choice of the smoothing, on NVIDIA RTX graphics cards (`smoothing = dlaa`, off by
 default; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [x] the controls
 the game forgets (below), [x] headset test (most of the list, product owner, 2026-12-21: all fine; the pedals
-are the outside tester's), and asked next: DLSS, the outlines of distant grade sticks, profiling (below).
+are the outside tester's), and asked next: DLSS, the outlines of distant grade sticks, profiling (below), [x] the
+outlines of distant grade sticks (below; not tested in a headset yet).
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
@@ -272,6 +273,16 @@ Result (product owner, 2026-12-21): he went through most of the list and everyth
 missed frames in SteamVR, at a cost that is high, as expected. Still seen: the outline beside instead of around grade
 sticks at very long distances, as in the flat game without mods. Asked for next: DLSS; that outline fixed entirely; the
 cost of every part of the mod, worked out from its compute and where it runs, and measured in a repeatable way.
+
+Distant grade sticks (product owner, 2026-12-21: lines beside them instead of an outline, as in the flat game; "fix it
+entirely"). The log of his game: the outline pass works on the eye's picture, 2016 x 2240, the game's width is 2.91
+pixels, the mod's 1 (0.82 at 80 %, raised to its least). The game's outline shader looks on a ring: 4 places at twice
+the width, and 4 diagonals at 0.707 of that, between pixels, so a stick one or two pixels wide is missed by the pixel
+next to it. Chosen by the product owner over thinner outlines: the mod gives the game its own shader with the diagonals
+at half (the same work on the graphics card), and the width in whole pixels. Checked: Direct3D builds a pipeline with
+the changed shader, and refuses one with a bit changed. Not tested in a headset yet: distant grade sticks and pickets
+with an outline around them, near ones and vehicles as before; the log says `outlines: the game's outline shader looks
+for edges on whole pixels`. At 2848 x 3168 the width at 80 % is still one pixel (1.16).
 
 ## Product Backlog
 
@@ -459,7 +470,8 @@ Fixed: the white boundary lines on the beach, which showed with our mod and not 
 tester (product owner, 2026-12-20).
 
 Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the README
-says so. So do distant grade sticks and some vehicle outlines (product owner and outside tester, 2026-12-20).
+says so. So do some vehicle outlines (product owner and outside tester, 2026-12-20). Distant grade sticks too, which
+the mod now fixes in the headset (sprint 14, below).
 
 Known, ours, not to be fixed (product owner, 2026-12-20): with the sun to a side, the shadows right around the player
 turn lighter or go. The game fits its sun map, 120 m wide, ahead of the camera along the view, and the wide field of

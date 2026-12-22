@@ -139,12 +139,13 @@ TEST(eye_leans_with_the_game) {
     CHECK_NEAR(tilted.camera.roll, leaning.roll + 0.1, kTolerance);
 }
 
-TEST(outlines_are_thinner_but_never_lost) {
-    constexpr double kGameWidth = 10.4;  // pixels, about the game's for a picture 2740 pixels high
-    constexpr double kScale = 0.37;      // a Valve Index
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 1.0 / 3.0), kGameWidth * kScale / 3.0, kTolerance);
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 1.0), kGameWidth * kScale, kTolerance);
-    CHECK_NEAR(dtvr::stereo::outlineWidth(1.0, kScale, 1.0 / 3.0), 1.0, kTolerance);
+TEST(outlines_are_thinner_but_never_lost_and_on_whole_pixels) {
+    constexpr double kGameWidth = 2.91;  // pixels, the game's for a picture 2240 pixels high (the product owner's log)
+    constexpr double kScale = 0.35;      // a Valve Index
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.8), 1.0, kTolerance);        // 0.81, not less than one
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 1.0), 1.0, kTolerance);        // 1.02
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth * 2.0, kScale, 1.0), 2.0, kTolerance);  // 2.04
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, 1.0, 1.0), 3.0, kTolerance);           // the game's view: 2.91
 }
 
 TEST(the_picture_is_smaller_in_a_wider_view) {
