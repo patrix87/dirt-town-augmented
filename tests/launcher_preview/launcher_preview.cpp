@@ -139,6 +139,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     graphics.settings.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
     graphics.settings.outlineColour = 0;
     graphics.settings.outlineSticks = false;
+    graphics.settings.outlineVehicles = false;
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
         !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png")) {
         return false;

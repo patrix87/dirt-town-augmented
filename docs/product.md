@@ -103,6 +103,7 @@ open", the detailed log and the two buttons are outside of them; the window is s
 draws it (each tab in English, French and German) fails when a tab would scroll, [x] the outlines by type (below;
 checked on the graphics card against the game's shader; the widths tested by the product owner, the rest taken out
 after that test), [x] no black outline around grade sticks (below; checked the same way, not tested in a headset yet),
+[x] no black outline on machines, or on the ground and nature (below; checked the same way, not tested in the game),
 [x] the mirrors (below; unit tested, not tested in a headset yet), [ ] headset test.
 
 **The mirrors** (2026-12-22). The game draws each mirror's picture in a pass of its own before the scene, from the eye's
@@ -162,13 +163,35 @@ Tested by the product owner (2026-12-22): the widths, as above. Still to test: *
 sticks**: sticks and pickets near and far have no dark line, every other edge (machines, buildings, the ground) has its
 line as before, and the log says `outlines: ... the black ink 80 %, not around grade sticks; ...`.
 
-**Asked, not decided** (2026-12-22): "no edge on vehicles" and "no edge on terrain or nature". The outline pass cannot
-tell them apart: in the image it reads, every ordinary thing has a normal of length 1, a machine part, a building and a
-tree alike (`part_fs`, `mesh_fs` and `tree_fs` write it so, `dxc -dumpbin`); only marked things differ. The mod sees
-each draw, so it could mark the draws of machines (or of the terrain and the trees) with a kind of its own for its
-outline shader to leave alone: a few uniform values changed for those draws, nothing more a frame on the graphics card.
-Which values say it, and which draws are machines, are to be found in the game, and whether any other shader of the game
-reads the normals; an investigation of its own before it is built.
+**No black outline on machines, or on the ground and nature** (asked after the test, 2026-12-22, "yes go" to the
+investigation): two boxes, `outline_vehicles = off` and `outline_nature = off`. The outline pass cannot tell them
+apart: in the image it reads, every ordinary thing has a normal of length 1, a machine part, a building and a tree
+alike (`part_fs`, `mesh_fs` and `tree_fs` write it so, `dxc -dumpbin`), and the marks of machine parts are in the
+game's part rows, not in a draw's constants. What was found instead: only `outline_fs` reads that image, of the game's
+135 shaders; the game names each pixel shader as it makes it; and SDL sets the blend constant to 1 as each pass
+begins. So the mod notes the pixel shaders of machines (`part_fs`, `part_fade_fs` and the meshes with a machine's
+paint and glass) and of the ground and nature (the terrain, the soil's clods and grains, the trees and logs, the rocks,
+the grass and the water) as the game makes them, and makes their pipelines scale the normals they write by the blend
+constant, which it sets to 1/64 in the eyes' scene passes. Its outline shader takes such a short normal as a quieted
+thing's, makes it whole again, so the marks stay (the white edge of the truck about to be used), and draws no ink on it
+nor against it. Off, nothing changes; on, one call a scene pass and a blend where those things are drawn.
+
+Checked with `tools/outline_check.py`: with the left half of each picture quieted, no ink there but the lines around
+marked things, every white and coloured pixel as before, nothing changed beyond the reach of the ink, and beside the
+half no pixel with more ink than before; the bit alone changes nothing; 11 copies with one change in the choices all
+fail. Unit tested: the shaders by name, and the settings. Not tested in the game: which draws really are machines and
+nature is a guess from the shaders' names. To test, in a headset, each box on its own:
+
+1. **The log** says `outlines: ... the white edge ...` as before, and no line `outlines: a pipeline of ... cannot be
+   quieted` or `SDL refused a quieted pipeline`.
+2. **No black outline on machines:** the trucks and loaders have no dark lines, outside or in the cab, also where they
+   stand against the ground or the sky; buildings, poles and figures keep theirs; the white edge of a truck about to
+   be used is still there. Are the wheels, the bucket or anything of a machine still outlined (it would be drawn with
+   another shader: `mesh_fs`, buildings and single objects, was left out)?
+3. **No black outline on the ground and nature:** no dark lines on hills, holes, piles, trees, rocks or water; the
+   machines' lines along their edges against the ground go too (no ink against a quieted thing), their lines inside
+   stay. Grade sticks keep theirs (their own box).
+4. **The frame rate** as before.
 
 ## Product Backlog
 

@@ -11,7 +11,8 @@ constexpr double kChoicesMark = 65536.0;    // more than any constant of the gam
 constexpr double kMostWidth = 15.0;         // pixels: a width has 4 bits
 constexpr double kColourWidthTimes = 16.0;  // the coloured highlights' width, after the white edge's
 constexpr double kChoiceBitsTimes = 256.0;  // the bits, after the two widths
-constexpr double kNoSticks = 1.0;           // no black ink around grade sticks
+constexpr unsigned kNoSticks = 1;           // no black ink around grade sticks
+constexpr unsigned kQuieted = 2;            // some things quieted: no ink on them nor against them
 
 }  // namespace
 
@@ -38,9 +39,11 @@ OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Setting
 }
 
 float outlineChoices(const OutlineWidths &widths, const Settings &settings) {
-    const double bits = settings.outlineSticks ? 0.0 : kNoSticks;
+    const unsigned bits = (settings.outlineSticks ? 0U : kNoSticks) |
+                          (settings.outlineVehicles && settings.outlineNature ? 0U : kQuieted);
     return static_cast<float>(kChoicesMark + std::clamp(widths.white, 0.0, kMostWidth) +
-                              kColourWidthTimes * std::clamp(widths.colour, 0.0, kMostWidth) + kChoiceBitsTimes * bits);
+                              kColourWidthTimes * std::clamp(widths.colour, 0.0, kMostWidth) +
+                              kChoiceBitsTimes * static_cast<double>(bits));
 }
 
 }  // namespace dtvr::stereo

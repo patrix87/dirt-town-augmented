@@ -141,6 +141,12 @@ class StereoView {
         ownOutlineShader_.store(own, std::memory_order_relaxed);
     }
 
+    // The game made a pipeline that writes its normals scaled by the blend constant, for no black ink on what it draws
+    // (src/stereo/outline_tags.h). Any thread.
+    void outlinesQuieted() {
+        outlinesQuieted_.store(true, std::memory_order_relaxed);
+    }
+
     // The game begins to give the shaders another object's constants.
     void objectStarts() {
         figures_.objectStarts();
@@ -305,8 +311,9 @@ class StereoView {
     bool hasCab_ = false;     // and that machine has a cab view
     // The game draws its outlines with the mod's shader. Here, beside other flags, where it adds no padding.
     std::atomic<bool> ownOutlineShader_ = false;
-    bool otherPicture_ = false;        // what the game draws now is a camera's of its own, such as a mirror's
-    bool otherPictureLogged_ = false;  // the log says where the game draws such a picture
+    std::atomic<bool> outlinesQuieted_ = false;  // some pipelines write their normals scaled by the blend constant
+    bool otherPicture_ = false;                  // what the game draws now is a camera's of its own, such as a mirror's
+    bool otherPictureLogged_ = false;            // the log says where the game draws such a picture
 
     struct DriverEyes {
         std::string kind;

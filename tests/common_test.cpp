@@ -195,6 +195,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.outlineWhite = 0;
     changed.outlineColour = dtvr::kMostOutline;
     changed.outlineSticks = false;
+    changed.outlineNature = false;
     changed.anisotropic = false;
     changed.aimFromEye = true;
     changed.walkWhereYouLook = true;
@@ -206,11 +207,12 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.lensMask && read.aimFromEye);
     CHECK(!read.anisotropic);
     CHECK(read.outlineInk == kOutline && read.outlineWhite == 0 && read.outlineColour == dtvr::kMostOutline);
-    CHECK(!read.outlineSticks);
+    CHECK(!read.outlineSticks && read.outlineVehicles && !read.outlineNature);
     // Every type as the game draws it, at the width that keeps thin sticks whole, and the ink around grade sticks.
     const dtvr::Settings byDefault = dtvr::parseSettings("");
     CHECK(byDefault.outlineInk == dtvr::kDefaultOutline && byDefault.outlineWhite == dtvr::kDefaultOutline);
     CHECK(byDefault.outlineColour == dtvr::kDefaultOutline && byDefault.outlineSticks);
+    CHECK(byDefault.outlineVehicles && byDefault.outlineNature);
     CHECK(dtvr::parseSettings("outline_width = 0").outlineInk == 0);  // none
     CHECK(dtvr::parseSettings("outline_white_width = -5").outlineWhite == 0);
     CHECK(dtvr::parseSettings("outline_colour_width = 250").outlineColour == dtvr::kMostOutline);

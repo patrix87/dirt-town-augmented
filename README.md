@@ -63,6 +63,9 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   that type**: without the black ink the game has no dark lines at all, and the white edge and the highlights stay.
   **No black outline around grade sticks** leaves the sticks (and pickets, and the round spot your tool aims at) without
   their dark line, and keeps it everywhere else; the dark ring the game draws on the ground around that spot stays.
+  **No black outline on machines** and **No black outline on the ground and nature** (trees, rocks, grass, water)
+  leave the dark lines off those, and off the edges against them; the white edge of what you are about to use and the
+  coloured highlights stay.
 
   All three are as the game draws them until you change them, at 80 %. Different widths cost the graphics card a little
   more; everything else costs what the game's own outlines do, or less. **Sharp textures at a slant** (on) keeps the

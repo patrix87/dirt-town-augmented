@@ -10,6 +10,7 @@
 #include "stereo/game_camera.h"
 #include "stereo/hidden_mesh.h"
 #include "stereo/mirror_crop.h"
+#include "stereo/outline_tags.h"
 #include "stereo/outline_choices.h"
 #include "stereo/outline_shaders.h"
 #include "stereo/steady_camera.h"
@@ -174,6 +175,14 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_one_number) {
     CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f + kNoSticks);
     constexpr dtvr::stereo::OutlineWidths kWide{.ink = 1.0, .white = 2.0 * kMostWidth, .colour = 0.0};
     CHECK(dtvr::stereo::outlineChoices(kWide, settings) == kMark + kMostWidth + kNoSticks);
+    // Things quieted, machines or the ground and nature: one bit for both.
+    constexpr float kQuieted = 512.0f;
+    settings.outlineSticks = true;
+    settings.outlineNature = false;
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f + kQuieted);
+    settings.outlineVehicles = false;
+    settings.outlineNature = true;
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f + kQuieted);
     // No shader of the game reads the float the choices are in, and the game's view block has it.
     CHECK(dtvr::stereo::kOutlineChoicesAt < dtvr::stereo::kViewBlockFloats);
 }
@@ -308,6 +317,28 @@ TEST(object_matrices_move_to_the_other_view) {
         CHECK_NEAR(block[i], wanted.at(i), kLoose);
         CHECK(block[i + wanted.size()] == object.at(i));
     }
+}
+
+TEST(the_games_draws_are_told_by_their_pixel_shader) {
+    using dtvr::stereo::OutlineTag;
+    CHECK(dtvr::stereo::outlineTagOf("part_fs") == OutlineTag::machine);
+    CHECK(dtvr::stereo::outlineTagOf("mesh_glass_paint_over_fs") == OutlineTag::machine);
+    CHECK(dtvr::stereo::outlineTagOf("terrain_fs") == OutlineTag::nature);
+    CHECK(dtvr::stereo::outlineTagOf("tree_fade_fs") == OutlineTag::nature);
+    CHECK(dtvr::stereo::outlineTagOf("water_patch_culvert_fs") == OutlineTag::nature);
+    CHECK(dtvr::stereo::outlineTagOf("mesh_fs") == OutlineTag::none);  // buildings, poles, wheels: not known yet
+    CHECK(dtvr::stereo::outlineTagOf("outline_fs") == OutlineTag::none);
+    CHECK(dtvr::stereo::outlineTagOf("part_vs") == OutlineTag::none);
+    CHECK(dtvr::stereo::outlineTagOf("") == OutlineTag::none);
+
+    dtvr::Settings settings;  // the ink on everything
+    CHECK(!dtvr::stereo::quiets(OutlineTag::machine, settings) && !dtvr::stereo::quiets(OutlineTag::nature, settings));
+    settings.outlineVehicles = false;
+    CHECK(dtvr::stereo::quiets(OutlineTag::machine, settings) && !dtvr::stereo::quiets(OutlineTag::nature, settings));
+    settings.outlineNature = false;
+    CHECK(dtvr::stereo::quiets(OutlineTag::nature, settings) && !dtvr::stereo::quiets(OutlineTag::none, settings));
+    constexpr float kWholeAgain = 64.0f;  // kQuietScale of outline.hlsl
+    CHECK(dtvr::stereo::kQuietScale * kWholeAgain == 1.0f);
 }
 
 TEST(objects_in_a_mirrors_picture_stay_in_its_view) {

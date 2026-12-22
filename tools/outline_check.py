@@ -21,8 +21,10 @@ into float pictures, with the game's own vertex shader:
 - **The choices:** for the black ink, the white edge and the coloured highlights each: it is on the pixels beside a
   stick and not on the stick, with a width of 0 nowhere, and then every pixel of the other types is as it was; with a
   width each, each type is where that width puts it; without the ink around grade sticks nothing is drawn beside them
-  nor on them, every pixel that changes is next to one, and sticks of the other kinds are as they were. Copies of
-  outline.hlsl with one change each in those parts must fail these checks.
+  nor on them, every pixel that changes is next to one, and sticks of the other kinds are as they were; on things
+  quieted (their normals 64 times as short) no ink but the lines around marked things, their marks as before, and
+  nothing changed beyond the reach of the ink. Copies of outline.hlsl with one change each in those parts must fail
+  these checks.
 - **What the mod ships:** the bytes in outline_shaders.cpp are what dxc makes of outline.hlsl today.
 
 It never starts the game.
@@ -88,8 +90,8 @@ FAULTS = (
     ("the ink's mix", "(ink.rgb + lit) * 0.35", "(ink.rgb + lit) * 0.36"),
     (
         "no ink on kind 4",
-        "if (!choices.inkDrawn || kind > 3.5) {",
-        "if (!choices.inkDrawn || kind > 4.5) {",
+        "if (!choices.inkDrawn || kind > 3.5 || quiet) {",
+        "if (!choices.inkDrawn || kind > 4.5 || quiet) {",
     ),
     ("no ink on short normals", "normalLength < 0.7)", "normalLength < 0.6)"),
     (
@@ -148,8 +150,33 @@ CHOICE_FAULTS = (
     ),
     (
         "no ink edges against grade sticks",
-        "return hasNoNormal(place) || (!sticks && lengthOf(place.xyz) > 2.75);",
-        "return hasNoNormal(place);",
+        "|| quiet || (!sticks && lengthOf(place.xyz) > 2.75);",
+        "|| quiet;",
+    ),
+    (
+        "a quieted normal made whole",
+        "place.xyz = place.xyz * kQuietScale;",
+        "place.xyz = place.xyz * 32.0;",
+    ),
+    (
+        "no ink on a quieted thing",
+        "if (!choices.inkDrawn || kind > 3.5 || quiet) {",
+        "if (!choices.inkDrawn || kind > 3.5) {",
+    ),
+    (
+        "no ink against a quieted thing",
+        "return hasNoNormal(place) || quiet ||",
+        "return hasNoNormal(place) ||",
+    ),
+    (
+        "quieted marks found on the ring",
+        "const float4 place = ndAt(kRing[i] * ring + uv, quieted, quiet);",
+        "const float4 place = ndAt(kRing[i] * ring + uv, false, quiet);",
+    ),
+    (
+        "the bit of quieted things",
+        "choices.quieted = (flags & kQuieted) != 0;",
+        "choices.quieted = (flags & 4) != 0;",
     ),
     (
         "the bit of the grade sticks",
@@ -749,6 +776,8 @@ def view_blocks(generator: random.Random) -> list[tuple[str, array.array]]:
 CHOICES_AT = ROW_TOOL * 4 + 3  # a float no shader of the game reads
 CHOICES_MARK = 65536.0
 NO_STICKS = 1  # no black ink around grade sticks
+QUIETED = 2  # some things quieted: their normals QUIET_SCALE times as short
+QUIET_SCALE = 64.0
 
 Widths = tuple[int, int, int]  # of the ink, the white edge and the coloured highlights, in pixels
 
@@ -997,6 +1026,47 @@ class Choices:
         )
         return good and all(count > 0 for count in pixels.values())
 
+    def quieted(self, scenes: list[Scene]) -> bool:
+        """Things quieted, the left half of each picture: no ink is drawn on them but the lines around marked things,
+        their marks are as before (every white and coloured pixel), the right half beyond the reach of the ink is as
+        before, and next to the left half a pixel has as much ink as before or less (edges against a quieted thing
+        are not counted); some ink goes on both sides. The bit alone, with nothing quieted, changes nothing."""
+        good = True
+        counts = {"gone on them": 0, "gone beside them": 0, "marks kept": 0}
+        half = WIDTH // 2
+        for scene in scenes:
+            show(self.gpu, scene)
+            before = self.draw((1, 1, 1))
+            good = good and self.draw((1, 1, 1), QUIETED) == before
+            quiet = Scene(f"{scene.name}, quieted", scene.lit, array.array("f", scene.marks))
+            for y in range(HEIGHT):
+                for x in range(half):
+                    at = (y * WIDTH + x) * 4
+                    for part in range(3):
+                        quiet.marks[at + part] = scene.marks[at + part] / QUIET_SCALE
+            show(self.gpu, quiet)
+            after = self.draw((1, 1, 1), QUIETED)
+            for x, y in everywhere():
+                was = colour_at(before, x, y)
+                now = colour_at(after, x, y)
+                lit = colour_at(scene.lit, x, y)
+                if was in (WHITE, self.tool, self.gate):
+                    good = good and now == was
+                    counts["marks kept"] += 1
+                elif x < half:
+                    good = good and now in (was, lit)
+                    counts["gone on them"] += now != was
+                elif x >= half + 4:  # noqa: PLR2004: the farthest the ink looks, 4 widths
+                    good = good and now == was
+                else:
+                    good = good and all(
+                        min(a, b) - TOLERANCE <= c <= max(a, b) + TOLERANCE
+                        for a, b, c in zip(lit, was, now, strict=True)
+                    )
+                    counts["gone beside them"] += now != was
+        self.say("  things quieted: " + ", ".join(f"{count} pixels {name}" for name, count in counts.items()))
+        return good and all(count > 0 for count in counts.values())
+
     def no_sticks(self, scenes: list[Scene]) -> bool:
         """Without the black ink around grade sticks nothing is drawn on them or beside them, in front of a wall; in
         the other pictures every pixel that changes is next to a grade stick (within the farthest the ink looks, 4
@@ -1045,6 +1115,7 @@ class Choices:
                 good = self.where(outline, kind) and good
         good = self.kept(scenes) and good
         good = self.rings(scenes) and good
+        good = self.quieted(scenes) and good
         return self.no_sticks(scenes) and good
 
 
@@ -1081,6 +1152,7 @@ def check_shipped(fresh: bytes) -> bool:
 TIMED: tuple[tuple[str, Widths, int], ...] = (
     ("one width (the default)", (1, 1, 1), 0),
     ("no black ink around grade sticks", (1, 1, 1), NO_STICKS),
+    ("things quieted (none in the picture)", (1, 1, 1), QUIETED),
     ("no ink", (0, 1, 1), 0),
     ("no outlines", (0, 0, 0), 0),
     ("two widths (the white edge 2 pixels)", (1, 2, 1), 0),

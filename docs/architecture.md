@@ -85,6 +85,18 @@ each part is built:
      *No ink around grade sticks:* the ink's ring, which only finds things of kind 4, is not walked, and the ink of
      every other edge leaves out the pixels of kind 4 beside it, as it does a thing without a normal: so nothing is
      drawn beside a stick, and every other edge is as before.
+     *No ink on machines, or on the ground and nature:* the outline pass cannot tell them apart, as every ordinary
+     thing has a normal of length 1 in the image it reads. The mod tells them by the pixel shader they are drawn with
+     (`src/stereo/outline_tags.cpp`: `part_fs` and the meshes with a machine's paint and glass; the terrain, the soil,
+     the trees, the rocks, the grass and the water), notes those shaders as the game makes them, and makes their
+     pipelines blend the normals they write by the blend constant, the depth as it is (`src/mod/sdl_hooks.cpp`). SDL
+     sets the constant to 1 as each pass begins; in the eyes' scene passes, and only when the game got the mod's
+     outline shader, the mod sets it to 1/64 (`passBegun` in `src/stereo/stereo_view.cpp`). Nothing else of the game
+     reads the normals: of its 135 shaders only `outline_fs` has the image (`dxc -dumpbin`). The mod's outline shader
+     takes a normal 0.005 to 0.06 long as such a thing's, makes it whole again, so its marks are as before (the white
+     edge of the truck about to be used), and draws no ink on it nor against it. Off, nothing is changed; on, the
+     pipelines are made once as the game loads, and in a frame one call a scene pass and a blend where those things are
+     drawn (not measured; the fake game has no such pipelines).
      *Checked* by `tools/outline_check.py`, where the game is installed (the game's file is not ours to ship, so not on
      CI): it compiles `outline.hlsl` with the game's diagonals and without the player's choices, and draws it and the
      game's own shader with Direct3D 12 into float pictures, over made-up images with every kind of mark, sticks one and
@@ -648,6 +660,7 @@ which
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
+| `src/stereo/outline_tags.h`, `src/stereo/outline_tags.cpp` | which of the game's draws are machines and which the ground and nature, by their pixel shader, for no black ink on either (unit tested) |
 | `src/stereo/outline_choices.h`, `src/stereo/outline_choices.cpp` | the width of each type of the game's outlines in the eye's picture, in whole pixels, and the player's other choices for them as the one number the mod's outline shader reads |
 | `src/stereo/outline.hlsl`, `src/stereo/outline_shaders.h`, `src/stereo/outline_shaders.cpp` | the mod's copy of the game's outline shader, with the steps of its ring on whole pixels, so distant grade sticks keep their outline, and each type of outline as the player chooses: its width, and the black ink around grade sticks or not; its compiled code, with the command that makes it; and how the game's own file is known |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |

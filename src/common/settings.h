@@ -131,11 +131,14 @@ struct Settings {
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
     // The widths of the three types of the game's outlines: the black ink, the dark lines along the edges of
     // everything and around grade sticks; the white edge of what the player is about to use; the game's two coloured
-    // highlights. Then whether the black ink goes around grade sticks (and the game's other things of kind 4).
+    // highlights. Then whether the black ink goes around grade sticks (and the game's other things of kind 4), and
+    // along the edges of machines, and of the ground and nature (src/stereo/outline_tags.h says which draws those are).
     int outlineInk = kDefaultOutline;
     int outlineWhite = kDefaultOutline;
     int outlineColour = kDefaultOutline;
     bool outlineSticks = true;
+    bool outlineVehicles = true;
+    bool outlineNature = true;
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
@@ -168,6 +171,8 @@ constexpr std::string_view kOutlineInk = "outline_width";
 constexpr std::string_view kOutlineWhite = "outline_white_width";
 constexpr std::string_view kOutlineColour = "outline_colour_width";
 constexpr std::string_view kOutlineSticks = "outline_sticks";
+constexpr std::string_view kOutlineVehicles = "outline_vehicles";
+constexpr std::string_view kOutlineNature = "outline_nature";
 // Until sprint 15 the ink could be "off", which is its width of 0 (v0.4.0 also had "around" and "edge", gone).
 constexpr std::string_view kOldOutlineInk = "outline_ink";
 constexpr std::string_view kAnisotropic = "anisotropic";
@@ -306,6 +311,10 @@ inline bool readOutlines(std::string_view name, std::string_view value, Settings
         readNumber(value, kLeastOutline, kMostOutline, settings.outlineColour);
     } else if (name == kOutlineSticks) {
         readSwitch(value, settings.outlineSticks);
+    } else if (name == kOutlineVehicles) {
+        readSwitch(value, settings.outlineVehicles);
+    } else if (name == kOutlineNature) {
+        readSwitch(value, settings.outlineNature);
     } else if (name == kOldOutlineInk) {
         settings.outlineInk = value == kOff ? 0 : settings.outlineInk;
     } else {
@@ -412,6 +421,8 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kOutlineWhite, std::to_string(settings.outlineWhite)) +
            text(settings_text::kOutlineColour, std::to_string(settings.outlineColour)) +
            line(settings_text::kOutlineSticks, settings.outlineSticks) +
+           line(settings_text::kOutlineVehicles, settings.outlineVehicles) +
+           line(settings_text::kOutlineNature, settings.outlineNature) +
            line(settings_text::kAnisotropic, settings.anisotropic) +
            text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kDominantEye,

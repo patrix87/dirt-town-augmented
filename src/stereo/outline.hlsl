@@ -1,6 +1,7 @@
 // outline.hlsl - the game's outline shader, outline_fs, written again from its compiled code, with the mod's ring and
-// the player's choices: the width of each type of outline, and whether the black ink goes around grade sticks. The
-// game's pipeline takes it in the place of its own: the same inputs, constants,
+// the player's choices: the width of each type of outline, whether the black ink goes around grade sticks, and no
+// ink on the things the mod has quieted (vehicles, or the ground and nature). The game's pipeline takes it in the place
+// of its own: the same inputs, constants,
 // textures and samplers. Its compiled code is in outline_shaders.cpp, which says how it is made;
 // tools/outline_check.py draws it beside the game's own and compares every pixel.
 //
@@ -51,14 +52,24 @@ cbuffer View : register(b0, space3) {
 
 // The player's choices, which the mod writes where no shader of the game reads (src/stereo/outline_choices.h, which
 // has the same numbers): kChoicesMark, plus the white edge's width in pixels, plus 16 times the coloured highlights',
-// plus 256 times a bit that says the black ink is not drawn around grade sticks. The black ink's width is the game's
-// own constant, outline.x, which the game's ground shaders read too, for the dark rings they draw. A width is in whole
-// pixels; 0 is none of that type.
+// plus 256 times a bit for each choice: no black ink around grade sticks, and things quieted. The black ink's width is
+// the game's own constant, outline.x, which the game's ground shaders read too, for the dark rings they draw. A width
+// is in whole pixels; 0 is none of that type.
 // Without the mark the constants are the game's own: its one width for every type, around things.
 // tools/outline_check.py compiles this file with GAME_CHOICES, which leaves the choices out, to compare it with the
 // game's shader.
 static const float kChoicesMark = 65536.0;
 static const uint kNoSticks = 1;  // no black ink around things of kind 4, grade sticks, nor edges against them
+static const uint kQuieted = 2;   // some of the game's draws write their normals kQuietScale times as short (below)
+
+// A quieted thing: the mod has the game's pipelines that draw it (by their pixel shader, src/stereo/outline_tags.h)
+// write its normal kQuietScale times as short, with the blend constant in the eyes' scene passes. No other shader of
+// the game reads the normals (dxc -dumpbin of all 135, build 27535554). Here its normal is made whole again, so its
+// marks are as before, and no ink is drawn on it or against it. The game's normals are 0.4 to 3 long (kinds over 4
+// count as 4: up to 3.5 here), so quieted ones are 0.006 to 0.055: between kQuietLeast and kQuietMost.
+static const float kQuietScale = 64.0;
+static const float kQuietLeast = 0.005;
+static const float kQuietMost = 0.06;
 
 struct Choices {
     float ink;      // width in pixels
@@ -68,6 +79,7 @@ struct Choices {
     bool whiteDrawn;
     bool colourDrawn;
     bool sticks;  // the black ink goes around grade sticks
+    bool quieted;  // some things are quieted
 };
 
 Choices choicesOf() {
@@ -79,6 +91,7 @@ Choices choicesOf() {
     choices.whiteDrawn = true;
     choices.colourDrawn = true;
     choices.sticks = true;
+    choices.quieted = false;
 #ifndef GAME_CHOICES
     if (toolRing.w >= kChoicesMark) {
         const uint bits = (uint)(toolRing.w - kChoicesMark);
@@ -89,6 +102,7 @@ Choices choicesOf() {
         choices.whiteDrawn = choices.white > 0.5;
         choices.colourDrawn = choices.colour > 0.5;
         choices.sticks = (flags & kNoSticks) == 0;
+        choices.quieted = (flags & kQuieted) != 0;
     }
 #endif
     return choices;
@@ -138,10 +152,24 @@ float4 inked(float3 lit, float amount) {
     return float4((dark - lit) * amount + lit, 1.0);
 }
 
-// A thing no ink edge is drawn against: one without a normal, as the game has it, and a grade stick (a thing of kind
-// 4: a normal over 2.75 long) when the player wants no ink around them.
-bool edgeless(float4 place, bool sticks) {
-    return hasNoNormal(place) || (!sticks && lengthOf(place.xyz) > 2.75);
+// The normal and depth at a place, a quieted thing's normal made whole again; quiet: it is a quieted thing's.
+float4 ndAt(float2 at, bool quieted, out bool quiet) {
+    float4 place = ndTexture.Sample(ndSampler, at);
+    quiet = false;
+    if (quieted) {
+        const float placeLength = lengthOf(place.xyz);
+        if (placeLength > kQuietLeast && placeLength < kQuietMost) {
+            quiet = true;
+            place.xyz = place.xyz * kQuietScale;
+        }
+    }
+    return place;
+}
+
+// A thing no ink edge is drawn against: one without a normal, as the game has it, a quieted one, and a grade stick (a
+// thing of kind 4: a normal over 2.75 long) when the player wants no ink around them.
+bool edgeless(float4 place, bool quiet, bool sticks) {
+    return hasNoNormal(place) || quiet || (!sticks && lengthOf(place.xyz) > 2.75);
 }
 
 // The strength of a marked kind on a ring, for the types the ring is for: over 1.5 is white, over 0.75 the tool's
@@ -166,11 +194,12 @@ float strengthOf(float kind, bool forWhite, bool forColour, bool forInk) {
 // in pixels, for the types that have this width, and keeps the strongest kind found so far and how far ahead of the
 // camera the nearest thing of that kind is. A place counts when it is not well behind the pixel; a pixel of kind 1
 // sees only kind 2.
-void lookAround(float2 uv, float4 nd, float kind, float width, bool forWhite, bool forColour, bool forInk,
-                inout float strongest, inout float nearest) {
+void lookAround(float2 uv, float4 nd, float kind, float width, bool quieted, bool forWhite, bool forColour,
+                bool forInk, inout float strongest, inout float nearest) {
     const float2 ring = width * 2.0 / post01.xy;
     for (int i = 0; i < 8; ++i) {
-        const float4 place = ndTexture.Sample(ndSampler, kRing[i] * ring + uv);
+        bool quiet;
+        const float4 place = ndAt(kRing[i] * ring + uv, quieted, quiet);
         const float placeLength = lengthOf(place.xyz);
         const float placeKind = min(round((placeLength - 1.0) * 2.0), 4.0);
         bool found = false;
@@ -198,21 +227,22 @@ void lookAround(float2 uv, float4 nd, float kind, float width, bool forWhite, bo
 
 float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 ndc : TEXCOORD1) : SV_Target {
     const float3 lit = litTexture.Sample(litSampler, uv).rgb;
-    const float4 nd = ndTexture.Sample(ndSampler, uv);
+    const Choices choices = choicesOf();
+    bool quiet;
+    const float4 nd = ndAt(uv, choices.quieted, quiet);
     const float normalLength = lengthOf(nd.xyz);
     const bool marked = normalLength > kMarked;
     float kind = 0.0;
     if (marked) {
         kind = round((normalLength - 1.0) * 2.0);
     }
-    const Choices choices = choicesOf();
 
     if (caveB.z > 0.5 && kind < 1.5) {
         // The types that go around things, each on a ring of its width: one ring for those of the same width, so the
-        // game's 8 places when all three are; none for a type that is not drawn, nor for the ink without sticks. The first ring has
-        // the ink's width, the second the white edge's when it is another, the third the coloured highlights' when
-        // it is neither. A loop the compiler keeps as one: with the three rings written out, the graphics card took
-        // 0.04 ms more for the first alone (tools/outline_check.py --time, RTX 4090).
+        // game's 8 places when all three are; none for a type that is not drawn, nor for the ink without sticks. The
+        // first ring has the ink's width, the second the white edge's when it is another, the third the coloured
+        // highlights' when it is neither. A loop the compiler keeps as one: with the three rings written out, the
+        // graphics card took 0.04 ms more for the first alone (tools/outline_check.py --time, RTX 4090).
         const bool ink = choices.inkDrawn && choices.sticks;
         const bool white = choices.whiteDrawn;
         const bool colour = choices.colourDrawn;
@@ -243,7 +273,7 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
                 forInk = false;
             }
             [branch] if (walked) {
-                lookAround(uv, nd, kind, width, forWhite, forColour, forInk, strongest, nearest);
+                lookAround(uv, nd, kind, width, choices.quieted, forWhite, forColour, forInk, strongest, nearest);
             }
         }
         if (strongest > 0.4) {
@@ -260,7 +290,7 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
         }
     }
 
-    if (!choices.inkDrawn || kind > 3.5) {
+    if (!choices.inkDrawn || kind > 3.5 || quiet) {
         return float4(lit, 1.0);
     }
     if (nd.w >= kSky || normalLength < 0.7) {
@@ -275,18 +305,19 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
         beside = reachOf(normalLength) * pixel;
     }
     float4 places[4];
-    places[0] = ndTexture.Sample(ndSampler, float2(uv.x - beside.x, uv.y));
-    places[1] = ndTexture.Sample(ndSampler, float2(beside.x + uv.x, uv.y));
-    places[2] = ndTexture.Sample(ndSampler, float2(uv.x, uv.y - beside.y));
-    places[3] = ndTexture.Sample(ndSampler, float2(uv.x, beside.y + uv.y));
+    bool quiets[4];
+    places[0] = ndAt(float2(uv.x - beside.x, uv.y), choices.quieted, quiets[0]);
+    places[1] = ndAt(float2(beside.x + uv.x, uv.y), choices.quieted, quiets[1]);
+    places[2] = ndAt(float2(uv.x, uv.y - beside.y), choices.quieted, quiets[2]);
+    places[3] = ndAt(float2(uv.x, beside.y + uv.y), choices.quieted, quiets[3]);
 
     // How much the depth bends at this pixel, across and up, as a share of its depth.
     float across = 0.0;
-    if (!(edgeless(places[0], choices.sticks) || edgeless(places[1], choices.sticks))) {
+    if (!(edgeless(places[0], quiets[0], choices.sticks) || edgeless(places[1], quiets[1], choices.sticks))) {
         across = places[0].w - nd.w * 2.0 + places[1].w;
     }
     float up = 0.0;
-    if (!(edgeless(places[2], choices.sticks) || edgeless(places[3], choices.sticks))) {
+    if (!(edgeless(places[2], quiets[2], choices.sticks) || edgeless(places[3], quiets[3], choices.sticks))) {
         up = places[2].w - nd.w * 2.0 + places[3].w;
     }
     float bend = (abs(up) + abs(across)) / max(nd.w, 0.5);
@@ -306,10 +337,11 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
     if (!faint) {
         for (int i = 0; i < 4; ++i) {
             float4 place = places[i];
+            bool placeQuiet = quiets[i];
             if (far) {
-                place = ndTexture.Sample(ndSampler, kBeside[i] * pixel + uv);
+                place = ndAt(kBeside[i] * pixel + uv, choices.quieted, placeQuiet);
             }
-            if (edgeless(place, choices.sticks)) {
+            if (edgeless(place, placeQuiet, choices.sticks)) {
                 continue;
             }
             float scale = 1.0;

@@ -28,8 +28,9 @@ struct OutlineWidths {
 OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Settings &settings);
 
 // The number the mod's outline shader takes its choices from (outline.hlsl, kChoicesMark and below): a mark that
-// says the number is the mod's, the white edge's width, the coloured highlights' width, and a bit that says the black
-// ink is not drawn around grade sticks. Whole, under 2^24, so a float holds it exactly.
+// says the number is the mod's, the white edge's width, the coloured highlights' width, and a bit each for no black ink
+// around grade sticks and for things quieted (src/stereo/outline_tags.h). Whole, under 2^24, so a float holds it
+// exactly.
 float outlineChoices(const OutlineWidths &widths, const Settings &settings);
 
 }  // namespace dtvr::stereo
