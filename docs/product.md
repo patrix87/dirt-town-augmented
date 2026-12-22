@@ -209,14 +209,14 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
    a second in a cab (head offset reset): readable, below the middle of the view, following the head, gone after two
    seconds, in the launcher's language.
 3. **Smoothing edges** (again, after the first test found the picture sharper and the edges shimmering as before): with
-   `debug = on`, press F4 until the headset says "SMAA: edges found" (off, on, edges, off), standing still in front of a
-   machine against the sky. The picture is dark; every jagged edge must be a thin bright line, cyan, magenta or white,
-   in both eyes and on the monitor: SMAA finds the edges and mixes them. Red or green alone is normal on lines exactly
-   along the pixels. A dark picture with no lines, or lines in one eye only, is a fault of the mod: send the log. Bright
-   speckles all over flat surfaces mean the game's picture is noisy and SMAA works on the noise. Then F4 to "on" and
-   "off" in the same place, looking at one long, nearly level edge without moving the head: the steps must be gone with
-   it on. Shimmering while the head moves is expected to stay (Quality, item 1). The timing line's graphics card time,
-   on against off.
+   `debug = on`, press F4 until the headset says "SMAA: edges found" (off, SMAA, edges, DLAA, off), standing still in
+   front of a machine against the sky. The picture is dark; every jagged edge must be a thin bright line, cyan, magenta
+   or white, in both eyes and on the monitor: SMAA finds the edges and mixes them. Red or green alone is normal on lines
+   exactly along the pixels. A dark picture with no lines, or lines in one eye only, is a fault of the mod: send the
+   log. Bright speckles all over flat surfaces mean the game's picture is noisy and SMAA works on the noise. Then F4 to
+   "SMAA" and "off" in the same place, looking at one long, nearly level edge without moving the head: the steps must be
+   gone with it on. Shimmering while the head moves is expected to stay (Quality, item 1). The timing line's graphics
+   card time, on against off.
 4. **Aiming on foot:** "tools aim where you look" on and `debug = on`, first person (F7), facing open ground; then
    `py -3.12 tools/aim_session.py` and its six spoken steps (spray can ahead, far left and right with the head only,
    head leaned, at the feet, two grade sticks). Note where the paint and sticks land, and send `aim_session.txt`.
@@ -258,6 +258,14 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
    choices with the pad, and starting the game, as before. The outside tester, with the pedals: the throttle and brake
    work through the launcher without binding them again, and the controls screen names the pedals' axes as the flat game
    does ("pedal y", "pedal axis3").
+9. **Tilt on foot** (look up on foot on, first person, F7): the mouse and the right stick tilt the view up and down to
+   the limits, at every place, with the back to a hill and on a slope, and the view does not tilt by itself; with the
+   spray can, holding the button and moving the mouse draws curves, up and down too, not only straight lines; the cab's
+   mouse look as before.
+10. **Outlines and filtering** (under More: outline width 80 %, anisotropic filtering on): the game's ink outlines and
+   the grade sticks a little wider than in v0.3.0 and steadier while the head moves, the grade sticks not broken up; the
+   ground and roads at a slant sharp into the distance; then outline width 33 % and anisotropic off, the same place, to
+   compare. The timing line's graphics card time, both ways.
 
 ## Product Backlog
 
