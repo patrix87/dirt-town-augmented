@@ -667,10 +667,25 @@ bool pictureIsRight(const std::vector<std::uint32_t> &picture, bool smoothed) {
     const int atGround = countPixels(picture, kGroundTop, kGroundBottom, beside(kGround, kYellow));
     const int atFaint = countPixels(picture, kFaintTop, kEyeHeight,
                                     [](std::uint32_t pixel) { return pixel != kGround && pixel != kFaintGround; });
-    // The wall is only in the dlaa run.
-    const int others = countPixels(picture, 0, kEyeHeight, [corner](std::uint32_t pixel) {
+    // The wall is only in the runs that smooth over frames. Where they cannot run, as without an NVIDIA graphics card
+    // on CI, it comes back from the copies of the eye with its dark colour a step off (4c1a1a): rounding, not a change.
+    const auto isWall = [](std::uint32_t pixel) {
+        constexpr int kRounding = 1;  // of 255
+        const auto isClose = [pixel](std::uint32_t colour) {
+            for (int shift = 0; shift < 24; shift += 8) {  // NOLINT(readability-magic-numbers): the three colours
+                const int one = static_cast<int>((pixel >> static_cast<unsigned>(shift)) & 0xFFU);
+                const int other = static_cast<int>((colour >> static_cast<unsigned>(shift)) & 0xFFU);
+                if (std::abs(one - other) > kRounding) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        return isClose(kWallLight) || isClose(kWallDark);
+    };
+    const int others = countPixels(picture, 0, kEyeHeight, [corner, &isWall](std::uint32_t pixel) {
         return pixel != corner && pixel != kYellow && pixel != kLine && pixel != kGround && pixel != kFaintGround &&
-               pixel != kWallLight && pixel != kWallDark;
+               !isWall(pixel);
     });
     std::printf("fake_game: %d pixels mixed at the hidden corner, %d at the line, %d at the ground, %d at its faint "
                 "edge; %d in all not of the scene's colours\n",
