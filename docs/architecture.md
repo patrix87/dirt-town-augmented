@@ -226,8 +226,9 @@ each part is built:
      running beside it: the graphics card's time of a whole frame, as the median of 195 frames and, in brackets, the
      quietest tenth of them. Off 0.23 ms (0.20), SMAA 0.34 (0.33), DLAA 3.0 (2.5), DLSS Quality 2.6 (2.25), Balanced 2.6
      (2.2), Performance 3.4 (2.8). So DLSS itself costs about what DLAA costs: its work goes by the pixels it writes,
-     not by those it reads. Performance costs more than Quality, as NVIDIA's own choice of model for it is a heavier
-     one: DLSS holds 992 MB of the card's memory with it, and 663 MB with the others and with DLAA. The fake game's
+     not by those it reads. Performance cost more than Quality with NVIDIA's own model for it, M, and 992 MB of the card's
+     memory against 663: every choice now has the model of DLAA, Quality and Balanced, K, and Performance is the
+     cheapest, 2.57 ms in the bench against Quality's 2.65 (`src/stereo/dlss.cpp`). The fake game's
      scene costs next to nothing at any size, so these numbers do not show what DLSS is for. That is the game's own
      drawing, 3 to 4 ms for both eyes of this size on that card, of which the part that goes by the pixels drawn falls
      to 44 % with Quality and to 25 % with Performance; how large that part is has not been measured, as it needs the

@@ -337,7 +337,8 @@ ms (0.20), SMAA 0.34 (0.33), DLAA 3.0 (2.5), DLSS Quality 2.6 (2.25), Balanced 2
 DLSS holds 663 MB with DLAA, Quality and Balanced and 992 MB with Performance, and the mod's own textures are 120, 108
 and 99 MB where DLAA has 180 MB. 2.6 s once to start NVIDIA's software and 0.1 s at the first frame, as with DLAA; the
 processor as with DLAA. What this says: **DLSS's own work costs about what DLAA's does,** as it goes by the pixels
-written, and Performance costs more than Quality, as NVIDIA's model for it is a heavier one. The fake game's scene is
+written, and Performance costs more than Quality, as NVIDIA's model for it is a heavier one (since, every choice has
+the same model, K: Performance is then the cheapest, below). The fake game's scene is
 free at any size, so the saving does not show there: it is the part of the game's own 3 to 4 ms that goes by the pixels
 drawn, which only the game can tell. At best DLSS Quality comes out about level with no smoothing on that card and 2 ms
 under DLAA, with DLAA's steadiness; Performance looks like a poor trade on that card. For a slower RTX card, lowering
@@ -484,6 +485,10 @@ edge that shows what the player is about to use (a truck, a button) goes too. Re
 of four kinds it finds on its ring, white for the first (that edge), two colours of the game's constants for the next
 two, and for the fourth the black ink, shaded with distance. The black ink alone cannot be left out by a constant or a
 change in place; a copy of the shader of the mod's own could, checked pixel for pixel against the game's by a test.
+
+Done after the plan: every DLSS choice with the same NVIDIA model, K, the default of DLAA, Quality and Balanced
+(Performance's own, M, cost more than Quality). The bench: DLSS 1.12 ms an eye with Performance instead of 1.46, the
+frame's parts 2.57 ms against Quality's 2.65, which is as before; not seen in the headset yet.
 
 ## Product Backlog
 

@@ -49,10 +49,10 @@ will be nearer to it. "Bench" is the median of the bench below, for both eyes to
 | The headset's own | `gpu_headset_end` | the game's queue, when the frame is handed over | whatever the headset's software puts there | none with the fake headset | 0.003 |
 
 DLSS is the one part that cannot be worked out, and by far the largest: 1.16 ms an eye for 9.02 million pixels shown,
-0.13 ns a pixel, nearly the same with DLAA, Quality and Balanced; Performance takes 1.45 ms, as NVIDIA's model for it
-is a heavier one. It goes by the pixels shown: for the product owner's 2468 x 2740 (6.76 million) that is 0.87 ms an
-eye, and with the motion passes and the depth copies about 1.9 ms a frame for DLAA. A slower RTX card takes several times
-that.
+0.13 ns a pixel, nearly the same with DLAA, Quality and Balanced; Performance took 1.45 ms with NVIDIA's model for it,
+M, and takes 1.12 ms with the model of the others, K, which the mod now asks for every choice. It goes by the pixels
+shown: for the product owner's 2468 x 2740 (6.76 million) that is 0.87 ms an eye, and with the motion passes and the
+depth copies about 1.9 ms a frame for DLAA. A slower RTX card takes several times that.
 
 What changes the game's own drawing, inside `gpu_eye_first` and `gpu_eye_last`, and has no part of its own: DLSS, by
 the fewer pixels drawn (the fake game's renderer falls from 0.034 to 0.019, 0.016 and 0.013 ms); the 16 times
@@ -168,7 +168,8 @@ comparison in each hook.
 - **Other hooks on the processor:** the texture replaced while the eye drawn first is drawn (a read and a comparison
   in each SDL call that names a texture), the mouse and the gamepad, and the hooks on the game's own thread (the aim,
   the walk, the settings the game reads). All a few instructions a call; none is timed.
-- **Memory.** DLSS holds 663 MB of the graphics card's memory, 992 MB with Performance; the mod's textures are in
+- **Memory.** DLSS holds 663 MB of the graphics card's memory (992 MB with Performance's own model, M, no
+  longer used); the mod's textures are in
   `docs/architecture.md`. A card whose memory is full slows down in ways no part shows.
 
 ## How to profile

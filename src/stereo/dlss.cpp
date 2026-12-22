@@ -214,6 +214,15 @@ bool Dlss::create(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPi
     wanted.InFeatureCreateFlags =
         static_cast<int>(static_cast<unsigned int>(NVSDK_NGX_DLSS_Feature_Flags_MVLowRes) |
                          static_cast<unsigned int>(NVSDK_NGX_DLSS_Feature_Flags_DepthInverted));
+    // Every choice with the same model, K, NVIDIA's default for DLAA, Quality and Balanced (nvsdk_ngx_defs.h): its
+    // default for Performance, M, took more of the graphics card than Quality in the bench, and 992 MB against 663
+    // (2026-12-21), where fewer pixels drawn should cost less. Set as DLSS is made, not in a frame.
+    for (const char *const preset :
+         {NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality,
+          NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance,
+          NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraQuality}) {
+        NVSDK_NGX_Parameter_SetUI(parameters_, preset, NVSDK_NGX_DLSS_Hint_Render_Preset_K);
+    }
     const NVSDK_NGX_Result result = NGX_D3D12_CREATE_DLSS_EXT(list, 1, 1, &features_.at(eye), parameters_, &wanted);
     if (failed(result)) {
         features_.at(eye) = nullptr;
