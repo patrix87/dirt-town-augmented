@@ -71,7 +71,285 @@ no-VR launcher for SimHub players).
 
 Kept up to date during the sprint, so work can resume after an interruption: the goal, the decisions, the steps done.
 
-### Sprint 14: messages in the headset, smoothing edges, aiming
+### Sprint 15: the first-person camera, the launcher's tabs, the outlines by type
+
+Branch: `sprint-15`, from `main` after v0.4.0 beta (2026-12-22).
+
+**Goal:** first person on foot behaves as a head over the walker: it tilts and turns in place, level with the horizon,
+and stands still while the game's circular menu is open; the launcher has three tabs, Comfort, Graphics and Keybinds;
+the game's outlines can be set by type; F4 goes through every DLSS choice and names it.
+
+Asked by the product owner after playing v0.4.0 beta (2026-12-22), in his order: (1) the first-person camera: it tilts
+while the circular menu is open, where it does not turn (it should stand still); and a tilt also moved the eyes forward
+and back on an arc around the walker (they should stay above the walker's middle, only tilt and turn, always level); (2)
+F4 does not go through the DLSS choices, and its message says only "DLSS"; (3) a Graphics tab: the launcher in three
+tabs, Comfort, Graphics and Keybinds; (4) the outlines by type (the black ink, the white edge of what the player is
+about to use, the coloured highlights): a width for each from 0 (none, as the 0 % he liked, removed in sprint 14),
+around or on the edge for each, and a width that scales with distance as an option. The outside tester checks the pedals
+(SDL 3.4.16).
+
+Steps: [x] the eyes above the walker while the view tilts: the offset to the eyes is turned with the heading only, not
+the tilt (unit tested; not tested in a headset yet), [ ] still while the circular menu is open, [ ] F4 through the DLSS
+choices, with their names, [ ] the launcher's tabs, [ ] the outlines by type, [ ] headset test.
+
+## Product Backlog
+
+Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
+fixed order. The order of the items inside a theme is the order of work. Each item is refined when it comes up, not
+before. The current sprint's item is in "Current sprint".
+
+Sources: the product owner's headset tests, and a first outside tester on 2026-12-18 (a streamer, Agathos_Deimon, with a
+weaker PC, comparing with Laffer's mod in the same places at the same resolution).
+
+Sprint 15 takes the product owner's asks after playing v0.4.0 beta, in the order of "Current sprint" (2026-12-22).
+
+### Performance
+
+The mod uses no more of the processor and the graphics card than its task needs (product owner, 2026-12-19 and 20):
+every piece of work in a frame is asked whether it has to run, and whether it is done the best way; the game's renderer
+runs twice a frame, once for each eye; what the mod needs to know is read from the game's memory. Sprints 12 and 13 did
+that work (see Done, by sprint). Nothing is planned.
+
+The outside tester on v0.3.0 (2026-12-21, a weaker PC than the product owner's, Valve Index at 80 Hz, reprojection off):
+performance and the picture better than v0.2.0, the stutters much reduced, the graphics card's times very steady, the
+game's settings raised to High. The processor's times spike while moving dirt, the game's own world steps (measured in
+sprint 12). With the world still, v0.3.0 and DirtTownVR v1.1.6 gave exactly the same frame times, depending only on
+where the player looked: the limit is the game's drawing, not the mods'.
+
+Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): sitting 0.4 % of the frames late, turning
+the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most of it the
+game's own drawing. While digging, a frame is late every two or three, at the rhythm of the game's 60 steps of its world
+a second: in those frames the game's own work outside the renderer reaches 8.6 ms, more than a frame at 144 Hz (6.9 ms).
+So that stutter is the game's; 120 or 90 Hz gives each frame 8.3 or 11.1 ms. The view's
+matrices are looked for in some 550 uniform blocks and 50 000 floats a frame, tens of microseconds: not worth narrowing.
+
+For reference, the game's own times (its log, `gpu cost` and `tick cost`) on an RTX 4090 in Valley before sprint 11: 6.1
+to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the world.
+
+### Stability and compatibility
+
+1. **The Dirt Town Mod Loader**: dirttown-vr-mod 1.7 works with its patched play screen (`docs/upstream.md`). To find
+   out whether ours does, and what it needs.
+2. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by its
+   machine learning, as it once did for UEVR). Not seen on the product owner's Windows 11. First: submit the zip to
+   Microsoft as a false positive; later: signing the launcher and the mod.
+3. **The driver's eye height from the machine's data.** Not done: it is measured from the drawn driver in the first 0.1
+   s of the first boarding of each kind of machine, and kept while the game runs. Sprint 13 read the seat's frame from
+   the machine and found it not in step with the drawn driver while moving, so it is not used; its eye, as a height
+   only, could still be. Small: one tenth of a second, once per kind of machine.
+4. **OpenXR after an interrupted frame**: dirttown-vr-mod reconnects (`docs/upstream.md`); ours stops the headset and
+   the game goes on flat. To see whether that happens to players.
+
+### Quality of life
+
+1. **A message in the headset when a key changes something**, such as "First person: on" (product owner: an easy win).
+   Built in sprint 14.
+   The mod draws nothing of its own in the headset yet: a small panel, as the cursor's.
+2. **Aiming in first person** (product owner, 2026-12-19 and 20: "a huge quality of life"): the tools point where the
+   player looks, from the dominant eye (a setting since sprint 13). Aiming is hard now: the game aims from its own
+   camera behind the walker, while the player sees from the walker's eyes. DirtTownVR tried aiming where the player
+   looks and removed it (`docs/upstream.md`): read why first, and how dirttown-vr-mod does it.
+   Built in sprint 14, off by default, not tested in a headset yet. Found in the game's code (`docs/game-memory.md`,
+   "The aim on foot"): every tool on foot aims along one ray, which the play screen sets in each frame from its
+   camera's place along its direction, never from the mouse's place, which is why DirtTownVR's moved mouse point did
+   nothing; dirttown-vr-mod does nothing for aiming. The mod gives the function that sets the ray the player's line of
+   sight: from the dominant eye, straight ahead of the head. To decide after the headset test: on by default. The spot
+   aimed at is shown by the game itself, as its drill's spot is: a round spot in the world where the tool would hit,
+   in both eyes (DirtTownVR draws a ring of its own where the ray meets the scene, from the depth buffer; the game's
+   crosshair stays on the HUD's panel).
+   **Walking where the player looks** (product owner, 2026-12-21: "do it this sprint"): built in sprint 14, off by
+   default (`walk_where_you_look`), not tested in a headset yet. Found in the game's code (`docs/game-memory.md`, "The
+   walk on foot"): the play screen reads the two walk controls and turns them into a direction with its camera's
+   yaw; the mod turns the two controls by the head's turn from that camera as the game reads them, so forward is
+   where the head looks and the game's camera and the mouse are left alone. To decide after the headset test: on by
+   default.
+3. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
+   sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
+   machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
+   stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The game's
+   settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's earlier
+   answer, a view that tilts only when the player does, did not help and is gone.
+4. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the rider's
+   seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
+5. **The monitor for streamers**: DirtTownVR offers nothing, one eye, or both eyes side by side (`docs/upstream.md`);
+   ours shows the dominant eye in the window's shape. A choice would cost nothing.
+6. **An update button in the launcher**, never automatic (product owner, 2026-12-20: an automatic update is a supply
+   chain risk): the launcher already says when a release is out; the button would show its release notes and ask, and
+   only install when the player accepts, keeping the settings.
+
+Maybe later, in the launcher: the interface panel's size and distance (the layout is fine now).
+
+Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
+owner, 2026-12-19).
+
+Watched, not planned: the game once started behind the launcher for the tester, and not the second time.
+
+### Quality
+
+The picture as good as the flat game's, in both eyes. The tester found it sharp, with clean outlines and grade sticks
+that look right: kept as it is.
+
+1. **Smoothing edges, and the shimmering trees in the distance** (product owner, 2026-12-20 and 21: the change players would
+   notice most). A setting in the launcher, off by default or as the player chooses, as it is heavy. Thin leaves far
+   away cover less than a pixel. The game smooths edges with FXAA from its Medium settings (`fxaa_fs` in its shaders;
+   the tester saw jagged edges on Low). Ways, in order:
+   1. Each eye with the game's FXAA: found in sprint 14, without running the game: **each eye already has it.** The
+      game's renderer (game+0xcb3b30 in build 27535554, the function the mod calls once for each eye) itself calls
+      the game's post-processing (game+0xca4230), which runs five kinds of pass, named in the exe: outline, bloom
+      bright, bloom, composite and, last, fxaa, into the renderer's final image. That pass always runs; its shader
+      (`fxaa_fs.dxil`, read with `dxc -dumpbin`) gives the picture as it is when the first of the view block's
+      `flags` (byte 448) is below 0.5, which is what the game's graphics setting `post.fxaa` must end in (not
+      traced). The mod's log agrees: each eye's renderer call ends with two passes into the eye's 8-bit image,
+      composite and fxaa, and the game draws 0 passes into it afterwards (sprint 12). The product owner plays on
+      Ultra, so what he sees in the headset now is with FXAA; the outside tester's jagged edges were on Low,
+      without. So this way is done by the game, and what is jagged now is what FXAA leaves.
+   2. SMAA for each eye: better edges than FXAA, from one frame, so no ghosting and no motion vectors. **Built in
+      sprint 14**, as a launcher option under More, off by default (`smoothing = smaa`): SMAA 1x at its High
+      preset, three passes over each eye after the game's renderer, into a texture of the mod that the headset and
+      the monitor then show (`docs/architecture.md`, Stereo view, item 6). With it on, the game's own FXAA is left
+      out of the eyes, by its switch in the view block: SMAA is made for the picture as drawn, and DirtTownVR
+      removed its smoothing after the game's FXAA as it showed hardly at all. That is its own commit, to take back
+      if the headset says both together look better. Not tested in a headset yet, and its cost
+      not measured: an estimate of 0.5 to 1 ms of the graphics card for both eyes of 2848 x 3168 on an RTX 4090,
+      where the game's own post-processing takes 0.6 ms and all of its frame 5 to 6 (its log); several times that
+      on a mid-range card; and 126 MB of the card's memory at that size. DirtTownVR's own edge smoothing, in the
+      style of SMAA, took 0.3 to 0.5 ms an eye of 8.4 million pixels on an RTX 5090, with its downscale
+      (`docs/upstream.md`). To check in the headset, with the option on and off in the same place: jagged edges of
+      machines, buildings and poles against the sky and the ground; the game's ink outlines and thin lines (wires,
+      grade sticks), which must stay sharp and not break up; the HUD and menus, which are on their own panel and
+      must look the same; the monitor, which shows the smoothed eye; the hidden corners, still black on the
+      monitor; and the timing line's graphics card time (`debug = on`), on and off. Also whether the picture is
+      sharper than with the game's FXAA, as it should be, and nothing else changed with it off: the lighting, the
+      bloom and the outlines. It will not steady the shimmering leaves: no smoothing of one frame does.
+      Headset test (product owner, 2026-12-21, Valve Index, eyes of 2848 x 3168): "everything is sharper and the edge
+      shimmering is still very much there", as if the game's FXAA were off and SMAA did nothing. Looked into without the
+      game: no fault was found in the passes. The compiled shaders are the source's (compiled again, the same bytes);
+      the fake game's scene got a line one pixel thick, an edge that falls a pixel every 12 and a faint edge, and SMAA
+      smooths the first two along their whole steps in both eyes, through the same textures the headset takes
+      (`build/tests/Release/fake_game_smooth.png`); the log of that test has no failure, and the textures were made
+      once. The graphics card's time in that log is the same with the smoothing on and off, within 0.2 ms (medians of
+      3.9 to 4.2 ms on, 4.1 to 4.4 off, on foot, from `DirtTownVR-frames.csv` between the presses of F4): SMAA's three
+      passes cost about what the game's FXAA does, which then only passes the picture on. So the likely causes, in
+      order: (a) it works as made, and what was seen is what it is: sharper, as FXAA's blur over the whole picture is
+      gone, and shimmering, as SMAA 1x mixes one pixel on each side of an edge in one frame, which removes the steps of
+      a still edge but not the crawling of edges and the flicker of things thinner than a pixel (outlines one pixel
+      wide, wires, leaves) while the head moves, which is most of what is seen in a headset; (b) the game's real picture
+      gives SMAA little to find or too much (a noisy picture), which no test without the game can tell; (c) a fault that
+      only shows in the game. To tell them apart there is now a view of what SMAA found, with `debug = on` (the headset
+      test list above says how). Nothing in SMAA was changed: its Ultra preset (edges of half the contrast, searches
+      twice as long) would cost more, an estimated 0.1 to 0.3 ms for both eyes on that card, and is only worth it once
+      the view shows which edges are missed. What can steady the shimmering, with the cost of each for both eyes on the
+      product owner's card (estimates, but where said): the game's FXAA together with SMAA (FXAA first; one line of
+      code; the cost of FXAA back, some 0.1 to 0.2 ms of the game's 0.6 ms of post-processing; softer again, and
+      DirtTownVR found SMAA after FXAA to show hardly at all); a higher resolution, which the launcher has up to 150 %
+      of the pixels (no code; the graphics card's time grows with the pixels, from 3 to 4 ms towards 4.5 to 6 ms; it
+      helps thin things some, less than its cost suggests, as the runtime takes four pixels of the picture for each of
+      the display, so DirtTownVR downscales sharply itself, one more pass); and smoothing over frames, the only one made
+      for it (way 3).
+   3. Smoothing over frames, the step after SMAA: our own (TAA), then behind the same inputs FSR 3.1 (every graphics
+      card, open source) and DLSS or DLAA (NVIDIA RTX), to smooth or to draw fewer pixels. What each needs, and what the
+      mod has of it: a small shift of the camera in each frame, less than a pixel (the mod writes each eye's projection
+      already: a few numbers a frame, no cost); the depth of each pixel (the game's renderer makes a depth image of the
+      eye's size and, for its outlines, an image of normals and depth, which dirttown-vr-mod reads); a history for each
+      eye (two more textures of the eyes' size, 72 MB, and as much again for the depth of the frame before); and the
+      motion of every pixel, which the game does not make: from the depth and the two cameras it can be worked out for
+      what stands still, in one pass, and what moves (machines, the bucket, the player's hands) keeps trails or loses
+      its smoothing unless the history is held to the colours around the pixel. dirttown-vr-mod 1.8.0 does just that
+      (`vr/temporal.hlsl`: eight camera shifts in turn, the history taken from where the pixel was by its depth, dropped
+      where the depth differs, held to the colours of the nine pixels around; off by default). Cost, estimated: our own,
+      one pass of some 12 texture reads a pixel and no SMAA, 0.3 to 0.6 ms for both eyes on an RTX 4090; DLAA, NVIDIA's
+      own figures scaled to two eyes of 9 million pixels, 3 to 4.5 ms on that card, which fits 90 Hz there beside the
+      game's 3 to 4 ms and not on slower cards, and it wants the picture before the game's tone mapping (its 16-bit
+      float image), so the mod would have to give its result to the game's post-processing. FSR 4 only runs on AMD's RX
+      9000 cards.
+      **DLAA built in sprint 14** (`smoothing = dlaa`, `docs/architecture.md`, Stereo view, item 7; the sprint's section
+      above has the decisions, the licence, the measured cost and the known faults): on the finished 8-bit picture after
+      all, which DLSS takes, so nothing goes into the game's post-processing; 2.4 ms of an RTX 4090 for both eyes of
+      2848 x 3168, measured in the fake game, less than the estimate here. First headset test (product owner,
+      2026-12-21, Valve Index): very few missed frames in SteamVR's frame timing; the cost is high, as expected.
+      **DLSS built in sprint 14** (`smoothing = dlss_quality`, `dlss_balanced`, `dlss_performance`,
+      `docs/architecture.md`, Stereo view, item 8; the sprint's section above has the decisions, the measured cost and
+      the doubts): the game draws each eye with fewer pixels and DLSS enlarges the picture; DLSS's own work costs what
+      DLAA's does, so what it saves is the game's own drawing. Not tested in the game or a headset yet. Next, by what
+      the headset says: the motion of machines that move on their own, which needs every moving thing drawn again with
+      its last place; and for cards without DLSS, the same shift, depth and motion given to FSR 3.1 or to a pass of our
+      own.
+      **TAA built in sprint 14** (`smoothing = taa`, `docs/architecture.md`, Stereo view, item 9; the sprint's section
+      above has the decisions, the measured cost, the known faults and what to test): the pass of our own, on every
+      graphics card, 0.35 ms of an RTX 4090 for both eyes of 2848 x 3168, measured in the fake game, where the estimate
+      here was 0.3 to 0.6 ms. Not tested in the game or a headset yet.
+   4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
+      slant, less for thin leaves).
+
+Fixed: the white boundary lines on the beach, which showed with our mod and not with Laffer's: gone, says the outside
+tester (product owner, 2026-12-20).
+
+Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the README
+says so. So do some vehicle outlines (product owner and outside tester, 2026-12-20). Distant grade sticks too, which
+the mod now fixes in the headset (sprint 14, below).
+
+Known, ours, not to be fixed (product owner, 2026-12-20): with the sun to a side, the shadows right around the player
+turn lighter or go. The game fits its sun map, 120 m wide, ahead of the camera along the view, and the wide field of
+view the mod gives its renderer puts the player at the map's edge (0.92 to 0.99 across it, against 0.01 facing the sun),
+where the game's shaders take the coarse far map. Found with the log's "stereo: shadows" lines (sprint 13); a fix would
+mean changing how the game fits its maps. The README says so.
+
+Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
+One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.
+
+### Icebox
+
+Explored, or proposed, and decided against: kept so that nobody explores them again without a new reason. Each says what
+it was, why it was left, and who decided when. An item comes back to the backlog only by the product owner's word.
+
+- **An automatic update of the mod:** the launcher finding a release and installing it by itself. Left: a supply chain
+  risk: whoever takes over the release takes over every player's PC. At most a button that shows the release notes and
+  asks (Quality of life, item 6). (product owner, 2026-12-20)
+- **A countdown before recentering:** as Laffer's mod has, time to sit back after pressing the key. Left: instant is
+  good. (product owner, 2026-12-20)
+- **The view from the machine's seat frame:** every machine has a function that gives its seat's frame, the seat body's
+  turn and place plus the eye (`docs/game-memory.md`, `tools/seat_layout.py`). Left: not in step with the driver the
+  game draws while the machine moves: up to 8 cm and 1 degree in the dozer, 15 degrees in the large loader, whose frame
+  turns halfway to the front. The view stays on the drawn driver. (development team, sprint 13, from the product owner's
+  session of 2026-12-20)
+- **The renderer's one extra run on getting in:** left from sprint 13: one frame, or 20 where the game's table of
+  figures does not hold the driver, as a check before the table is trusted. Left: about 0.4 to 0.5 ms once per boarding,
+  which nobody can feel. (product owner, 2026-12-20)
+- **The player's figure found by one matrix instead of looked for in each push:** in a cab and in first person the mod
+  copies 60 floats and compares 16 for each of the game's object blocks, and works out a pose for each figure, to know
+  which draws to leave out. Left: an estimated tens of microseconds a frame, never measured; the fix saves part of it.
+  (product owner, 2026-12-20)
+- **The interface copied to the headset only when it changes:** skipping the panel's copy in frames where the game's
+  menus and HUD look the same. Left: the game draws its interface anew in every frame, and telling a change would cost
+  about what the copy does. (development team, sprint 13)
+- **The game's renderer and its resize found in its code:** instead of watching their calls for the first 60 and 30
+  frames. Left: it only spares the first frames after start, never play, and patterns of code break with game updates.
+  (development team, sprint 13)
+- **The depth given to the runtime:** `XR_KHR_composition_layer_depth`, so a runtime can repair a late frame better.
+  Left: one more full-size copy a frame, for runtimes that use it, not SteamVR's: a cost, not a saving. (development
+  team, sprint 13)
+- **Shadows drawn once for both eyes:** the game draws its shadow maps in each eye's run of its renderer. Left: at most
+  0.3 ms a frame, and the maps are fitted to each eye's camera. (development team, sprint 12)
+- **Fixing the shadows with the sun to the side:** found: the game fits its sun map ahead of the wide view the mod gives
+  it (Quality, known issues). Left: a fix means changing how the game fits its maps; kept as a known issue. (product
+  owner, 2026-12-20)
+- **An option for the bucket cameras, and eye positions to see or put back in the launcher:** proposed for the launcher.
+  Left: not wanted. (product owner, 2026-12-20)
+- **The game's own cab camera as an option:** the camera in the driver's head, which sways with the driver and slides up
+  to 24 cm as the mouse looks around, as in the flat game; the mod's view is fixed above the seat. Left: not wanted.
+  (product owner, 2026-12-20)
+- **Cab mirrors corrected for the head:** DirtTownVR shears each mirror's scene for the eye's place, as the game
+  reflects it from its own camera's (`docs/upstream.md`). Left: not needed: the mod gives the game's renderer each eye's
+  own camera, so the game reflects each mirror from each eye already, and its view changes as the head moves (the
+  product owner saw it). (product owner and development team, 2026-12-20)
+- **A launcher hint to set the headset to 90 Hz:** built in sprint 14 from the measurements of digging (the game's steps
+  take up to 8.6 ms, more than a frame at 120 Hz). Left: too simple. 90 Hz helps late frames but no rate under 120 moves
+  the game's 60 steps evenly, and a PC that cannot hold 90 frames a second does worse at 90 Hz (the outside tester, at
+  80 Hz). The README explains the choice instead. (product owner, 2026-12-21)
+
+### Done, by sprint
+
+#### Sprint 14: messages in the headset, smoothing edges, aiming (merged as v0.4.0 beta, PR #5, 2026-12-22)
 
 Branch: `sprint-14`, from `main` after v0.3.0 (2026-12-20). Theme: quality of life and the picture.
 
@@ -545,264 +823,6 @@ drivers often do not name a size for), and F4 to DLSS from any start: after DLAA
 with, else to Ultra Quality, with the textures a little softer (the log says so). The bench at 2848 x 3168: 2.69 ms,
 between Quality's 2.65 and DLAA's 2.82, the game drawing 0.59 of the pixels. Not seen in the headset yet: sharpness and
 distant grade sticks against Quality and DLAA.
-
-## Product Backlog
-
-Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
-fixed order. The order of the items inside a theme is the order of work. Each item is refined when it comes up, not
-before. The current sprint's item is in "Current sprint".
-
-Sources: the product owner's headset tests, and a first outside tester on 2026-12-18 (a streamer, Agathos_Deimon, with a
-weaker PC, comparing with Laffer's mod in the same places at the same resolution).
-
-Sprint 14 takes four items, in the order of "Current sprint", and the controls the game forgets when started through
-the launcher, pulled in from the next sprint (product owner, 2026-12-21).
-
-### Performance
-
-The mod uses no more of the processor and the graphics card than its task needs (product owner, 2026-12-19 and 20):
-every piece of work in a frame is asked whether it has to run, and whether it is done the best way; the game's renderer
-runs twice a frame, once for each eye; what the mod needs to know is read from the game's memory. Sprints 12 and 13 did
-that work (see Done, by sprint). Nothing is planned.
-
-The outside tester on v0.3.0 (2026-12-21, a weaker PC than the product owner's, Valve Index at 80 Hz, reprojection off):
-performance and the picture better than v0.2.0, the stutters much reduced, the graphics card's times very steady, the
-game's settings raised to High. The processor's times spike while moving dirt, the game's own world steps (measured in
-sprint 12). With the world still, v0.3.0 and DirtTownVR v1.1.6 gave exactly the same frame times, depending only on
-where the player looked: the limit is the game's drawing, not the mods'.
-
-Measured in sprint 12 (product owner's session, game build 27535554, 144 Hz): sitting 0.4 % of the frames late, turning
-the cab 3.4 %, digging 26.4 %, walking 2.4 %. The mod's two renderer calls take 0.8 to 1.1 ms of a frame, most of it the
-game's own drawing. While digging, a frame is late every two or three, at the rhythm of the game's 60 steps of its world
-a second: in those frames the game's own work outside the renderer reaches 8.6 ms, more than a frame at 144 Hz (6.9 ms).
-So that stutter is the game's; 120 or 90 Hz gives each frame 8.3 or 11.1 ms. The view's
-matrices are looked for in some 550 uniform blocks and 50 000 floats a frame, tens of microseconds: not worth narrowing.
-
-For reference, the game's own times (its log, `gpu cost` and `tick cost`) on an RTX 4090 in Valley before sprint 11: 6.1
-to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the world.
-
-### Stability and compatibility
-
-1. **The Dirt Town Mod Loader**: dirttown-vr-mod 1.7 works with its patched play screen (`docs/upstream.md`). To find
-   out whether ours does, and what it needs.
-2. **Windows Defender flags the download** (outside tester, v0.1.0: `Behavior:Win32/DefenseEvasion.A!ml`, a guess by its
-   machine learning, as it once did for UEVR). Not seen on the product owner's Windows 11. First: submit the zip to
-   Microsoft as a false positive; later: signing the launcher and the mod.
-3. **The driver's eye height from the machine's data.** Not done: it is measured from the drawn driver in the first 0.1
-   s of the first boarding of each kind of machine, and kept while the game runs. Sprint 13 read the seat's frame from
-   the machine and found it not in step with the drawn driver while moving, so it is not used; its eye, as a height
-   only, could still be. Small: one tenth of a second, once per kind of machine.
-4. **OpenXR after an interrupted frame**: dirttown-vr-mod reconnects (`docs/upstream.md`); ours stops the headset and
-   the game goes on flat. To see whether that happens to players.
-
-### Quality of life
-
-1. **A message in the headset when a key changes something**, such as "First person: on" (product owner: an easy win).
-   Built in sprint 14.
-   The mod draws nothing of its own in the headset yet: a small panel, as the cursor's.
-2. **Aiming in first person** (product owner, 2026-12-19 and 20: "a huge quality of life"): the tools point where the
-   player looks, from the dominant eye (a setting since sprint 13). Aiming is hard now: the game aims from its own
-   camera behind the walker, while the player sees from the walker's eyes. DirtTownVR tried aiming where the player
-   looks and removed it (`docs/upstream.md`): read why first, and how dirttown-vr-mod does it.
-   Built in sprint 14, off by default, not tested in a headset yet. Found in the game's code (`docs/game-memory.md`,
-   "The aim on foot"): every tool on foot aims along one ray, which the play screen sets in each frame from its
-   camera's place along its direction, never from the mouse's place, which is why DirtTownVR's moved mouse point did
-   nothing; dirttown-vr-mod does nothing for aiming. The mod gives the function that sets the ray the player's line of
-   sight: from the dominant eye, straight ahead of the head. To decide after the headset test: on by default. The spot
-   aimed at is shown by the game itself, as its drill's spot is: a round spot in the world where the tool would hit,
-   in both eyes (DirtTownVR draws a ring of its own where the ray meets the scene, from the depth buffer; the game's
-   crosshair stays on the HUD's panel).
-   **Walking where the player looks** (product owner, 2026-12-21: "do it this sprint"): built in sprint 14, off by
-   default (`walk_where_you_look`), not tested in a headset yet. Found in the game's code (`docs/game-memory.md`, "The
-   walk on foot"): the play screen reads the two walk controls and turns them into a direction with its camera's
-   yaw; the mod turns the two controls by the head's turn from that camera as the game reads them, so forward is
-   where the head looks and the game's camera and the mouse are left alone. To decide after the headset test: on by
-   default.
-3. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
-   sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
-   machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still
-   stopping at walls. Later, as an option: the up and down movement smoothed, only while the character moves. The game's
-   settings for its own camera have names (`chase.floor`, `chase.floor_ease`, `chase.sight_clear`). The mod's earlier
-   answer, a view that tilts only when the player does, did not help and is gone.
-4. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the rider's
-   seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
-5. **The monitor for streamers**: DirtTownVR offers nothing, one eye, or both eyes side by side (`docs/upstream.md`);
-   ours shows the dominant eye in the window's shape. A choice would cost nothing.
-6. **An update button in the launcher**, never automatic (product owner, 2026-12-20: an automatic update is a supply
-   chain risk): the launcher already says when a release is out; the button would show its release notes and ask, and
-   only install when the player accepts, keeping the settings.
-
-Maybe later, in the launcher: the interface panel's size and distance (the layout is fine now).
-
-Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
-owner, 2026-12-19).
-
-Watched, not planned: the game once started behind the launcher for the tester, and not the second time.
-
-### Quality
-
-The picture as good as the flat game's, in both eyes. The tester found it sharp, with clean outlines and grade sticks
-that look right: kept as it is.
-
-1. **Smoothing edges, and the shimmering trees in the distance** (product owner, 2026-12-20 and 21: the change players would
-   notice most). A setting in the launcher, off by default or as the player chooses, as it is heavy. Thin leaves far
-   away cover less than a pixel. The game smooths edges with FXAA from its Medium settings (`fxaa_fs` in its shaders;
-   the tester saw jagged edges on Low). Ways, in order:
-   1. Each eye with the game's FXAA: found in sprint 14, without running the game: **each eye already has it.** The
-      game's renderer (game+0xcb3b30 in build 27535554, the function the mod calls once for each eye) itself calls
-      the game's post-processing (game+0xca4230), which runs five kinds of pass, named in the exe: outline, bloom
-      bright, bloom, composite and, last, fxaa, into the renderer's final image. That pass always runs; its shader
-      (`fxaa_fs.dxil`, read with `dxc -dumpbin`) gives the picture as it is when the first of the view block's
-      `flags` (byte 448) is below 0.5, which is what the game's graphics setting `post.fxaa` must end in (not
-      traced). The mod's log agrees: each eye's renderer call ends with two passes into the eye's 8-bit image,
-      composite and fxaa, and the game draws 0 passes into it afterwards (sprint 12). The product owner plays on
-      Ultra, so what he sees in the headset now is with FXAA; the outside tester's jagged edges were on Low,
-      without. So this way is done by the game, and what is jagged now is what FXAA leaves.
-   2. SMAA for each eye: better edges than FXAA, from one frame, so no ghosting and no motion vectors. **Built in
-      sprint 14**, as a launcher option under More, off by default (`smoothing = smaa`): SMAA 1x at its High
-      preset, three passes over each eye after the game's renderer, into a texture of the mod that the headset and
-      the monitor then show (`docs/architecture.md`, Stereo view, item 6). With it on, the game's own FXAA is left
-      out of the eyes, by its switch in the view block: SMAA is made for the picture as drawn, and DirtTownVR
-      removed its smoothing after the game's FXAA as it showed hardly at all. That is its own commit, to take back
-      if the headset says both together look better. Not tested in a headset yet, and its cost
-      not measured: an estimate of 0.5 to 1 ms of the graphics card for both eyes of 2848 x 3168 on an RTX 4090,
-      where the game's own post-processing takes 0.6 ms and all of its frame 5 to 6 (its log); several times that
-      on a mid-range card; and 126 MB of the card's memory at that size. DirtTownVR's own edge smoothing, in the
-      style of SMAA, took 0.3 to 0.5 ms an eye of 8.4 million pixels on an RTX 5090, with its downscale
-      (`docs/upstream.md`). To check in the headset, with the option on and off in the same place: jagged edges of
-      machines, buildings and poles against the sky and the ground; the game's ink outlines and thin lines (wires,
-      grade sticks), which must stay sharp and not break up; the HUD and menus, which are on their own panel and
-      must look the same; the monitor, which shows the smoothed eye; the hidden corners, still black on the
-      monitor; and the timing line's graphics card time (`debug = on`), on and off. Also whether the picture is
-      sharper than with the game's FXAA, as it should be, and nothing else changed with it off: the lighting, the
-      bloom and the outlines. It will not steady the shimmering leaves: no smoothing of one frame does.
-      Headset test (product owner, 2026-12-21, Valve Index, eyes of 2848 x 3168): "everything is sharper and the edge
-      shimmering is still very much there", as if the game's FXAA were off and SMAA did nothing. Looked into without the
-      game: no fault was found in the passes. The compiled shaders are the source's (compiled again, the same bytes);
-      the fake game's scene got a line one pixel thick, an edge that falls a pixel every 12 and a faint edge, and SMAA
-      smooths the first two along their whole steps in both eyes, through the same textures the headset takes
-      (`build/tests/Release/fake_game_smooth.png`); the log of that test has no failure, and the textures were made
-      once. The graphics card's time in that log is the same with the smoothing on and off, within 0.2 ms (medians of
-      3.9 to 4.2 ms on, 4.1 to 4.4 off, on foot, from `DirtTownVR-frames.csv` between the presses of F4): SMAA's three
-      passes cost about what the game's FXAA does, which then only passes the picture on. So the likely causes, in
-      order: (a) it works as made, and what was seen is what it is: sharper, as FXAA's blur over the whole picture is
-      gone, and shimmering, as SMAA 1x mixes one pixel on each side of an edge in one frame, which removes the steps of
-      a still edge but not the crawling of edges and the flicker of things thinner than a pixel (outlines one pixel
-      wide, wires, leaves) while the head moves, which is most of what is seen in a headset; (b) the game's real picture
-      gives SMAA little to find or too much (a noisy picture), which no test without the game can tell; (c) a fault that
-      only shows in the game. To tell them apart there is now a view of what SMAA found, with `debug = on` (the headset
-      test list above says how). Nothing in SMAA was changed: its Ultra preset (edges of half the contrast, searches
-      twice as long) would cost more, an estimated 0.1 to 0.3 ms for both eyes on that card, and is only worth it once
-      the view shows which edges are missed. What can steady the shimmering, with the cost of each for both eyes on the
-      product owner's card (estimates, but where said): the game's FXAA together with SMAA (FXAA first; one line of
-      code; the cost of FXAA back, some 0.1 to 0.2 ms of the game's 0.6 ms of post-processing; softer again, and
-      DirtTownVR found SMAA after FXAA to show hardly at all); a higher resolution, which the launcher has up to 150 %
-      of the pixels (no code; the graphics card's time grows with the pixels, from 3 to 4 ms towards 4.5 to 6 ms; it
-      helps thin things some, less than its cost suggests, as the runtime takes four pixels of the picture for each of
-      the display, so DirtTownVR downscales sharply itself, one more pass); and smoothing over frames, the only one made
-      for it (way 3).
-   3. Smoothing over frames, the step after SMAA: our own (TAA), then behind the same inputs FSR 3.1 (every graphics
-      card, open source) and DLSS or DLAA (NVIDIA RTX), to smooth or to draw fewer pixels. What each needs, and what the
-      mod has of it: a small shift of the camera in each frame, less than a pixel (the mod writes each eye's projection
-      already: a few numbers a frame, no cost); the depth of each pixel (the game's renderer makes a depth image of the
-      eye's size and, for its outlines, an image of normals and depth, which dirttown-vr-mod reads); a history for each
-      eye (two more textures of the eyes' size, 72 MB, and as much again for the depth of the frame before); and the
-      motion of every pixel, which the game does not make: from the depth and the two cameras it can be worked out for
-      what stands still, in one pass, and what moves (machines, the bucket, the player's hands) keeps trails or loses
-      its smoothing unless the history is held to the colours around the pixel. dirttown-vr-mod 1.8.0 does just that
-      (`vr/temporal.hlsl`: eight camera shifts in turn, the history taken from where the pixel was by its depth, dropped
-      where the depth differs, held to the colours of the nine pixels around; off by default). Cost, estimated: our own,
-      one pass of some 12 texture reads a pixel and no SMAA, 0.3 to 0.6 ms for both eyes on an RTX 4090; DLAA, NVIDIA's
-      own figures scaled to two eyes of 9 million pixels, 3 to 4.5 ms on that card, which fits 90 Hz there beside the
-      game's 3 to 4 ms and not on slower cards, and it wants the picture before the game's tone mapping (its 16-bit
-      float image), so the mod would have to give its result to the game's post-processing. FSR 4 only runs on AMD's RX
-      9000 cards.
-      **DLAA built in sprint 14** (`smoothing = dlaa`, `docs/architecture.md`, Stereo view, item 7; the sprint's section
-      above has the decisions, the licence, the measured cost and the known faults): on the finished 8-bit picture after
-      all, which DLSS takes, so nothing goes into the game's post-processing; 2.4 ms of an RTX 4090 for both eyes of
-      2848 x 3168, measured in the fake game, less than the estimate here. First headset test (product owner,
-      2026-12-21, Valve Index): very few missed frames in SteamVR's frame timing; the cost is high, as expected.
-      **DLSS built in sprint 14** (`smoothing = dlss_quality`, `dlss_balanced`, `dlss_performance`,
-      `docs/architecture.md`, Stereo view, item 8; the sprint's section above has the decisions, the measured cost and
-      the doubts): the game draws each eye with fewer pixels and DLSS enlarges the picture; DLSS's own work costs what
-      DLAA's does, so what it saves is the game's own drawing. Not tested in the game or a headset yet. Next, by what
-      the headset says: the motion of machines that move on their own, which needs every moving thing drawn again with
-      its last place; and for cards without DLSS, the same shift, depth and motion given to FSR 3.1 or to a pass of our
-      own.
-      **TAA built in sprint 14** (`smoothing = taa`, `docs/architecture.md`, Stereo view, item 9; the sprint's section
-      above has the decisions, the measured cost, the known faults and what to test): the pass of our own, on every
-      graphics card, 0.35 ms of an RTX 4090 for both eyes of 2848 x 3168, measured in the fake game, where the estimate
-      here was 0.3 to 0.6 ms. Not tested in the game or a headset yet.
-   4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
-      slant, less for thin leaves).
-
-Fixed: the white boundary lines on the beach, which showed with our mod and not with Laffer's: gone, says the outside
-tester (product owner, 2026-12-20).
-
-Known, not ours: the shadows flicker at some camera angles in the flat game too (product owner, 2026-12-19); the README
-says so. So do some vehicle outlines (product owner and outside tester, 2026-12-20). Distant grade sticks too, which
-the mod now fixes in the headset (sprint 14, below).
-
-Known, ours, not to be fixed (product owner, 2026-12-20): with the sun to a side, the shadows right around the player
-turn lighter or go. The game fits its sun map, 120 m wide, ahead of the camera along the view, and the wide field of
-view the mod gives its renderer puts the player at the map's edge (0.92 to 0.99 across it, against 0.01 facing the sun),
-where the game's shaders take the coarse far map. Found with the log's "stereo: shadows" lines (sprint 13); a fix would
-mean changing how the game fits its maps. The README says so.
-
-Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
-One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.
-
-### Icebox
-
-Explored, or proposed, and decided against: kept so that nobody explores them again without a new reason. Each says what
-it was, why it was left, and who decided when. An item comes back to the backlog only by the product owner's word.
-
-- **An automatic update of the mod:** the launcher finding a release and installing it by itself. Left: a supply chain
-  risk: whoever takes over the release takes over every player's PC. At most a button that shows the release notes and
-  asks (Quality of life, item 6). (product owner, 2026-12-20)
-- **A countdown before recentering:** as Laffer's mod has, time to sit back after pressing the key. Left: instant is
-  good. (product owner, 2026-12-20)
-- **The view from the machine's seat frame:** every machine has a function that gives its seat's frame, the seat body's
-  turn and place plus the eye (`docs/game-memory.md`, `tools/seat_layout.py`). Left: not in step with the driver the
-  game draws while the machine moves: up to 8 cm and 1 degree in the dozer, 15 degrees in the large loader, whose frame
-  turns halfway to the front. The view stays on the drawn driver. (development team, sprint 13, from the product owner's
-  session of 2026-12-20)
-- **The renderer's one extra run on getting in:** left from sprint 13: one frame, or 20 where the game's table of
-  figures does not hold the driver, as a check before the table is trusted. Left: about 0.4 to 0.5 ms once per boarding,
-  which nobody can feel. (product owner, 2026-12-20)
-- **The player's figure found by one matrix instead of looked for in each push:** in a cab and in first person the mod
-  copies 60 floats and compares 16 for each of the game's object blocks, and works out a pose for each figure, to know
-  which draws to leave out. Left: an estimated tens of microseconds a frame, never measured; the fix saves part of it.
-  (product owner, 2026-12-20)
-- **The interface copied to the headset only when it changes:** skipping the panel's copy in frames where the game's
-  menus and HUD look the same. Left: the game draws its interface anew in every frame, and telling a change would cost
-  about what the copy does. (development team, sprint 13)
-- **The game's renderer and its resize found in its code:** instead of watching their calls for the first 60 and 30
-  frames. Left: it only spares the first frames after start, never play, and patterns of code break with game updates.
-  (development team, sprint 13)
-- **The depth given to the runtime:** `XR_KHR_composition_layer_depth`, so a runtime can repair a late frame better.
-  Left: one more full-size copy a frame, for runtimes that use it, not SteamVR's: a cost, not a saving. (development
-  team, sprint 13)
-- **Shadows drawn once for both eyes:** the game draws its shadow maps in each eye's run of its renderer. Left: at most
-  0.3 ms a frame, and the maps are fitted to each eye's camera. (development team, sprint 12)
-- **Fixing the shadows with the sun to the side:** found: the game fits its sun map ahead of the wide view the mod gives
-  it (Quality, known issues). Left: a fix means changing how the game fits its maps; kept as a known issue. (product
-  owner, 2026-12-20)
-- **An option for the bucket cameras, and eye positions to see or put back in the launcher:** proposed for the launcher.
-  Left: not wanted. (product owner, 2026-12-20)
-- **The game's own cab camera as an option:** the camera in the driver's head, which sways with the driver and slides up
-  to 24 cm as the mouse looks around, as in the flat game; the mod's view is fixed above the seat. Left: not wanted.
-  (product owner, 2026-12-20)
-- **Cab mirrors corrected for the head:** DirtTownVR shears each mirror's scene for the eye's place, as the game
-  reflects it from its own camera's (`docs/upstream.md`). Left: not needed: the mod gives the game's renderer each eye's
-  own camera, so the game reflects each mirror from each eye already, and its view changes as the head moves (the
-  product owner saw it). (product owner and development team, 2026-12-20)
-- **A launcher hint to set the headset to 90 Hz:** built in sprint 14 from the measurements of digging (the game's steps
-  take up to 8.6 ms, more than a frame at 120 Hz). Left: too simple. 90 Hz helps late frames but no rate under 120 moves
-  the game's 60 steps evenly, and a PC that cannot hold 90 frames a second does worse at 90 Hz (the outside tester, at
-  80 Hz). The README explains the choice instead. (product owner, 2026-12-21)
-
-### Done, by sprint
 
 - **Foundation** (sprint 0): repository skeleton, quality gates for all our code, CI on every branch, and continuous
   delivery (a merged pull request is a release). The launcher's build arrives with the launcher item.
