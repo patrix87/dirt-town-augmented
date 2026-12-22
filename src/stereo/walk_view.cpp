@@ -17,7 +17,9 @@ GameCamera WalkView::camera(const GameCamera &game, const std::optional<Pose> &w
     eyes.pitch = static_cast<float>(pitch_);
     eyes.roll = 0.0f;
     eyes.nearM = kNear;
-    const Vector3 place = walker->place + rotate(turnOf(eyes), kEyes + offset_);
+    // The eyes stay above the walker, turned with the heading only: turned with the tilt too, they swung forward and
+    // back around the feet as the player looked up and down (product owner's test, 2026-12-22).
+    const Vector3 place = walker->place + rotate(aboutUp(-static_cast<double>(eyes.yaw)), kEyes + offset_);
     eyes.position = {place.x, place.y, place.z, game.position[3]};
     return eyes;
 }

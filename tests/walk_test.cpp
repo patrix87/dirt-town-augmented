@@ -84,6 +84,12 @@ TEST(walking_view_tilts_with_the_player_only_as_an_option) {
     CHECK(view.camera(game, walker, kFar).pitch <= kMost);
     view.level();
     CHECK_NEAR(view.camera(game, walker).pitch, 0.0, kClose);
+    // The eyes stay above the feet while the view tilts: they do not swing forward or back.
+    const GameCamera level = view.camera(game, walker);
+    const GameCamera tilted = view.camera(game, walker, kTilt);
+    for (std::size_t i = 0; i < 3; i++) {
+        CHECK_NEAR(tilted.position.at(i), level.position.at(i), kClose);
+    }
 }
 
 TEST(foot_look_tilts_at_the_games_own_mouse_speed) {
