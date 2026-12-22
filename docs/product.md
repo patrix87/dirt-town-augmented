@@ -441,7 +441,8 @@ that look right: kept as it is.
       **DLAA built in sprint 14** (`smoothing = dlaa`, `docs/architecture.md`, Stereo view, item 7; the sprint's section
       above has the decisions, the licence, the measured cost and the known faults): on the finished 8-bit picture after
       all, which DLSS takes, so nothing goes into the game's post-processing; 2.4 ms of an RTX 4090 for both eyes of
-      2848 x 3168, measured in the fake game, less than the estimate here. Not tested in the game or a headset yet.
+      2848 x 3168, measured in the fake game, less than the estimate here. First headset test (product owner,
+      2026-12-21, Valve Index): very few missed frames in SteamVR's frame timing; the cost is high, as expected.
       Next, by what the headset says: DLSS proper (fewer pixels drawn, for slower RTX cards); the motion of machines
       that move on their own, which needs every moving thing drawn again with its last place; and for cards without
       DLSS, the same shift, depth and motion given to FSR 3.1 or to a pass of our own.
