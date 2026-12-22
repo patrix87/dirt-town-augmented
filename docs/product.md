@@ -352,6 +352,17 @@ Headset test of DLSS, for the product owner, with `py -3.12 tools/run_game.py` (
 7. **Off costs nothing:** with Off, SMAA or DLAA chosen in the launcher, F4 never gets to DLSS, the log has no line
    about a mip bias, and everything is as before.
 
+DLSS's first headset test (product owner, 2026-12-21): every DLSS choice looks much better than the game with no
+smoothing, and costs about 15 % more of a frame than it (some 7 ms against 6, as he remembers it); DLAA much more than
+either. The mod's own timing line, in a session with DLAA at 2468 x 2740 an eye, said 2.8 to 4.5 ms of the graphics card
+at 144 frames a second: what makes up the difference is for the profiler (asked: a deterministic one, part by part). Not
+the game drawing the whole screen first: its log has each eye drawn once, at the eye's size, and only the game's
+interface at the monitor's 3840 x 2160. The likely reason DLSS does not pay off here: its own cost goes by the size it
+makes, some 2 to 2.5 ms, and the game's drawing saves only some 1 to 1.5 ms with fewer pixels. Distant grade sticks lose
+their outline more with DLSS, most with Performance, seen when F4 changes the choice: the outline pass works on the
+smaller picture, so sticks fall under a pixel at a shorter distance. To try: a DLSS of the mod's own between Quality and
+DLAA, some 0.8 of each side.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
