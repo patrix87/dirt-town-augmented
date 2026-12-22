@@ -57,6 +57,10 @@ bool isViewOf(const ViewMatrices &matrices, const GameCamera &camera);
 // value the outline shader steps aside by to find an edge (up to four times as far, for poles and the like).
 constexpr std::size_t kOutlineWidthAt = 100;
 
+// The size of the picture in pixels that outline_fs divides its ring of steps by, to texture coordinates: the first
+// two of its "post01" constants, at byte 784 (dxc -dumpbin of outline_fs.dxil, build 27535554).
+constexpr std::size_t kOutlinePictureAt = 196;
+
 // The switch of the game's FXAA in its view block: the first of its "flags" constants, at byte 448. Only the shader of
 // the renderer's last pass reads it, fxaa_fs, in the block its pixels get: below 0.5 it gives the picture as it is
 // (read in every compiled shader of the game with dxc -dumpbin, build 27535554).
