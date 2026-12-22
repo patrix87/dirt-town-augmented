@@ -618,12 +618,16 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     const std::size_t replaced =
         forPixels ? replacement_->applyForPixels(floats, copy) : replacement_->apply(floats, copy);
     if (view && replaced != 0) {
-        constexpr double kPercent = 100.0;
+        // The outlines' widths in the eye's picture: the ink's where the game has its one width, which its own
+        // outline shader and its ground shaders read; the rest of the player's choices where only the mod's outline
+        // shader reads. A few sums each time the game gives its view block.
         gameOutlineWidth_ = copy[kOutlineWidthAt];
         outlinePicture_ = {copy[kOutlinePictureAt], copy[kOutlinePictureAt + 1]};
-        outlineWidth_ = outlineWidth(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_,
-                                     settings_.outlinePercent / kPercent);
-        copy[kOutlineWidthAt] = static_cast<float>(outlineWidth_);
+        outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_, settings_);
+        copy[kOutlineWidthAt] = static_cast<float>(outlineWidths_.ink);
+        if (ownOutlineShader_.load(std::memory_order_relaxed)) {
+            copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, settings_);
+        }
     }
     replacements_ += replaced;
     countBlock(floats, copy, replaced, forPixels);
@@ -1176,10 +1180,12 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     shadowWatch_.at(index).stop();
     endImageRedirect();
     if (!described_) {
-        log::info("stereo: eye {}: {} matrices replaced, outlines {:.2f} pixels wide (the game's {:.2f}), the outline "
-                  "pass's picture {:.0f} x {:.0f}, the eye's {} x {}",
-                  index, replacements_, outlineWidth_, gameOutlineWidth_, outlinePicture_[0], outlinePicture_[1],
-                  eyeTextureInfo_.width, eyeTextureInfo_.height);
+        log::info(
+            "stereo: eye {}: {} matrices replaced, outlines in pixels: the ink {:.0f}, the white edge {:.0f}, the "
+            "coloured highlights {:.0f} (the game's {:.2f}), the outline pass's picture {:.0f} x {:.0f}, the eye's "
+            "{} x {}",
+            index, replacements_, outlineWidths_.ink, outlineWidths_.white, outlineWidths_.colour, gameOutlineWidth_,
+            outlinePicture_[0], outlinePicture_[1], eyeTextureInfo_.width, eyeTextureInfo_.height);
         log::info(
             "stereo: eye {}: the game's camera sees {:.0f} degrees upright, the one it draws the eye with {:.0f}, "
             "from {} m to {} m",

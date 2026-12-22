@@ -35,6 +35,7 @@
 #include "stereo/hidden_area.h"
 #include "stereo/look_around.h"
 #include "stereo/look_input.h"
+#include "stereo/outline_choices.h"
 #include "stereo/renderer_finder.h"
 #include "stereo/resize_finder.h"
 #include "stereo/figure_memory.h"
@@ -132,6 +133,12 @@ class StereoView {
     // The game creates a pipeline. Any thread, also without a headset.
     void pipelineCreated(const SDL_GPUGraphicsPipelineCreateInfo &info) {
         hiddenArea_.pipelineCreated(info);
+    }
+
+    // The game made its outline shader. own: it got the mod's copy, which reads the player's choices for each type
+    // of outline where the mod writes them. Any thread.
+    void outlineShaderMade(bool own) {
+        ownOutlineShader_.store(own, std::memory_order_relaxed);
     }
 
     // The game begins to give the shaders another object's constants.
@@ -295,6 +302,8 @@ class StereoView {
     bool onFoot_ = false;     // by the game's memory
     bool seated_ = false;     // in a machine, by the game's memory
     bool hasCab_ = false;     // and that machine has a cab view
+    // The game draws its outlines with the mod's shader. Here, beside other flags, where it adds no padding.
+    std::atomic<bool> ownOutlineShader_ = false;
 
     struct DriverEyes {
         std::string kind;
@@ -338,9 +347,9 @@ class StereoView {
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
 
-    double pictureScale_ = 1.0;     // of the eye being drawn
-    double outlineWidth_ = 0.0;     // the last one, in pixels
-    std::size_t replacements_ = 0;  // matrices, in the eye being drawn
+    double pictureScale_ = 1.0;      // of the eye being drawn
+    OutlineWidths outlineWidths_{};  // the last ones, in pixels
+    std::size_t replacements_ = 0;   // matrices, in the eye being drawn
 
     struct Scan {
         std::size_t frames = 0;

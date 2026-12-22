@@ -55,18 +55,26 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
   you can switch it off in the launcher's Graphics tab.
 - **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
-  **Outline width** (launcher, Graphics): the game's black outlines in the headset, as a share of their width on a monitor,
-  in whole pixels: at 80 %, one pixel at most headsets' resolutions, the width that keeps thin sticks outlined; raise it
-  if outlines flicker, but distant sticks then get lines beside them again.
-  **Black outlines** (launcher, Graphics) chooses where the game's dark lines go. *Around things* is the game's look: a
-  dark line around grade sticks and on both sides of every edge. *On the edge* draws them on the thing itself: a
-  distant grade stick is one dark line with nothing beside it, and the edges of machines and buildings are thinner.
-  *Off* draws no dark lines at all. The white edge of what you are about to use (a truck, a button) and the game's
-  coloured highlights are there with every choice. **Sharp textures at a slant** (on) keeps the ground ahead sharp.
+  **The game's outlines** (launcher, Graphics) sets the game's three types of outline apart: the **black ink**, the dark
+  lines along the edges of everything and around grade sticks; the **white edge** of what you are about to use (a truck,
+  a button); the **coloured highlights**. Each has:
+  - a **width**, as a share of the game's width on a monitor, in whole pixels: from 1 to 100 % it is one pixel at most
+    headsets' resolutions, the width that keeps thin sticks outlined, and two or more only at very high resolutions,
+    where distant sticks then get lines beside them again. **0 % draws none of that type**: without the black ink the
+    game has no dark lines at all, and the white edge and the highlights stay.
+  - a **place**. *Around things* is the game's look: the line on the pixels around a thing, and for the ink on both
+    sides of every edge. *On the edge* draws it on the thing itself: a distant grade stick is one dark line with nothing
+    beside it, and the edges of machines and buildings are thinner.
+  - **thinner far away**: the line is whole up to 10 m from you and thinner the farther the thing is, as a line drawn on
+    it would be. A line cannot be thinner than a pixel, so it gets fainter instead: half at 20 m, a fifth at 50 m.
+
+  All three are as the game draws them until you change them, at 80 %. Different widths cost the graphics card a little
+  more; everything else costs what the game's own outlines do, or less. **Sharp textures at a slant** (on) keeps the
+  ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
-  **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and shows
-  on the monitor too. All are off by default.
+  **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and
+  shows on the monitor too. All are off by default.
   - **SMAA** smooths the jagged edges of each picture on its own: three more passes over every picture, which a fast
     card hardly notices and a slower one does. Edges still crawl and thin lines still flicker while your head moves.
   - **TAA** is the mod's own smoothing over several frames, on **every graphics card**: it steadies the edges that
@@ -108,7 +116,7 @@ The launcher has its settings in three tabs:
   and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing; your dominant
   eye, which the monitor shows (the right one by default).
 - **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA or DLSS; whether what the lenses hide is drawn;
-  sharp textures at a slant; the game's outlines.
+  sharp textures at a slant; the game's outlines by type: the black ink, the white edge, the coloured highlights.
 - **Keybinds:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one
   and press another (the game does not see the second while the first is held); Backspace takes them away. Actions have

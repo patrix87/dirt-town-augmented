@@ -98,8 +98,65 @@ tested; not tested in a headset yet), [x] the launcher's tabs: Comfort (first pe
 lock, looking around in the cab, the hidden driver, the seat's travel, the dominant eye), Graphics (resolution, smooth
 edges, the lens mask, anisotropic filtering, the outlines) and Keybinds; the checklist, the language, "keep the launcher
 open", the detailed log and the two buttons are outside of them; the window is smaller, 900 x 840, and the test that
-draws it (each tab in English, French and German) fails when a tab would scroll, [ ] the outlines by type, [ ] headset
-test.
+draws it (each tab in English, French and German) fails when a tab would scroll, [x] the outlines by type (below;
+checked on the graphics card against the game's shader, not tested in a headset yet), [ ] headset test.
+
+**The outlines by type** (built 2026-12-22). The launcher's Graphics tab has a row for each of the three types the
+product owner sees: the black ink (the game's kind 4 marks, grade sticks and the spot the tools aim at, and the dark
+lines along every other edge), the white edge of what the player is about to use (kind 1) and the coloured highlights
+(kinds 2 and 3). Each row has a width, a place and "thinner far away"; in `DirtTownVR.ini`:
+
+- **Width**, 0 to 100 %, 80 by default: `outline_width` (the ink's, the setting there was), `outline_white_width`,
+  `outline_colour_width`. As before it is a share of the game's width in whole pixels, at least one, so 1 to 100 % is
+  one pixel at most headsets' resolutions; **0 is none of that type**, the 0 % the product owner liked, now for each
+  type apart. `outline_ink = off` is gone, as the ink's width of 0 is the same thing: a file that says it reads as that
+  width.
+- **Place**, `around` (the default, the game's look) or `edge`: `outline_ink` as before, `outline_white`,
+  `outline_colour`. On the edge, the white or coloured line is on the pixels of the marked thing itself, as the ink's
+  was already.
+- **Thinner far away**, off by default: `outline_ink_far`, `outline_white_far`, `outline_colour_far`. The design: a line
+  is whole up to 10 m ahead and beyond that 10 m divided by the distance of the thing it belongs to (half at 20 m, a
+  fifth at 50 m), as a line drawn on the thing would be. In a headset a line is one pixel wide and cannot have fewer, so
+  it keeps its pixels and gets fainter by that share instead of narrower. It uses the depth the pass has read anyway.
+  The 10 m are a guess to be judged in the headset.
+
+How: one shader of the mod's for every choice, in the place of the three there were. The ink's width stays where the
+game has its one width (its ground shaders draw the dark ring of the tools' spot with it); the other choices are one
+number in a float of the game's view block that none of its 63 shaders with that block reads, written with the constants
+the mod replaces anyway, only when the game got the mod's shader. With another build of the game's shader the game keeps
+its own, and every outline has the ink's width.
+
+Checked with `py -3.12 tools/outline_check.py`: the copy without the choices and with the game's ring is the game's
+shader in 28 pictures, no difference; 25 copies with one number changed all fail; what the mod ships, with one width and
+everything around, is that shader with the mod's ring in 40 pictures, no difference; each type on sticks of its kind:
+around, none of the 450 pixels of the sticks and 1056 beside them, on the edge all 150 pixels of the sticks one and two
+wide and none beside, at 0 none anywhere, and every pixel of the other two types as before; a width each of 1, 2 and 3
+pixels puts each type where that width does; thinner far away gives 1, 1, 1, 0.71, 0.5, 0.33, 0.2, 0.13 of a line at 3,
+6, 10, 14, 20, 30, 50, 80 m, for the one type chosen only; 9 copies with one change in those parts all fail.
+
+Cost a frame: on the processor a few sums each time the game gives its view block. On the graphics card, an eye, at 2016
+x 2240 on the RTX 4090 (rough, `--time`): the game's own pass 0.27 ms; the default, one width, 0.27; the ink on the edge
+0.27; every type thinner far away 0.27; every type on the edge 0.22; no ink 0.24; no outlines 0.19; two widths 0.34,
+three 0.43 (a ring of 8 reads for each other width; only above some 3300 pixels of height do shares give different
+widths).
+
+Not tested in the game or a headset. To test (launcher, Graphics, "The game's outlines"), in a place with grade sticks
+near and far, a truck to get into, a button, and a tool whose coloured ring shows:
+
+1. **The log** says `outlines: the game draws them with the mod's shader, on whole pixels: the black ink 80 %, around;
+   the white edge 80 %, around; the coloured highlights 80 %, around`, and the first frame's line the three widths in
+   pixels. If it says the game's shader is not the one the mod knows, the game was updated.
+2. **As installed** (all 80 %, around, not thinner): everything as in v0.4.0, also the dark ring of the spot the tools
+   aim at on the ground.
+3. **Each width at 0, one at a time:** the ink: no dark lines anywhere, nor the dark ring on the ground; the white edge
+   on a truck and a button and the coloured highlights still there. The white edge: gone, the rest as before. The
+   highlights: gone, the rest as before. Is anything missing that should have stayed?
+4. **On the edge**, each type: the white edge and the highlights sit on the thing itself and not around it: still easy
+   to see what is about to be used? The ink as in v0.4.0's "On the edge".
+5. **Thinner far away**, each type: lines as now within 10 m, fainter beyond, hardly there at 50 m. Is 10 m the right
+   distance; do distant grade sticks stay readable; does the fading look like thinner lines or like fog?
+6. **Widths between 1 and 100 %** change nothing at most headsets' resolutions (one pixel): say if a width under a pixel
+   should be drawn fainter too, as "thinner far away" does.
 
 ## Product Backlog
 

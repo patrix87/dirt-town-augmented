@@ -80,6 +80,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/game_camera.cpp"
     "${SRC}/stereo/eye_camera.h"
     "${SRC}/stereo/eye_camera.cpp"
+    "${SRC}/stereo/outline_choices.h"
+    "${SRC}/stereo/outline_choices.cpp"
     "${SRC}/stereo/outline_shaders.h"
     "${SRC}/stereo/outline_shaders.cpp"
     "${SRC}/stereo/steady_camera.h"

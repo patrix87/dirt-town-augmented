@@ -96,18 +96,28 @@ constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool
     }
 }
 
-// Where the game's black ink goes in each eye's picture: the dark lines along the edges of everything. The white
-// edge of what the player is about to use, and the game's two coloured edges, are drawn with every choice.
-enum class OutlineInk : std::uint8_t {
-    around,  // as the game: around grade sticks and the like, on both sides of every other edge
+// Where a type of the game's outlines goes in each eye's picture.
+enum class OutlinePlace : std::uint8_t {
+    around,  // as the game: on the pixels around a marked thing; the ink also on both sides of every other edge
     onEdge,  // on the pixels of the thing itself, the nearer one at an edge: a thin stick is a whole line
-    off,     // no black ink at all
 };
 
-// Percent of the game's outline width on a monitor (Settings::outlinePercent).
-constexpr int kLeastOutline = 33;    // one pixel at most headsets' resolutions, the least there is
+// Percent of the game's outline width on a monitor (OutlineType::percent).
+constexpr int kLeastOutline = 0;     // none of that type
 constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
 constexpr int kMostOutline = 100;
+
+// One type of the game's outlines in the eyes, as the player sets it. The mod hands the game a copy of its outline
+// shader that draws them so (src/stereo/outline.hlsl), once, as the game makes its shaders.
+struct OutlineType {
+    // Percent of the game's width on a monitor, the eye's taller view taken into account, in whole pixels, at least
+    // one (src/stereo/outline_choices.h); 0: none of this type.
+    int percent = kDefaultOutline;
+    OutlinePlace place = OutlinePlace::around;
+    bool thinsFar = false;  // thinner far away, as a line drawn on the thing would be
+
+    bool operator==(const OutlineType &) const = default;
+};
 
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
@@ -135,12 +145,11 @@ struct Settings {
     // monitor shows it black.
     bool lensMask = true;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
-    // The game's outlines in the eyes, percent of their width on a monitor, the eye's taller view taken into account,
-    // in whole pixels, at least one (src/stereo/eye_camera.cpp).
-    int outlinePercent = kDefaultOutline;
-    // Where the game's black ink goes: the mod hands the game a copy of its outline shader that does it
-    // (src/stereo/outline.hlsl), once, as the game makes its shaders.
-    OutlineInk outlineInk = OutlineInk::around;
+    // The three types of the game's outlines: the black ink, the dark lines along the edges of everything and
+    // around grade sticks; the white edge of what the player is about to use; the game's two coloured highlights.
+    OutlineType outlineInk{};
+    OutlineType outlineWhite{};
+    OutlineType outlineColour{};
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
@@ -167,8 +176,19 @@ constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
-constexpr std::string_view kOutlineWidth = "outline_width";
-constexpr std::string_view kOutlineInk = "outline_ink";
+
+// Each type of outline: its width, where it goes, whether it gets thinner far away. The ink's are the oldest.
+struct OutlineNames {
+    std::string_view width;
+    std::string_view place;
+    std::string_view thinsFar;
+};
+
+constexpr OutlineNames kOutlineInk{.width = "outline_width", .place = "outline_ink", .thinsFar = "outline_ink_far"};
+constexpr OutlineNames kOutlineWhite{
+    .width = "outline_white_width", .place = "outline_white", .thinsFar = "outline_white_far"};
+constexpr OutlineNames kOutlineColour{
+    .width = "outline_colour_width", .place = "outline_colour", .thinsFar = "outline_colour_far"};
 constexpr std::string_view kAround = "around";
 constexpr std::string_view kOnEdge = "edge";
 constexpr std::string_view kAnisotropic = "anisotropic";
@@ -266,26 +286,14 @@ constexpr std::string_view smoothingText(Smoothing setting) {
     return kOff;
 }
 
-// Each place of the black ink, by its name in the settings file.
-constexpr std::array<std::pair<std::string_view, OutlineInk>, 3> kOutlineInks{
-    {{kAround, OutlineInk::around}, {kOnEdge, OutlineInk::onEdge}, {kOff, OutlineInk::off}}};
-
-// One of those names; anything else keeps what it had.
-inline void readOutlineInk(std::string_view value, OutlineInk &setting) {
-    for (const auto &[name, ink] : kOutlineInks) {
-        if (value == name) {
-            setting = ink;
-        }
-    }
+constexpr std::string_view outlinePlaceText(OutlinePlace place) {
+    return place == OutlinePlace::onEdge ? kOnEdge : kAround;
 }
 
-constexpr std::string_view outlineInkText(OutlineInk setting) {
-    for (const auto &[name, ink] : kOutlineInks) {
-        if (setting == ink) {
-            return name;
-        }
-    }
-    return kAround;
+inline std::string outlineText(const OutlineNames &names, const OutlineType &outline) {
+    return std::string(names.width) + " = " + std::to_string(outline.percent) + "\n" + std::string(names.place) +
+           " = " + std::string(outlinePlaceText(outline.place)) + "\n" + std::string(names.thinsFar) + " = " +
+           std::string(outline.thinsFar ? kOn : kOff) + "\n";
 }
 
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
@@ -318,16 +326,37 @@ inline void readNumber(std::string_view value, int least, int most, int &setting
     }
 }
 
+// One type of outline. Its place is "around" or "edge"; anything else keeps what it had, but "off", which was a
+// choice for the ink until sprint 15: the width of 0 is what it was, so a file that says it gives that (the file has
+// the width before the place). Whether the name was one of the type's.
+inline bool readOutline(const OutlineNames &names, std::string_view name, std::string_view value,
+                        OutlineType &outline) {
+    if (name == names.width) {
+        readNumber(value, kLeastOutline, kMostOutline, outline.percent);
+    } else if (name == names.place) {
+        if (value == kAround || value == kOnEdge) {
+            outline.place = value == kOnEdge ? OutlinePlace::onEdge : OutlinePlace::around;
+        } else if (value == kOff) {
+            outline.percent = 0;
+        }
+    } else if (name == names.thinsFar) {
+        readSwitch(value, outline.thinsFar);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 // The settings of the eyes' picture. Whether the name was one of them.
 inline bool readPicture(std::string_view name, std::string_view value, Settings &settings) {
     if (name == kLensMask) {
         readSwitch(value, settings.lensMask);
     } else if (name == kSmoothing) {
         readSmoothing(value, settings.smoothing);
-    } else if (name == kOutlineWidth) {
-        readNumber(value, kLeastOutline, kMostOutline, settings.outlinePercent);
-    } else if (name == kOutlineInk) {
-        readOutlineInk(value, settings.outlineInk);
+    } else if (readOutline(kOutlineInk, name, value, settings.outlineInk) ||
+               readOutline(kOutlineWhite, name, value, settings.outlineWhite) ||
+               readOutline(kOutlineColour, name, value, settings.outlineColour)) {
+        return true;
     } else if (name == kAnisotropic) {
         readSwitch(value, settings.anisotropic);
     } else {
@@ -414,8 +443,9 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kLensMask, settings.lensMask) +
-           text(settings_text::kOutlineWidth, std::to_string(settings.outlinePercent)) +
-           text(settings_text::kOutlineInk, std::string(settings_text::outlineInkText(settings.outlineInk))) +
+           settings_text::outlineText(settings_text::kOutlineInk, settings.outlineInk) +
+           settings_text::outlineText(settings_text::kOutlineWhite, settings.outlineWhite) +
+           settings_text::outlineText(settings_text::kOutlineColour, settings.outlineColour) +
            line(settings_text::kAnisotropic, settings.anisotropic) +
            text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kDominantEye,

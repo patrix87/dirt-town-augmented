@@ -103,18 +103,6 @@ double pictureScale(const GameCamera &game, const EyeView &eye) {
     return std::min(gameHeight / (eye.up - eye.down), 1.0);
 }
 
-double outlineWidth(double gameWidth, double pictureScale, double share) {
-    // The game looks for a marked thing (a grade stick, a picket) on a ring around each pixel, at 8 places, and draws
-    // the outline where it finds it: 4 straight across at twice the width, 4 at the diagonals, at the width with the
-    // mod's ring (outline.hlsl). On whole pixels every place lands on a pixel; between pixels, where the texture it
-    // reads is filtered, a thin stick is missed, and gets lines beside it instead of an outline. At 1 pixel the pixels
-    // next to any stick find it; at 2 or more, sticks thinner than that are missed by the pixels next to them again.
-    // The game's own width is 1.3 pixels for every 1000 of the picture's height (2.91 for 2240), for its narrow view:
-    // smaller by as much as things are smaller in the eye's wider one (0.35 on a Valve Index), then the player's share.
-    constexpr double kLeast = 1.0;  // pixels; below that there would be no outlines
-    return std::max(std::round(gameWidth * pictureScale * share), kLeast);
-}
-
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth) {
     ViewMatrices matrices;
     matrices.view = rotationMatrix(inverse(eye.worldFromEye));

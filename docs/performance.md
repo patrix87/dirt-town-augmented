@@ -59,6 +59,15 @@ the fewer pixels drawn (the fake game's renderer falls from 0.034 to 0.019, 0.01
 anisotropic filtering and DLSS's finer textures, in the game's texture reads; the lens mask's saving; the game's FXAA
 left out with the mod's smoothing. They are measured by a run with the setting and one without.
 
+The game's outline pass is in there too, once an eye, with the mod's copy of the game's shader
+(`src/stereo/outline.hlsl`), and the fake game has none: `py -3.12 tools/outline_check.py --time 2016x2240` draws it
+alone, over a busy made-up picture, the clock not held, so rough (RTX 4090, 2026-12-22). The game's own shader: 0.27 ms.
+The mod's, by the player's choices: every type of outline of one width, around things (the default), 0.27 ms, the same
+with the ink on the edge or every type thinner far away; every type on the edge 0.22; no ink 0.24; no outlines at all
+0.19; a second width 0.34 and a third 0.43: each width has its own ring of 8 reads, which the default and most headsets
+never need (every share from 1 to 100 % is one pixel there). In the shader the rings are a loop the compiler keeps as
+one; with the three written out, the first ring alone took 0.04 ms more.
+
 **The processor,** the game's render thread. The work is counted in calls; roughly, a call of SDL's GPU functions
 takes a few tenths of a microsecond, a pass begun one to two, a command list sent ten or more.
 

@@ -191,9 +191,10 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.language = "pt-BR";
     changed.lensMask = false;
     constexpr int kOutline = 60;
-    changed.outlinePercent = kOutline;
+    changed.outlineInk = {.percent = kOutline, .place = dtvr::OutlinePlace::onEdge, .thinsFar = true};
+    changed.outlineWhite = {.percent = 0, .place = dtvr::OutlinePlace::around, .thinsFar = false};
+    changed.outlineColour = {.percent = dtvr::kMostOutline, .place = dtvr::OutlinePlace::onEdge, .thinsFar = false};
     changed.anisotropic = false;
-    changed.outlineInk = dtvr::OutlineInk::onEdge;
     changed.aimFromEye = true;
     changed.walkWhereYouLook = true;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
@@ -202,11 +203,20 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(!read.lensMask && read.aimFromEye);
-    CHECK(read.outlinePercent == kOutline && !read.anisotropic);
-    CHECK(read.outlineInk == dtvr::OutlineInk::onEdge);
-    CHECK(dtvr::parseSettings("outline_ink = off").outlineInk == dtvr::OutlineInk::off);
-    CHECK(dtvr::parseSettings("outline_ink = inside").outlineInk == dtvr::OutlineInk::around);  // not a choice
-    CHECK(dtvr::parseSettings("outline_width = 0").outlinePercent == dtvr::kLeastOutline);      // never under a third
+    CHECK(!read.anisotropic);
+    CHECK(read.outlineInk == changed.outlineInk && read.outlineWhite == changed.outlineWhite);
+    CHECK(read.outlineColour == changed.outlineColour);
+    const dtvr::OutlineType byDefault;  // every type as the game draws it, at the width that keeps thin sticks whole
+    CHECK(byDefault.percent == dtvr::kDefaultOutline && byDefault.place == dtvr::OutlinePlace::around);
+    CHECK(!byDefault.thinsFar && dtvr::parseSettings("").outlineWhite == byDefault);
+    CHECK(dtvr::parseSettings("outline_ink = inside").outlineInk == byDefault);  // not a choice
+    CHECK(dtvr::parseSettings("outline_width = 0").outlineInk.percent == 0);     // none
+    CHECK(dtvr::parseSettings("outline_white_width = -5").outlineWhite.percent == 0);
+    CHECK(dtvr::parseSettings("outline_colour_width = 250").outlineColour.percent == dtvr::kMostOutline);
+    // "off" was a choice of the ink's place until sprint 15: a file of then gives the width of 0, which it was.
+    const dtvr::Settings old = dtvr::parseSettings("outline_width = 80\noutline_ink = off\n");
+    CHECK(old.outlineInk.percent == 0 && old.outlineInk.place == dtvr::OutlinePlace::around);
+    CHECK(old.outlineWhite == byDefault && old.outlineColour == byDefault);
     CHECK(!dtvr::parseSettings("").aimFromEye);                                 // off until the player asks for it
     CHECK(read.walkWhereYouLook && !dtvr::parseSettings("").walkWhereYouLook);  // the same
     CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());      // "auto"

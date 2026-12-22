@@ -69,9 +69,9 @@ bool savePreview(LauncherView view, const char *file) {
 }
 
 // Each tab, the last with a key used twice and again with a gamepad button being chosen, in the language of the file
-// named code; and the tallest tab under the longest checklist, which must fit too.
-bool saveTranslation(LauncherView ready, const LauncherView &keys, const LauncherView &notReady,
-                     const std::filesystem::path &folder, const std::string &code) {
+// named code; and the tallest tab under the longest checklist, which must fit too. shown: the Graphics tab.
+bool saveTranslation(LauncherView ready, const LauncherView &keys, const LauncherView &shown,
+                     const LauncherView &notReady, const std::filesystem::path &folder, const std::string &code) {
     ready.texts = dtvr::launcher::loadTexts(folder, code);
     LauncherView tallest = notReady;
     tallest.texts = ready.texts;
@@ -82,9 +82,8 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
     if (!savePreview(tallest, nullptr)) {
         return false;
     }
-    LauncherView graphics = keys;
+    LauncherView graphics = shown;
     graphics.texts = ready.texts;
-    graphics.tab = LauncherTab::graphics;
     LauncherView clash = keys;
     clash.texts = ready.texts;
     LauncherView choosing = clash;
@@ -137,6 +136,10 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
     LauncherView graphics = keys;
     graphics.tab = LauncherTab::graphics;
+    graphics.settings.outlineInk.place = dtvr::OutlinePlace::onEdge;  // something of each column, to see that it fits
+    graphics.settings.outlineInk.thinsFar = true;
+    graphics.settings.outlineWhite.percent = dtvr::kMostOutline;
+    graphics.settings.outlineColour.percent = 0;  // none: its place and its thinning are greyed
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
         !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png")) {
         return false;
@@ -145,7 +148,8 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
         return true;
     }
     for (const dtvr::launcher::LanguageFile &language : dtvr::launcher::languageFiles(languageFolder)) {
-        if (language.code != dtvr::kEnglish && !saveTranslation(ready, keys, notReady, languageFolder, language.code)) {
+        if (language.code != dtvr::kEnglish &&
+            !saveTranslation(ready, keys, graphics, notReady, languageFolder, language.code)) {
             return false;
         }
     }

@@ -10,6 +10,7 @@
 #include "stereo/game_camera.h"
 #include "stereo/hidden_mesh.h"
 #include "stereo/mirror_crop.h"
+#include "stereo/outline_choices.h"
 #include "stereo/outline_shaders.h"
 #include "stereo/steady_camera.h"
 
@@ -144,9 +145,47 @@ TEST(outlines_are_thinner_but_never_lost_and_on_whole_pixels) {
     constexpr double kGameWidth = 2.91;  // pixels, the game's for a picture 2240 pixels high (the product owner's log)
     constexpr double kScale = 0.35;      // a Valve Index
     CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.8), 1.0, kTolerance);        // 0.81, not less than one
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.01), 1.0, kTolerance);       // nor at the least share
     CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 1.0), 1.0, kTolerance);        // 1.02
     CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth * 2.0, kScale, 1.0), 2.0, kTolerance);  // 2.04
     CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, 1.0, 1.0), 3.0, kTolerance);           // the game's view: 2.91
+    CHECK(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.0) == 0.0);  // none, as the player asked
+}
+
+TEST(each_type_of_outline_has_its_width_and_its_choices_in_one_number) {
+    constexpr double kGameWidth = 5.82;  // pixels: a picture 4480 pixels high
+    constexpr double kScale = 0.35;
+    constexpr int kLittle = 40;  // percent: 0.81 pixels, so one
+    dtvr::Settings settings;
+    settings.outlineInk.percent = 0;
+    settings.outlineWhite.percent = kLittle;
+    settings.outlineColour.percent = dtvr::kMostOutline;  // 2.04 pixels: two
+    const dtvr::stereo::OutlineWidths widths = dtvr::stereo::outlineWidths(kGameWidth, kScale, settings);
+    CHECK(widths.ink == 0.0 && widths.white == 1.0 && widths.colour == 2.0);
+
+    // As outline.hlsl takes it apart: a mark, the white edge's width, 16 times the coloured highlights', 256 times a
+    // bit for each choice.
+    constexpr float kMark = 65536.0f;
+    constexpr float kColourTimes = 16.0f;
+    constexpr float kBitsTimes = 256.0f;
+    constexpr float kInkOnEdge = 1.0f;
+    constexpr float kColourOnEdge = 4.0f;
+    constexpr float kWhiteThins = 16.0f;
+    constexpr float kEveryBit = 63.0f;
+    constexpr float kMostWidth = 15.0f;  // pixels: a width has 4 bits
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f);
+    settings.outlineInk.place = dtvr::OutlinePlace::onEdge;
+    settings.outlineColour.place = dtvr::OutlinePlace::onEdge;
+    settings.outlineWhite.thinsFar = true;
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) ==
+          kMark + 1.0f + kColourTimes * 2.0f + kBitsTimes * (kInkOnEdge + kColourOnEdge + kWhiteThins));
+    settings.outlineInk.thinsFar = true;
+    settings.outlineWhite.place = dtvr::OutlinePlace::onEdge;
+    settings.outlineColour.thinsFar = true;
+    constexpr dtvr::stereo::OutlineWidths kWide{.ink = 1.0, .white = 2.0 * kMostWidth, .colour = 0.0};
+    CHECK(dtvr::stereo::outlineChoices(kWide, settings) == kMark + kMostWidth + kBitsTimes * kEveryBit);
+    // No shader of the game reads the float the choices are in, and the game's view block has it.
+    CHECK(dtvr::stereo::kOutlineChoicesAt < dtvr::stereo::kViewBlockFloats);
 }
 
 TEST(the_outline_shader_is_swapped_only_for_the_games_known_one) {
@@ -162,16 +201,10 @@ TEST(the_outline_shader_is_swapped_only_for_the_games_known_one) {
     CHECK(!dtvr::stereo::isGameOutlineShader(std::span(game).first(kStart.size())));
     CHECK(!dtvr::stereo::isGameOutlineShader({}));
 
-    // One shader for each choice of the ink, each a container of DXIL code, none of them the game's.
-    const std::array inks{dtvr::OutlineInk::around, dtvr::OutlineInk::onEdge, dtvr::OutlineInk::off};
-    for (const dtvr::OutlineInk ink : inks) {
-        const std::span<const std::uint8_t> code = dtvr::stereo::outlineShader(ink);
-        CHECK(code.size() > kStart.size() && std::ranges::equal(code.first(4), std::span(kStart).first(4)));
-        CHECK(!dtvr::stereo::isGameOutlineShader(code));
-        for (const dtvr::OutlineInk other : inks) {
-            CHECK(other == ink || !std::ranges::equal(code, dtvr::stereo::outlineShader(other)));
-        }
-    }
+    // The mod's own is a container of DXIL code, and not the game's.
+    const std::span<const std::uint8_t> code = dtvr::stereo::outlineShader();
+    CHECK(code.size() > kStart.size() && std::ranges::equal(code.first(4), std::span(kStart).first(4)));
+    CHECK(!dtvr::stereo::isGameOutlineShader(code));
 }
 
 TEST(the_picture_is_smaller_in_a_wider_view) {
