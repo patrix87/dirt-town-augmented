@@ -63,12 +63,10 @@ The game's outline pass is in there too, once an eye, with the mod's copy of the
 (`src/stereo/outline.hlsl`), and the fake game has none: `py -3.12 tools/outline_check.py --time 2016x2240` draws it
 alone, over a busy made-up picture, the clock not held, so rough (RTX 4090, 2026-12-22). The game's own shader: 0.27 ms.
 The mod's, by the player's choices: every type of outline of one width, around things (the default), 0.27 ms, the same
-with the ink on the edge; every type on the edge 0.22; no ink 0.24; no outlines at all 0.19; a second width 0.34 and a
-third 0.43: each width has its own ring of 8 reads, which the default and most headsets never need (every share from 1
-to 100 % is one pixel there). Every type of real size, 10 mm: 0.37 against 0.29 for the default in the same run (a
-little slower all through than the first): around things a pixel that found nothing looks once more, 8 pixels out, for
-a nearer thing, and then at that thing's width; on the edge it costs the sums of the pixel's width only. In the shader
-the rings are a loop the compiler keeps as one; with the three written out, the first ring alone took 0.04 ms more.
+with the ink on the edge or every type thinner far away; every type on the edge 0.22; no ink 0.24; no outlines at all
+0.19; a second width 0.34 and a third 0.43: each width has its own ring of 8 reads, which the default and most headsets
+never need (every share from 1 to 100 % is one pixel there). In the shader the rings are a loop the compiler keeps as
+one; with the three written out, the first ring alone took 0.04 ms more.
 
 **The processor,** the game's render thread. The work is counted in calls; roughly, a call of SDL's GPU functions
 takes a few tenths of a microsecond, a pass begun one to two, a command list sent ten or more.
@@ -146,8 +144,8 @@ saves in the game has to be measured in the game.
 
 **How well it repeats.** Over the three runs, the medians of the graphics card's parts are 0.007 ms apart at most
 (DLSS, of 1.16 ms; the other parts 0.001), those of the processor's parts 0.014 at most (DLSS's commands; the others
-0.003). Three sessions of three runs, within two hours, gave the same medians to 0.01 ms for the graphics card's parts;
-the processor's parts differ by up to 0.04 ms between sessions, with what else the PC does. What does not repeat is what
+0.003). Three sessions of three runs, within two hours, gave the same medians to 0.01 ms for the graphics card's parts; the
+processor's parts differ by up to 0.04 ms between sessions, with what else the PC does. What does not repeat is what
 95 of 100 frames stay under, and the median of a whole frame: another program that draws gets the graphics card for a
 quarter of a millisecond or more, in the middle of whichever part is running, most often the longest. In one session
 the real game was started beside the bench: DLAA's median for an eye was then 2.7 to 5.3 ms in place of 1.16, while

@@ -191,14 +191,9 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.language = "pt-BR";
     changed.lensMask = false;
     constexpr int kOutline = 60;
-    constexpr int kMm = 4;
-    changed.outlineInk = {
-        .percent = kOutline, .place = dtvr::OutlinePlace::onEdge, .realSize = true, .millimetres = kMm};
-    changed.outlineWhite = {.percent = 0, .place = dtvr::OutlinePlace::around, .realSize = false, .millimetres = 0};
-    changed.outlineColour = {.percent = dtvr::kMostOutline,
-                             .place = dtvr::OutlinePlace::onEdge,
-                             .realSize = false,
-                             .millimetres = dtvr::kMostOutlineMm};
+    changed.outlineInk = {.percent = kOutline, .place = dtvr::OutlinePlace::onEdge, .thinsFar = true};
+    changed.outlineWhite = {.percent = 0, .place = dtvr::OutlinePlace::around, .thinsFar = false};
+    changed.outlineColour = {.percent = dtvr::kMostOutline, .place = dtvr::OutlinePlace::onEdge, .thinsFar = false};
     changed.anisotropic = false;
     changed.aimFromEye = true;
     changed.walkWhereYouLook = true;
@@ -213,9 +208,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(read.outlineColour == changed.outlineColour);
     const dtvr::OutlineType byDefault;  // every type as the game draws it, at the width that keeps thin sticks whole
     CHECK(byDefault.percent == dtvr::kDefaultOutline && byDefault.place == dtvr::OutlinePlace::around);
-    CHECK(!byDefault.realSize && byDefault.millimetres == dtvr::kDefaultOutlineMm);
-    CHECK(dtvr::parseSettings("").outlineWhite == byDefault);
-    CHECK(dtvr::parseSettings("outline_colour_mm = 31").outlineColour.millimetres == dtvr::kMostOutlineMm);  // clamped
+    CHECK(!byDefault.thinsFar && dtvr::parseSettings("").outlineWhite == byDefault);
     CHECK(dtvr::parseSettings("outline_ink = inside").outlineInk == byDefault);  // not a choice
     CHECK(dtvr::parseSettings("outline_width = 0").outlineInk.percent == 0);     // none
     CHECK(dtvr::parseSettings("outline_white_width = -5").outlineWhite.percent == 0);

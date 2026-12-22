@@ -6,36 +6,20 @@
 namespace dtvr::stereo {
 namespace {
 
-// As outline.hlsl reads them: five bits for each of three numbers, then the bits of the choices.
-constexpr double kChoicesMark = 4194304.0;  // 2^22: more than any constant of the game's there, and than the rest
-constexpr double kMostValue = 31.0;         // five bits: pixels, at most 15, or millimetres, at most 30
-constexpr double kColourTimes = 32.0;       // the coloured highlights' width, after the white edge's
-constexpr double kInkMmTimes = 1024.0;      // the ink's millimetres, after the two widths
-constexpr double kChoiceBitsTimes = 32768.0;
+// As outline.hlsl reads them.
+constexpr double kChoicesMark = 65536.0;    // more than any constant of the game's there
+constexpr double kMostWidth = 15.0;         // pixels: a width has 4 bits
+constexpr double kColourWidthTimes = 16.0;  // the coloured highlights' width, after the white edge's
+constexpr double kChoiceBitsTimes = 256.0;  // the bits, after the two widths
 constexpr unsigned kInkOnEdge = 1;
 constexpr unsigned kWhiteOnEdge = 2;
 constexpr unsigned kColourOnEdge = 4;
-constexpr unsigned kInkReal = 8;
-constexpr unsigned kWhiteReal = 16;
-constexpr unsigned kColourReal = 32;
+constexpr unsigned kInkThins = 8;
+constexpr unsigned kWhiteThins = 16;
+constexpr unsigned kColourThins = 32;
 
-unsigned bitsOf(const OutlineType &outline, unsigned onEdge, unsigned real) {
-    return (outline.place == OutlinePlace::onEdge ? onEdge : 0U) | (outline.realSize ? real : 0U);
-}
-
-// What the shader gets for a type: its width in pixels, or its millimetres when it is of real size.
-double valueOf(const OutlineType &outline, double pixels) {
-    return std::clamp(outline.realSize ? static_cast<double>(outline.millimetres) : pixels, 0.0, kMostValue);
-}
-
-// The player's share of the game's width: all of it for a type of real size, whose pixels only the game's ground
-// shaders read, for the ink, or none at 0 millimetres.
-double shareOf(const OutlineType &outline) {
-    constexpr double kPercent = 100.0;
-    if (outline.realSize) {
-        return outline.millimetres > 0 ? 1.0 : 0.0;
-    }
-    return outline.percent / kPercent;
+unsigned bitsOf(const OutlineType &outline, unsigned onEdge, unsigned thins) {
+    return (outline.place == OutlinePlace::onEdge ? onEdge : 0U) | (outline.thinsFar ? thins : 0U);
 }
 
 }  // namespace
@@ -56,20 +40,18 @@ double outlineWidth(double gameWidth, double pictureScale, double share) {
 }
 
 OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Settings &settings) {
-    return {.ink = outlineWidth(gameWidth, pictureScale, shareOf(settings.outlineInk)),
-            .white = outlineWidth(gameWidth, pictureScale, shareOf(settings.outlineWhite)),
-            .colour = outlineWidth(gameWidth, pictureScale, shareOf(settings.outlineColour))};
+    constexpr double kPercent = 100.0;
+    return {.ink = outlineWidth(gameWidth, pictureScale, settings.outlineInk.percent / kPercent),
+            .white = outlineWidth(gameWidth, pictureScale, settings.outlineWhite.percent / kPercent),
+            .colour = outlineWidth(gameWidth, pictureScale, settings.outlineColour.percent / kPercent)};
 }
 
 float outlineChoices(const OutlineWidths &widths, const Settings &settings) {
-    constexpr double kMostWidth = 15.0;  // pixels, as before real sizes: the game's ring reaches twice as far
-    const unsigned bits = bitsOf(settings.outlineInk, kInkOnEdge, kInkReal) |
-                          bitsOf(settings.outlineWhite, kWhiteOnEdge, kWhiteReal) |
-                          bitsOf(settings.outlineColour, kColourOnEdge, kColourReal);
-    const double inkMm = settings.outlineInk.realSize ? valueOf(settings.outlineInk, 0.0) : 0.0;
-    return static_cast<float>(kChoicesMark + valueOf(settings.outlineWhite, std::min(widths.white, kMostWidth)) +
-                              kColourTimes * valueOf(settings.outlineColour, std::min(widths.colour, kMostWidth)) +
-                              kInkMmTimes * inkMm + kChoiceBitsTimes * bits);
+    const unsigned bits = bitsOf(settings.outlineInk, kInkOnEdge, kInkThins) |
+                          bitsOf(settings.outlineWhite, kWhiteOnEdge, kWhiteThins) |
+                          bitsOf(settings.outlineColour, kColourOnEdge, kColourThins);
+    return static_cast<float>(kChoicesMark + std::clamp(widths.white, 0.0, kMostWidth) +
+                              kColourWidthTimes * std::clamp(widths.colour, 0.0, kMostWidth) + kChoiceBitsTimes * bits);
 }
 
 }  // namespace dtvr::stereo

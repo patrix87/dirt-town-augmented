@@ -163,40 +163,27 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_one_number) {
     const dtvr::stereo::OutlineWidths widths = dtvr::stereo::outlineWidths(kGameWidth, kScale, settings);
     CHECK(widths.ink == 0.0 && widths.white == 1.0 && widths.colour == 2.0);
 
-    // As outline.hlsl takes it apart: a mark, the white edge's width, 32 times the coloured highlights', 1024 times the
-    // ink's millimetres, 32768 times a bit for each choice.
-    constexpr float kMark = 4194304.0f;
-    constexpr float kColourTimes = 32.0f;
-    constexpr float kInkMmTimes = 1024.0f;
-    constexpr float kBitsTimes = 32768.0f;
+    // As outline.hlsl takes it apart: a mark, the white edge's width, 16 times the coloured highlights', 256 times a
+    // bit for each choice.
+    constexpr float kMark = 65536.0f;
+    constexpr float kColourTimes = 16.0f;
+    constexpr float kBitsTimes = 256.0f;
     constexpr float kInkOnEdge = 1.0f;
     constexpr float kColourOnEdge = 4.0f;
-    constexpr float kWhiteReal = 16.0f;
+    constexpr float kWhiteThins = 16.0f;
     constexpr float kEveryBit = 63.0f;
-    constexpr float kMostWidth = 15.0f;  // pixels: the game's ring reaches twice as far
+    constexpr float kMostWidth = 15.0f;  // pixels: a width has 4 bits
     CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f);
     settings.outlineInk.place = dtvr::OutlinePlace::onEdge;
     settings.outlineColour.place = dtvr::OutlinePlace::onEdge;
-    // Of real size, the white edge gives its millimetres in the place of its pixels.
-    constexpr int kWhiteMm = 7;
-    settings.outlineWhite.realSize = true;
-    settings.outlineWhite.millimetres = kWhiteMm;
+    settings.outlineWhite.thinsFar = true;
     CHECK(dtvr::stereo::outlineChoices(widths, settings) ==
-          kMark + kWhiteMm + kColourTimes * 2.0f + kBitsTimes * (kInkOnEdge + kColourOnEdge + kWhiteReal));
-    settings.outlineInk.realSize = true;
-    settings.outlineInk.millimetres = dtvr::kMostOutlineMm;
+          kMark + 1.0f + kColourTimes * 2.0f + kBitsTimes * (kInkOnEdge + kColourOnEdge + kWhiteThins));
+    settings.outlineInk.thinsFar = true;
     settings.outlineWhite.place = dtvr::OutlinePlace::onEdge;
-    settings.outlineWhite.realSize = false;
-    settings.outlineColour.realSize = true;
-    settings.outlineColour.millimetres = 0;
-    constexpr dtvr::stereo::OutlineWidths kWide{.ink = 1.0, .white = 2.0 * kMostWidth, .colour = 3.0};
-    constexpr float kEveryBitButWhiteReal = kEveryBit - kWhiteReal;
-    CHECK(dtvr::stereo::outlineChoices(kWide, settings) ==
-          kMark + kMostWidth + kInkMmTimes * dtvr::kMostOutlineMm + kBitsTimes * kEveryBitButWhiteReal);
-    // A type of real size has the game's whole width in pixels, for the game's ground shaders, or none at 0 mm.
-    settings.outlineWhite.realSize = true;
-    const dtvr::stereo::OutlineWidths real = dtvr::stereo::outlineWidths(kGameWidth, kScale, settings);
-    CHECK(real.ink == 2.0 && real.white == 2.0 && real.colour == 0.0);
+    settings.outlineColour.thinsFar = true;
+    constexpr dtvr::stereo::OutlineWidths kWide{.ink = 1.0, .white = 2.0 * kMostWidth, .colour = 0.0};
+    CHECK(dtvr::stereo::outlineChoices(kWide, settings) == kMark + kMostWidth + kBitsTimes * kEveryBit);
     // No shader of the game reads the float the choices are in, and the game's view block has it.
     CHECK(dtvr::stereo::kOutlineChoicesAt < dtvr::stereo::kViewBlockFloats);
 }

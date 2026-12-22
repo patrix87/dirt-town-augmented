@@ -1,6 +1,6 @@
 // outline_choices.h - the player's choices for the game's outlines as the mod's outline shader reads them: a width in
-// whole pixels for each of the three types, and one number for the white edge's, the coloured highlights', the
-// millimetres of those of real size and where each type goes. Pure code, no graphics calls.
+// whole pixels for each of the three types, and one number for the white edge's, the coloured highlights' and where
+// each type goes. Pure code, no graphics calls.
 #pragma once
 #include <cstddef>
 #include "common/settings.h"
@@ -17,8 +17,7 @@ constexpr std::size_t kOutlineChoicesAt = 471;
 // pixels: whole pixels, at least one, and none at a share of 0. share: the player's, 1 for all of it.
 double outlineWidth(double gameWidth, double pictureScale, double share);
 
-// The width of each type, in whole pixels. A type of real size has the game's whole width, or none at 0 millimetres:
-// the ink's is also where the game's ground shaders find it.
+// The width of each type, in whole pixels.
 struct OutlineWidths {
     double ink = 0.0;     // also the game's own constant, which its ground shaders draw their dark rings with
     double white = 0.0;   // the edge of what the player is about to use
@@ -29,9 +28,8 @@ struct OutlineWidths {
 OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Settings &settings);
 
 // The number the mod's outline shader takes its choices from (outline.hlsl, kChoicesMark and below): a mark that
-// says the number is the mod's, the white edge's width, the coloured highlights' width (in pixels, or in millimetres
-// for a type of real size), the ink's millimetres, and a bit for each type that is on the edge and for each of real
-// size. Whole, under 2^24, so a float holds it exactly.
+// says the number is the mod's, the white edge's width, the coloured highlights' width, and a bit for each type that
+// is on the edge and for each that gets thinner far away. Whole, under 2^24, so a float holds it exactly.
 float outlineChoices(const OutlineWidths &widths, const Settings &settings);
 
 }  // namespace dtvr::stereo

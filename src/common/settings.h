@@ -107,12 +107,6 @@ constexpr int kLeastOutline = 0;     // none of that type
 constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
 constexpr int kMostOutline = 100;
 
-// Millimetres of a line of real size, on the thing it belongs to (OutlineType::millimetres). The most fits the five
-// bits the mod's outline shader has for it (src/stereo/outline_choices.h).
-constexpr int kLeastOutlineMm = 0;     // none of that type
-constexpr int kDefaultOutlineMm = 10;  // a centimetre: the product owner's example (2026-12-22)
-constexpr int kMostOutlineMm = 30;
-
 // One type of the game's outlines in the eyes, as the player sets it. The mod hands the game a copy of its outline
 // shader that draws them so (src/stereo/outline.hlsl), once, as the game makes its shaders.
 struct OutlineType {
@@ -120,10 +114,7 @@ struct OutlineType {
     // one (src/stereo/outline_choices.h); 0: none of this type.
     int percent = kDefaultOutline;
     OutlinePlace place = OutlinePlace::around;
-    // Of real size: as wide as millimetres on the thing would be, wider close up and thinner far away, in the place of
-    // the percent; 0 millimetres: none of this type.
-    bool realSize = false;
-    int millimetres = kDefaultOutlineMm;
+    bool thinsFar = false;  // thinner far away, as a line drawn on the thing would be
 
     bool operator==(const OutlineType &) const = default;
 };
@@ -186,24 +177,18 @@ constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
 
-// Each type of outline: its width, where it goes, whether it has a real size and that size. The ink's are the oldest.
+// Each type of outline: its width, where it goes, whether it gets thinner far away. The ink's are the oldest.
 struct OutlineNames {
     std::string_view width;
     std::string_view place;
-    std::string_view realSize;
-    std::string_view millimetres;
+    std::string_view thinsFar;
 };
 
-constexpr OutlineNames kOutlineInk{
-    .width = "outline_width", .place = "outline_ink", .realSize = "outline_ink_real", .millimetres = "outline_ink_mm"};
-constexpr OutlineNames kOutlineWhite{.width = "outline_white_width",
-                                     .place = "outline_white",
-                                     .realSize = "outline_white_real",
-                                     .millimetres = "outline_white_mm"};
-constexpr OutlineNames kOutlineColour{.width = "outline_colour_width",
-                                      .place = "outline_colour",
-                                      .realSize = "outline_colour_real",
-                                      .millimetres = "outline_colour_mm"};
+constexpr OutlineNames kOutlineInk{.width = "outline_width", .place = "outline_ink", .thinsFar = "outline_ink_far"};
+constexpr OutlineNames kOutlineWhite{
+    .width = "outline_white_width", .place = "outline_white", .thinsFar = "outline_white_far"};
+constexpr OutlineNames kOutlineColour{
+    .width = "outline_colour_width", .place = "outline_colour", .thinsFar = "outline_colour_far"};
 constexpr std::string_view kAround = "around";
 constexpr std::string_view kOnEdge = "edge";
 constexpr std::string_view kAnisotropic = "anisotropic";
@@ -307,9 +292,8 @@ constexpr std::string_view outlinePlaceText(OutlinePlace place) {
 
 inline std::string outlineText(const OutlineNames &names, const OutlineType &outline) {
     return std::string(names.width) + " = " + std::to_string(outline.percent) + "\n" + std::string(names.place) +
-           " = " + std::string(outlinePlaceText(outline.place)) + "\n" + std::string(names.realSize) + " = " +
-           std::string(outline.realSize ? kOn : kOff) + "\n" + std::string(names.millimetres) + " = " +
-           std::to_string(outline.millimetres) + "\n";
+           " = " + std::string(outlinePlaceText(outline.place)) + "\n" + std::string(names.thinsFar) + " = " +
+           std::string(outline.thinsFar ? kOn : kOff) + "\n";
 }
 
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
@@ -355,10 +339,8 @@ inline bool readOutline(const OutlineNames &names, std::string_view name, std::s
         } else if (value == kOff) {
             outline.percent = 0;
         }
-    } else if (name == names.realSize) {
-        readSwitch(value, outline.realSize);
-    } else if (name == names.millimetres) {
-        readNumber(value, kLeastOutlineMm, kMostOutlineMm, outline.millimetres);
+    } else if (name == names.thinsFar) {
+        readSwitch(value, outline.thinsFar);
     } else {
         return false;
     }
