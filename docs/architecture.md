@@ -46,12 +46,11 @@ each part is built:
      eye's wide view (0.35 on a Valve Index), then to a share the player chooses in the launcher, and rounded to whole
      pixels, at least one: 1 at most headsets' resolutions; a share of 0 is no width, none of that outline
      (`src/stereo/outline_choices.cpp`). The player sets three types of outline, each with a width (0 to 100 %, 80 % by
-     default: the outside tester's best, in DirtTownVR whose percent is ours), a place (around things or on their edge)
-     and whether it gets thinner far away: the **black ink** (`outline_width`, `outline_ink`, `outline_ink_far`), the
-     **white edge** of what the player is about to use (`outline_white_width`, `outline_white`, `outline_white_far`) and
-     the
-     **coloured highlights** (`outline_colour_width`, `outline_colour`, `outline_colour_far`). A settings file from
-     before sprint 15 may say `outline_ink = off`: it reads as the ink's width of 0, which is what it was.
+     default: the outside tester's best, in DirtTownVR whose percent is ours): the **black ink** (`outline_width`), the
+     **white edge** of what the player is about to use (`outline_white_width`) and the **coloured highlights**
+     (`outline_colour_width`); and whether the black ink goes around grade sticks (`outline_sticks`, on by default). A
+     settings file of v0.4.0 may say `outline_ink = off`: it reads as the ink's width of 0, which is what it was; its
+     `edge` and `around` are gone (sprint 15: "on the edge only makes things harder to see", the product owner).
      *The game's outline shader,* `outline_fs`, is one pass over the picture, with an image of normals and depth in
      which the length of a normal says what a thing is (read in its compiled code with `dxc -dumpbin`, and in `part_fs`,
      which writes it): 1 for an ordinary thing, and 1.5, 2, 2.5 or 3 for a marked thing of kind 1 to 4. A pixel that is
@@ -78,41 +77,34 @@ each part is built:
      read too, for the dark rings they draw on the ground (the spot the tools aim at). The rest is one number in a float
      of the view block that no shader of the game reads, the fourth of `toolRing`, at float 471 (looked for with `dxc
      -dumpbin` in the 63 shaders that have the block): a mark that says the number is the mod's, the white edge's width,
-     the coloured highlights' width, and a bit for each type that is on the edge and each that gets thinner far away
+     the coloured highlights' width, and a bit that says the ink goes not around grade sticks
      (`src/stereo/outline_choices.h`). The mod writes it with the constants it replaces anyway, only when the game got
      the mod's shader; without the mark the shader draws as the game's does.
      *A width each:* a type is found on a ring of its own width. Types of one width share a ring, so with one width for
-     all three the pass reads the game's 8 places; a type on the edge, or of no width, needs none; each other width is a
-     ring of 8 more.
-     *On the edge:* the line is on the thing itself: a pixel of a marked thing is drawn when one of the 8 pixels around
-     it, a width away, is not of its kind and not well in front of it, so a stick one or two pixels wide is a whole line
-     with nothing beside it. For the ink, depth edges are then inked only on the nearer side, and normal edges not
-     against a thing in front.
-     *Thinner far away:* a line is whole up to 10 m ahead of the camera and beyond that as much less as it is farther,
-     half at 20 m, as a line drawn on the thing would be: 10 m divided by the depth of the thing the line belongs to,
-     which the pass has read already. A line cannot have fewer pixels than one, which is what it has in a headset, so it
-     keeps its pixels and is fainter by as much as it would be thinner: the ink's pull to dark, or the white's and the
-     colours' share of the pixel. The 10 m are a choice, not measured.
+     all three the pass reads the game's 8 places; a type of no width needs none; each other width is a ring of 8 more.
+     *No ink around grade sticks:* the ink's ring, which only finds things of kind 4, is not walked, and the ink of
+     every other edge leaves out the pixels of kind 4 beside it, as it does a thing without a normal: so nothing is
+     drawn beside a stick, and every other edge is as before.
      *Checked* by `tools/outline_check.py`, where the game is installed (the game's file is not ours to ship, so not on
      CI): it compiles `outline.hlsl` with the game's diagonals and without the player's choices, and draws it and the
      game's own shader with Direct3D 12 into float pictures, over made-up images with every kind of mark, sticks one and
      two pixels wide, steps in depth and noise, 7 sets of the game's constants and both ways of reading textures: 28
      pictures of 96 x 72, no difference at all. 25 copies of the shader with one number changed, one for each of its
-     parts, all fail that comparison. What the mod ships, with one width for every type, around things, or with the
-     game's own constants, draws what that shader does with the mod's ring: 40 pictures, no difference. Then the
-     choices, for each type: around things it is on the pixels beside a stick and not on the stick, on the edge on all
-     the pixels of sticks one and two wide and none beside them, with a width of 0 nowhere while every pixel of the
-     other types stays as it was; with a width each (1, 2 and 3 pixels) each type is where that width puts it; thinner
-     far away, sticks at 3 to 80 m have 1, 1, 1, 0.71, 0.5, 0.33, 0.2 and 0.13 of their line, within 0.0000003 of 10 m
-     by the depth, by the type's own choice only. 9 copies with one change in those parts all fail these checks. Last,
+     parts, all fail that comparison. What the mod ships, with one width for every type and the ink around sticks, or
+     with the game's own constants, draws what that shader does with the mod's ring: 40 pictures, no difference. Then
+     the choices, for each type: it is on the pixels beside a stick and not on the stick, with a width of 0 nowhere
+     while every pixel of the other types stays as it was; with a width each (1, 2 and 3 pixels) each type is where
+     that width puts it; without the ink around grade sticks none of the 1056 pixels beside them in front of a wall is
+     drawn, the 1220 pixels that change in the other pictures are all within 4 of a stick, and sticks of the other kinds
+     are as they were. 6 copies with one change in those parts all fail these checks. Last,
      the bytes in `outline_shaders.cpp` are what `outline.hlsl` compiles to.
      *Cost:* on the processor, three widths rounded and one number put together where one width was rounded, each time
      the game gives its view block, and one shader handed over while the game loads. On the graphics card the game's own
      pass with the same reads of textures, measured by the same tool at 2016 x 2240 on an RTX 4090 (a busy made-up
-     picture, the clock not held, so rough): the game's 0.27 ms; one width for every type 0.27, also with the ink on the
-     edge or every type thinner far away; every type on the edge 0.22; no ink 0.24; no outlines 0.19; a second width
-     0.34 and a third 0.43, a ring each. The rings are a loop the compiler keeps as one: with three written out the same
-     pass took 0.04 ms more for the first alone. The fake game has no outline pass, so the bench does not show it.
+     picture, the clock not held, so rough): the game's 0.27 ms; one width for every type 0.27, also without the ink
+     around grade sticks; no ink 0.24; no outlines 0.19; a second width 0.34 and a third 0.43, a ring each. The rings
+     are a loop the compiler keeps as one: with three written out the same pass took 0.04 ms more for the first alone.
+     The fake game has no outline pass, so the bench does not show it.
   3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
      last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
      (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye
@@ -287,8 +279,8 @@ each part is built:
      running beside it: the graphics card's time of a whole frame, as the median of 195 frames and, in brackets, the
      quietest tenth of them. Off 0.23 ms (0.20), SMAA 0.34 (0.33), DLAA 3.0 (2.5), DLSS Quality 2.6 (2.25), Balanced 2.6
      (2.2), Performance 3.4 (2.8). So DLSS itself costs about what DLAA costs: its work goes by the pixels it writes,
-     not by those it reads. Performance cost more than Quality with NVIDIA's own model for it, M, and 992 MB of the card's
-     memory against 663: every choice now has the model of DLAA, Quality and Balanced, K, and Performance is the
+     not by those it reads. Performance cost more than Quality with NVIDIA's own model for it, M, and 992 MB of the
+     card's memory against 663: every choice now has the model of DLAA, Quality and Balanced, K, and Performance is the
      cheapest, 2.57 ms in the bench against Quality's 2.65 (`src/stereo/dlss.cpp`). The fake game's
      scene costs next to nothing at any size, so these numbers do not show what DLSS is for. That is the game's own
      drawing, 3 to 4 ms for both eyes of this size on that card, of which the part that goes by the pixels drawn falls
@@ -436,14 +428,16 @@ each part is built:
     only (a guess: the driver stayed whole in the first headset test). A second after the view is on the figure, the
     log says how many draws were left out.
   - *Without a driver*, which a mod may leave out, the view is the game's camera, and the log says which it is.
-  - *The seat's bounce:* the driver sits on the part that bounces, so the mod changes `seat_travel` to 0 as the game reads
+  - *The seat's bounce:* the driver sits on the part that bounces, so the mod changes `seat_travel` to 0 as the game
+  reads
     its machines' data (`src/gamedata/driver_seat.cpp`). The function that reads it is found by the names of the values
     it is called with.
 - **Sharper textures at a slant:** with the setting `anisotropic` (on by default), each sampler the game makes for
   its textures, filtered with mipmaps and not comparing depth, filters at 16 times anisotropy (`createSampler` in
   `src/mod/sdl_hooks.cpp`): the ground ahead stays sharp. Set once as the game makes its samplers, nothing in a frame;
   a little of the graphics card's time where the textures are seen at a slant.
-- **Mirrors:** the game draws them for the camera it is given, so for each eye. It makes them wider than flat ones, which
+- **Mirrors:** the game draws them for the camera it is given, so for each eye. It makes them wider than flat ones,
+which
   is wrong up close with two eyes: the mod changes `machine.mirror_wide` and `machine.cab_mirror_wide` to 1 as the game
   reads them (`src/gamedata/flat_mirrors.cpp`). Each mirror's picture is drawn in a pass of its own, from the eye's
   place reflected in the glass, with a camera that has the game's projection: its objects' matrices look like the
@@ -655,7 +649,7 @@ each part is built:
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
 | `src/stereo/outline_choices.h`, `src/stereo/outline_choices.cpp` | the width of each type of the game's outlines in the eye's picture, in whole pixels, and the player's other choices for them as the one number the mod's outline shader reads |
-| `src/stereo/outline.hlsl`, `src/stereo/outline_shaders.h`, `src/stereo/outline_shaders.cpp` | the mod's copy of the game's outline shader, with the steps of its ring on whole pixels, so distant grade sticks keep their outline, and each type of outline as the player chooses: its width, around things or on their edge, thinner far away or not; its compiled code, with the command that makes it; and how the game's own file is known |
+| `src/stereo/outline.hlsl`, `src/stereo/outline_shaders.h`, `src/stereo/outline_shaders.cpp` | the mod's copy of the game's outline shader, with the steps of its ring on whole pixels, so distant grade sticks keep their outline, and each type of outline as the player chooses: its width, and the black ink around grade sticks or not; its compiled code, with the command that makes it; and how the game's own file is known |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
 | `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye, from its shader constants, for the log (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |

@@ -57,16 +57,12 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
 - **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
   **The game's outlines** (launcher, Graphics) sets the game's three types of outline apart: the **black ink**, the dark
   lines along the edges of everything and around grade sticks; the **white edge** of what you are about to use (a truck,
-  a button); the **coloured highlights**. Each has:
-  - a **width**, as a share of the game's width on a monitor, in whole pixels: from 1 to 100 % it is one pixel at most
-    headsets' resolutions, the width that keeps thin sticks outlined, and two or more only at very high resolutions,
-    where distant sticks then get lines beside them again. **0 % draws none of that type**: without the black ink the
-    game has no dark lines at all, and the white edge and the highlights stay.
-  - a **place**. *Around things* is the game's look: the line on the pixels around a thing, and for the ink on both
-    sides of every edge. *On the edge* draws it on the thing itself: a distant grade stick is one dark line with nothing
-    beside it, and the edges of machines and buildings are thinner.
-  - **thinner far away**: the line is whole up to 10 m from you and thinner the farther the thing is, as a line drawn on
-    it would be. A line cannot be thinner than a pixel, so it gets fainter instead: half at 20 m, a fifth at 50 m.
+  a button); the **coloured highlights**. Each has a **width**, as a share of the game's width on a monitor, in whole
+  pixels: from 1 to 100 % it is one pixel at most headsets' resolutions, the width that keeps thin sticks outlined, and
+  two or more only at very high resolutions, where distant sticks then get lines beside them again. **0 % draws none of
+  that type**: without the black ink the game has no dark lines at all, and the white edge and the highlights stay.
+  **No black outline around grade sticks** leaves the sticks (and pickets, and the round spot your tool aims at) without
+  their dark line, and keeps it everywhere else; the dark ring the game draws on the ground around that spot stays.
 
   All three are as the game draws them until you change them, at 80 %. Different widths cost the graphics card a little
   more; everything else costs what the game's own outlines do, or less. **Sharp textures at a slant** (on) keeps the

@@ -98,12 +98,10 @@ bool drawTitle(const LauncherView &view) {
 }
 
 // Pixels at 100 %.
-constexpr float kChoiceWidth = 130.0f;        // a key combo's or gamepad buttons' button
-constexpr float kLanguageWidth = 250.0f;      // the list of languages, "Same as Operating System" in it
-constexpr float kNameWidth = 210.0f;          // the name of a slider or a list in a tab, to its left; the longest fits
-constexpr float kListWidth = 320.0f;          // a slider or a list in a tab; the longest choice fits in every language
-constexpr float kOutlineWidth = 200.0f;       // the slider of a type of outline
-constexpr float kOutlinePlaceWidth = 220.0f;  // where it goes: a list of two
+constexpr float kChoiceWidth = 130.0f;    // a key combo's or gamepad buttons' button
+constexpr float kLanguageWidth = 250.0f;  // the list of languages, "Same as Operating System" in it
+constexpr float kNameWidth = 210.0f;      // the name of a slider or a list in a tab, to its left; the longest fits
+constexpr float kListWidth = 320.0f;      // a slider or a list in a tab; the longest choice fits in every language
 
 std::string keyOf(const Settings &settings, KeyAction action) {
     return comboText(settings.keys.of(action));
@@ -368,62 +366,31 @@ void drawHeading(const std::string &text) {
     ImGui::PopStyleColor();
 }
 
-// One type of the game's outlines in a row: its name, its width, where it goes, whether it gets thinner far away. A
-// type with no width is not drawn, so it has no place. Whether the player changed one.
-bool drawOutlineRow(const Texts &texts, Text name, OutlineType &outline) {
+// One type of the game's outlines: its name and its width. Whether the player changed it.
+bool drawOutlineWidth(const Texts &texts, Text name, int &percent) {
     ImGui::PushID(static_cast<int>(name));
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(texts.of(name).c_str());
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    bool changed = ImGui::SliderInt("##width", &outline.percent, kLeastOutline, kMostOutline, "%d %%",
-                                    ImGuiSliderFlags_AlwaysClamp);
-    ImGui::BeginDisabled(outline.percent == 0);
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    constexpr std::array<std::pair<OutlinePlace, Text>, 2> kPlaces{
-        {{OutlinePlace::around, Text::outlineAround}, {OutlinePlace::onEdge, Text::outlineOnEdge}}};
-    const Text place = outline.place == OutlinePlace::onEdge ? Text::outlineOnEdge : Text::outlineAround;
-    if (ImGui::BeginCombo("##place", texts.of(place).c_str())) {
-        for (const auto &[choice, text] : kPlaces) {
-            if (ImGui::Selectable(texts.of(text).c_str(), choice == outline.place) && choice != outline.place) {
-                outline.place = choice;
-                changed = true;
-            }
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::TableNextColumn();
-    changed = ImGui::Checkbox("##thins", &outline.thinsFar) || changed;
-    ImGui::EndDisabled();
+    drawName(texts.of(name));
+    const bool changed =
+        ImGui::SliderInt("##width", &percent, kLeastOutline, kMostOutline, "%d %%", ImGuiSliderFlags_AlwaysClamp);
     ImGui::PopID();
     return changed;
 }
 
 // The game's outlines by type: the black ink along the edges of everything and around grade sticks, the white edge of
-// what the player is about to use, the game's coloured highlights. Whether the player changed one.
+// what the player is about to use, the game's coloured highlights; and the black ink around grade sticks, apart. With
+// no black ink there is none around sticks either, so that box is greyed. Whether the player changed one.
 bool drawOutlines(Settings &settings, const Texts &texts) {
     drawHeading(texts.of(Text::headingOutlines));
-    if (!ImGui::BeginTable("outlines", 4)) {
-        return false;
+    bool changed = drawOutlineWidth(texts, Text::outlineInk, settings.outlineInk);
+    changed = drawOutlineWidth(texts, Text::outlineWhite, settings.outlineWhite) || changed;
+    changed = drawOutlineWidth(texts, Text::outlineColour, settings.outlineColour) || changed;
+    ImGui::BeginDisabled(settings.outlineInk == 0);
+    bool noSticks = !settings.outlineSticks;
+    if (ImGui::Checkbox(texts.of(Text::outlineNoSticks).c_str(), &noSticks)) {
+        settings.outlineSticks = !noSticks;
+        changed = true;
     }
-    const float padding = ImGui::GetStyle().CellPadding.x;
-    ImGui::TableSetupColumn("type", ImGuiTableColumnFlags_WidthFixed, scaled(kNameWidth) - padding * 2.0f);
-    ImGui::TableSetupColumn("width", ImGuiTableColumnFlags_WidthFixed, scaled(kOutlineWidth));
-    ImGui::TableSetupColumn("place", ImGuiTableColumnFlags_WidthFixed, scaled(kOutlinePlaceWidth));
-    ImGui::TableSetupColumn("thins", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableNextRow();
-    constexpr std::array<Text, 3> kColumns{Text::outlineWidth, Text::outlinePlace, Text::outlineThins};
-    for (std::size_t i = 0; i < kColumns.size(); i++) {
-        ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
-        ImGui::TextColored(kFaintText, "%s", texts.of(kColumns.at(i)).c_str());
-    }
-    bool changed = drawOutlineRow(texts, Text::outlineInk, settings.outlineInk);
-    changed = drawOutlineRow(texts, Text::outlineWhite, settings.outlineWhite) || changed;
-    changed = drawOutlineRow(texts, Text::outlineColour, settings.outlineColour) || changed;
-    ImGui::EndTable();
+    ImGui::EndDisabled();
     return changed;
 }
 

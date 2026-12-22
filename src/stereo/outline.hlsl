@@ -1,6 +1,6 @@
 // outline.hlsl - the game's outline shader, outline_fs, written again from its compiled code, with the mod's ring and
-// the player's choices for each type of outline: its width, whether it goes around things or on their edge, and
-// whether it gets thinner far away. The game's pipeline takes it in the place of its own: the same inputs, constants,
+// the player's choices: the width of each type of outline, and whether the black ink goes around grade sticks. The
+// game's pipeline takes it in the place of its own: the same inputs, constants,
 // textures and samplers. Its compiled code is in outline_shaders.cpp, which says how it is made;
 // tools/outline_check.py draws it beside the game's own and compares every pixel.
 //
@@ -20,8 +20,8 @@
 // - The ink is the picture's colour pulled toward a dark mix with the game's ink colour, less with distance.
 //
 // The three types the player sets (src/common/settings.h): the black ink (kind 4 and every other edge), the white
-// edge (kind 1) and the coloured highlights (kinds 2 and 3). With the game's width for all three, all of them around
-// things and none thinner far away, this shader draws what the game's does, but for the ring's diagonals.
+// edge (kind 1) and the coloured highlights (kinds 2 and 3). With the game's width for all three and the ink around
+// grade sticks, this shader draws what the game's does, but for the ring's diagonals.
 
 // How far across and up the ring's 4 diagonal places are, as a share of its 4 straight ones. The game's is 0.7071:
 // between pixels at a width of one pixel, where a stick a pixel or two wide is missed by the pixel next to it, which
@@ -51,23 +51,14 @@ cbuffer View : register(b0, space3) {
 
 // The player's choices, which the mod writes where no shader of the game reads (src/stereo/outline_choices.h, which
 // has the same numbers): kChoicesMark, plus the white edge's width in pixels, plus 16 times the coloured highlights',
-// plus 256 times a bit for each choice. The black ink's width is the game's own constant, outline.x, which the game's
-// ground shaders read too, for the dark rings they draw. A width is in whole pixels; 0 is none of that type.
+// plus 256 times a bit that says the black ink is not drawn around grade sticks. The black ink's width is the game's
+// own constant, outline.x, which the game's ground shaders read too, for the dark rings they draw. A width is in whole
+// pixels; 0 is none of that type.
 // Without the mark the constants are the game's own: its one width for every type, around things.
 // tools/outline_check.py compiles this file with GAME_CHOICES, which leaves the choices out, to compare it with the
 // game's shader.
 static const float kChoicesMark = 65536.0;
-static const uint kInkOnEdge = 1;      // the ink on the pixels of the thing itself: of the nearer of two at an edge
-static const uint kWhiteOnEdge = 2;    // the white edge on the pixels of the thing the player is about to use
-static const uint kColourOnEdge = 4;   // the coloured highlights on the pixels of their things
-static const uint kInkThins = 8;       // each type's lines get thinner far away
-static const uint kWhiteThins = 16;
-static const uint kColourThins = 32;
-
-// A line as wide as the player chose up to this far ahead of the camera, in metres, and thinner beyond, as a line
-// drawn on the thing would be: half as wide at twice as far. The line keeps its pixels, which cannot be fewer than
-// one, and is fainter by as much as it is thinner. A choice, not measured: about where a grade stick is worked on.
-static const float kFullWidthWithin = 10.0;
+static const uint kNoSticks = 1;  // no black ink around things of kind 4, grade sticks, nor edges against them
 
 struct Choices {
     float ink;      // width in pixels
@@ -76,12 +67,7 @@ struct Choices {
     bool inkDrawn;  // a type that is not drawn has no width
     bool whiteDrawn;
     bool colourDrawn;
-    bool inkOnEdge;
-    bool whiteOnEdge;
-    bool colourOnEdge;
-    bool inkThins;
-    bool whiteThins;
-    bool colourThins;
+    bool sticks;  // the black ink goes around grade sticks
 };
 
 Choices choicesOf() {
@@ -92,12 +78,7 @@ Choices choicesOf() {
     choices.inkDrawn = true;
     choices.whiteDrawn = true;
     choices.colourDrawn = true;
-    choices.inkOnEdge = false;
-    choices.whiteOnEdge = false;
-    choices.colourOnEdge = false;
-    choices.inkThins = false;
-    choices.whiteThins = false;
-    choices.colourThins = false;
+    choices.sticks = true;
 #ifndef GAME_CHOICES
     if (toolRing.w >= kChoicesMark) {
         const uint bits = (uint)(toolRing.w - kChoicesMark);
@@ -107,12 +88,7 @@ Choices choicesOf() {
         choices.inkDrawn = choices.ink > 0.5;
         choices.whiteDrawn = choices.white > 0.5;
         choices.colourDrawn = choices.colour > 0.5;
-        choices.inkOnEdge = (flags & kInkOnEdge) != 0;
-        choices.whiteOnEdge = (flags & kWhiteOnEdge) != 0;
-        choices.colourOnEdge = (flags & kColourOnEdge) != 0;
-        choices.inkThins = (flags & kInkThins) != 0;
-        choices.whiteThins = (flags & kWhiteThins) != 0;
-        choices.colourThins = (flags & kColourThins) != 0;
+        choices.sticks = (flags & kNoSticks) == 0;
     }
 #endif
     return choices;
@@ -162,21 +138,10 @@ float4 inked(float3 lit, float amount) {
     return float4((dark - lit) * amount + lit, 1.0);
 }
 
-// How much of a line is left at this depth, in metres ahead of the camera, when its type gets thinner far away.
-float thinned(float amount, bool thins, float depth) {
-    if (thins) {
-        return amount * saturate(kFullWidthWithin / max(depth, 0.001));
-    }
-    return amount;
-}
-
-// A white or coloured line over the picture: all of it, or as much as is left of a line that gets thinner far away.
-float4 coloured(float3 lit, float3 colour, bool thins, float depth) {
-    const float amount = thinned(1.0, thins, depth);
-    if (amount >= 1.0) {
-        return float4(colour, 1.0);
-    }
-    return float4((colour - lit) * amount + lit, 1.0);
+// A thing no ink edge is drawn against: one without a normal, as the game has it, and a grade stick (a thing of kind
+// 4: a normal over 2.75 long) when the player wants no ink around them.
+bool edgeless(float4 place, bool sticks) {
+    return hasNoNormal(place) || (!sticks && lengthOf(place.xyz) > 2.75);
 }
 
 // The strength of a marked kind on a ring, for the types the ring is for: over 1.5 is white, over 0.75 the tool's
@@ -231,26 +196,6 @@ void lookAround(float2 uv, float4 nd, float kind, float width, bool forWhite, bo
     }
 }
 
-// A pixel of a marked thing is on the thing's edge when one of the 8 pixels around it, this width away, is not of its
-// kind (between `above` and `below`) and not well in front of it: a stick one or two pixels wide is edge all over, a
-// whole line.
-bool onOwnEdge(float2 uv, float4 nd, float width, float above, float below) {
-    const float2 pixel = width / post01.xy;
-    bool edge = false;
-    for (int i = 0; i < 8; ++i) {
-        const float4 place = ndTexture.Sample(ndSampler, sign(kRing[i]) * pixel + uv);
-        const float placeLength = lengthOf(place.xyz);
-        const float placeKind = round((placeLength - 1.0) * 2.0);
-        const bool other = placeLength <= kMarked || placeKind < above || placeKind > below;
-        if (other && place.w > nd.w * kNotBehind - kBehindBy) {
-            edge = true;
-        }
-    }
-    return edge;
-}
-
-static const float kAnyKindAbove = 1000000.0;  // more than any kind: kinds over 4 count as 4
-
 float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 ndc : TEXCOORD1) : SV_Target {
     const float3 lit = litTexture.Sample(litSampler, uv).rgb;
     const float4 nd = ndTexture.Sample(ndSampler, uv);
@@ -264,13 +209,13 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
 
     if (caveB.z > 0.5 && kind < 1.5) {
         // The types that go around things, each on a ring of its width: one ring for those of the same width, so the
-        // game's 8 places when all three are; none for a type that is on the edge or not drawn. The first ring has
+        // game's 8 places when all three are; none for a type that is not drawn, nor for the ink without sticks. The first ring has
         // the ink's width, the second the white edge's when it is another, the third the coloured highlights' when
         // it is neither. A loop the compiler keeps as one: with the three rings written out, the graphics card took
         // 0.04 ms more for the first alone (tools/outline_check.py --time, RTX 4090).
-        const bool ink = choices.inkDrawn && !choices.inkOnEdge;
-        const bool white = choices.whiteDrawn && !choices.whiteOnEdge;
-        const bool colour = choices.colourDrawn && !choices.colourOnEdge;
+        const bool ink = choices.inkDrawn && choices.sticks;
+        const bool white = choices.whiteDrawn;
+        const bool colour = choices.colourDrawn;
         const bool whiteWithInk = white && choices.white == choices.ink;
         const bool colourWithInk = colour && choices.colour == choices.ink;
         const bool whiteAlone = white && !whiteWithInk;
@@ -303,40 +248,19 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
         }
         if (strongest > 0.4) {
             if (strongest > 1.5) {
-                return coloured(lit, float3(1.0, 1.0, 1.0), choices.whiteThins, nearest);
+                return float4(1.0, 1.0, 1.0, 1.0);
             }
             if (strongest > 0.75) {
-                return coloured(lit, toolRing.rgb, choices.colourThins, nearest);
+                return float4(toolRing.rgb, 1.0);
             }
-            return coloured(lit, gateRing.rgb, choices.colourThins, nearest);
+            return float4(gateRing.rgb, 1.0);
         }
         if (strongest > 0.0) {
-            return inked(lit, thinned(inkLeft(ndc, nearest), choices.inkThins, nearest));
+            return inked(lit, inkLeft(ndc, nearest));
         }
     }
 
-    // The white edge and the coloured highlights on the edge of their own things, for the player who chose that.
-    [branch] if (caveB.z > 0.5 && marked && kind < 3.5) {
-        if (kind < 1.5) {
-            if (choices.whiteDrawn && choices.whiteOnEdge && onOwnEdge(uv, nd, choices.white, 0.5, 1.5)) {
-                return coloured(lit, float3(1.0, 1.0, 1.0), choices.whiteThins, nd.w);
-            }
-        } else if (choices.colourDrawn && choices.colourOnEdge &&
-                   onOwnEdge(uv, nd, choices.colour, kind - 0.5, kind + 0.5)) {
-            if (kind < 2.5) {
-                return coloured(lit, toolRing.rgb, choices.colourThins, nd.w);
-            }
-            return coloured(lit, gateRing.rgb, choices.colourThins, nd.w);
-        }
-    }
-
-    if (!choices.inkDrawn) {
-        return float4(lit, 1.0);
-    }
-    if (kind > 3.5) {
-        [branch] if (choices.inkOnEdge && caveB.z > 0.5 && onOwnEdge(uv, nd, choices.ink, 3.5, kAnyKindAbove)) {
-            return inked(lit, thinned(inkLeft(ndc, nd.w), choices.inkThins, nd.w));
-        }
+    if (!choices.inkDrawn || kind > 3.5) {
         return float4(lit, 1.0);
     }
     if (nd.w >= kSky || normalLength < 0.7) {
@@ -358,18 +282,14 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
 
     // How much the depth bends at this pixel, across and up, as a share of its depth.
     float across = 0.0;
-    if (!(hasNoNormal(places[0]) || hasNoNormal(places[1]))) {
+    if (!(edgeless(places[0], choices.sticks) || edgeless(places[1], choices.sticks))) {
         across = places[0].w - nd.w * 2.0 + places[1].w;
     }
     float up = 0.0;
-    if (!(hasNoNormal(places[2]) || hasNoNormal(places[3]))) {
+    if (!(edgeless(places[2], choices.sticks) || edgeless(places[3], choices.sticks))) {
         up = places[2].w - nd.w * 2.0 + places[3].w;
     }
     float bend = (abs(up) + abs(across)) / max(nd.w, 0.5);
-    if (choices.inkOnEdge) {
-        // Only where this pixel is the nearer one: the edge of the thing in front, not the ground beside it.
-        bend = (max(up, 0.0) + max(across, 0.0)) / max(nd.w, 0.5);
-    }
     const bool far = reaches && reachOf(normalLength) > 1.0;
     if (far) {
         bend = bend / reachOf(normalLength);
@@ -389,11 +309,7 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
             if (far) {
                 place = ndTexture.Sample(ndSampler, kBeside[i] * pixel + uv);
             }
-            if (hasNoNormal(place)) {
-                continue;
-            }
-            // On the edge: not against a thing in front of this pixel, nor one of kind 4: their edge is on themselves.
-            if (choices.inkOnEdge && (place.w < nd.w * kNotBehind - kBehindBy || lengthOf(place.xyz) > 2.75)) {
+            if (edgeless(place, choices.sticks)) {
                 continue;
             }
             float scale = 1.0;
@@ -417,7 +333,7 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
 
     const float normalEdge = saturate((turn - 0.25) * 3.0 * outline.w);
     const float edge = saturate(outline.y * max(depthEdge, normalEdge));
-    float amount = thinned(inkLeft(ndc, nd.w) * edge, choices.inkThins, nd.w);
+    float amount = inkLeft(ndc, nd.w) * edge;
     if (fade >= 0.0) {
         amount = amount * fade;
     }

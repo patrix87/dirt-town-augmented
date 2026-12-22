@@ -157,33 +157,23 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_one_number) {
     constexpr double kScale = 0.35;
     constexpr int kLittle = 40;  // percent: 0.81 pixels, so one
     dtvr::Settings settings;
-    settings.outlineInk.percent = 0;
-    settings.outlineWhite.percent = kLittle;
-    settings.outlineColour.percent = dtvr::kMostOutline;  // 2.04 pixels: two
+    settings.outlineInk = 0;
+    settings.outlineWhite = kLittle;
+    settings.outlineColour = dtvr::kMostOutline;  // 2.04 pixels: two
     const dtvr::stereo::OutlineWidths widths = dtvr::stereo::outlineWidths(kGameWidth, kScale, settings);
     CHECK(widths.ink == 0.0 && widths.white == 1.0 && widths.colour == 2.0);
 
-    // As outline.hlsl takes it apart: a mark, the white edge's width, 16 times the coloured highlights', 256 times a
-    // bit for each choice.
+    // As outline.hlsl takes it apart: a mark, the white edge's width, 16 times the coloured highlights', 256 times the
+    // bit that says no black ink around grade sticks.
     constexpr float kMark = 65536.0f;
     constexpr float kColourTimes = 16.0f;
-    constexpr float kBitsTimes = 256.0f;
-    constexpr float kInkOnEdge = 1.0f;
-    constexpr float kColourOnEdge = 4.0f;
-    constexpr float kWhiteThins = 16.0f;
-    constexpr float kEveryBit = 63.0f;
+    constexpr float kNoSticks = 256.0f;
     constexpr float kMostWidth = 15.0f;  // pixels: a width has 4 bits
     CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f);
-    settings.outlineInk.place = dtvr::OutlinePlace::onEdge;
-    settings.outlineColour.place = dtvr::OutlinePlace::onEdge;
-    settings.outlineWhite.thinsFar = true;
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) ==
-          kMark + 1.0f + kColourTimes * 2.0f + kBitsTimes * (kInkOnEdge + kColourOnEdge + kWhiteThins));
-    settings.outlineInk.thinsFar = true;
-    settings.outlineWhite.place = dtvr::OutlinePlace::onEdge;
-    settings.outlineColour.thinsFar = true;
+    settings.outlineSticks = false;
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f + kNoSticks);
     constexpr dtvr::stereo::OutlineWidths kWide{.ink = 1.0, .white = 2.0 * kMostWidth, .colour = 0.0};
-    CHECK(dtvr::stereo::outlineChoices(kWide, settings) == kMark + kMostWidth + kBitsTimes * kEveryBit);
+    CHECK(dtvr::stereo::outlineChoices(kWide, settings) == kMark + kMostWidth + kNoSticks);
     // No shader of the game reads the float the choices are in, and the game's view block has it.
     CHECK(dtvr::stereo::kOutlineChoicesAt < dtvr::stereo::kViewBlockFloats);
 }

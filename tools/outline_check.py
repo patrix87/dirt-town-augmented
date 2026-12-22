@@ -16,12 +16,12 @@ into float pictures, with the game's own vertex shader:
   must be the same but for rounding; the largest difference is printed.
 - **It would catch a fault:** copies of outline.hlsl with one number changed each, one for every part of the shader,
   must all fail that comparison.
-- **One width, around things:** what the mod ships, given one width for every type, all around things, none thinner
-  far away, or the game's own constants, draws what that shader does with the mod's ring (GAME_CHOICES alone).
-- **The choices:** for the black ink, the white edge and the coloured highlights each: around things it is on the
-  pixels beside a stick and not on the stick, on the edge on the stick and not beside it, with a width of 0 nowhere,
-  and then every pixel of the other types is as it was; with a width each, each type is where that width puts it; a
-  type that gets thinner far away is whole up to 10 m and less the farther, by its own choice only. Copies of
+- **One width:** what the mod ships, given one width for every type and the ink around grade sticks, or the game's
+  own constants, draws what that shader does with the mod's ring (GAME_CHOICES alone).
+- **The choices:** for the black ink, the white edge and the coloured highlights each: it is on the pixels beside a
+  stick and not on the stick, with a width of 0 nowhere, and then every pixel of the other types is as it was; with a
+  width each, each type is where that width puts it; without the ink around grade sticks nothing is drawn beside them
+  nor on them, every pixel that changes is next to one, and sticks of the other kinds are as they were. Copies of
   outline.hlsl with one change each in those parts must fail these checks.
 - **What the mod ships:** the bytes in outline_shaders.cpp are what dxc makes of outline.hlsl today.
 
@@ -31,7 +31,6 @@ It never starts the game.
 import argparse
 import array
 import ctypes
-import itertools
 import math
 import pathlib
 import random
@@ -79,8 +78,8 @@ FAULTS = (
     ("kind 1 seen from kind 1", "found = placeKind < 2.5;", "found = placeKind < 3.5;"),
     (
         "white",
-        "return coloured(lit, float3(1.0, 1.0, 1.0), choices.whiteThins, nearest);",
-        "return coloured(lit, float3(1.0, 1.0, 0.9), choices.whiteThins, nearest);",
+        "return float4(1.0, 1.0, 1.0, 1.0);",
+        "return float4(1.0, 1.0, 0.9, 1.0);",
     ),
     ("the tool's colour", "if (strongest > 0.75) {", "if (strongest > 1.25) {"),
     ("the ink of kind 4", "return forInk ? 0.25 : 0.0;", "return forInk ? 0.5 : 0.0;"),
@@ -89,8 +88,8 @@ FAULTS = (
     ("the ink's mix", "(ink.rgb + lit) * 0.35", "(ink.rgb + lit) * 0.36"),
     (
         "no ink on kind 4",
-        "    if (kind > 3.5) {\n        [branch] if (choices.inkOnEdge",
-        "    if (kind > 4.5) {\n        [branch] if (choices.inkOnEdge",
+        "if (!choices.inkDrawn || kind > 3.5) {",
+        "if (!choices.inkDrawn || kind > 4.5) {",
     ),
     ("no ink on short normals", "normalLength < 0.7)", "normalLength < 0.6)"),
     (
@@ -143,34 +142,19 @@ CHOICE_FAULTS = (
         "const bool whiteWithInk = white;",
     ),
     (
-        "the white edge on the edge",
-        "onOwnEdge(uv, nd, choices.white, 0.5, 1.5)",
-        "onOwnEdge(uv, nd, choices.white, 1.5, 2.5)",
+        "the ink around grade sticks by its own choice",
+        "const bool ink = choices.inkDrawn && choices.sticks;",
+        "const bool ink = choices.inkDrawn;",
     ),
     (
-        "the coloured highlights on the edge",
-        "onOwnEdge(uv, nd, choices.colour, kind - 0.5, kind + 0.5)",
-        "onOwnEdge(uv, nd, choices.colour, kind + 0.5, kind + 1.5)",
+        "no ink edges against grade sticks",
+        "return hasNoNormal(place) || (!sticks && lengthOf(place.xyz) > 2.75);",
+        "return hasNoNormal(place);",
     ),
     (
-        "the ink on the edge by its own choice",
-        "    if (choices.inkOnEdge) {\n        // Only where",
-        "    if (choices.whiteOnEdge) {\n        // Only where",
-    ),
-    (
-        "thinner far away",
-        "saturate(kFullWidthWithin / max(depth, 0.001))",
-        "saturate(max(depth, 0.001) / kFullWidthWithin)",
-    ),
-    (
-        "the coloured highlights thinner by their own choice",
-        "return coloured(lit, toolRing.rgb, choices.colourThins, nearest);",
-        "return coloured(lit, toolRing.rgb, choices.whiteThins, nearest);",
-    ),
-    (
-        "the ink's own edges thinner far away",
-        "thinned(inkLeft(ndc, nd.w) * edge, choices.inkThins, nd.w)",
-        "thinned(inkLeft(ndc, nd.w) * edge, false, nd.w)",
+        "the bit of the grade sticks",
+        "choices.sticks = (flags & kNoSticks) == 0;",
+        "choices.sticks = (flags & 2) == 0;",
     ),
 )
 
@@ -722,35 +706,6 @@ def sticks_scene(generator: random.Random, kind: int) -> Scene:
     return scene
 
 
-FAR_DEPTHS = (3.0, 6.0, 10.0, 14.0, 20.0, 30.0, 50.0, 80.0)  # metres ahead, of the sticks and boxes of far_scene
-FAR_WALL = 400.0
-FAR_STEP = 11  # pixels between two sticks
-FAR_STICK_ROW = 20  # a row all the sticks cross
-FAR_BOX_ROW = 50  # and one all the boxes do
-FULL_WIDTH_WITHIN = 10.0  # metres: kFullWidthWithin of outline.hlsl
-FAR_TOLERANCE = 1e-3  # of a line's share: rounding of floats near 1
-
-
-def far_stick(index: int) -> int:
-    return 6 + index * FAR_STEP
-
-
-def far_scene(generator: random.Random, kind: int) -> Scene:
-    """Sticks of one kind, a pixel wide, and boxes of ordinary things under them, each farther away than the one
-    before, in front of a far wall: for lines that get thinner far away."""
-    scene = empty_scene(f"far sticks of kind {kind}", generator)
-    for y in range(scene.height):
-        for x in range(scene.width):
-            scene.put(x, y, (0.0, 0.0, 1.0), 1.0, FAR_WALL)
-    for index, depth in enumerate(FAR_DEPTHS):
-        for y in range(8, 34):
-            scene.put(far_stick(index), y, (0.0, 0.0, 1.0), kind_length(kind), depth)
-        for y in range(44, 58):
-            for x in range(far_stick(index), far_stick(index) + 5):
-                scene.put(x, y, (0.0, 0.0, 1.0), 1.0, depth)
-    return scene
-
-
 def view_block(generator: random.Random, width: float, marks: bool, size: tuple[float, float]) -> array.array:
     """The game's view block with random numbers everywhere, and likely ones in the rows outline_fs reads."""
     view = array.array("f", [generator.uniform(-2.0, 2.0) for _ in range(VIEW_FLOATS)])
@@ -793,20 +748,13 @@ def view_blocks(generator: random.Random) -> list[tuple[str, array.array]]:
 # The player's choices as the mod writes them for outline.hlsl (src/stereo/outline_choices.h has the same numbers).
 CHOICES_AT = ROW_TOOL * 4 + 3  # a float no shader of the game reads
 CHOICES_MARK = 65536.0
-INK_ON_EDGE = 1
-WHITE_ON_EDGE = 2
-COLOUR_ON_EDGE = 4
-INK_THINS = 8
-WHITE_THINS = 16
-COLOUR_THINS = 32
-ALL_ON_EDGE = INK_ON_EDGE | WHITE_ON_EDGE | COLOUR_ON_EDGE
-ALL_THIN = INK_THINS | WHITE_THINS | COLOUR_THINS
+NO_STICKS = 1  # no black ink around grade sticks
 
 Widths = tuple[int, int, int]  # of the ink, the white edge and the coloured highlights, in pixels
 
 
 def chosen(view: array.array, widths: Widths, flags: int = 0) -> array.array:
-    """The view block with a width for each type and the choices of where they go and which get thinner far away."""
+    """The view block with a width for each type, and the choice of no black ink around grade sticks."""
     ink, white, colour = widths
     with_choices = array.array("f", view)
     with_choices[ROW_OUTLINE * 4] = float(ink)
@@ -880,7 +828,7 @@ def check_faults(
 
 
 def check_unchosen(gpu: Gpu, scenes: list[Scene], views: list[tuple[str, array.array]]) -> bool:
-    """What the mod ships, with one width for every type, around things, none thinner far away, is the shader that
+    """What the mod ships, with one width for every type and the ink around grade sticks, is the shader that
     was compared with the game's, with the mod's ring; and so it is with the game's own constants, without choices."""
     difference = Difference()
     drawn = 0
@@ -898,7 +846,7 @@ def check_unchosen(gpu: Gpu, scenes: list[Scene], views: list[tuple[str, array.a
                 difference.add(ours, gpu.draw("the mod's ring", sampler, view), f"{scene.name}, {view_name}")
                 drawn += 1
     print(
-        f"one width, around things: {drawn} pictures of what the mod ships, largest difference from that shader with "
+        f"one width: {drawn} pictures of what the mod ships, largest difference from that shader with "
         f"the mod's ring {difference.largest:.3g}, {difference.pixels} floats beyond rounding"
     )
     return difference.pixels == 0
@@ -928,8 +876,6 @@ class Type:
     name: str
     kinds: tuple[int, ...]  # of the marked things it is drawn for
     at: int  # in the widths
-    on_edge: int  # its choices
-    thins: int
 
     def widths(self, width: int) -> Widths:
         """This width for the type, a pixel for the others."""
@@ -940,9 +886,9 @@ class Type:
         )
 
 
-INK = Type("the black ink", (INK_KIND,), 0, INK_ON_EDGE, INK_THINS)
-WHITE_EDGE = Type("the white edge", (WHITE_KIND,), 1, WHITE_ON_EDGE, WHITE_THINS)
-HIGHLIGHTS = Type("the coloured highlights", (TOOL_KIND, GATE_KIND), 2, COLOUR_ON_EDGE, COLOUR_THINS)
+INK = Type("the black ink", (INK_KIND,), 0)
+WHITE_EDGE = Type("the white edge", (WHITE_KIND,), 1)
+HIGHLIGHTS = Type("the coloured highlights", (TOOL_KIND, GATE_KIND), 2)
 TYPES = (INK, WHITE_EDGE, HIGHLIGHTS)
 
 
@@ -972,15 +918,10 @@ class Choices:
         return colour_at(picture, x, y) == {WHITE_KIND: WHITE, TOOL_KIND: self.tool, GATE_KIND: self.gate}[kind]
 
     def where(self, outline: Type, kind: int) -> bool:
-        """Around things a type is on the pixels beside a stick and not on the stick, on the edge on the stick and
-        not beside it, sticks one and two pixels wide whole and wider ones not; with a width of 0 it is nowhere."""
+        """A type is on the pixels beside a stick and not on the stick; with a width of 0 it is nowhere."""
         sticks = sticks_scene(self.generator, kind)
         show(self.gpu, sticks)
-        pictures = {
-            "around": self.draw((1, 1, 1)),
-            "on the edge": self.draw((1, 1, 1), outline.on_edge),
-            "no width": self.draw(outline.widths(0)),
-        }
+        pictures = {"a width": self.draw((1, 1, 1)), "no width": self.draw(outline.widths(0))}
         counts = {name: {"stick": 0, "beside": 0} for name in pictures}
         stick_pixels = 0
         for x, y in everywhere():
@@ -988,16 +929,11 @@ class Choices:
             stick_pixels += stick
             for name, picture in pictures.items():
                 counts[name]["stick" if stick else "beside"] += self.drawn(picture, sticks.lit, kind, x, y)
-        whole = [(x, y) for y in STICK_ROWS for x in WHOLE_STICKS]
-        whole_drawn = sum(self.drawn(pictures["on the edge"], sticks.lit, kind, x, y) for x, y in whole)
         self.say(
             f"  {outline.name}, kind {kind}, {stick_pixels} pixels of sticks: "
             + "; ".join(f"{name}: {count['stick']} of them, {count['beside']} beside" for name, count in counts.items())
-            + f"; on the edge {whole_drawn} of the {len(whole)} pixels of the sticks one and two pixels wide"
         )
-        good = counts["around"]["stick"] == 0 and counts["around"]["beside"] > stick_pixels
-        good = good and counts["on the edge"]["beside"] == 0 and whole_drawn == len(whole)
-        good = good and counts["on the edge"]["stick"] < stick_pixels  # not the middle of a stick three pixels wide
+        good = counts["a width"]["stick"] == 0 and counts["a width"]["beside"] > stick_pixels
         return good and counts["no width"] == {"stick": 0, "beside": 0}
 
     def kept(self, scenes: list[Scene]) -> bool:
@@ -1061,46 +997,46 @@ class Choices:
         )
         return good and all(count > 0 for count in pixels.values())
 
-    @staticmethod
-    def left(on: array.array, off: array.array, lit: array.array, x: int, y: int) -> float:
-        """How much of a line is left at a pixel when its type gets thinner far away: of what the line adds to the
-        picture when it does not; -1 where there is no line."""
-        at = (y * WIDTH + x) * 4
-        part = max(range(3), key=lambda index: abs(off[at + index] - lit[at + index]))
-        if abs(off[at + part] - lit[at + part]) <= TOLERANCE:
-            return -1.0
-        return (on[at + part] - lit[at + part]) / (off[at + part] - lit[at + part])
-
-    def thinner(self, outline: Type, kind: int) -> bool:
-        """A type that gets thinner far away is whole up to FULL_WIDTH_WITHIN metres and then as much less as it is
-        farther, never more than nearer by; around things and on the edge, and for the ink also the edges of
-        ordinary things; and the other types' choices do not change it."""
-        far = far_scene(self.generator, kind)
-        show(self.gpu, far)
-        worst = 0.0
-        good = True
-        shown = []
-        for on_edge, across in ((0, 1), (outline.on_edge, 0)):  # the pixel beside the stick, or the stick's own
-            off = self.draw((1, 1, 1), on_edge)
-            thin = self.draw((1, 1, 1), on_edge | outline.thins)
-            others = self.draw((1, 1, 1), on_edge | (ALL_THIN & ~outline.thins))
-            rows = [(FAR_STICK_ROW, across)]
-            if outline is INK and on_edge == 0:
-                rows.append((FAR_BOX_ROW, 0))  # the side of a box: an edge of an ordinary thing, on the box
-            for y, aside in rows:
-                places = [far_stick(index) + aside for index in range(len(FAR_DEPTHS))]
-                shares = [self.left(thin, off, far.lit, x, y) for x in places]
-                for share, depth in zip(shares, FAR_DEPTHS, strict=True):
-                    worst = max(worst, abs(share - min(1.0, FULL_WIDTH_WITHIN / depth)))
-                good = good and all(later <= earlier for earlier, later in itertools.pairwise(shares))
-                good = good and all(colour_at(others, x, y) == colour_at(off, x, y) for x in places)
-                if not shown:
-                    shown = [f"{share:.2f}" for share in shares]
+    def no_sticks(self, scenes: list[Scene]) -> bool:
+        """Without the black ink around grade sticks nothing is drawn on them or beside them, in front of a wall; in
+        the other pictures every pixel that changes is next to a grade stick (within the farthest the ink looks, 4
+        widths); and sticks of the other kinds are as they were."""
+        sticks = sticks_scene(self.generator, INK_KIND)
+        show(self.gpu, sticks)
+        with_sticks = self.draw((1, 1, 1))
+        without = self.draw((1, 1, 1), NO_STICKS)
+        drawn = sum(differs(without, sticks.lit, x, y) for x, y in everywhere())
+        were = sum(differs(with_sticks, sticks.lit, x, y) for x, y in everywhere())
+        good = drawn == 0 and were > 0
+        changed = 0
+        far = 0
+        for scene in scenes:
+            show(self.gpu, scene)
+            before = self.draw((1, 1, 1))
+            after = self.draw((1, 1, 1), NO_STICKS)
+            near = {
+                (x + dx, y + dy)
+                for x, y in everywhere()
+                if scene.is_kind(x, y, INK_KIND)
+                for dx in range(-4, 5)
+                for dy in range(-4, 5)
+            }
+            for x, y in everywhere():
+                if colour_at(before, x, y) != colour_at(after, x, y):
+                    changed += 1
+                    far += (x, y) not in near
+        others = 0
+        for kind in (WHITE_KIND, TOOL_KIND, GATE_KIND):
+            show(self.gpu, sticks_scene(self.generator, kind))
+            before = self.draw((1, 1, 1))
+            after = self.draw((1, 1, 1), NO_STICKS)
+            others += sum(colour_at(before, x, y) != colour_at(after, x, y) for x, y in everywhere())
         self.say(
-            f"  {outline.name}, kind {kind}, thinner far away, at {', '.join(f'{depth:g}' for depth in FAR_DEPTHS)} m: "
-            f"{', '.join(shown)} of the line; farthest from {FULL_WIDTH_WITHIN:g} m / depth: {worst:.2g}"
+            f"  no black ink around grade sticks: {drawn} pixels drawn in front of the wall, {were} with it; "
+            f"{changed} pixels changed in the other pictures, {far} of them away from a grade stick; {others} pixels "
+            "changed around sticks of the other kinds"
         )
-        return good and worst < FAR_TOLERANCE
+        return good and changed > 0 and far == 0 and others == 0
 
     def good(self, scenes: list[Scene]) -> bool:
         good = True
@@ -1109,10 +1045,7 @@ class Choices:
                 good = self.where(outline, kind) and good
         good = self.kept(scenes) and good
         good = self.rings(scenes) and good
-        for outline in TYPES:
-            for kind in outline.kinds:
-                good = self.thinner(outline, kind) and good
-        return good
+        return self.no_sticks(scenes) and good
 
 
 def check_choices(gpu: Gpu, scenes: list[Scene], view: array.array, faults: dict[str, bytes]) -> bool:
@@ -1146,10 +1079,8 @@ def check_shipped(fresh: bytes) -> bool:
 
 # What to time: a name, the widths of the ink, the white edge and the coloured highlights, and the choices.
 TIMED: tuple[tuple[str, Widths, int], ...] = (
-    ("one width, around things (the default)", (1, 1, 1), 0),
-    ("the ink on the edge", (1, 1, 1), INK_ON_EDGE),
-    ("every type on the edge", (1, 1, 1), ALL_ON_EDGE),
-    ("every type thinner far away", (1, 1, 1), ALL_THIN),
+    ("one width (the default)", (1, 1, 1), 0),
+    ("no black ink around grade sticks", (1, 1, 1), NO_STICKS),
     ("no ink", (0, 1, 1), 0),
     ("no outlines", (0, 0, 0), 0),
     ("two widths (the white edge 2 pixels)", (1, 2, 1), 0),

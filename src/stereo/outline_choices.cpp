@@ -11,16 +11,7 @@ constexpr double kChoicesMark = 65536.0;    // more than any constant of the gam
 constexpr double kMostWidth = 15.0;         // pixels: a width has 4 bits
 constexpr double kColourWidthTimes = 16.0;  // the coloured highlights' width, after the white edge's
 constexpr double kChoiceBitsTimes = 256.0;  // the bits, after the two widths
-constexpr unsigned kInkOnEdge = 1;
-constexpr unsigned kWhiteOnEdge = 2;
-constexpr unsigned kColourOnEdge = 4;
-constexpr unsigned kInkThins = 8;
-constexpr unsigned kWhiteThins = 16;
-constexpr unsigned kColourThins = 32;
-
-unsigned bitsOf(const OutlineType &outline, unsigned onEdge, unsigned thins) {
-    return (outline.place == OutlinePlace::onEdge ? onEdge : 0U) | (outline.thinsFar ? thins : 0U);
-}
+constexpr double kNoSticks = 1.0;           // no black ink around grade sticks
 
 }  // namespace
 
@@ -41,15 +32,13 @@ double outlineWidth(double gameWidth, double pictureScale, double share) {
 
 OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Settings &settings) {
     constexpr double kPercent = 100.0;
-    return {.ink = outlineWidth(gameWidth, pictureScale, settings.outlineInk.percent / kPercent),
-            .white = outlineWidth(gameWidth, pictureScale, settings.outlineWhite.percent / kPercent),
-            .colour = outlineWidth(gameWidth, pictureScale, settings.outlineColour.percent / kPercent)};
+    return {.ink = outlineWidth(gameWidth, pictureScale, settings.outlineInk / kPercent),
+            .white = outlineWidth(gameWidth, pictureScale, settings.outlineWhite / kPercent),
+            .colour = outlineWidth(gameWidth, pictureScale, settings.outlineColour / kPercent)};
 }
 
 float outlineChoices(const OutlineWidths &widths, const Settings &settings) {
-    const unsigned bits = bitsOf(settings.outlineInk, kInkOnEdge, kInkThins) |
-                          bitsOf(settings.outlineWhite, kWhiteOnEdge, kWhiteThins) |
-                          bitsOf(settings.outlineColour, kColourOnEdge, kColourThins);
+    const double bits = settings.outlineSticks ? 0.0 : kNoSticks;
     return static_cast<float>(kChoicesMark + std::clamp(widths.white, 0.0, kMostWidth) +
                               kColourWidthTimes * std::clamp(widths.colour, 0.0, kMostWidth) + kChoiceBitsTimes * bits);
 }

@@ -1,6 +1,6 @@
 // outline_choices.h - the player's choices for the game's outlines as the mod's outline shader reads them: a width in
-// whole pixels for each of the three types, and one number for the white edge's, the coloured highlights' and where
-// each type goes. Pure code, no graphics calls.
+// whole pixels for each of the three types, and one number for the white edge's, the coloured highlights' and whether
+// the black ink goes around grade sticks. Pure code, no graphics calls.
 #pragma once
 #include <cstddef>
 #include "common/settings.h"
@@ -28,8 +28,8 @@ struct OutlineWidths {
 OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Settings &settings);
 
 // The number the mod's outline shader takes its choices from (outline.hlsl, kChoicesMark and below): a mark that
-// says the number is the mod's, the white edge's width, the coloured highlights' width, and a bit for each type that
-// is on the edge and for each that gets thinner far away. Whole, under 2^24, so a float holds it exactly.
+// says the number is the mod's, the white edge's width, the coloured highlights' width, and a bit that says the black
+// ink is not drawn around grade sticks. Whole, under 2^24, so a float holds it exactly.
 float outlineChoices(const OutlineWidths &widths, const Settings &settings);
 
 }  // namespace dtvr::stereo

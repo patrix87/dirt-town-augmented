@@ -86,7 +86,9 @@ F4 does not go through the DLSS choices, and its message says only "DLSS"; (3) a
 tabs, Comfort, Graphics and Keybinds; (4) the outlines by type (the black ink, the white edge of what the player is
 about to use, the coloured highlights): a width for each from 0 (none, as the 0 % he liked, removed in sprint 14),
 around or on the edge for each, and a width that scales with distance as an option. The outside tester checks the pedals
-(SDL 3.4.16). Then (5) the machines' mirrors look zoomed in, and follow the head, but not quite.
+(SDL 3.4.16). Then (5) the machines' mirrors look zoomed in, and follow the head, but not quite. After testing the
+outlines (2026-12-22): keep the widths; take out the place, "thinner far away" and real size; (6) a box for no black
+outline around grade sticks; and maybe none on vehicles, or on the terrain and nature (asked, see below).
 
 Steps: [x] the eyes above the walker while the view tilts: the offset to the eyes is turned with the heading only, not
 the tilt (unit tested; not tested in a headset yet), [x] still while the circular menu is open: the game's action wheel
@@ -99,8 +101,9 @@ lock, looking around in the cab, the hidden driver, the seat's travel, the domin
 edges, the lens mask, anisotropic filtering, the outlines) and Keybinds; the checklist, the language, "keep the launcher
 open", the detailed log and the two buttons are outside of them; the window is smaller, 900 x 840, and the test that
 draws it (each tab in English, French and German) fails when a tab would scroll, [x] the outlines by type (below;
-checked on the graphics card against the game's shader, not tested in a headset yet), [x] the mirrors (below; unit
-tested, not tested in a headset yet), [ ] headset test.
+checked on the graphics card against the game's shader; the widths tested by the product owner, the rest taken out
+after that test), [x] no black outline around grade sticks (below; checked the same way, not tested in a headset yet),
+[x] the mirrors (below; unit tested, not tested in a headset yet), [ ] headset test.
 
 **The mirrors** (2026-12-22). The game draws each mirror's picture in a pass of its own before the scene, from the eye's
 place reflected in the glass, with a camera that has the game's projection (its shaders `mirror_vs` and `mirror_fs`: the
@@ -116,24 +119,24 @@ mirrors stay flat (`machine.mirror_wide` 1). To test, in a truck with mirrors: t
 world would be in a flat mirror, the same in both eyes, and moves as a real mirror's does when the head moves, turns
 and leans; the cab, the windows and everything else as before.
 
-**The outlines by type** (built 2026-12-22). The launcher's Graphics tab has a row for each of the three types the
-product owner sees: the black ink (the game's kind 4 marks, grade sticks and the spot the tools aim at, and the dark
-lines along every other edge), the white edge of what the player is about to use (kind 1) and the coloured highlights
-(kinds 2 and 3). Each row has a width, a place and "thinner far away"; in `DirtTownVR.ini`:
+**The outlines by type** (built 2026-12-22, cut down after the product owner's test the same day). The launcher's
+Graphics tab has a width for each of the three types the product owner sees: the black ink (the game's kind 4 marks,
+grade sticks and the spot the tools aim at, and the dark lines along every other edge), the white edge of what the
+player is about to use (kind 1) and the coloured highlights (kinds 2 and 3); and a box for no black outline around
+grade sticks. In `DirtTownVR.ini`:
 
 - **Width**, 0 to 100 %, 80 by default: `outline_width` (the ink's, the setting there was), `outline_white_width`,
   `outline_colour_width`. As before it is a share of the game's width in whole pixels, at least one, so 1 to 100 % is
   one pixel at most headsets' resolutions; **0 is none of that type**, the 0 % the product owner liked, now for each
-  type apart. `outline_ink = off` is gone, as the ink's width of 0 is the same thing: a file that says it reads as that
-  width.
-- **Place**, `around` (the default, the game's look) or `edge`: `outline_ink` as before, `outline_white`,
-  `outline_colour`. On the edge, the white or coloured line is on the pixels of the marked thing itself, as the ink's
-  was already.
-- **Thinner far away**, off by default: `outline_ink_far`, `outline_white_far`, `outline_colour_far`. The design: a line
-  is whole up to 10 m ahead and beyond that 10 m divided by the distance of the thing it belongs to (half at 20 m, a
-  fifth at 50 m), as a line drawn on the thing would be. In a headset a line is one pixel wide and cannot have fewer, so
-  it keeps its pixels and gets fainter by that share instead of narrower. It uses the depth the pass has read anyway.
-  The 10 m are a guess to be judged in the headset.
+  type apart. "The width sliders are really neat" (product owner).
+- **No black outline around grade sticks**, `outline_sticks = off` (on by default): asked after the test ("set black
+  outline on grade sticks to 0 %"). The ink's ring, which only finds kind 4, is not walked, and the ink along every
+  other edge leaves out the pixels of kind 4 beside it, so nothing is drawn beside a stick and every other line is as
+  before. Kind 4 is also the round spot the tools aim at, which loses its outline too; the dark ring the game's ground
+  shaders draw around it stays.
+- Tried and taken out after the test (icebox): the place of each type (around things or on the edge: "only makes stuff
+  harder to see"), "thinner far away", and lines of real size ("it does not look good ... it's just what it is"). A
+  file of v0.4.0 with `outline_ink = off` still reads as the ink's width of 0; its `edge` is ignored.
 
 How: one shader of the mod's for every choice, in the place of the three there were. The ink's width stays where the
 game has its one width (its ground shaders draw the dark ring of the tools' spot with it); the other choices are one
@@ -143,35 +146,29 @@ its own, and every outline has the ink's width.
 
 Checked with `py -3.12 tools/outline_check.py`: the copy without the choices and with the game's ring is the game's
 shader in 28 pictures, no difference; 25 copies with one number changed all fail; what the mod ships, with one width and
-everything around, is that shader with the mod's ring in 40 pictures, no difference; each type on sticks of its kind:
-around, none of the 450 pixels of the sticks and 1056 beside them, on the edge all 150 pixels of the sticks one and two
-wide and none beside, at 0 none anywhere, and every pixel of the other two types as before; a width each of 1, 2 and 3
-pixels puts each type where that width does; thinner far away gives 1, 1, 1, 0.71, 0.5, 0.33, 0.2, 0.13 of a line at 3,
-6, 10, 14, 20, 30, 50, 80 m, for the one type chosen only; 9 copies with one change in those parts all fail.
+the ink around sticks, is that shader with the mod's ring in 40 pictures, no difference; each type on sticks of its
+kind: none of the 450 pixels of the sticks and 1056 beside them, at 0 none anywhere, and every pixel of the other two
+types as before; a width each of 1, 2 and 3 pixels puts each type where that width does; without the ink around grade
+sticks none of the 1056 pixels beside them in front of a wall is drawn, the 1220 pixels that change in the other
+pictures are all next to a stick, and sticks of the other kinds are as they were; 6 copies with one change in those
+parts all fail.
 
 Cost a frame: on the processor a few sums each time the game gives its view block. On the graphics card, an eye, at 2016
-x 2240 on the RTX 4090 (rough, `--time`): the game's own pass 0.27 ms; the default, one width, 0.27; the ink on the edge
-0.27; every type thinner far away 0.27; every type on the edge 0.22; no ink 0.24; no outlines 0.19; two widths 0.34,
-three 0.43 (a ring of 8 reads for each other width; only above some 3300 pixels of height do shares give different
-widths).
+x 2240 on the RTX 4090 (rough, `--time`): the game's own pass 0.27 ms; the default, one width, 0.27; without the ink
+around grade sticks the same; no ink 0.24; no outlines 0.19; two widths 0.34, three 0.43 (a ring of 8 reads for each
+other width; only above some 3300 pixels of height do shares give different widths).
 
-Not tested in the game or a headset. To test (launcher, Graphics, "The game's outlines"), in a place with grade sticks
-near and far, a truck to get into, a button, and a tool whose coloured ring shows:
+Tested by the product owner (2026-12-22): the widths, as above. Still to test: **no black outline around grade
+sticks**: sticks and pickets near and far have no dark line, every other edge (machines, buildings, the ground) has its
+line as before, and the log says `outlines: ... the black ink 80 %, not around grade sticks; ...`.
 
-1. **The log** says `outlines: the game draws them with the mod's shader, on whole pixels: the black ink 80 %, around;
-   the white edge 80 %, around; the coloured highlights 80 %, around`, and the first frame's line the three widths in
-   pixels. If it says the game's shader is not the one the mod knows, the game was updated.
-2. **As installed** (all 80 %, around, not thinner): everything as in v0.4.0, also the dark ring of the spot the tools
-   aim at on the ground.
-3. **Each width at 0, one at a time:** the ink: no dark lines anywhere, nor the dark ring on the ground; the white edge
-   on a truck and a button and the coloured highlights still there. The white edge: gone, the rest as before. The
-   highlights: gone, the rest as before. Is anything missing that should have stayed?
-4. **On the edge**, each type: the white edge and the highlights sit on the thing itself and not around it: still easy
-   to see what is about to be used? The ink as in v0.4.0's "On the edge".
-5. **Thinner far away**, each type: lines as now within 10 m, fainter beyond, hardly there at 50 m. Is 10 m the right
-   distance; do distant grade sticks stay readable; does the fading look like thinner lines or like fog?
-6. **Widths between 1 and 100 %** change nothing at most headsets' resolutions (one pixel): say if a width under a pixel
-   should be drawn fainter too, as "thinner far away" does.
+**Asked, not decided** (2026-12-22): "no edge on vehicles" and "no edge on terrain or nature". The outline pass cannot
+tell them apart: in the image it reads, every ordinary thing has a normal of length 1, a machine part, a building and a
+tree alike (`part_fs`, `mesh_fs` and `tree_fs` write it so, `dxc -dumpbin`); only marked things differ. The mod sees
+each draw, so it could mark the draws of machines (or of the terrain and the trees) with a kind of its own for its
+outline shader to leave alone: a few uniform values changed for those draws, nothing more a frame on the graphics card.
+Which values say it, and which draws are machines, are to be found in the game, and whether any other shader of the game
+reads the normals; an investigation of its own before it is built.
 
 ## Product Backlog
 
@@ -270,7 +267,8 @@ Watched, not planned: the game once started behind the launcher for the tester, 
 The picture as good as the flat game's, in both eyes. The tester found it sharp, with clean outlines and grade sticks
 that look right: kept as it is.
 
-1. **Smoothing edges, and the shimmering trees in the distance** (product owner, 2026-12-20 and 21: the change players would
+1. **Smoothing edges, and the shimmering trees in the distance** (product owner, 2026-12-20 and 21: the change players
+would
    notice most). A setting in the launcher, off by default or as the player chooses, as it is heavy. Thin leaves far
    away cover less than a pixel. The game smooths edges with FXAA from its Medium settings (`fxaa_fs` in its shaders;
    the tester saw jagged edges on Low). Ways, in order:
@@ -428,6 +426,12 @@ it was, why it was left, and who decided when. An item comes back to the backlog
   take up to 8.6 ms, more than a frame at 120 Hz). Left: too simple. 90 Hz helps late frames but no rate under 120 moves
   the game's 60 steps evenly, and a PC that cannot hold 90 frames a second does worse at 90 Hz (the outside tester, at
   80 Hz). The README explains the choice instead. (product owner, 2026-12-21)
+
+- **Outlines on the edge, thinner far away, and of real size:** built in sprint 15 for each type of outline: on the
+  pixels of the thing instead of around it; fainter beyond 10 m; as wide as millimetres on the thing (wider close up,
+  up to 8 pixels, fainter under one), which needed one more ring of reads around near things (0.08 ms an eye). Left:
+  on the edge "only makes stuff harder to see", and real size "does not look good ... it's just what it is" (product
+  owner, after a test, 2026-12-22). The widths stayed.
 
 ### Done, by sprint
 
@@ -913,7 +917,8 @@ distant grade sticks against Quality and DLAA.
 - **Launcher MVP** (sprint 2): finds the game in Steam's libraries, shows what is missing and starts the game with the
   mod, without writing to the game's folder. Tested by the product owner.
 - **OpenXR session** (sprint 3): the headset connects with the game, or the log says why not. Tested with a Valve Index.
-- **Stereo view** (sprint 4): the game in the headset in 3D, looking around, recenter with a key, culling that follows the
+- **Stereo view** (sprint 4): the game in the headset in 3D, looking around, recenter with a key, culling that follows
+the
   headset. Tested with a Valve Index.
 - **The headset's resolution and the cab's camera** (sprint 5): each eye has the resolution SteamVR asks for, outlines
   keep their width, the view leans with the cab and the driver's seat stays still. Tested with a Valve Index.

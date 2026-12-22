@@ -306,13 +306,10 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
     }
     state().view.outlineShaderMade(true);
     const Settings &settings = state().settings;
-    const auto told = [](const OutlineType &outline) {
-        return std::format("{} %, {}{}", outline.percent, settings_text::outlinePlaceText(outline.place),
-                           outline.thinsFar ? ", thinner far away" : "");
-    };
-    log::info("outlines: the game draws them with the mod's shader, on whole pixels: the black ink {}; the white "
-              "edge {}; the coloured highlights {}",
-              told(settings.outlineInk), told(settings.outlineWhite), told(settings.outlineColour));
+    log::info("outlines: the game draws them with the mod's shader, on whole pixels: the black ink {} %{}; the white "
+              "edge {} %; the coloured highlights {} %",
+              settings.outlineInk, settings.outlineSticks ? "" : ", not around grade sticks", settings.outlineWhite,
+              settings.outlineColour);
     return shader;
 }
 

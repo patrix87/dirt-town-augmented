@@ -136,10 +136,9 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
     LauncherView graphics = keys;
     graphics.tab = LauncherTab::graphics;
-    graphics.settings.outlineInk.place = dtvr::OutlinePlace::onEdge;  // something of each column, to see that it fits
-    graphics.settings.outlineInk.thinsFar = true;
-    graphics.settings.outlineWhite.percent = dtvr::kMostOutline;
-    graphics.settings.outlineColour.percent = 0;  // none: its place and its thinning are greyed
+    graphics.settings.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
+    graphics.settings.outlineColour = 0;
+    graphics.settings.outlineSticks = false;
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
         !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png")) {
         return false;
