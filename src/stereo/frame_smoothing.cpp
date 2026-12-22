@@ -76,33 +76,47 @@ bool FrameSmoothing::works() {
     return state_ == State::working;
 }
 
-// NGX, the motion pass and the mod's own commands on the game's queue. The log says why when DLSS cannot run.
+// What every smoothing over frames needs: a graphics card that copies the game's depth image, and the mod's own
+// commands on the game's queue. The log says why when there is none.
+bool FrameSmoothing::beginInputs(ID3D12Device *device) {
+    if (!copiesDepth(device)) {
+        log::write("dlss: not available: the graphics card cannot copy the game's depth image");
+        return false;
+    }
+    const HRESULT result = commands_.start(device, queue_.Get());
+    if (FAILED(result)) {
+        log::info("dlss: not available: no commands for it (0x{:08x})", static_cast<unsigned int>(result));
+        return false;
+    }
+    return true;
+}
+
+// What DLSS needs besides: NGX, and the pass that works out each pixel's motion. The log says why when DLSS cannot
+// run.
+bool FrameSmoothing::beginDlss(ID3D12Device *device) {
+    const Uint64 before = sdl_.SDL_GetTicksNS();
+    if (!dlss_.start(device, modFolder())) {
+        return false;
+    }
+    constexpr double kNsPerMs = 1e6;
+    const double took = static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs;
+    const HRESULT pass = motionPass_.start(device);
+    if (FAILED(pass)) {
+        log::info("dlss: not available: no motion pass for it (0x{:08x})", static_cast<unsigned int>(pass));
+        dlss_.stop();
+        return false;
+    }
+    log::info("dlss: NVIDIA DLSS is ready; it started in {:.0f} ms", took);
+    return true;
+}
+
 bool FrameSmoothing::begin() {
     Microsoft::WRL::ComPtr<ID3D12Device> device;
     if (!queue_ || FAILED(queue_->GetDevice(IID_PPV_ARGS(&device)))) {
         log::write("dlss: not available: no Direct3D 12 device");
         return false;
     }
-    if (!copiesDepth(device.Get())) {
-        log::write("dlss: not available: the graphics card cannot copy the game's depth image");
-        return false;
-    }
-    const Uint64 before = sdl_.SDL_GetTicksNS();
-    if (!dlss_.start(device.Get(), modFolder())) {
-        return false;
-    }
-    constexpr double kNsPerMs = 1e6;
-    const double took = static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs;
-    const HRESULT result = commands_.start(device.Get(), queue_.Get());
-    const HRESULT pass = SUCCEEDED(result) ? motionPass_.start(device.Get()) : result;
-    if (FAILED(pass)) {
-        log::info("dlss: not available: no commands or no motion pass for it (0x{:08x})",
-                  static_cast<unsigned int>(pass));
-        dlss_.stop();
-        return false;
-    }
-    log::info("dlss: NVIDIA DLSS is ready; it started in {:.0f} ms", took);
-    return true;
+    return beginInputs(device.Get()) && beginDlss(device.Get());
 }
 
 // Logged once; the game goes on and the eyes are shown as the game drew them. What was made stays until stop(): a
@@ -283,7 +297,7 @@ bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures, std
     marks.mark(list, GraphicsMark::smoothingBegin);
     bool recorded = true;
     for (std::size_t index = 0; index < eyes_.size(); index++) {
-        recorded = recorded && record(list, index, pictures.at(index), marks);
+        recorded = recorded && recordDlss(list, index, pictures.at(index), marks);
         smoothed.at(index) = textureResource(eyes_.at(index).smoothed);
     }
     commands_.keep(motionPass_.image());
@@ -322,8 +336,8 @@ void FrameSmoothing::describe(Uint64 before) {
 
 // One eye in the list: its picture and depth to where a compute shader reads them, its smoothed picture to where
 // one writes it, the motion of its pixels, DLSS, and the images back to the state SDL and the headset's copy expect.
-bool FrameSmoothing::record(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture,
-                            xr::GraphicsMarks &marks) {
+bool FrameSmoothing::recordDlss(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture,
+                                xr::GraphicsMarks &marks) {
     constexpr D3D12_RESOURCE_STATES kResting = D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kWritten = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;

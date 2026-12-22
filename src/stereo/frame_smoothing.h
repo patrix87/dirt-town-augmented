@@ -90,12 +90,15 @@ class FrameSmoothing {
     };
 
     bool begin();
+    bool beginInputs(ID3D12Device *device);
+    bool beginDlss(ID3D12Device *device);
     bool prepare(const SDL_GPUTextureCreateInfo &picture, const SDL_GPUTextureCreateInfo &depth,
                  const PictureSize &shown);
     void describe(Uint64 before);
     void releaseTextures();
     void setMotion(Eye &eye, const DrawnEye &drawn, const PixelShift &shift) const;
-    bool record(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture, xr::GraphicsMarks &marks);
+    bool recordDlss(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture,
+                    xr::GraphicsMarks &marks);
     void turnOff(const char *why);
 
     SDL_GPUDevice *device_ = nullptr;
