@@ -18,8 +18,8 @@ mod_files_missing = Dateien fehlen: die ganze Mod erneut entpacken
 vr_runtime = VR läuft über {runtime}
 vr_missing = Keine VR-Software eingerichtet: SteamVR oder die Software des Headsets in deren Einstellungen als OpenXR-Runtime festlegen
 
-# View
-heading_view = Ansicht
+# The Comfort tab
+tab_comfort = Komfort
 first_person_view = Ego-Perspektive ({key})
 look_up_on_foot = Vertikale Kamerabewegung zu Fuß erlauben
 aim_from_eye = Zu Fuß mit dem Blick zielen (experimentell)
@@ -28,15 +28,15 @@ horizon_lock = Horizont fixieren ({key})
 mouse_look = In der Kabine mit Maus und Controller umsehen
 hide_driver = Fahrer in der Kabine ausblenden
 seat_bounces = Federung des Fahrersitzes aktivieren
-
-# More
-heading_more = Mehr
-resolution = Auflösung
 dominant_eye = Dominantes Auge:
 left_eye = Links
 right_eye = Rechts
+
+# The Graphics tab
+tab_graphics = Grafik
+resolution = Auflösung:
 lens_mask = Von den Linsen verdeckte Bereiche nicht zeichnen (schneller)
-outline_width = Umrissbreite
+outline_width = Umrissbreite:
 outline_ink = Schwarze Umrisse:
 outline_ink_around = Um die Objekte
 outline_ink_edge = Auf der Kante
@@ -51,13 +51,15 @@ smooth_dlss_ultra = DLSS Ultra-Qualität (NVIDIA RTX)
 smooth_dlss_quality = DLSS Qualität (NVIDIA RTX)
 smooth_dlss_balanced = DLSS Ausgewogen (NVIDIA RTX)
 smooth_dlss_performance = DLSS Leistung (NVIDIA RTX)
+
+# Under the tabs: the launcher's own options
 keep_open = Launcher geöffnet lassen
 detailed_log = Ausführliches Protokoll für Fehlerberichte
-language = Sprache
+language = Sprache:
 same_as_windows = Wie das Betriebssystem
 
-# Keys
-heading_keys = Tasten
+# The Keybinds tab
+tab_keybinds = Tastenbelegung
 key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
 key_horizon = Horizont fixieren an/aus
 key_first_person = Ego-Perspektive an/aus

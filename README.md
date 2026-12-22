@@ -16,7 +16,7 @@ If something does not work, press **Save a report** in the launcher. It writes `
 launcher, with the mod's log, your versions of Windows and the game, your graphics card and your VR software. Your user
 folder's name is left out. Read it, then add it to your bug report.
 
-In the headset (the keys are those the mod starts with; the launcher's Keys change them):
+In the headset (the keys are those the mod starts with; the launcher's Keybinds tab changes them):
 
 - **F5** recenters the view.
 - **F7** switches between first and third person on foot. In first person, getting into a machine takes you to its cab
@@ -53,19 +53,19 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   the launcher: at 70 % the graphics card draws 70 % of the pixels. It works with every headset.
 - The corners of the picture that the lenses of your headset never show are left out, where your VR software tells
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
-  you can switch it off in the launcher, under More.
+  you can switch it off in the launcher's Graphics tab.
 - **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
-  **Outline width** (launcher, More): the game's black outlines in the headset, as a share of their width on a monitor,
+  **Outline width** (launcher, Graphics): the game's black outlines in the headset, as a share of their width on a monitor,
   in whole pixels: at 80 %, one pixel at most headsets' resolutions, the width that keeps thin sticks outlined; raise it
   if outlines flicker, but distant sticks then get lines beside them again.
-  **Black outlines** (launcher, More) chooses where the game's dark lines go. *Around things* is the game's look: a
+  **Black outlines** (launcher, Graphics) chooses where the game's dark lines go. *Around things* is the game's look: a
   dark line around grade sticks and on both sides of every edge. *On the edge* draws them on the thing itself: a
   distant grade stick is one dark line with nothing beside it, and the edges of machines and buildings are thinner.
   *Off* draws no dark lines at all. The white edge of what you are about to use (a truck, a button) and the game's
   coloured highlights are there with every choice. **Sharp textures at a slant** (on) keeps the ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
-  **Smooth edges** in the launcher, under More. Each takes the place of the game's own FXAA, which blurs more, and shows
+  **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and shows
   on the monitor too. All are off by default.
   - **SMAA** smooths the jagged edges of each picture on its own: three more passes over every picture, which a fast
     card hardly notices and a slower one does. Edges still crawl and thin lines still flicker while your head moves.
@@ -101,19 +101,22 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - The view does not follow the bucket: the launcher switches off the game's options for it ("Cab follows the bucket"
   and "Chase follows the bucket") each time it starts the game.
 
-The launcher has every setting on one page:
+The launcher has its settings in three tabs:
 
-- **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; tools on
+- **Comfort:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; tools on
   foot that aim where you look, and walking where you look (two experiments, off by default); horizon lock; the mouse
-  and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
-- **Keys:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want, with
-  Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one and
-  press another (the game does not see the second while the first is held); Backspace takes them away. Actions have no
-  buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset keybinds**
-  puts them all back.
-- **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether what the
-  lenses hide is drawn; smoother edges, with SMAA, DLAA or DLSS; whether the launcher stays open while you play, and
-  comes back when the game closes; a detailed log for problem reports; the language, Windows' own by default.
+  and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing; your dominant
+  eye, which the monitor shows (the right one by default).
+- **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA or DLSS; whether what the lenses hide is drawn;
+  sharp textures at a slant; the game's outlines.
+- **Keybinds:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
+  with Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one
+  and press another (the game does not see the second while the first is held); Backspace takes them away. Actions have
+  no buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset
+  keybinds** puts them all back.
+
+Under the tabs, always there: the language, Windows' own by default; whether the launcher stays open while you play,
+and comes back when the game closes; a detailed log for problem reports.
 
 When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
 The mod, its settings and its log are in the `mod` folder beside the launcher. To update, unzip the new version over

@@ -668,7 +668,7 @@ each part is built:
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
-| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title and version, the checklist in one line when ready, every option on one page (view and more on the left, the keys on the right), error text and buttons, with Dear ImGui |
+| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title and version, the checklist in one line when ready, the options in three tabs (Comfort, Graphics, Keybinds), under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
 | `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
@@ -679,7 +679,7 @@ each part is built:
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
-| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, to look at it and as a test |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, to look at it and as a test: it fails when a tab does not fit in the window and would scroll |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |

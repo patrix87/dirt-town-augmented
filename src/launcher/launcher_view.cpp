@@ -1,7 +1,6 @@
 // launcher_view.cpp - the launcher's look, drawn with Dear ImGui.
 #include "launcher/launcher_view.h"
 #include <array>
-#include <cfloat>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -97,8 +96,11 @@ bool drawTitle(const LauncherView &view) {
     return drawLink(label.c_str(), kYellow);
 }
 
-constexpr float kLabelShare = 0.62f;    // of a column's width: a slider or a list beside its name
-constexpr float kChoiceWidth = 130.0f;  // pixels at 100 %: a key combo's or gamepad buttons' button
+// Pixels at 100 %.
+constexpr float kChoiceWidth = 130.0f;    // a key combo's or gamepad buttons' button
+constexpr float kLanguageWidth = 250.0f;  // the list of languages, "Same as Operating System" in it
+constexpr float kNameWidth = 210.0f;      // the name of a slider or a list in a tab, to its left; the longest fits
+constexpr float kListWidth = 320.0f;      // a slider or a list in a tab; the longest choice fits in every language
 
 std::string keyOf(const Settings &settings, KeyAction action) {
     return comboText(settings.keys.of(action));
@@ -288,8 +290,11 @@ std::string chosenLanguageName(const LauncherView &view) {
 // The languages there are files for, and Windows' own first. Whether the player chose another.
 bool drawLanguage(LauncherView &view) {
     const std::string shown = chosenLanguageName(view);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kLabelShare);
-    if (!ImGui::BeginCombo(view.texts.of(Text::language).c_str(), shown.c_str())) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(view.texts.of(Text::language).c_str());
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(scaled(kLanguageWidth));
+    if (!ImGui::BeginCombo("##language", shown.c_str())) {
         return false;
     }
     bool changed = false;
@@ -307,9 +312,17 @@ bool drawLanguage(LauncherView &view) {
     return changed;
 }
 
+// The name of the slider or the list drawn next, to its left, all of them starting in one column.
+void drawName(const std::string &name) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(name.c_str());
+    ImGui::SameLine(scaled(kNameWidth));
+    ImGui::SetNextItemWidth(scaled(kListWidth));
+}
+
 // How the mod smooths the edges in each eye: not at all, with SMAA, with its own smoothing over frames (TAA), with
 // NVIDIA's DLAA, or with NVIDIA's DLSS, which has the game draw fewer pixels; the mod only runs the last two on an
-// NVIDIA RTX graphics card. A list to choose from, as seven choices are more than a row holds. The view of SMAA's
+// NVIDIA RTX graphics card. A list to choose from, as eight choices are more than a row holds. The view of SMAA's
 // edges, which only the settings file or the key in play chooses, shows as SMAA, and stays until another is chosen.
 // Whether the player chose another.
 bool drawSmoothing(LauncherView &view) {
@@ -329,10 +342,7 @@ bool drawSmoothing(LauncherView &view) {
     for (const auto &[choice, text] : kChoices) {
         name = choice == shown ? text : name;
     }
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(texts.of(Text::smoothEdges).c_str());
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(-FLT_MIN);  // to the column's edge: the longest choice then fits in every language
+    drawName(texts.of(Text::smoothEdges));
     if (!ImGui::BeginCombo("##smoothing", texts.of(name).c_str())) {
         return false;
     }
@@ -359,10 +369,7 @@ bool drawOutlineInk(LauncherView &view) {
     for (const auto &[choice, text] : kChoices) {
         name = choice == ink ? text : name;
     }
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(texts.of(Text::outlineInk).c_str());
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(-FLT_MIN);  // to the column's edge
+    drawName(texts.of(Text::outlineInk));
     if (!ImGui::BeginCombo("##outline_ink", texts.of(name).c_str())) {
         return false;
     }
@@ -377,60 +384,100 @@ bool drawOutlineInk(LauncherView &view) {
     return changed;
 }
 
-bool drawMoreOptions(LauncherView &view) {
-    Settings &settings = view.settings;
-    const Texts &texts = view.texts;
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kLabelShare);
-    bool changed = ImGui::SliderInt(texts.of(Text::resolution).c_str(), &settings.resolution, kLeastResolution,
-                                    kMostResolution, "%d %%", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kLabelShare);
-    changed = ImGui::SliderInt(texts.of(Text::outlineWidth).c_str(), &settings.outlinePercent, kLeastOutline,
-                               kMostOutline, "%d %%", ImGuiSliderFlags_AlwaysClamp) ||
-              changed;
-    changed = drawOutlineInk(view) || changed;
+// The player's dominant eye: the monitor shows it, and aiming on foot comes from it. Whether the player chose the
+// other.
+bool drawDominantEye(Settings &settings, const Texts &texts) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(texts.of(Text::dominantEye).c_str());
     ImGui::SameLine();
     int eye = settings.rightEyeDominant ? 1 : 0;
-    changed = ImGui::RadioButton(texts.of(Text::leftEye).c_str(), &eye, 0) || changed;
+    bool changed = ImGui::RadioButton(texts.of(Text::leftEye).c_str(), &eye, 0);
     ImGui::SameLine();
     changed = ImGui::RadioButton(texts.of(Text::rightEye).c_str(), &eye, 1) || changed;
     settings.rightEyeDominant = eye == 1;
-    changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
-    changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
-    changed = drawSmoothing(view) || changed;
-    changed = ImGui::Checkbox(texts.of(Text::keepOpen).c_str(), &settings.launcherStaysOpen) || changed;
-    changed = ImGui::Checkbox(texts.of(Text::detailedLog).c_str(), &settings.debug) || changed;
-    changed = drawLanguage(view) || changed;
     return changed;
 }
 
-// A heading over a group of options, in the machines' yellow.
-void drawHeading(const std::string &text) {
-    ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Text, kYellow);
-    ImGui::SeparatorText(text.c_str());
-    ImGui::PopStyleColor();
+// The Graphics tab: what the picture in the headset is made of. Whether the player changed one.
+bool drawGraphics(LauncherView &view) {
+    Settings &settings = view.settings;
+    const Texts &texts = view.texts;
+    drawName(texts.of(Text::resolution));
+    bool changed = ImGui::SliderInt("##resolution", &settings.resolution, kLeastResolution, kMostResolution, "%d %%",
+                                    ImGuiSliderFlags_AlwaysClamp);
+    changed = drawSmoothing(view) || changed;
+    changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
+    changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
+    drawName(texts.of(Text::outlineWidth));
+    changed = ImGui::SliderInt("##outline_width", &settings.outlinePercent, kLeastOutline, kMostOutline, "%d %%",
+                               ImGuiSliderFlags_AlwaysClamp) ||
+              changed;
+    changed = drawOutlineInk(view) || changed;
+    return changed;
 }
 
-// Every option on one page: the view and the rest on the left, the keys on the right. Whether the player changed one.
-bool drawOptions(LauncherView &view) {
-    bool changed = false;
-    if (!ImGui::BeginTable("options", 2)) {
-        return false;
+// The Comfort tab: how the player sits, looks and walks in the headset. Whether the player changed one.
+bool drawComfort(LauncherView &view) {
+    bool changed = drawViewOptions(view.settings, view.texts);
+    changed = drawDominantEye(view.settings, view.texts) || changed;
+    return changed;
+}
+
+constexpr std::array<std::pair<LauncherTab, Text>, 3> kTabs{{{LauncherTab::comfort, Text::tabComfort},
+                                                             {LauncherTab::graphics, Text::tabGraphics},
+                                                             {LauncherTab::keybinds, Text::tabKeybinds}}};
+constexpr float kTabPadding = 22.0f;  // pixels at 100 %, to the sides of a tab's name
+constexpr float kTabLine = 2.0f;      // under the tabs, yellow under the one shown
+constexpr float kTabsGap = 6.0f;      // between the checklist and the tabs
+
+// The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it.
+void drawTabs(LauncherView &view) {
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {scaled(kTabPadding), scaled(kTallPadding)});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    float bottom = corner.y;
+    for (const auto &[tab, text] : kTabs) {
+        const bool shown = view.tab == tab;
+        if (drawLink(view.texts.of(text).c_str(), shown ? kYellow : kFaintText) && !shown) {
+            view.tab = tab;
+            view.choosingKey.reset();
+        }
+        const ImVec2 from = ImGui::GetItemRectMin();
+        const ImVec2 end = ImGui::GetItemRectMax();
+        bottom = end.y;
+        ImGui::GetWindowDrawList()->AddRectFilled({from.x, end.y}, {end.x, end.y + scaled(kTabLine)},
+                                                  ImGui::GetColorU32(shown ? kYellow : kRaised));
+        ImGui::SameLine();
     }
-    constexpr float kOptionsShare = 0.44f;  // of the width; the keys have three columns
-    ImGui::TableSetupColumn("options", ImGuiTableColumnFlags_WidthStretch, kOptionsShare);
-    ImGui::TableSetupColumn("keys", ImGuiTableColumnFlags_WidthStretch, 1.0f - kOptionsShare);
-    ImGui::TableNextColumn();
-    drawHeading(view.texts.of(Text::headingView));
-    changed = drawViewOptions(view.settings, view.texts) || changed;
-    drawHeading(view.texts.of(Text::headingMore));
-    changed = drawMoreOptions(view) || changed;
-    ImGui::TableNextColumn();
-    drawHeading(view.texts.of(Text::headingKeys));
-    changed = drawKeys(view) || changed;
-    ImGui::EndTable();
+    const float after = ImGui::GetCursorScreenPos().x;
+    ImGui::GetWindowDrawList()->AddRectFilled({after, bottom}, {corner.x + width, bottom + scaled(kTabLine)},
+                                              ImGui::GetColorU32(kRaised));
+    ImGui::NewLine();
+    ImGui::PopStyleVar(2);
+    ImGui::Dummy({0.0f, scaled(kPadding * 0.5f)});
+}
+
+// The tab shown. Whether the player changed an option.
+bool drawTab(LauncherView &view) {
+    switch (view.tab) {
+        case LauncherTab::graphics:
+            return drawGraphics(view);
+        case LauncherTab::keybinds:
+            return drawKeys(view);
+        case LauncherTab::comfort:
+            break;
+    }
+    return drawComfort(view);
+}
+
+// Under the tabs, in one row: the launcher's own options. Whether the player changed one.
+bool drawLauncherOptions(LauncherView &view) {
+    bool changed = drawLanguage(view);
+    ImGui::SameLine(0.0f, scaled(kPadding));
+    changed = ImGui::Checkbox(view.texts.of(Text::keepOpen).c_str(), &view.settings.launcherStaysOpen) || changed;
+    ImGui::SameLine(0.0f, scaled(kPadding));
+    changed = ImGui::Checkbox(view.texts.of(Text::detailedLog).c_str(), &view.settings.debug) || changed;
     return changed;
 }
 
@@ -460,12 +507,16 @@ bool drawSmallButton(const std::string &label, float width) {
     return pressed;
 }
 
+// How high the bottom of the window is: the launcher's options, the button to start, the report.
+float bottomHeight() {
+    const ImGuiStyle &style = ImGui::GetStyle();
+    return ImGui::GetFrameHeight() + scaled(kPadding * 0.5f) + scaled(kButtonHeight) + smallButtonHeight() +
+           style.ItemSpacing.y * 2.0f;
+}
+
 // At the bottom of the window, over its whole width: the one to start, and under it the report.
 LauncherAction drawButtons(const LauncherView &view) {
-    const ImGuiStyle &style = ImGui::GetStyle();
     const float height = scaled(kButtonHeight);
-    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - smallButtonHeight() - style.ItemSpacing.y -
-                         height);
     const bool start = drawStartButton(view, height);
     const bool report = drawSmallButton(view.texts.of(Text::saveReport), -1.0f);
     if (start) {
@@ -525,15 +576,21 @@ LauncherAction drawLauncher(LauncherView &view) {
         ImGui::TextWrapped("%s", view.problem.c_str());
         ImGui::PopStyleColor();
     }
-    // The options between the checklist and the buttons, scrolling only if the window is too small for them.
+    ImGui::Dummy({0.0f, scaled(kTabsGap)});
+    drawTabs(view);
+    // The tab between the checklist and the bottom, scrolling only if the window is too small for it.
     const ImGuiStyle &style = ImGui::GetStyle();
-    const float buttons = scaled(kButtonHeight) + smallButtonHeight() + style.ItemSpacing.y * 2.0f;
-    const float room = ImGui::GetWindowHeight() - style.WindowPadding.y - buttons - ImGui::GetCursorPosY();
+    const float room = ImGui::GetWindowHeight() - style.WindowPadding.y - bottomHeight() - style.ItemSpacing.y -
+                       ImGui::GetCursorPosY();
     bool changed = false;
-    if (ImGui::BeginChild("options", {0.0f, room})) {
-        changed = drawOptions(view);
+    if (ImGui::BeginChild("tab", {0.0f, room})) {
+        changed = drawTab(view);
+        view.tabScrolls = ImGui::GetScrollMaxY() > 0.0f;
     }
     ImGui::EndChild();
+    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - bottomHeight());
+    changed = drawLauncherOptions(view) || changed;
+    ImGui::Dummy({0.0f, scaled(kPadding * 0.5f) - style.ItemSpacing.y});
     const LauncherAction action = drawButtons(view);
     ImGui::End();
     if (openUpdate) {

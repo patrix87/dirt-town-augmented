@@ -20,8 +20,8 @@ mod_files_missing = Files are missing: unzip the whole mod again
 vr_runtime = VR runs on {runtime}
 vr_missing = No VR software is set up: make SteamVR, or your headset's own, the OpenXR runtime in its settings
 
-# View
-heading_view = View
+# The Comfort tab
+tab_comfort = Comfort
 first_person_view = First Person View ({key})
 look_up_on_foot = Allow vertical camera movement on foot
 aim_from_eye = On foot, tools aim where you look (experimental)
@@ -30,15 +30,15 @@ horizon_lock = Horizon Lock ({key})
 mouse_look = Mouse and gamepad look around in the cab
 hide_driver = Hide the driver in the cab
 seat_bounces = Enable Driver Seat Travel
-
-# More
-heading_more = More
-resolution = Resolution
 dominant_eye = Dominant eye:
 left_eye = Left
 right_eye = Right
+
+# The Graphics tab
+tab_graphics = Graphics
+resolution = Resolution:
 lens_mask = Don't draw what the lenses hide (faster)
-outline_width = Outline width
+outline_width = Outline width:
 outline_ink = Black outlines:
 outline_ink_around = Around things
 outline_ink_edge = On the edge
@@ -53,13 +53,15 @@ smooth_dlss_ultra = DLSS Ultra Quality (NVIDIA RTX)
 smooth_dlss_quality = DLSS Quality (NVIDIA RTX)
 smooth_dlss_balanced = DLSS Balanced (NVIDIA RTX)
 smooth_dlss_performance = DLSS Performance (NVIDIA RTX)
+
+# Under the tabs: the launcher's own options
 keep_open = Keep the launcher open
 detailed_log = Detailed log for problem reports
-language = Language
+language = Language:
 same_as_windows = Same as Operating System
 
-# Keys
-heading_keys = Keys
+# The Keybinds tab
+tab_keybinds = Keybinds
 key_recenter = Recenter (Hold to reset head offset)
 key_horizon = Horizon Lock Toggle
 key_first_person = First Person Toggle

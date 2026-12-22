@@ -19,8 +19,8 @@ mod_files_missing = Des fichiers manquent : décompressez de nouveau tout le mo
 vr_runtime = La RV passe par {runtime}
 vr_missing = Aucun logiciel de RV n'est configuré : dans ses paramètres, faites de SteamVR, ou du logiciel de votre casque, le runtime OpenXR
 
-# View
-heading_view = Vue
+# The Comfort tab
+tab_comfort = Confort
 first_person_view = Vue à la première personne ({key})
 look_up_on_foot = Permettre le mouvement vertical de la caméra à pied
 aim_from_eye = À pied, les outils visent où vous regardez (expérimental)
@@ -29,15 +29,15 @@ horizon_lock = Horizon fixe ({key})
 mouse_look = Regarder autour dans la cabine avec la souris et la manette
 hide_driver = Cacher le conducteur dans la cabine
 seat_bounces = Activer le débattement du siège du conducteur
-
-# More
-heading_more = Plus
-resolution = Résolution
 dominant_eye = Œil dominant :
 left_eye = Gauche
 right_eye = Droit
+
+# The Graphics tab
+tab_graphics = Graphismes
+resolution = Résolution :
 lens_mask = Ne pas dessiner ce que les lentilles cachent (plus rapide)
-outline_width = Épaisseur des contours
+outline_width = Épaisseur des contours :
 outline_ink = Contours noirs :
 outline_ink_around = Autour des objets
 outline_ink_edge = Sur le bord
@@ -52,13 +52,15 @@ smooth_dlss_ultra = DLSS Ultra Qualité (NVIDIA RTX)
 smooth_dlss_quality = DLSS Qualité (NVIDIA RTX)
 smooth_dlss_balanced = DLSS Équilibré (NVIDIA RTX)
 smooth_dlss_performance = DLSS Performance (NVIDIA RTX)
+
+# Under the tabs: the launcher's own options
 keep_open = Garder le lanceur ouvert
 detailed_log = Journal détaillé pour signaler un problème
-language = Langue
+language = Langue :
 same_as_windows = Comme le système d'exploitation
 
-# Keys
-heading_keys = Touches
+# The Keybinds tab
+tab_keybinds = Touches
 key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)
 key_horizon = Horizon fixe (activer ou désactiver)
 key_first_person = Première personne (activer ou désactiver)

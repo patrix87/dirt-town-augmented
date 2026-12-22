@@ -40,8 +40,10 @@ ctest --test-dir build -C Release --output-on-failure
 Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with SDL's
 `SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's `nvngx_dlss.dll`
 (the same way, with the library the mod calls it through; 63 MB at the first configure). The launcher's window is also
-drawn into `build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it, and in each
-translation (`launcher_ready_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit.
+drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture for each tab
+(`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`), and in each translation (`launcher_ready_fr.png`,
+`launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit; the test
+fails when a tab does not fit in the window.
 `cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the
 install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
 code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
