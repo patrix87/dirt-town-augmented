@@ -429,6 +429,7 @@ each part is built:
 | `src/stereo/edge_smoothing.hlsl`, `src/stereo/edge_smoothing_shaders.h`, `src/stereo/edge_smoothing_shaders.cpp` | the shaders of those passes, around SMAA's reference implementation, and their compiled code with the commands that make it |
 | `src/stereo/eye_motion.h`, `src/stereo/eye_motion.cpp` | what smoothing over frames needs of an eye's camera: each frame's shift of the picture by less than a pixel, and the matrix from a pixel to where it was in the last picture, for what stands still and for what moves with the seat (unit tested) |
 | `src/stereo/frame_smoothing.h`, `src/stereo/frame_smoothing.cpp` | each eye smoothed over frames with NVIDIA's DLAA, as a setting: the eye's depth kept in the game's commands, and after them one command list with each eye's motion pass and DLSS |
+| `src/stereo/enlarging.h`, `src/stereo/enlarging.cpp` | what drawing fewer pixels for DLSS to enlarge needs worked out: the size the game draws at, from the one DLSS names; how many shifts of the picture there are; the mip bias of the game's texture samplers (unit tested) |
 | `src/stereo/motion_pass.h`, `src/stereo/motion_pass.cpp` | the image of each pixel's motion since the frame before, from the eye's depth and its two cameras: a Direct3D 12 compute pipeline |
 | `src/stereo/motion_pass.hlsl`, `src/stereo/motion_pass_shaders.h`, `src/stereo/motion_pass_shaders.cpp` | the compute shader of that pass, and its compiled code with the command that makes it |
 | `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run, one DLSS feature for each eye, and their evaluation in a command list |
@@ -501,6 +502,7 @@ each part is built:
 | `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
+| `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |
 | `tests/shadow_probe_test.cpp` | the unit tests of reading the game's shadow maps from its view block |
 | `tests/seat_test.cpp` | the unit tests of the view fixed to the driver's seat |
 | `tests/walk_test.cpp` | the unit tests of first person on foot |

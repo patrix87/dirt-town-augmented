@@ -16,13 +16,13 @@ struct PixelShift {
     double y = 0.0;
 };
 
-// How many shifts there are before they repeat. NVIDIA's guide to DLSS asks for at least 8 for a picture that is not
-// enlarged, and prefers 16 or more.
+// How many shifts there are before they repeat, for a picture that is not enlarged. NVIDIA's guide to DLSS asks for
+// at least 8 then, and prefers 16 or more. An enlarged picture has more (src/stereo/enlarging.h).
 constexpr std::size_t kShifts = 16;
 
 // The shift of a frame, each within half a pixel: the Halton sequence of bases 2 and 3, which DLSS is trained with,
-// around the middle of the pixel.
-PixelShift shiftOf(std::uint64_t frame);
+// around the middle of the pixel. count: how many shifts there are before they repeat, 1 or more.
+PixelShift shiftOf(std::uint64_t frame, std::size_t count = kShifts);
 
 // The eye's view with its picture of this size shifted so: the edges of the view move, the eye does not.
 EyeView shifted(const EyeView &eye, const PixelShift &shift, std::uint32_t width, std::uint32_t height);

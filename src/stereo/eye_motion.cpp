@@ -1,6 +1,7 @@
 // eye_motion.cpp - the shift of each frame and the matrix of a pixel's motion, worked out in doubles: the motion is a
 // small difference of two places.
 #include "stereo/eye_motion.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -104,9 +105,10 @@ double halton(std::uint64_t index, std::uint64_t base) {
 
 }  // namespace
 
-PixelShift shiftOf(std::uint64_t frame) {
+PixelShift shiftOf(std::uint64_t frame, std::size_t count) {
     constexpr double kMiddle = 0.5;
-    const std::uint64_t index = frame % kShifts + 1;  // the sequence's first value, at 0, is a corner of the pixel
+    const std::uint64_t index =
+        frame % std::max<std::uint64_t>(count, 1) + 1;  // the sequence's first value, at 0, is a corner of the pixel
     return {.x = halton(index, 2) - kMiddle, .y = halton(index, 3) - kMiddle};
 }
 
