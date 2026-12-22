@@ -78,14 +78,15 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
     every frame for a Valve Index at 100 % on an RTX 4090, several times that on older RTX cards, and some 850 MB of the
     card's memory. Things that move on their own (other machines, your own machine seen from behind, the boom and the
     bucket) may leave short trails or lose their smoothing, as the game does not tell how they move.
-  - **DLSS Quality, Balanced** and **Performance** (NVIDIA RTX too) have the game draw fewer pixels, two thirds, 58 % or
-    half of each side, and NVIDIA DLSS makes the full picture of them, smoothed over frames like DLAA: less work for the
-    graphics card than DLAA, with a picture that is a little softer. The resolution setting still says how large the
-    picture in the headset is. DLSS's own work costs about as much as DLAA's, whatever the choice, and Performance a
-    little more than the others on an RTX 4090; what you save is the game's own drawing. So try Quality first, and
-    compare it with DLAA and with Off by the frame timing of your VR software. Choose it in the launcher: the game's
-    textures are set up for it when the game starts. It is new and not yet tested in a headset: the same trails as with
-    DLAA may show, and the game's black outlines may be a little wider.
+  - **DLSS Ultra Quality, Quality, Balanced** and **Performance** (NVIDIA RTX too) have the game draw fewer pixels,
+    0.77, two thirds, 58 % or half of each side, and NVIDIA DLSS makes the full picture of them, smoothed over frames
+    like DLAA: less work for the graphics card than DLAA, with a picture that is a little softer. The resolution setting
+    still says how large the picture in the headset is. DLSS's own work costs about as much as DLAA's, whatever the
+    choice; what you save is the game's own drawing. Ultra Quality is the sharpest of them and keeps thin things best;
+    so try Ultra Quality or Quality first, and compare it with DLAA and with Off by the frame timing of your VR
+    software. Choose it in the launcher: the game's textures are set up for it when the game starts. With another
+    choice, F4 gets to DLSS Ultra Quality after DLAA, with the textures a little softer. It is new and not yet tested in
+    a headset: the same trails as with DLAA may show, and the game's black outlines may be a little wider.
   If the game no longer runs smoothly with one of them, switch it off again or lower the resolution.
 - **Choosing your headset's refresh rate.** Pick the highest rate your PC holds without dropping frames. The game moves
   its world 60 times a second; while you dig, one of those steps can take longer than a frame lasts at 120 Hz or more,

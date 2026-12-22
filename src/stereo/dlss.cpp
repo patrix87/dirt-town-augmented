@@ -1,6 +1,8 @@
 // dlss.cpp - NGX: started on the game's device, asked whether DLSS can run, one DLSS feature for each eye, and each
 // frame's evaluation recorded into a command list of the mod's own.
 #include "stereo/dlss.h"
+#include <cmath>
+#include <cstdint>
 #include <string>
 #include <d3d11.h>
 #include <dxgi1_4.h>
@@ -56,6 +58,7 @@ void NVSDK_CONV logLine(const char *message, NVSDK_NGX_Logging_Level /*level*/, 
 NVSDK_NGX_PerfQuality_Value qualityOf(DlssMode mode) {
     switch (mode) {
         case DlssMode::quality:
+        case DlssMode::ultra:  // its size is the mod's own, inside what Quality takes
             return NVSDK_NGX_PerfQuality_Value_MaxQuality;
         case DlssMode::balanced:
             return NVSDK_NGX_PerfQuality_Value_Balanced;
@@ -150,6 +153,13 @@ std::optional<PictureSize> Dlss::bestSize(DlssMode mode, const PictureSize &show
     NVSDK_NGX_Parameter_GetVoidPointer(capabilities_, NVSDK_NGX_Parameter_DLSSOptimalSettingsCallback, &callback);
     if (callback == nullptr) {
         return std::nullopt;
+    }
+    if (mode == DlssMode::ultra) {
+        // NVIDIA's Ultra Quality, 0.77 of each side, which drivers often do not name a size for: DLSS takes any size
+        // between Quality's and the one shown.
+        constexpr double kUltra = 0.77;
+        return PictureSize{.width = static_cast<std::uint32_t>(std::ceil(shown.width * kUltra)),
+                           .height = static_cast<std::uint32_t>(std::ceil(shown.height * kUltra))};
     }
     NVSDK_NGX_Parameter_SetUI(capabilities_, NVSDK_NGX_Parameter_Width, shown.width);
     NVSDK_NGX_Parameter_SetUI(capabilities_, NVSDK_NGX_Parameter_Height, shown.height);

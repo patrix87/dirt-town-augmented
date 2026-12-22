@@ -56,6 +56,7 @@ CHOICES = (
     Choice("taa", "taa"),
     Choice("dlaa", "dlaa"),
     Choice("dlaa_no_mask", "dlaa", settings="lens_mask = off"),
+    Choice("dlss_ultra", "dlss", dlss="ultra"),
     Choice("dlss_quality", "dlss", dlss="quality"),
     Choice("dlss_balanced", "dlss", dlss="balanced"),
     Choice("dlss_performance", "dlss", dlss="performance"),

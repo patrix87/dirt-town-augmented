@@ -135,6 +135,8 @@ FrameMode StereoView::frameMode() const {
             return {.resolver = Resolver::dlss, .dlss = DlssMode::balanced};
         case Smoothing::dlssPerformance:
             return {.resolver = Resolver::dlss, .dlss = DlssMode::performance};
+        case Smoothing::dlssUltra:
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::ultra};
         default:
             return {.resolver = Resolver::dlss, .dlss = DlssMode::dlaa};
     }
@@ -232,8 +234,9 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
 // The key for the smoothing: from off to SMAA, to the mod's TAA, to DLAA where DLSS runs, and back to off; with the
 // debug setting the view of SMAA's edges after SMAA. The mod's pass is made when the key first gets to TAA, and
 // whether DLSS runs is found out when the key first gets to DLAA: a moment's wait, once. When the game started with
-// DLSS, that DLSS comes after DLAA: the game then draws at another size from the next frame on, as when the headset is
-// put on.
+// DLSS, that DLSS comes after DLAA, and otherwise DLSS Ultra Quality, with the game's textures a little softer as their
+// samplers were made without DLSS's finer detail: the game then draws at another size from the next frame on, as when
+// the headset is put on.
 void StereoView::switchSmoothing(double now) {
     const Smoothing before = settings_.smoothing;
     const bool taaIsNext = nextSmoothing(before, settings_.debug, true, false) == Smoothing::taa;
@@ -245,8 +248,10 @@ void StereoView::switchSmoothing(double now) {
         log::write("stereo: edges smoothed over frames (TAA)");
         message_.show(texts_.of(Text::messageSmoothingTaa), now);
     } else if (isDlss(settings_.smoothing)) {
-        log::info("stereo: fewer pixels drawn, enlarged and smoothed over frames ({})",
-                  settings_text::smoothingText(settings_.smoothing));
+        log::info("stereo: fewer pixels drawn, enlarged and smoothed over frames ({}){}",
+                  settings_text::smoothingText(settings_.smoothing),
+                  textureBias_.load() == 0.0f ? "; the textures a little softer, as the game started without DLSS"
+                                              : "");
         message_.show(texts_.of(Text::messageSmoothingDlss), now);
     } else if (settings_.smoothing == Smoothing::edges) {
         // Only with the debug setting, so in English as the log is.

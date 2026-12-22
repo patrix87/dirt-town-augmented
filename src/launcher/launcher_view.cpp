@@ -315,11 +315,12 @@ bool drawLanguage(LauncherView &view) {
 bool drawSmoothing(LauncherView &view) {
     Smoothing &smoothing = view.settings.smoothing;
     const Texts &texts = view.texts;
-    constexpr std::array<std::pair<Smoothing, Text>, 7> kChoices{
+    constexpr std::array<std::pair<Smoothing, Text>, 8> kChoices{
         {{Smoothing::off, Text::smoothOff},
          {Smoothing::smaa, Text::smoothSmaa},
          {Smoothing::taa, Text::smoothTaa},
          {Smoothing::dlaa, Text::smoothDlaa},
+         {Smoothing::dlssUltra, Text::smoothDlssUltra},
          {Smoothing::dlssQuality, Text::smoothDlssQuality},
          {Smoothing::dlssBalanced, Text::smoothDlssBalanced},
          {Smoothing::dlssPerformance, Text::smoothDlssPerformance}}};

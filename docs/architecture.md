@@ -205,8 +205,10 @@ each part is built:
      another kind, an error of NGX) the log says so once, under `dlss:`, nothing is shifted, and the eyes are shown as
      the game drew them, with its FXAA: as without the setting. Tested in a headset once (product owner, 2026-12-21,
      `docs/product.md`). Drawing fewer pixels and letting DLSS enlarge the picture is item 8.
-  8. *Fewer pixels, enlarged:* three more choices of the same setting (`smoothing = dlss_quality`, `dlss_balanced`,
-     `dlss_performance`), on NVIDIA RTX graphics cards only: NVIDIA's DLSS as it is known from flat games. The game
+  8. *Fewer pixels, enlarged:* four more choices of the same setting (`smoothing = dlss_ultra`, `dlss_quality`,
+     `dlss_balanced`, `dlss_performance`), on NVIDIA RTX graphics cards only: NVIDIA's DLSS as it is known from flat
+     games, and Ultra Quality at 0.77 of each side, a size of the mod's own (`Dlss::bestSize`); the key gets to
+     Ultra Quality after DLAA when the game started with another choice, with the textures' samplers as they were. The game
      draws each eye with fewer pixels, and DLSS makes the picture of the full size of them, smoothed over frames as DLAA
      does: item 7's command list, with a smaller scene and smoothed pictures of the full size. **The sizes:** the size
      shown is the headset's times the `resolution` setting, as without DLSS (`StereoView::shownSize`). The size drawn is

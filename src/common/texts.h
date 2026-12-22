@@ -53,6 +53,7 @@ enum class Text : std::uint8_t {
     smoothSmaa,
     smoothTaa,
     smoothDlaa,
+    smoothDlssUltra,
     smoothDlssQuality,
     smoothDlssBalanced,
     smoothDlssPerformance,
@@ -97,7 +98,7 @@ enum class Text : std::uint8_t {
     messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 81;
+constexpr std::size_t kTexts = 82;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -139,6 +140,7 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "smooth_smaa",
     "smooth_taa",
     "smooth_dlaa",
+    "smooth_dlss_ultra",
     "smooth_dlss_quality",
     "smooth_dlss_balanced",
     "smooth_dlss_performance",

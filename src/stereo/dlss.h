@@ -24,6 +24,7 @@ enum class DlssMode : std::uint8_t {
     quality,      // two thirds of each side
     balanced,     // 58 % of each side
     performance,  // half of each side
+    ultra,        // 0.77 of each side, NVIDIA's Ultra Quality, of the mod's own size
 };
 
 // What DLSS makes one eye's smoothed picture of. The picture, the depth and the motion are of the size drawn.

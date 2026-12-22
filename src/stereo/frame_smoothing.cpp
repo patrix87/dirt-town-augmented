@@ -53,7 +53,8 @@ std::size_t indexOf(Resolver resolver) {
 
 // NVIDIA's name of a mode.
 const char *nameOf(DlssMode mode) {
-    constexpr std::array<const char *, 4> kNames{"DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance"};
+    constexpr std::array<const char *, 5> kNames{"DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance",
+                                                 "DLSS Ultra Quality"};
     return kNames.at(static_cast<std::size_t>(mode));
 }
 

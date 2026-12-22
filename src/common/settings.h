@@ -45,23 +45,26 @@ enum class Smoothing : std::uint8_t {
     dlaa,
     // NVIDIA's DLSS in each eye: the game draws fewer pixels, two thirds of each side (Quality), 58 % (Balanced) or
     // half (Performance), and DLSS makes the picture of the full size of them, smoothed over frames as with DLAA.
-    // Less work for the graphics card than the full size. Only on an NVIDIA RTX graphics card, and only as the
-    // choice the game starts with: the detail of the game's textures is set for it once, as the game makes its
-    // samplers.
+    // Less work for the graphics card than the full size. Only on an NVIDIA RTX graphics card. The detail of the
+    // game's textures is set for it once, as the game makes its samplers: with another choice at the start, the key
+    // gets to DLSS with the textures a little softer.
     dlssQuality,
     dlssBalanced,
     dlssPerformance,
+    // DLSS of the mod's own size, 0.77 of each side, NVIDIA's "Ultra Quality": sharper than Quality and its thin
+    // things lost less, for less saved (product owner, 2026-12-21: "maybe a DLSS Ultra would work, at 0.75 or 0.8").
+    dlssUltra,
 };
 
 // Whether the game draws fewer pixels with this choice, which DLSS enlarges.
 constexpr bool isDlss(Smoothing smoothing) {
     return smoothing == Smoothing::dlssQuality || smoothing == Smoothing::dlssBalanced ||
-           smoothing == Smoothing::dlssPerformance;
+           smoothing == Smoothing::dlssPerformance || smoothing == Smoothing::dlssUltra;
 }
 
 // The smoothing the key for it switches to: from off to SMAA, to the mod's TAA where it works, to DLAA where the
 // graphics card has it, and back to off; with the debug setting, the view of SMAA's edges comes after SMAA. dlss: the
-// DLSS the game started with, which then comes after DLAA; off when it started with another choice.
+// DLSS that comes after DLAA: the one the game started with, or DLSS Ultra Quality; off for none.
 constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool dlaaWorks,
                                   Smoothing dlss = Smoothing::off) {
     if (now == Smoothing::off) {
@@ -160,6 +163,7 @@ constexpr std::string_view kSmaa = "smaa";
 constexpr std::string_view kEdges = "edges";
 constexpr std::string_view kTaa = "taa";
 constexpr std::string_view kDlaa = "dlaa";
+constexpr std::string_view kDlssUltra = "dlss_ultra";
 constexpr std::string_view kDlssQuality = "dlss_quality";
 constexpr std::string_view kDlssBalanced = "dlss_balanced";
 constexpr std::string_view kDlssPerformance = "dlss_performance";
@@ -219,12 +223,13 @@ inline std::string modKeysText(const ModKeys &keys) {
 }
 
 // Each way of smoothing, by its name in the settings file.
-constexpr std::array<std::pair<std::string_view, Smoothing>, 8> kSmoothings{
+constexpr std::array<std::pair<std::string_view, Smoothing>, 9> kSmoothings{
     {{kOff, Smoothing::off},
      {kSmaa, Smoothing::smaa},
      {kEdges, Smoothing::edges},
      {kTaa, Smoothing::taa},
      {kDlaa, Smoothing::dlaa},
+     {kDlssUltra, Smoothing::dlssUltra},
      {kDlssQuality, Smoothing::dlssQuality},
      {kDlssBalanced, Smoothing::dlssBalanced},
      {kDlssPerformance, Smoothing::dlssPerformance}}};

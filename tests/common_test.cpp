@@ -174,6 +174,9 @@ TEST(dlss_is_a_choice_and_the_key_reaches_the_one_the_game_started_with) {
         CHECK(dtvr::nextSmoothing(dlss, true, false, true) == Smoothing::off);
     }
     CHECK(dtvr::parseSettings("smoothing = dlss_quality").smoothing == Smoothing::dlssQuality);
+    CHECK(dtvr::parseSettings("smoothing = dlss_ultra").smoothing == Smoothing::dlssUltra);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, true, Smoothing::dlssUltra) == Smoothing::dlssUltra);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssUltra, false, true, true, Smoothing::dlssUltra) == Smoothing::off);
     CHECK(dtvr::parseSettings("smoothing = dlss_balanced").smoothing == Smoothing::dlssBalanced);
     CHECK(dtvr::parseSettings("smoothing = dlss_performance").smoothing == Smoothing::dlssPerformance);
     CHECK(!dtvr::isDlss(Smoothing::dlaa) && !dtvr::isDlss(Smoothing::smaa) && !dtvr::isDlss(Smoothing::off));

@@ -540,6 +540,12 @@ or `outline_ink = around`, `edge`, `off` in `DirtTownVR.ini` beside the mod):
 The outline width's 0 % is gone: it was a test, it took the white edge and the coloured highlights away with the ink,
 and "Off" now does what it was for. The width goes from a third again; a file that says 0 gives a third.
 
+Also done after the plan: DLSS Ultra Quality, 0.77 of each side, a size of the mod's own (NVIDIA's Ultra Quality, which
+drivers often do not name a size for), and F4 to DLSS from any start: after DLAA it gets to the DLSS the game started
+with, else to Ultra Quality, with the textures a little softer (the log says so). The bench at 2848 x 3168: 2.69 ms,
+between Quality's 2.65 and DLAA's 2.82, the game drawing 0.59 of the pixels. Not seen in the headset yet: sharpness and
+distant grade sticks against Quality and DLAA.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no

@@ -48,6 +48,7 @@ smooth_off = Aucun
 smooth_smaa = SMAA
 smooth_taa = TAA
 smooth_dlaa = DLAA (NVIDIA RTX)
+smooth_dlss_ultra = DLSS Ultra Qualité (NVIDIA RTX)
 smooth_dlss_quality = DLSS Qualité (NVIDIA RTX)
 smooth_dlss_balanced = DLSS Équilibré (NVIDIA RTX)
 smooth_dlss_performance = DLSS Performance (NVIDIA RTX)
