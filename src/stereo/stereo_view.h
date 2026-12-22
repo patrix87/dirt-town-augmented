@@ -17,6 +17,7 @@
 #include "common/graphics_parts.h"
 #include "common/mod_input.h"
 #include "common/settings.h"
+#include "gamedata/play_screen.h"
 #include "gamedata/player_machine.h"
 #include "mod/hook_clock.h"
 #include "mod/hotkey.h"
@@ -69,6 +70,7 @@ struct RenderCall {
     const GameCamera *camera = nullptr;
     float time = 0.0f;
     void *postCommands = nullptr;
+    const void *stack = nullptr;  // where the call's return address is on the game's stack
 };
 
 class StereoView {
@@ -190,6 +192,7 @@ class StereoView {
     void endFrame();
     void handleKeys(const xr::EyeViews &views);
     GameCamera steadyCamera(RenderFunction original, const RenderCall &call);
+    void leaveInputToWheel(const RenderCall &call);
     void learnMachine(std::string_view name);
     std::optional<Vector3> driverEyes() const;
     void rememberDriverEyes();
@@ -284,6 +287,8 @@ class StereoView {
     LookAround look_;
     FigureFinder figures_;
     gamedata::PlayerMachine playerMachine_;
+    gamedata::PlayScreen playScreen_;
+    bool wheelOpen_ = false;                             // the game's action wheel, in the last frame
     std::optional<gamedata::DrawListPlaces> drawList_;   // where the game's world keeps the list it draws from
     std::optional<gamedata::FigurePlaces> figureTable_;  // and its table of the figures in that list
     std::string machineKey_;  // the kind of machine the player controls, from its name; the eye offset's key

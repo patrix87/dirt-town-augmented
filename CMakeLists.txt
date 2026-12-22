@@ -310,6 +310,10 @@ if(WIN32)
         "${SRC}/gamedata/reader_hook.cpp"
         "${SRC}/gamedata/player_machine.h"
         "${SRC}/gamedata/player_machine.cpp"
+        "${SRC}/gamedata/caller_frame.h"
+        "${SRC}/gamedata/caller_frame.cpp"
+        "${SRC}/gamedata/play_screen.h"
+        "${SRC}/gamedata/play_screen.cpp"
         "${SRC}/gamedata/flat_mirrors.h"
         "${SRC}/gamedata/flat_mirrors.cpp"
         "${SRC}/gamedata/bucket_follow.h"
@@ -453,7 +457,9 @@ if(DTVR_BUILD_TESTS)
     target_link_libraries(dtvr_tests PRIVATE dtvr_common dtvr_launcher_core dtvr_stereo_math dtvr_ui_layout
                           dtvr_gamedata_search)
     if(WIN32)
-        target_sources(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests/windows/hook_test.cpp")
+        target_sources(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests/windows/hook_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/caller_frame_test.cpp"
+                       "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp")
         target_link_libraries(dtvr_tests PRIVATE minhook)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
     endif()

@@ -76,6 +76,16 @@ bool LookInput::looksAhead() {
     return !std::exchange(leftStickWasIn_, isIn) && isIn;
 }
 
+void LookInput::still() {
+    stickRight_.drop();
+    stickDown_.drop();
+    sideButtons_.drop();
+    upDownButtons_.drop();
+    mouseRight_ = 0.0;
+    mouseDown_ = 0.0;
+    foot_ = {};
+}
+
 void LookInput::restart() {
     pushedAt_.reset();
     turnedAt_.reset();

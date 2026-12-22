@@ -132,6 +132,21 @@ struct AimSpotPlaces {
 // expected.
 std::optional<AimSpotPlaces> findAimSpot(const Program &program);
 
+// What the game's play screen keeps in its own stack frame, not in the world: the function runs as long as the player
+// is on a site, and its local variables are the state of the play. Its action wheel, the circular menu of the key
+// "Action wheel", is one of them: an object whose first byte is 1 while the wheel is open. The mouse and the right
+// stick then move on the wheel, and the game gives its camera none of them (build 27535554: the play screen at
+// 0x969d30, the wheel at its stack pointer + 0x20b0; docs/game-memory.md, "The action wheel").
+struct PlayScreenPlaces {
+    std::size_t code = 0;   // a place in the play screen's code, as bytes from the program's start
+    std::size_t wheel = 0;  // byte: the wheel is open, as bytes from the play screen's stack pointer
+};
+
+// Found where the play screen names what the player is in for the game's F8 dump: `lea rdx, "play"; cmp byte [rsp +
+// wheel], 0; lea rax, "wheel"; cmovne rdx, rax`. The two texts are the check: code of that shape with other texts is
+// elsewhere. Nothing when it is not found once.
+std::optional<PlayScreenPlaces> findActionWheel(const Program &program);
+
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.
 std::string_view machineClass(std::string_view name);

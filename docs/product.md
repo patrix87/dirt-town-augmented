@@ -89,9 +89,12 @@ around or on the edge for each, and a width that scales with distance as an opti
 (SDL 3.4.16).
 
 Steps: [x] the eyes above the walker while the view tilts: the offset to the eyes is turned with the heading only, not
-the tilt (unit tested; not tested in a headset yet), [ ] still while the circular menu is open, [x] F4 through the DLSS
-choices after DLAA, Ultra Quality to Performance, and the message names each (unit tested; not tested in a headset yet),
-[ ] the launcher's tabs, [ ] the outlines by type, [ ] headset test.
+the tilt (unit tested; not tested in a headset yet), [x] still while the circular menu is open: the game's action wheel
+is read from the game's memory, a local variable of its play screen, and while it is open the mouse, the stick and the
+arrows do not move the view, on foot and in a cab (`docs/game-memory.md`, "The action wheel"; from the game's code only,
+unit tested, not tested in a headset yet: with `debug = on` the log says `stereo: the game's action wheel is open` and
+`closed`), [x] F4 through the DLSS choices after DLAA, Ultra Quality to Performance, and the message names each (unit
+tested; not tested in a headset yet), [ ] the launcher's tabs, [ ] the outlines by type, [ ] headset test.
 
 ## Product Backlog
 

@@ -72,6 +72,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     device_ = device;
     sdl_ = sdl;
     playerMachine_.find();
+    playScreen_.find();
     findDrawList();
     figures_.noteSearches(settings_.debug);
     padButtons_ = padButtonsUsed(settings_.keys);
@@ -1001,8 +1002,22 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
     input_.sideButton(keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_RIGHT]);
     input_.upDownButton(keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]);
+    leaveInputToWheel(call);
     const GameCamera outside = outsideCamera(original, call, inMachine, now);
     return viewIsFixed_ ? cabCamera(*call.camera, camera, now) : outside;
+}
+
+// While the game's action wheel is open, the mouse and the right stick move on it and the game's camera stands still:
+// so does the view. The game's memory tells it (src/gamedata/play_screen.h); SDL's cursor does not, it stays hidden.
+void StereoView::leaveInputToWheel(const RenderCall &call) {
+    const bool open = playScreen_.wheelOpen(call.world, call.stack);
+    if (open) {
+        input_.still();
+    }
+    if (open != std::exchange(wheelOpen_, open) && settings_.debug) {
+        log::write(open ? "stereo: the game's action wheel is open; the mouse and the stick do not move the view"
+                        : "stereo: the game's action wheel is closed; the mouse and the stick look around");
+    }
 }
 
 GameCamera StereoView::cabCamera(const GameCamera &game, const GameCamera &seat, double now) {

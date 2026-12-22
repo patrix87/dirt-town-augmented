@@ -30,7 +30,9 @@ void render(void *renderer, void *commands, void *world, const GameCamera *camer
         current.original(renderer, commands, world, camera, time, postCommands);
         return;
     }
-    current.view->render(current.original, {renderer, commands, world, camera, time, postCommands}, _ReturnAddress());
+    current.view->render(current.original,
+                         {renderer, commands, world, camera, time, postCommands, _AddressOfReturnAddress()},
+                         _ReturnAddress());
 }
 
 void resize(void *renderer, std::uint32_t width, std::uint32_t height, float scale) {

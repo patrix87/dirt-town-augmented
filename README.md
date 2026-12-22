@@ -33,6 +33,8 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - On foot in first person, you can also **walk where you look**: forward is where your head points, not where the
   game's camera does, as in most VR games. The mouse and the stick still turn you, and looking up or down changes
   nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").
+- While the game's action wheel is open, the view stands still: the mouse and the stick pick on the wheel, as in the
+  game.
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
 - **F4** switches the smoothing of edges, to compare: off, SMAA, TAA, DLAA where your graphics card has it, and off
   again (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands

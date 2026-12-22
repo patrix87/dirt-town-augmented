@@ -422,7 +422,13 @@ each part is built:
   sideways, learned while the mouse moves sideways (`src/stereo/foot_look.cpp`). Also while a mouse button is held, as
   the player paints and digs while looking around (in a cab a held button works a control, and the mouse does not look
   then). Not from the game's camera, which tilts by itself, down over a hill behind the walker, and stops at its own
-  limits (product owner's tests, 2026-12-21). The walker is found like the driver: it is the figure that stands upright,
+  limits (product owner's tests, 2026-12-21). While the game's action wheel, its circular menu, is open, the mouse, the
+  stick, the d-pad and the arrows move on the wheel and the game's camera stands still: the view then stands still
+  too, on foot and in a cab (`LookInput::still`). SDL does not tell, as the cursor stays hidden; the game's memory
+  does: the wheel is a local variable of the game's play screen, whose stack frame the mod finds among the callers of
+  the renderer, once for each site (`src/gamedata/play_screen.cpp`, `src/gamedata/caller_frame.cpp`;
+  `docs/game-memory.md`, "The action wheel"). A frame costs two comparisons and one byte read on the processor,
+  nothing on the graphics card. The walker is found like the driver: it is the figure that stands upright,
   to 0.01 degrees, 0.5 to 7 m ahead of the game's camera and within 1.5 m of the middle of its view, of any size (the
   game draws it 4 to 6 % larger at times), and once found, the upright figure within 0.5 m of where it was a frame
   before, wherever the camera looks. It is not drawn for the eyes. The game's camera behind a machine is the walker's,
@@ -629,11 +635,13 @@ each part is built:
 | `src/gamedata/flat_mirrors.h`, `src/gamedata/flat_mirrors.cpp` | mirrors that show as much as a flat mirror does |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | keeping the driver's seat still |
 | `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
-| `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, the function that sets the aim on foot, the one for the drill's spot and the one that reads the walk's controls, found in the game's code (unit tested) |
+| `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, the function that sets the aim on foot, the one for the drill's spot, the one that reads the walk's controls and the play screen's action wheel, found in the game's code (unit tested) |
 | `src/gamedata/aim_hook.h`, `src/gamedata/aim_hook.cpp` | a hook on the game's function that sets the ray its tools on foot aim along: the player's line of sight in its place |
 | `src/gamedata/aim_spot_hook.h`, `src/gamedata/aim_spot_hook.cpp` | a hook on the game's function that says where its renderer draws the drill's spot: a spot where the other tools on foot aim |
 | `src/gamedata/walk_hook.h`, `src/gamedata/walk_hook.cpp` | a hook on the game's function that reads a control: the two walk controls turned by the head's turn, so the walker walks where the player looks |
 | `src/gamedata/player_machine.h`, `src/gamedata/player_machine.cpp` | the name of the machine the player controls, read from the game's world |
+| `src/gamedata/play_screen.h`, `src/gamedata/play_screen.cpp` | whether the game's action wheel is open, read from the stack frame of the game's play screen |
+| `src/gamedata/caller_frame.h`, `src/gamedata/caller_frame.cpp` | the stack frame of a function among the callers, found by unwinding the stack as Windows does (unit tested) |
 | `src/common/geometry.h` | vectors, rotations and matrices |
 | `src/common/aim_ray.h` | the ray the game's tools on foot aim along, and the player's sight in its place as the game's camera moves (unit tested) |
 | `src/common/aim_spot.h` | the spot where the tools on foot aim: which tools have one, and its size beside the drill's (unit tested) |
@@ -678,6 +686,7 @@ each part is built:
 | `tools/check_repo.py` | repository checks: CMake lists, file headers, documentation drift, text hygiene |
 | `tests/gamedata_test.cpp` | the unit tests of the search for the game's setting readers |
 | `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
+| `tests/windows/caller_frame_test.cpp` | finding a caller's stack frame from three calls below it |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
 | `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |

@@ -174,3 +174,23 @@ TEST(mouse_with_a_button_held_looks_on_foot_only) {
     CHECK(foot.mouseDown == kCounts);
     CHECK(!input.update(0.0, 0.0, 0.0).tilts);  // not counted for the cab
 }
+
+// The game's action wheel takes the mouse, the stick and the arrows while it is open: nothing looks around then.
+TEST(nothing_looks_around_while_the_action_wheel_is_open) {
+    constexpr double kCounts = 40.0;
+    dtvr::stereo::LookInput input;
+    input.mouseMoved(kCounts, kCounts, false);
+    input.stickRight(1.0);
+    input.stickDown(1.0);
+    input.sideButton(true);
+    input.upDownButton(true);
+    input.still();
+    const dtvr::stereo::LookInput::Foot foot = input.takeFoot();
+    CHECK(foot.mouseRight == 0.0 && foot.mouseDown == 0.0 && foot.stickDown == 0.0);
+    const dtvr::stereo::LookInput::Looking looking = input.update(0.0, 0.0, 0.0);
+    CHECK(!looking.turns && !looking.tilts);
+    // The wheel closed: the next frame's mouse looks around again.
+    input.mouseMoved(0.0, kCounts, false);
+    CHECK(input.takeFoot().mouseDown == kCounts);
+    CHECK(input.update(0.0, 0.0, 1.0).tilts);
+}

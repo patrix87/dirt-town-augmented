@@ -1,5 +1,6 @@
 // gamedata_test.cpp - finding the function a game reads its settings with, in a made-up program.
 #include "test.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -312,4 +313,69 @@ TEST(figures_table_found_where_the_game_fills_it) {
     other.insert(other.end(), otherBytes.begin(), otherBytes.end());
     CHECK(!findFigures(programOf(other, true)));
     CHECK(!findFigures(programOf(lookUp, true)));
+}
+
+namespace {
+
+// Where the play screen names what the player is in, build 27535554, at 0x97e9f9; the two texts' distances are made to
+// reach the texts of a small program (the game's are 0x1450b56 and 0x1450b35).
+constexpr std::size_t kWheelCodeAt = 16;
+constexpr std::size_t kSecondCodeAt = 64;
+constexpr std::size_t kTextsAt = 128;  // "wheel", "prompt", "ride" and "play", as the game has them
+constexpr std::size_t kPlayTextAt = kTextsAt + 18;
+constexpr std::array<unsigned char, 26> kWheelNamed{0x48, 0x8d, 0x15, 0x7b, 0x00, 0x00, 0x00, 0x80, 0xbc,
+                                                    0x24, 0xb0, 0x20, 0x00, 0x00, 0x00, 0x48, 0x8d, 0x05,
+                                                    0x5a, 0x00, 0x00, 0x00, 0x48, 0x0f, 0x45, 0xd0};
+constexpr std::size_t kPlayDistanceAt = 3;
+constexpr std::size_t kWheelDistanceAt = 18;
+
+// A program with that code once, or twice with the second's texts as given, and the texts after the code.
+std::vector<std::byte> wheelProgram(std::string_view texts, std::size_t secondPlay = 0, std::size_t secondWheel = 0) {
+    std::vector<std::byte> bytes(kTextsAt);
+    std::ranges::transform(kWheelNamed, bytes.begin() + kWheelCodeAt,
+                           [](unsigned char value) { return static_cast<std::byte>(value); });
+    if (secondPlay != 0) {
+        std::ranges::transform(kWheelNamed, bytes.begin() + kSecondCodeAt,
+                               [](unsigned char value) { return static_cast<std::byte>(value); });
+        constexpr std::size_t kDistanceBytes = 4;
+        bytes[kSecondCodeAt + kPlayDistanceAt] =
+            static_cast<std::byte>(secondPlay - (kSecondCodeAt + kPlayDistanceAt + kDistanceBytes));
+        bytes[kSecondCodeAt + kWheelDistanceAt] =
+            static_cast<std::byte>(secondWheel - (kSecondCodeAt + kWheelDistanceAt + kDistanceBytes));
+    }
+    for (const char letter : texts) {
+        bytes.push_back(static_cast<std::byte>(letter));
+    }
+    return bytes;
+}
+
+Program wheelSections(const std::vector<std::byte> &bytes, bool code) {
+    return {.bytes = bytes,
+            .sections = {{.begin = 0, .size = kTextsAt, .code = code},
+                         {.begin = kTextsAt, .size = bytes.size() - kTextsAt, .code = false}}};
+}
+
+}  // namespace
+
+TEST(action_wheel_is_found_where_the_play_screen_names_it) {
+    using dtvr::gamedata::findActionWheel;
+    using namespace std::string_view_literals;
+    constexpr std::string_view kTexts = "wheel\0prompt\0ride\0play\0"sv;
+    constexpr std::size_t kWheel = 0x20b0;
+    const std::vector<std::byte> game = wheelProgram(kTexts);
+    const auto places = findActionWheel(wheelSections(game, true));
+    CHECK(places.has_value() && places->code == kWheelCodeAt && places->wheel == kWheel);
+    CHECK(!findActionWheel(wheelSections(game, false)));  // not in code
+    // Other texts: code of that shape names other things, as the game's at 0xa7b284 and 0xb27384.
+    CHECK(!findActionWheel(wheelSections(wheelProgram("wheels\0prompt\0ride\0play\0"sv), true)));
+    CHECK(!findActionWheel(wheelSections(wheelProgram("wheel\0prompt\0ride\0plays\0"sv), true)));
+    constexpr std::size_t kPromptTextAt = kTextsAt + 6;
+    constexpr std::size_t kRideTextAt = kTextsAt + 13;
+    const std::vector<std::byte> others = wheelProgram(kTexts, kRideTextAt, kPromptTextAt);
+    const auto among = findActionWheel(wheelSections(others, true));
+    CHECK(among.has_value() && among->code == kWheelCodeAt);
+    // The same texts named twice: which one is the play screen?
+    CHECK(!findActionWheel(wheelSections(wheelProgram(kTexts, kPlayTextAt, kTextsAt), true)));
+    // Texts outside the program.
+    CHECK(!findActionWheel(wheelSections(wheelProgram(""sv), true)));
 }

@@ -78,6 +78,10 @@ class LookInput {
         return foot;
     }
 
+    // The game's action wheel is open: what the mouse, the right stick, the d-pad and the arrow keys did since the
+    // last frame moved on the wheel, and was no looking around. Before update and takeFoot, in each frame it is open.
+    void still();
+
     // Another camera: what the stick does there is not known yet.
     void restart();
 
@@ -91,6 +95,12 @@ class LookInput {
         double take() {
             fresh_ = false;
             return value_;
+        }
+
+        // Not the player's looking around: as if it had read nothing.
+        void drop() {
+            fresh_ = false;
+            value_ = 0.0;
         }
 
       private:

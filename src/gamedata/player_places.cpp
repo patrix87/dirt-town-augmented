@@ -120,6 +120,16 @@ constexpr std::size_t kSpotLength = 0x130;  // bytes of the function that hold a
 constexpr std::size_t kAimPointAfterAimed = 0x20;  // in the aim's record: the byte first, the point 0x20 after
 constexpr std::size_t kFloatBytes = 4;
 
+// Where the play screen names what the player is in, for the F8 dump (build 27535554, 0x97e9f9): lea rdx, [rip +
+// "play"]; cmp byte [rsp + wheel], 0; lea rax, [rip + "wheel"]; cmovne rdx, rax.
+constexpr std::array<int, 26> kWheelNamed{0x48, 0x8D, 0x15, kAny, kAny, kAny, kAny, 0x80, 0xBC, 0x24, kAny, kAny, kAny,
+                                          kAny, 0x00, 0x48, 0x8D, 0x05, kAny, kAny, kAny, kAny, 0x48, 0x0F, 0x45, 0xD0};
+constexpr std::size_t kWheelPlayAt = 3;  // the text's distance, from the 4 bytes' end
+constexpr std::size_t kWheelAt = 10;
+constexpr std::size_t kWheelTextAt = 18;  // the same
+constexpr std::string_view kPlayText = "play";
+constexpr std::string_view kWheelText = "wheel";
+
 bool matches(std::span<const std::byte> bytes, std::size_t place, std::span<const int> pattern) {
     if (place + pattern.size() > bytes.size()) {
         return false;
@@ -322,6 +332,21 @@ std::optional<AimSpotPlaces> spotPlacesAt(const Program &program, std::size_t fu
         .function = function, .tool = number(program.bytes, *drill + kSpotToolAt), .aimed = aimed, .point = point};
 }
 
+// Whether this text, with the zero that ends it, is at this place of the program, in one of its sections.
+bool textIsAt(const Program &program, std::size_t place, std::string_view text) {
+    const std::size_t length = text.size() + 1;
+    const bool inSection = std::ranges::any_of(program.sections, [&](const Section &section) {
+        return place >= section.begin && place + length <= section.begin + section.size;
+    });
+    if (!inSection || place + length > program.bytes.size()) {
+        return false;
+    }
+    const std::span<const std::byte> bytes = program.bytes.subspan(place, length);
+    return std::ranges::equal(bytes.first(text.size()), text,
+                              [](std::byte byte, char letter) { return std::to_integer<char>(byte) == letter; }) &&
+           bytes.back() == std::byte{0};
+}
+
 }  // namespace
 
 std::optional<PlayerPlaces> findPlayerPlaces(const Program &program) {
@@ -478,6 +503,31 @@ std::optional<AimSpotPlaces> findAimSpot(const Program &program) {
                       found->size = size;
                   } else {
                       found.reset();
+                  }
+                  return true;
+              });
+    return count == 1 ? found : std::nullopt;
+}
+
+std::optional<PlayScreenPlaces> findActionWheel(const Program &program) {
+    std::optional<PlayScreenPlaces> found;
+    int count = 0;
+    eachPlace(program, std::byte{kWheelNamed[0]}, kWheelNamed.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (!matches(code, place, kWheelNamed)) {
+                      return true;
+                  }
+                  const std::size_t start = static_cast<std::size_t>(code.data() - program.bytes.data()) + place;
+                  // A text's distance is from the end of its 4 bytes, and counts both ways: the 32 bits wrap.
+                  const auto textAt = [&](std::size_t distanceAt) {
+                      const auto end = static_cast<std::uint32_t>(start + distanceAt + sizeof(std::uint32_t));
+                      const std::uint32_t target = end + number(code, place + distanceAt);
+                      return std::size_t{target};
+                  };
+                  if (textIsAt(program, textAt(kWheelPlayAt), kPlayText) &&
+                      textIsAt(program, textAt(kWheelTextAt), kWheelText)) {
+                      ++count;
+                      found = PlayScreenPlaces{.code = start, .wheel = number(code, place + kWheelAt)};
                   }
                   return true;
               });
