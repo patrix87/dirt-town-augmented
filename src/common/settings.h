@@ -72,7 +72,7 @@ constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool dlaaWorks, Smo
 }
 
 // Percent of the game's outline width on a monitor (Settings::outlinePercent).
-constexpr int kLeastOutline = 33;
+constexpr int kLeastOutline = 0;     // no outlines at all, to compare
 constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
 constexpr int kMostOutline = 100;
 
@@ -102,9 +102,9 @@ struct Settings {
     // monitor shows it black.
     bool lensMask = true;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
-    // The game's outlines in the eyes, percent of their width on a monitor, the eye's taller view taken into account.
-    // A third keeps thin pickets outlined instead of lined (src/stereo/eye_camera.cpp), but such lines are 1 pixel
-    // wide and flicker while the head moves, as on vehicles (product owner's test, 2026-12-21).
+    // The game's outlines in the eyes, percent of their width on a monitor, the eye's taller view taken into account,
+    // in whole pixels, at least one (src/stereo/eye_camera.cpp); 0: none at all, the game's outline shader then
+    // looks for edges only at the pixel itself (asked by the product owner as a test, 2026-12-21).
     int outlinePercent = kDefaultOutline;
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.

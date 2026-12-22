@@ -145,7 +145,9 @@ TEST(outlines_are_thinner_but_never_lost_and_on_whole_pixels) {
     CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.8), 1.0, kTolerance);        // 0.81, not less than one
     CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 1.0), 1.0, kTolerance);        // 1.02
     CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth * 2.0, kScale, 1.0), 2.0, kTolerance);  // 2.04
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, 1.0, 1.0), 3.0, kTolerance);           // the game's view: 2.91
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, 1.0, 1.0), 3.0, kTolerance);
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.0), 0.0,
+               kTolerance);  // none, as the player chose           // the game's view: 2.91
 }
 
 TEST(the_picture_is_smaller_in_a_wider_view) {
