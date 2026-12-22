@@ -4,6 +4,7 @@
 #include "stereo/cab_entry.h"
 #include "stereo/figure_finder.h"
 #include "stereo/game_camera.h"
+#include "stereo/foot_look.h"
 #include "stereo/walk_view.h"
 
 using dtvr::Pose;
@@ -63,22 +64,48 @@ TEST(walk_view_is_level_at_the_eyes) {
     CHECK(eyes.yaw == game.yaw && eyes.pitch == 0.0f);
 }
 
-TEST(walking_view_tilts_with_the_game_only_as_an_option) {
-    constexpr float kDown = -0.3f;  // radians: the game's camera behind the walker looks down
-    constexpr float kTilt = 0.2f;
-    constexpr float kClose = 1e-6f;
+TEST(walking_view_tilts_with_the_player_only_as_an_option) {
+    constexpr float kDown = -0.3f;   // radians: the game's camera behind the walker looks down
+    constexpr double kTilt = 0.2;    // the player's, with the mouse or the stick
+    constexpr float kHill = -0.25f;  // the game's camera over a hill behind the walker, looking down more
+    constexpr double kClose = 1e-6;
+    constexpr double kFar = 10.0;  // more than the view tilts: it stops at 80 degrees
     const Pose walker{};
     GameCamera game{};
     game.pitch = kDown;
     dtvr::stereo::WalkView view;
-    CHECK(view.camera(game, walker).pitch == 0.0f);
+    CHECK(view.camera(game, walker, kTilt).pitch == 0.0f);  // not an option now
     view.lookUpAndDown(true);
+    CHECK_NEAR(view.camera(game, walker).pitch, 0.0, kClose);  // where the walk began is level
+    CHECK_NEAR(view.camera(game, walker, kTilt).pitch, kTilt, kClose);
+    game.pitch = kDown + kHill;
+    CHECK_NEAR(view.camera(game, walker).pitch, kTilt, kClose);  // the game's own tilt does not count
+    constexpr float kMost = 1.4f;                                // radians, 80 degrees
+    CHECK(view.camera(game, walker, kFar).pitch <= kMost);
     view.level();
-    CHECK_NEAR(view.camera(game, walker).pitch, 0.0f, kClose);  // where the walk began is level
-    game.pitch = kDown + kTilt;
-    CHECK_NEAR(view.camera(game, walker).pitch, kTilt, kClose);
-    view.lookUpAndDown(false);
-    CHECK(view.camera(game, walker).pitch == 0.0f);
+    CHECK_NEAR(view.camera(game, walker).pitch, 0.0, kClose);
+}
+
+TEST(foot_look_tilts_at_the_games_own_mouse_speed) {
+    constexpr double kClose = 1e-9;
+    constexpr double kCounts = 100.0;
+    constexpr double kGamePerCount = 0.003;  // radians the game turns its camera for a count of the mouse
+    constexpr double kFrame = 0.011;         // seconds
+    dtvr::stereo::FootLook look;
+    // Before it learns: the default, and moving the mouse up (down negative) tilts up.
+    CHECK_NEAR(look.tilt(0.0, -kCounts, 0.0, 0.0, kFrame), kCounts * dtvr::stereo::FootLook::kDefaultPerCount, kClose);
+    double yaw = 0.0;
+    constexpr int kFrames = 40;
+    for (int i = 0; i < kFrames; i++) {  // the mouse sideways only: the game turns as fast as the player's setting says
+        yaw += kCounts * kGamePerCount;
+        static_cast<void>(look.tilt(kCounts, 0.0, 0.0, yaw, kFrame));
+    }
+    CHECK_NEAR(look.perCount(), kGamePerCount, 1e-5);
+    CHECK_NEAR(look.tilt(0.0, kCounts, 0.0, yaw, kFrame), -kCounts * look.perCount(), kClose);  // down
+    // The stick, all the way down for a frame; a stick at rest does nothing.
+    CHECK(look.tilt(0.0, 0.0, 1.0, yaw, kFrame) < 0.0);
+    constexpr double kAtRest = 0.1;  // of the stick's way
+    CHECK(look.tilt(0.0, 0.0, kAtRest, yaw, kFrame) == 0.0);
 }
 
 TEST(view_is_changed_once_after_getting_into_a_machine) {

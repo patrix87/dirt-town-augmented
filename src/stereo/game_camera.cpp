@@ -99,6 +99,18 @@ std::optional<ViewMatrices> readViewBlock(std::span<const float> block) {
     return matrices;
 }
 
+bool withoutFxaa(std::span<const float> block, std::span<float> out, bool copied) {
+    constexpr float kOn = 0.5f;  // the game's shader compares the switch with it
+    if (block.size() != kViewBlockFloats || out.size() < block.size() || block[kFxaaSwitchAt] < kOn) {
+        return false;
+    }
+    if (!copied) {
+        std::ranges::copy(block, out.begin());
+    }
+    out[kFxaaSwitchAt] = 0.0f;
+    return true;
+}
+
 bool isViewOf(const ViewMatrices &matrices, const GameCamera &camera) {
     const Vector3 ahead = rotate(aboutUp(-static_cast<double>(camera.yaw)) * aboutRight(camera.pitch), kForward);
     const auto back = [&matrices](std::size_t column) {

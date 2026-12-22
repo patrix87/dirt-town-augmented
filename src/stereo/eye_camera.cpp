@@ -88,20 +88,31 @@ EyeCamera eyeCamera(const GameCamera &game, const TrackingOrigin &origin, const 
     return result;
 }
 
+AimRay sightRay(const EyeCamera &dominant, const EyeCamera &other) {
+    const Vector3 ahead = rotate(dominant.worldFromEye, kForward) + rotate(other.worldFromEye, kForward);
+    const double length = std::sqrt(dot(ahead, ahead));
+    // Two pictures that face opposite ways have no middle: no headset's do.
+    constexpr double kLeastLength = 1e-6;
+    return {.origin = placeOf(dominant.camera),
+            .direction = length > kLeastLength ? ahead * (1.0 / length) : rotate(dominant.worldFromEye, kForward)};
+}
+
 double pictureScale(const GameCamera &game, const EyeView &eye) {
     constexpr double kRadians = std::numbers::pi / 180.0;  // per degree
     const double gameHeight = 2.0 * std::tan(game.fovDegrees * kRadians * 0.5);
     return std::min(gameHeight / (eye.up - eye.down), 1.0);
 }
 
-double outlineWidth(double gameWidth, double pictureScale) {
-    // The game looks for a marker picket on a ring around each pixel, at 8 places, and draws the outline where it finds
-    // it. Things thinner than 0.7 times the ring's radius get four lines beside them instead of an outline. At the
-    // game's own width those were all pickets under 5 pixels on a Valve Index (measured in a screenshot, 2026-12-16);
-    // at a third of it, only those under 2 pixels are left.
-    constexpr double kShare = 1.0 / 3.0;
-    constexpr double kLeast = 1.0;  // pixels; below half a pixel there would be no outlines
-    return std::max(gameWidth * pictureScale * kShare, kLeast);
+double outlineWidth(double gameWidth, double pictureScale, double share) {
+    // The game looks for a marked thing (a grade stick, a picket) on a ring around each pixel, at 8 places, and draws
+    // the outline where it finds it: 4 straight across at twice the width, 4 at the diagonals, at the width with the
+    // mod's ring (outline.hlsl). On whole pixels every place lands on a pixel; between pixels, where the texture it
+    // reads is filtered, a thin stick is missed, and gets lines beside it instead of an outline. At 1 pixel the pixels
+    // next to any stick find it; at 2 or more, sticks thinner than that are missed by the pixels next to them again.
+    // The game's own width is 1.3 pixels for every 1000 of the picture's height (2.91 for 2240), for its narrow view:
+    // smaller by as much as things are smaller in the eye's wider one (0.35 on a Valve Index), then the player's share.
+    constexpr double kLeast = 1.0;  // pixels; below that there would be no outlines
+    return std::max(std::round(gameWidth * pictureScale * share), kLeast);
 }
 
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth) {

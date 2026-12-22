@@ -110,6 +110,11 @@ void InterfaceMirror::passStarted(SDL_GPURenderPass *gamePass, std::span<const S
     if (first && !prepare(textureInfo(windowImage_))) {
         return;
     }
+    if (first && marks_ != nullptr) {
+        // The game's interface begins here in its commands; the mod's copy of it once those are done.
+        marks_->mark(commandList(gameCommands_, device_), GraphicsMark::beforeInterface);
+        marks_->mark(commandList(commands_, device_), GraphicsMark::panelBegin);
+    }
     SDL_GPUColorTargetInfo target{};
     target.texture = picture_;
     target.load_op = first ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
@@ -139,6 +144,9 @@ SDL_GPUCommandBuffer *InterfaceMirror::copyOf(const SDL_GPUCommandBuffer *gameCo
 void InterfaceMirror::submitted(const SDL_GPUCommandBuffer *gameCommands) {
     if (commands_ == nullptr || gameCommands != gameCommands_ || !onRenderThread()) {
         return;
+    }
+    if (marks_ != nullptr) {
+        marks_->mark(commandList(commands_, device_), GraphicsMark::panel);
     }
     submitted_ = sdl_.SDL_SubmitGPUCommandBuffer(commands_);
     commands_ = nullptr;
@@ -210,10 +218,11 @@ std::span<const xr::PanelImage> InterfaceMirror::panels(const TrackingOrigin &or
         return {};
     }
     const Panel panel = interfacePanel(origin, static_cast<double>(pictureInfo_.width) / pictureInfo_.height);
-    panels_[0] = {.image = textureResource(picture_), .panel = panel, .fixed = false};
+    panels_[0] = {.image = textureResource(picture_), .panel = panel, .unchanged = false, .onHead = false};
+    panels_[1] = {};
     const std::optional<Pointer> pointer = pointerIn(window_, sdl_);
     if (!pointer) {
-        return std::span(panels_).first(1);
+        return panels_;
     }
     if (!cursorShown_) {
         cursorShown_ = true;
@@ -221,7 +230,8 @@ std::span<const xr::PanelImage> InterfaceMirror::panels(const TrackingOrigin &or
     }
     panels_[1] = {.image = textureResource(cursor_),
                   .panel = cursorPanel(panel, pointer->fromLeft, pointer->fromTop),
-                  .fixed = true};
+                  .unchanged = true,
+                  .onHead = false};
     return panels_;
 }
 

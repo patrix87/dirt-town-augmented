@@ -1,8 +1,11 @@
 // launcher_view.cpp - the launcher's look, drawn with Dear ImGui.
 #include "launcher/launcher_view.h"
+#include <array>
+#include <cfloat>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 #include <imgui.h>
 #include "common/keys.h"
 #include "launcher/key_capture.h"
@@ -112,6 +115,8 @@ bool drawViewOptions(Settings &settings, const Texts &texts) {
                                    &settings.firstPerson);
     ImGui::BeginDisabled(!settings.firstPerson);
     changed = ImGui::Checkbox(texts.of(Text::lookUpOnFoot).c_str(), &settings.lookUpOnFoot) || changed;
+    changed = ImGui::Checkbox(texts.of(Text::aimFromEye).c_str(), &settings.aimFromEye) || changed;
+    changed = ImGui::Checkbox(texts.of(Text::walkWhereYouLook).c_str(), &settings.walkWhereYouLook) || changed;
     ImGui::EndDisabled();
     changed = ImGui::Checkbox(withKey(texts, Text::horizonLock, settings, KeyAction::horizon).c_str(),
                               &settings.levelHorizon) ||
@@ -302,12 +307,87 @@ bool drawLanguage(LauncherView &view) {
     return changed;
 }
 
+// How the mod smooths the edges in each eye: not at all, with SMAA, with its own smoothing over frames (TAA), with
+// NVIDIA's DLAA, or with NVIDIA's DLSS, which has the game draw fewer pixels; the mod only runs the last two on an
+// NVIDIA RTX graphics card. A list to choose from, as seven choices are more than a row holds. The view of SMAA's
+// edges, which only the settings file or the key in play chooses, shows as SMAA, and stays until another is chosen.
+// Whether the player chose another.
+bool drawSmoothing(LauncherView &view) {
+    Smoothing &smoothing = view.settings.smoothing;
+    const Texts &texts = view.texts;
+    constexpr std::array<std::pair<Smoothing, Text>, 8> kChoices{
+        {{Smoothing::off, Text::smoothOff},
+         {Smoothing::smaa, Text::smoothSmaa},
+         {Smoothing::taa, Text::smoothTaa},
+         {Smoothing::dlaa, Text::smoothDlaa},
+         {Smoothing::dlssUltra, Text::smoothDlssUltra},
+         {Smoothing::dlssQuality, Text::smoothDlssQuality},
+         {Smoothing::dlssBalanced, Text::smoothDlssBalanced},
+         {Smoothing::dlssPerformance, Text::smoothDlssPerformance}}};
+    const Smoothing shown = smoothing == Smoothing::edges ? Smoothing::smaa : smoothing;
+    Text name = Text::smoothOff;
+    for (const auto &[choice, text] : kChoices) {
+        name = choice == shown ? text : name;
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(texts.of(Text::smoothEdges).c_str());
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-FLT_MIN);  // to the column's edge: the longest choice then fits in every language
+    if (!ImGui::BeginCombo("##smoothing", texts.of(name).c_str())) {
+        return false;
+    }
+    bool changed = false;
+    for (const auto &[choice, text] : kChoices) {
+        if (ImGui::Selectable(texts.of(text).c_str(), choice == shown) && choice != shown) {
+            smoothing = choice;
+            changed = true;
+        }
+    }
+    ImGui::EndCombo();
+    return changed;
+}
+
+// Where the game's black ink goes: around things as in the game, on their own edge, or nowhere. Whether the player
+// chose another.
+bool drawOutlineInk(LauncherView &view) {
+    OutlineInk &ink = view.settings.outlineInk;
+    const Texts &texts = view.texts;
+    constexpr std::array<std::pair<OutlineInk, Text>, 3> kChoices{{{OutlineInk::around, Text::outlineInkAround},
+                                                                   {OutlineInk::onEdge, Text::outlineInkEdge},
+                                                                   {OutlineInk::off, Text::outlineInkOff}}};
+    Text name = Text::outlineInkAround;
+    for (const auto &[choice, text] : kChoices) {
+        name = choice == ink ? text : name;
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(texts.of(Text::outlineInk).c_str());
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-FLT_MIN);  // to the column's edge
+    if (!ImGui::BeginCombo("##outline_ink", texts.of(name).c_str())) {
+        return false;
+    }
+    bool changed = false;
+    for (const auto &[choice, text] : kChoices) {
+        if (ImGui::Selectable(texts.of(text).c_str(), choice == ink) && choice != ink) {
+            ink = choice;
+            changed = true;
+        }
+    }
+    ImGui::EndCombo();
+    return changed;
+}
+
 bool drawMoreOptions(LauncherView &view) {
     Settings &settings = view.settings;
     const Texts &texts = view.texts;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kLabelShare);
     bool changed = ImGui::SliderInt(texts.of(Text::resolution).c_str(), &settings.resolution, kLeastResolution,
                                     kMostResolution, "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * kLabelShare);
+    changed = ImGui::SliderInt(texts.of(Text::outlineWidth).c_str(), &settings.outlinePercent, kLeastOutline,
+                               kMostOutline, "%d %%", ImGuiSliderFlags_AlwaysClamp) ||
+              changed;
+    changed = drawOutlineInk(view) || changed;
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(texts.of(Text::dominantEye).c_str());
     ImGui::SameLine();
@@ -317,6 +397,8 @@ bool drawMoreOptions(LauncherView &view) {
     changed = ImGui::RadioButton(texts.of(Text::rightEye).c_str(), &eye, 1) || changed;
     settings.rightEyeDominant = eye == 1;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
+    changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
+    changed = drawSmoothing(view) || changed;
     changed = ImGui::Checkbox(texts.of(Text::keepOpen).c_str(), &settings.launcherStaysOpen) || changed;
     changed = ImGui::Checkbox(texts.of(Text::detailedLog).c_str(), &settings.debug) || changed;
     changed = drawLanguage(view) || changed;

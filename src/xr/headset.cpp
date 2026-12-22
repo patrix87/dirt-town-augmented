@@ -27,7 +27,8 @@ bool Headset::start(ID3D12CommandQueue *queue, bool timed) {
         return false;
     }
     if (createInstance() && findSystem() && checkGraphicsCard(device.Get()) && createSession(device.Get(), queue) &&
-        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && startCopier(device.Get(), queue, timed) && findEyeSize()) {
+        createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && createSpace(XR_REFERENCE_SPACE_TYPE_VIEW, head_) &&
+        startCopier(device.Get(), queue, timed) && findEyeSize()) {
         return true;
     }
     stop();
@@ -40,10 +41,11 @@ void Headset::stop() {
     inFrame_ = false;
     copier_.wait();
     copier_ = {};
-    timer_.wait();
-    timer_ = {};
+    marks_.wait();
+    marks_ = {};
     eyes_ = {};
     panels_ = {};
+    head_.reset();
     room_.reset();
     session_.reset();
     instance_.reset();
@@ -167,10 +169,11 @@ bool Headset::startCopier(ID3D12Device *device, ID3D12CommandQueue *queue, bool 
     if (FAILED(result)) {
         log::info("headset: no Direct3D 12 command list (0x{:08x})", static_cast<unsigned int>(result));
     }
+    timed_ = timed;
     if (!timed) {
         return SUCCEEDED(result);
     }
-    if (const HRESULT started = timer_.start(device, queue); FAILED(started)) {
+    if (const HRESULT started = marks_.start(device, queue); FAILED(started)) {
         log::info("headset: no times of the graphics card (0x{:08x})", static_cast<unsigned int>(started));
     }
     return SUCCEEDED(result);

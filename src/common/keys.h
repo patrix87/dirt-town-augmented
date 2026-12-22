@@ -25,6 +25,7 @@ constexpr int kF1 = 58;
 constexpr int kF12 = 69;
 constexpr int kKeypad1 = 89;
 constexpr int kKeypad0 = 98;
+constexpr int kF4 = 61;
 constexpr int kF5 = 62;
 constexpr int kF6 = 63;
 constexpr int kF7 = 64;
@@ -94,6 +95,7 @@ enum class KeyAction : std::uint8_t {
     recenter,     // pressed: the view ahead again; held for a second in a cab: the eyes back at their place
     horizon,      // the level horizon on or off
     firstPerson,  // first person on foot on or off
+    smoothing,    // the mod's smoothing of edges on or off, to see what it does
     eyesAhead,    // the six that move the eyes in a cab, or on foot
     eyesBack,
     eyesLeft,
@@ -101,7 +103,7 @@ enum class KeyAction : std::uint8_t {
     eyesUp,
     eyesDown,
 };
-constexpr std::size_t kKeyActions = 9;
+constexpr std::size_t kKeyActions = 10;
 
 struct KeyActionInfo {
     std::string_view setting;     // its key's name in the settings file
@@ -117,6 +119,7 @@ constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
      .padSetting = "pad_first_person",
      .title = Text::keyFirstPerson,
      .defaultKey = key::kF7},
+    {.setting = "key_smoothing", .padSetting = "pad_smoothing", .title = Text::keySmoothing, .defaultKey = key::kF4},
     {.setting = "key_eyes_ahead",
      .padSetting = "pad_eyes_ahead",
      .title = Text::keyEyesAhead,

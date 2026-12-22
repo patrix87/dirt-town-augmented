@@ -10,7 +10,7 @@
 #include <vector>
 #include "common/eye_view.h"
 #include "common/panel.h"
-#include "xr/graphics_timer.h"
+#include "xr/graphics_marks.h"
 #include "xr/image_copier.h"
 #include "xr/openxr_d3d12.h"
 #include "xr/swapchain.h"
@@ -27,18 +27,22 @@ using EyeViews = std::array<EyeView, 2>;  // left, right
 // Pictures for the headset are in the ALL_SHADER_RESOURCE state, and drawn by work already on the queue.
 using EyeImages = std::array<ID3D12Resource *, 2>;
 
-// A picture on a panel in the room, with premultiplied alpha.
+// A picture on a panel in the room, or fixed to the head, with premultiplied alpha. Each panel keeps its place in the
+// list it is given in from frame to frame; one without an image is not shown in that frame.
 struct PanelImage {
-    ID3D12Resource *image = nullptr;
-    Panel panel;
-    bool fixed = false;  // the picture never changes: copied to the headset once, then shown from there
+    ID3D12Resource *image = nullptr;  // nullptr: not shown
+    Panel panel;                      // in the room, or in the head's space (x right, y up, -z ahead) when onHead
+    bool unchanged = false;           // the same picture as the last time it was shown: not copied again
+    bool onHead = false;
 };
 
 class Headset {
   public:
     // Connects to the headset. False when there is none: no OpenXR runtime, no headset, or one on another graphics
     // card. Starting SteamVR can take several seconds.
-    // timed: the graphics card's time of each frame is measured, for the log (two more submissions a frame).
+    // timed: with the debug setting, each part of a frame's work on the graphics card is measured, and the processor's
+    // time to hand the frame over (src/xr/graphics_marks.h; two more submissions a frame, and four readings of the
+    // clock).
     bool start(ID3D12CommandQueue *queue, bool timed);
 
     // The size each eye should be drawn at: the runtime's, with its own resolution setting in it.
@@ -59,18 +63,28 @@ class Headset {
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
 
-    static constexpr std::size_t kMostPanels = 2;
+    static constexpr std::size_t kMostPanels = 3;  // the interface, the cursor, a message
 
     // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
     void workStarts() {
         if (inFrame_) {
-            timer_.begin();
+            marks_.markNow(GraphicsMark::frameBegin);
         }
     }
 
-    // How long the graphics card worked on a frame it has finished since the last call, milliseconds.
-    std::optional<double> graphicsMs() {
-        return timer_.take();
+    // Where the marks of time in a frame's commands go, with the debug setting; without it, nowhere.
+    GraphicsMarks &marks() {
+        return marks_;
+    }
+
+    // What the render thread spent in the last endFrame(), with the debug setting; milliseconds.
+    struct EndTimes {
+        double copies = 0.0;  // the headset's images acquired, the copies recorded and sent, the images released
+        double submit = 0.0;  // the frame handed to the headset, xrEndFrame
+    };
+
+    EndTimes endTimes() const {
+        return endTimes_;
     }
 
     // How often the headset wants a frame, milliseconds; 0 before the first one.
@@ -118,9 +132,12 @@ class Headset {
     XrSystemId system_ = XR_NULL_SYSTEM_ID;
     SessionHandle session_;
     SpaceHandle room_;  // OpenXR's LOCAL space: origin at the head's starting place, metres, y up
+    SpaceHandle head_;  // OpenXR's VIEW space: the head, metres, x right, y up, -z ahead
     ImageSize eyeSize_;
     ImageCopier copier_;
-    GraphicsTimer timer_;
+    GraphicsMarks marks_;
+    bool timed_ = false;
+    EndTimes endTimes_;
     std::array<Swapchain, 2> eyes_;
     std::array<Swapchain, kMostPanels> panels_;
     bool running_ = false;

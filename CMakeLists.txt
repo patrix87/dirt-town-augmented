@@ -55,18 +55,22 @@ endfunction()
 
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
+    "${SRC}/common/aim_ray.h"
+    "${SRC}/common/aim_spot.h"
     "${SRC}/common/eye_view.h"
     "${SRC}/common/eye_offsets.h"
     "${SRC}/common/keys.h"
     "${SRC}/common/mod_input.h"
     "${SRC}/common/frame_times.h"
     "${SRC}/common/geometry.h"
+    "${SRC}/common/graphics_parts.h"
     "${SRC}/common/log_line.h"
     "${SRC}/common/panel.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"
     "${SRC}/common/text_file.h"
     "${SRC}/common/texts.h"
+    "${SRC}/common/walk_way.h"
     "${SRC}/common/utf8.h")
 target_include_directories(dtvr_common INTERFACE "${SRC}")
 
@@ -76,6 +80,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/game_camera.cpp"
     "${SRC}/stereo/eye_camera.h"
     "${SRC}/stereo/eye_camera.cpp"
+    "${SRC}/stereo/outline_shaders.h"
+    "${SRC}/stereo/outline_shaders.cpp"
     "${SRC}/stereo/steady_camera.h"
     "${SRC}/stereo/steady_camera.cpp"
     "${SRC}/stereo/walk_view.h"
@@ -88,6 +94,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/seat_view.cpp"
     "${SRC}/stereo/look_input.h"
     "${SRC}/stereo/look_input.cpp"
+    "${SRC}/stereo/foot_look.h"
+    "${SRC}/stereo/foot_look.cpp"
     "${SRC}/stereo/mirror_crop.h"
     "${SRC}/stereo/mirror_crop.cpp"
     "${SRC}/stereo/look_around.h"
@@ -96,6 +104,11 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/hidden_mesh.cpp"
     "${SRC}/stereo/shadow_probe.h"
     "${SRC}/stereo/shadow_probe.cpp"
+    "${SRC}/stereo/eye_motion.h"
+    "${SRC}/stereo/eye_motion.cpp"
+    "${SRC}/stereo/enlarging.h"
+    "${SRC}/stereo/enlarging.cpp"
+    "${SRC}/stereo/taa_maths.h"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
@@ -158,14 +171,13 @@ dtvr_defaults(dtvr_launcher_core)
 
 if(WIN32)
     # SDL's official Windows build, checked by its hash. The mod hands the game's SDL calls to it, and the launcher's
-    # window uses it. It must match the game's SDL (3.4.x, by its function table), not just be newer: with 3.4.22 the
-    # game crashed at start-up where it looks up its graphics adapter (2026-12-14), most likely because it reads SDL's
-    # internal GPU structures, whose layout can change between patch releases. 3.4.0 is the version Laffer's mod runs
-    # with.
+    # window uses it. It is the release the game's own SDL is built from, 3.4.16 (found by its strings, docs/product.md):
+    # another one numbers some controllers' axes otherwise, so the game's saved bindings point at other axes (3.4.0),
+    # or crashes the game at start-up where it looks up its graphics adapter (3.4.22, 2026-12-14).
     include(FetchContent)
     FetchContent_Declare(sdl3
-        URL "https://github.com/libsdl-org/SDL/releases/download/release-3.4.0/SDL3-devel-3.4.0-VC.zip"
-        URL_HASH SHA256=4489ba0070b8ce047b8717e4b71fa7e35ac71362e7a6bb2a90a7a27f624b3d5d
+        URL "https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-devel-3.4.16-VC.zip"
+        URL_HASH SHA256=1a784cb2a5c64d56fe7a62090fe9d242d9865f235e4ea9678f1a6ba4e693e7de
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     # Dear ImGui draws what is in the launcher's window.
     FetchContent_Declare(imgui
@@ -174,8 +186,8 @@ if(WIN32)
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     # The order of the functions in the game's SDL table, from the same SDL release (not in its Windows package).
     FetchContent_Declare(sdl3_dynapi
-        URL "https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.0/src/dynapi/SDL_dynapi_procs.h"
-        URL_HASH SHA256=d58530f2ac4e6de1537e10ff1be55c3fbb62d97ee1c10f8c0fa989a799f331dc
+        URL "https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.16/src/dynapi/SDL_dynapi_procs.h"
+        URL_HASH SHA256=365cca5f0da871d9d88446383cd64c1e070daf408e38e14325d6b9db128bb69e
         DOWNLOAD_NO_EXTRACT TRUE)
     # The OpenXR loader, linked into the mod: a DLL beside the mod would not be found by the game's process.
     FetchContent_Declare(openxr
@@ -190,6 +202,44 @@ if(WIN32)
         SOURCE_SUBDIR none
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(sdl3 sdl3_dynapi imgui openxr minhook)
+    # SMAA's reference implementation (MIT licence), each file checked by its hash: the two tables are built into the
+    # mod, and SMAA.hlsl is what the shaders of src/stereo/edge_smoothing.hlsl are compiled with, by hand
+    # (src/stereo/edge_smoothing_shaders.cpp says how). The repository's last commit, of 2013; the whole of it is
+    # 15 MB of demos.
+    set(SMAA_URL "https://raw.githubusercontent.com/iryoku/smaa/71c806a838bdd7d517df19192a20f0c61b3ca29d")
+    set(SMAA_DIR "${CMAKE_BINARY_DIR}/smaa")
+    file(DOWNLOAD "${SMAA_URL}/Textures/AreaTex.h" "${SMAA_DIR}/AreaTex.h"
+         EXPECTED_HASH SHA256=1933bf43ce86ba71f7ed5f0fa94b148610c634dc3395b9bc67a817d51ee73af2)
+    file(DOWNLOAD "${SMAA_URL}/Textures/SearchTex.h" "${SMAA_DIR}/SearchTex.h"
+         EXPECTED_HASH SHA256=1fac315ab5f87b60083c9b8387af17f056204d3d1bf21500f2acc5b3e8c1a37a)
+    file(DOWNLOAD "${SMAA_URL}/SMAA.hlsl" "${SMAA_DIR}/SMAA.hlsl"
+         EXPECTED_HASH SHA256=4db53d92ef0b45661f8450303589ffabce93c352cae4282a6f32dd2b80efbeb9)
+    file(DOWNLOAD "${SMAA_URL}/LICENSE.txt" "${SMAA_DIR}/LICENSE.txt"
+         EXPECTED_HASH SHA256=2b848b67ba50ac40b53e11cf1ccdaee2a190ca83b4652cba695a5f1ce81f52ae)
+    # NVIDIA's DLSS SDK (the NVIDIA RTX SDKs licence, which lets its parts be distributed with an application), each
+    # file checked by its hash, from the commit of its release 310.9.16: the headers and the library the mod calls
+    # NGX with (the one for the C runtime as a DLL, as the mod is built), and nvngx_dlss.dll, which goes beside the
+    # mod. The whole of the repository is 1.5 GB.
+    set(DLSS_URL "https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689")
+    set(DLSS_DIR "${CMAKE_BINARY_DIR}/dlss")
+    file(DOWNLOAD "${DLSS_URL}/include/nvsdk_ngx.h" "${DLSS_DIR}/include/nvsdk_ngx.h"
+         EXPECTED_HASH SHA256=dc38e7467cf415379c9d12ae1b6e4a494c453ed92720fb53e92aecb523e7b848)
+    file(DOWNLOAD "${DLSS_URL}/include/nvsdk_ngx_defs.h" "${DLSS_DIR}/include/nvsdk_ngx_defs.h"
+         EXPECTED_HASH SHA256=ea23f33497cd274860d1c25a97644fce807dcb0037c594547203343103fad03e)
+    file(DOWNLOAD "${DLSS_URL}/include/nvsdk_ngx_params.h" "${DLSS_DIR}/include/nvsdk_ngx_params.h"
+         EXPECTED_HASH SHA256=943bc8cc5cdae03b6303016fbad3183636f2335ae27a2d18776798c3b4efabbc)
+    file(DOWNLOAD "${DLSS_URL}/include/nvsdk_ngx_helpers_d3d.h" "${DLSS_DIR}/include/nvsdk_ngx_helpers_d3d.h"
+         EXPECTED_HASH SHA256=ec75224f36ed6580baaf250fa83620405ad81a1d98c2c436654a0c9cf6a6b8ba)
+    file(DOWNLOAD "${DLSS_URL}/lib/Windows_x86_64/x64/nvsdk_ngx_d.lib" "${DLSS_DIR}/nvsdk_ngx_d.lib"
+         EXPECTED_HASH SHA256=bc43df9ec032004fde681d3e3afd01cde239e03a0125b822e88674c84287f99c)
+    file(DOWNLOAD "${DLSS_URL}/lib/Windows_x86_64/rel/nvngx_dlss.dll" "${DLSS_DIR}/nvngx_dlss.dll"
+         EXPECTED_HASH SHA256=d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e)
+    file(DOWNLOAD "${DLSS_URL}/LICENSE.txt" "${DLSS_DIR}/LICENSE.txt"
+         EXPECTED_HASH SHA256=d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0)
+    set(DLSS_DLL "${DLSS_DIR}/nvngx_dlss.dll")
+    add_library(ngx STATIC IMPORTED)
+    set_target_properties(ngx PROPERTIES IMPORTED_LOCATION "${DLSS_DIR}/nvsdk_ngx_d.lib")
+    target_include_directories(ngx SYSTEM INTERFACE "${DLSS_DIR}/include")
     enable_language(C ASM_MASM)
     # MinHook moves the first instructions of a function, at least 5 bytes, to make room for its jump. It also decodes the
     # instruction after them, which it leaves alone, and gives up when that is an AVX one, which it does not know. The
@@ -252,6 +302,10 @@ if(WIN32)
         "${SRC}/mod/sdl_hooks.cpp"
         "${SRC}/mod/game_gpu.h"
         "${SRC}/mod/game_gpu.cpp"
+        "${SRC}/mod/hook_clock.h"
+        "${SRC}/mod/hook_clock.cpp"
+        "${SRC}/mod/mod_texts.h"
+        "${SRC}/mod/mod_texts.cpp"
         "${SRC}/gamedata/reader_hook.h"
         "${SRC}/gamedata/reader_hook.cpp"
         "${SRC}/gamedata/player_machine.h"
@@ -261,6 +315,12 @@ if(WIN32)
         "${SRC}/gamedata/bucket_follow.h"
         "${SRC}/gamedata/bucket_follow.cpp"
         "${SRC}/gamedata/driver_seat.h"
+        "${SRC}/gamedata/aim_hook.h"
+        "${SRC}/gamedata/aim_hook.cpp"
+        "${SRC}/gamedata/aim_spot_hook.h"
+        "${SRC}/gamedata/aim_spot_hook.cpp"
+        "${SRC}/gamedata/walk_hook.h"
+        "${SRC}/gamedata/walk_hook.cpp"
         "${SRC}/stereo/eye_mover.h"
         "${SRC}/stereo/eye_mover.cpp"
         "${SRC}/stereo/figure_memory.h"
@@ -271,9 +331,11 @@ if(WIN32)
         "${SRC}/xr/headset.cpp"
         "${SRC}/xr/headset_frame.cpp"
         "${SRC}/xr/headset_mask.cpp"
-        "${SRC}/xr/graphics_timer.h"
-        "${SRC}/xr/graphics_timer.cpp"
+        "${SRC}/xr/graphics_marks.h"
+        "${SRC}/xr/graphics_marks.cpp"
         "${SRC}/xr/image_copier.h"
+        "${SRC}/xr/queue_commands.h"
+        "${SRC}/xr/queue_commands.cpp"
         "${SRC}/xr/image_copier.cpp"
         "${SRC}/xr/swapchain.h"
         "${SRC}/xr/swapchain.cpp"
@@ -281,6 +343,12 @@ if(WIN32)
         "${SRC}/ui/interface_mirror.cpp"
         "${SRC}/ui/interface_hooks.h"
         "${SRC}/ui/interface_hooks.cpp"
+        "${SRC}/ui/message_image.h"
+        "${SRC}/ui/message_image.cpp"
+        "${SRC}/ui/headset_message.h"
+        "${SRC}/ui/headset_message.cpp"
+        "${SRC}/ui/panel_picture.h"
+        "${SRC}/ui/panel_picture.cpp"
         "${SRC}/stereo/stereo_view.h"
         "${SRC}/stereo/stereo_view.cpp"
         "${SRC}/stereo/image_redirect.h"
@@ -289,6 +357,22 @@ if(WIN32)
         "${SRC}/stereo/hidden_area.cpp"
         "${SRC}/stereo/hidden_area_shaders.h"
         "${SRC}/stereo/hidden_area_shaders.cpp"
+        "${SRC}/stereo/edge_smoothing.h"
+        "${SRC}/stereo/edge_smoothing.cpp"
+        "${SRC}/stereo/edge_smoothing_shaders.h"
+        "${SRC}/stereo/edge_smoothing_shaders.cpp"
+        "${SRC}/stereo/frame_smoothing.h"
+        "${SRC}/stereo/frame_smoothing.cpp"
+        "${SRC}/stereo/motion_pass.h"
+        "${SRC}/stereo/motion_pass.cpp"
+        "${SRC}/stereo/motion_pass_shaders.h"
+        "${SRC}/stereo/motion_pass_shaders.cpp"
+        "${SRC}/stereo/dlss.h"
+        "${SRC}/stereo/dlss.cpp"
+        "${SRC}/stereo/taa.h"
+        "${SRC}/stereo/taa.cpp"
+        "${SRC}/stereo/taa_shaders.h"
+        "${SRC}/stereo/taa_shaders.cpp"
         "${SRC}/stereo/render_hook.h"
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"
@@ -305,12 +389,13 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/mod")
     target_include_directories(dtvr_mod PRIVATE "${CMAKE_BINARY_DIR}/generated")
     # SDL's headers only: the mod calls SDL through the game's table and the real SDL it loads, never links it.
-    target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}")
+    target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}"
+                               "${SMAA_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
-                          openxr_loader minhook)
+                          openxr_loader minhook ngx d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
 
     # What the launcher's window shows, apart from the window, so the preview can draw it too.
     add_library(dtvr_launcher_view STATIC
@@ -346,12 +431,17 @@ endif()
 # gives the folder that CI uploads and a release zips.
 if(WIN32)
     install(FILES "$<TARGET_FILE:dtvr_launcher>" "${SDL3_DLL}" DESTINATION .)
-    install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" DESTINATION mod)
+    install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DLSS_DLL}" DESTINATION mod)
     install(DIRECTORY lang/ DESTINATION mod/lang)
     install(FILES "${sdl3_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
     install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
     install(FILES "${openxr_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME OpenXR-LICENSE.txt)
     install(FILES "${minhook_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME MinHook-LICENSE.txt)
+    install(FILES "${SMAA_DIR}/LICENSE.txt" DESTINATION licenses RENAME SMAA-LICENSE.txt)
+    install(FILES "${DLSS_DIR}/LICENSE.txt" DESTINATION licenses RENAME NVIDIA-DLSS-LICENSE.txt)
+    # The notices NVIDIA asks to pass on with nvngx_dlss.dll, from its guide to DLSS.
+    install(FILES docs/dlss-third-party-notices.txt DESTINATION licenses
+            RENAME NVIDIA-DLSS-third-party-notices.txt)
 endif()
 install(FILES README.md LICENSE DESTINATION .)
 
@@ -384,7 +474,9 @@ if(DTVR_BUILD_TESTS)
                  WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
 
         # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime, once with a
-        # fake headset. Neither needs a headset nor starts SteamVR.
+        # fake headset, once with it and smoothed edges, once with it and the edges the smoothing found shown, once
+        # with it and the mod's own smoothing over frames (TAA), once with it and NVIDIA's DLAA, once with it and
+        # NVIDIA's DLSS. None needs a headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -396,7 +488,7 @@ if(DTVR_BUILD_TESTS)
         add_executable(dtvr_fake_game "${CMAKE_SOURCE_DIR}/tests/fake_game/fake_game.cpp")
         set_target_properties(dtvr_fake_game PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_game PRIVATE "${CMAKE_SOURCE_DIR}/tests")
-        target_link_libraries(dtvr_fake_game PRIVATE dtvr_stereo_math dtvr_ui_layout imgui sdl3_dll)
+        target_link_libraries(dtvr_fake_game PRIVATE dtvr_stereo_math dtvr_ui_layout imgui sdl3_dll d3d12 dxgi)
         dtvr_defaults(dtvr_fake_game)
         # The fake game loads its own copy of the mod, in tests/<config>/mod: the mod writes its log and reads its
         # settings beside its DLL, so the tests run with the default settings and leave the log of the player's last
@@ -404,15 +496,26 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_FAKE_GAME_MOD "${CMAKE_BINARY_DIR}/tests/$<CONFIG>/mod")
         add_custom_target(dtvr_fake_game_mod
             COMMAND ${CMAKE_COMMAND} -E make_directory "${DTVR_FAKE_GAME_MOD}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DTVR_FAKE_GAME_MOD}")
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DLSS_DLL}"
+                    "${DTVR_FAKE_GAME_MOD}")
         add_dependencies(dtvr_fake_game_mod dtvr_mod)
         # The preview copies SDL3.dll to where the fake game finds it.
         add_dependencies(dtvr_fake_game dtvr_fake_game_mod dtvr_fake_headset dtvr_launcher_preview)
         set(DTVR_RUNTIME_flat "${CMAKE_BINARY_DIR}/no_runtime.json")
         set(DTVR_RUNTIME_vr "${CMAKE_BINARY_DIR}/tests/fake_headset_$<CONFIG>.json")
-        foreach(mode IN ITEMS flat vr)
+        # With the mod's setting to smooth edges, and to show the edges it found, which the game writes.
+        set(DTVR_RUNTIME_smooth "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_edges "${DTVR_RUNTIME_vr}")
+        # With the mod's setting for its own smoothing over frames, which runs on every graphics card.
+        set(DTVR_RUNTIME_taa "${DTVR_RUNTIME_vr}")
+        # With the mod's setting for NVIDIA's DLAA, and for its DLSS: skipped where DLSS cannot run, as on CI.
+        set(DTVR_RUNTIME_dlaa "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_dlss "${DTVR_RUNTIME_vr}")
+        foreach(mode IN ITEMS flat vr smooth edges taa dlaa dlss)
+            # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
-                     COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log")
+                     COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log"
+                     WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
             set_tests_properties(dtvr_fake_game_${mode} PROPERTIES
                 SKIP_RETURN_CODE 77
                 RESOURCE_LOCK mod_log

@@ -1,7 +1,11 @@
 // sdl_hooks.cpp - following the game through its SDL calls: the headset starts with the game's graphics device, gets a
 // frame with each of the game's frames, and stops before the device goes.
 #include "mod/sdl_hooks.h"
+#include <atomic>
+#include <cstdint>
 #include <memory>
+#include <span>
+#include <string_view>
 #include <windows.h>
 #include <MinHook.h>
 #include "common/settings.h"
@@ -12,6 +16,7 @@
 #include "mod/log.h"
 #include "mod/module_paths.h"
 #include "stereo/image_redirect.h"
+#include "stereo/outline_shaders.h"
 #include "stereo/stereo_view.h"
 #include "ui/interface_hooks.h"
 #include "ui/interface_mirror.h"
@@ -61,18 +66,16 @@ void startHeadset(SDL_GPUDevice *device) {
     }
 }
 
-// Whether the mouse turns the view: not while the game shows a cursor, and not while a button is held, as it works a
-// control then.
+// Whether the mouse looks around: not while the game shows a cursor, in a menu.
 bool isLook(const SdlTable &sdl, const SDL_MouseMotionEvent &motion) {
-    return motion.state == 0 &&
-           (!sdl.SDL_CursorVisible() || sdl.SDL_GetWindowRelativeMouseMode(sdl.SDL_GetWindowFromID(motion.windowID)));
+    return !sdl.SDL_CursorVisible() || sdl.SDL_GetWindowRelativeMouseMode(sdl.SDL_GetWindowFromID(motion.windowID));
 }
 
 bool SDLCALL pollEvent(SDL_Event *event) {
     const bool got = state().sdl.SDL_PollEvent(event);
     if (got && event != nullptr && event->type == SDL_EVENT_MOUSE_MOTION) {
         if (stereo::StereoView *view = activeView(); view != nullptr && isLook(state().realSdl, event->motion)) {
-            view->lookInput().mouseMoved(event->motion.xrel, event->motion.yrel);
+            view->lookInput().mouseMoved(event->motion.xrel, event->motion.yrel, event->motion.state != 0);
         }
     }
     return got;
@@ -231,8 +234,74 @@ void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
         return;
     }
     SDL_GPUBlitInfo shown = *info;
-    view->windowBlit(shown);
+    // With the debug setting, the monitor's picture is between two marks of time.
+    const bool ofEye = view->windowBlit(shown);
+    if (ofEye) {
+        view->mark(commands, GraphicsMark::beforeWindow);
+    }
     state().sdl.SDL_BlitGPUTexture(commands, &shown);
+    if (ofEye) {
+        view->mark(commands, GraphicsMark::window);
+    }
+}
+
+// Any thread, once for each sampler the game makes: with the setting, the samplers of its textures filter at 16
+// times anisotropy, as a picture seen at a slant (the ground ahead) stays sharp; and when the game started with DLSS,
+// which has it draw fewer pixels than are shown, they read the textures as fine as the picture shown needs them (a
+// mip bias below 0, StereoView::textureBias). Not those that compare depth (the shadows') or are not filtered with
+// mipmaps (the picture's own passes). Nothing in a frame.
+SDL_GPUSampler *SDLCALL createSampler(SDL_GPUDevice *device, const SDL_GPUSamplerCreateInfo *info) {
+    constexpr float kAnisotropy = 16.0f;  // the most Direct3D 12 allows
+    const bool ofTextures = info != nullptr && !info->enable_compare && info->min_filter == SDL_GPU_FILTER_LINEAR &&
+                            info->mipmap_mode == SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    const float bias = ofTextures ? state().view.textureBias() : 0.0f;
+    const bool sharpens =
+        ofTextures && state().settings.anisotropic && (!info->enable_anisotropy || info->max_anisotropy < kAnisotropy);
+    if (!ofTextures || (!sharpens && bias == 0.0f)) {
+        return state().sdl.SDL_CreateGPUSampler(device, info);
+    }
+    SDL_GPUSamplerCreateInfo changed = *info;
+    if (sharpens) {
+        changed.enable_anisotropy = true;
+        changed.max_anisotropy = kAnisotropy;
+    }
+    changed.mip_lod_bias += bias;
+    if (static std::atomic<bool> told = false; bias != 0.0f && !told.exchange(true)) {
+        log::info("the first of the game's texture samplers gets {:.2f} added to its mip bias, for DLSS", bias);
+    }
+    return state().sdl.SDL_CreateGPUSampler(device, &changed);
+}
+
+// Any thread, once for each shader the game makes: with a headset, the game gets the mod's copy of its outline shader
+// in the place of its own (src/stereo/outline_shaders.h): the steps of its ring on whole pixels, so distant grade
+// sticks get an outline and not lines beside them, and the black ink where the player chose. The game's own when it
+// is not the file the copy was written from. Nothing in a frame, and the same pass on the graphics card.
+SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCreateInfo *info) {
+    const bool isOutline = info != nullptr && state().device != nullptr && info->code != nullptr &&
+                           info->format == SDL_GPU_SHADERFORMAT_DXIL && info->stage == SDL_GPU_SHADERSTAGE_FRAGMENT &&
+                           info->entrypoint != nullptr &&
+                           std::string_view(info->entrypoint) == stereo::kOutlineShaderEntry;
+    if (!isOutline) {
+        return state().sdl.SDL_CreateGPUShader(device, info);
+    }
+    if (!stereo::isGameOutlineShader(std::span(info->code, info->code_size))) {
+        log::info("outlines: the game's outline shader is not the one the mod knows; it is used as it is");
+        return state().sdl.SDL_CreateGPUShader(device, info);
+    }
+    const OutlineInk ink = state().settings.outlineInk;
+    const std::span<const std::uint8_t> code = stereo::outlineShader(ink);
+    SDL_GPUShaderCreateInfo own = *info;  // the same entry point, textures, samplers and constants
+    own.code = code.data();
+    own.code_size = code.size();
+    SDL_GPUShader *const shader = state().sdl.SDL_CreateGPUShader(device, &own);  // SDL keeps a copy of the code
+    if (shader == nullptr) {
+        log::info("outlines: SDL refused the mod's outline shader ({}); the game's is used",
+                  state().sdl.SDL_GetError());
+        return state().sdl.SDL_CreateGPUShader(device, info);
+    }
+    log::info("outlines: the game draws them with the mod's shader, on whole pixels, the black ink {}",
+              settings_text::outlineInkText(ink));
+    return shader;
 }
 
 // Any thread: the game may prepare its pipelines while it loads.
@@ -312,9 +381,9 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     }
     HookState &hooks = state();
     hooks.settings = loadSettings(modFolder() / kSettingsFile);
-    log::info("settings: level horizon {}, the driver's seat bounces {}, resolution {} %",
+    log::info("settings: level horizon {}, the driver's seat bounces {}, resolution {} %, smoothing {}",
               hooks.settings.levelHorizon ? "on" : "off", hooks.settings.seatTravel ? "on" : "off",
-              hooks.settings.resolution);
+              hooks.settings.resolution, settings_text::smoothingText(hooks.settings.smoothing));
     gamedata::leaveBucketAlone();
     gamedata::flattenMirrors();
     if (!hooks.settings.seatTravel) {
@@ -342,6 +411,8 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_BlitGPUTexture = &blit;
     game.SDL_ReleaseGPUTexture = &releaseTexture;
     game.SDL_CreateGPUGraphicsPipeline = &createPipeline;
+    game.SDL_CreateGPUSampler = &createSampler;
+    game.SDL_CreateGPUShader = &createShader;
     game.SDL_DrawGPUPrimitives = &draw;
     game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
     game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;

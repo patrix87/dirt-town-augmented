@@ -58,6 +58,68 @@ constexpr std::array<int, 17> kPlayerWalker{0x48, 0x63, 0x93, kAny, kAny, kAny, 
                                             0x93, kAny, kAny, kAny, kAny, 0x4C, 0x39, 0xC2};
 constexpr std::size_t kPlayerWalkerAt = 3;
 
+// The beginning of the function that sets the aim ray (build 27535554, 0xd26380): push rsi; push rbx; sub rsp, ..;
+// vmovq xmm4, [r8]; vpinsrq xmm1, xmm4, [r8 + 8], 1; vmulps xmm0, xmm1, xmm1; lea rsi, [rsp + ..]; mov rbx, rcx;
+// and rsi, -32; vmovshdup xmm3, xmm0; vmovhlps xmm2, xmm0, xmm0; vaddps xmm0, xmm0, xmm3; vmovss xmm3, [rip + ..];
+// vaddps xmm0, xmm0, xmm2; vmovdqu ymm2, [rdx]; vmovdqu [rcx + origin], ymm2; vcomiss xmm3, xmm0; setb al;
+// mov [rcx + flag], al.
+constexpr std::array<int, 86> kAimSetter{
+    0x56, 0x53, 0x48, 0x81, 0xEC, kAny, kAny, kAny, kAny, 0xC4, 0xC1, 0x7A, 0x7E, 0x20, 0xC4, 0xC3, 0xD9, 0x22,
+    0x48, 0x08, 0x01, 0xC5, 0xF0, 0x59, 0xC1, 0x48, 0x8D, 0x74, 0x24, kAny, 0x48, 0x89, 0xCB, 0x48, 0x83, 0xE6,
+    0xE0, 0xC5, 0xFA, 0x16, 0xD8, 0xC5, 0xF8, 0x12, 0xD0, 0xC5, 0xF8, 0x58, 0xC3, 0xC5, 0xFA, 0x10, 0x1D, kAny,
+    kAny, kAny, kAny, 0xC5, 0xF8, 0x58, 0xC2, 0xC5, 0xFE, 0x6F, 0x12, 0xC5, 0xFE, 0x7F, 0x91, kAny, kAny, kAny,
+    kAny, 0xC5, 0xF8, 0x2F, 0xD8, 0x0F, 0x92, 0xC0, 0x88, 0x81, kAny, kAny, kAny, kAny};
+constexpr std::size_t kAimOriginAt = 69;
+constexpr std::size_t kAimFlagAt = 82;
+
+// Where the play screen reads the two walk controls and takes its camera's yaw for them (build 27535554, 0x97ac25):
+// mov edx, ahead; mov rcx, rdi; call reader; mov r9, rbp; mov r8d, r12d; mov edx, right; mov rcx, rdi;
+// vmovups xmm8, xmm0; call reader; vmovups xmm6, xmm0; lea r8, [rsp + ..]; vmovss xmm0, [r14 + yaw];
+// lea rdx, [rsp + ..]; call (sine and cosine).
+constexpr std::array<int, 66> kWalkRead{
+    0xBA, kAny, 0x00, 0x00, 0x00, 0x48, 0x89, 0xF9, 0xE8, kAny, kAny, kAny, kAny, 0x49, 0x89, 0xE9, 0x45,
+    0x89, 0xE0, 0xBA, kAny, 0x00, 0x00, 0x00, 0x48, 0x89, 0xF9, 0xC5, 0x78, 0x10, 0xC0, 0xE8, kAny, kAny,
+    kAny, kAny, 0xC5, 0xF8, 0x10, 0xF0, 0x4C, 0x8D, 0x84, 0x24, kAny, kAny, kAny, kAny, 0xC4, 0xC1, 0x7A,
+    0x10, 0x86, kAny, kAny, kAny, kAny, 0x48, 0x8D, 0x94, 0x24, kAny, kAny, kAny, kAny, 0xE8};
+constexpr std::size_t kWalkAheadAt = 1;
+constexpr std::size_t kWalkAheadCallAt = 9;  // the call's distance, from the 4 bytes' end
+constexpr std::size_t kWalkRightAt = 20;
+constexpr std::size_t kWalkRightCallAt = 32;  // the same
+
+// Where the renderer asks for the drill's spot and works out its radius (build 27535554, 0xcbce70): lea rdx, [rsi +
+// 0x80]; lea r8, [rsp + ..]; mov rcx, rbp; call spot; test al, al; je ..; vmovupd ymm1, [rsi + 0x80]; vsubpd ymm1,
+// ymm1, [r14] (from the camera); vxorps; vmovss xmm5, [rip + ..]; vcvtpd2ps; the length (six instructions); vmovss
+// xmm3, [rbp + far]; vmaxss; vmovss; vsqrtss; vdivss; vmaxss xmm0, xmm0, xmm6; vmulss xmm0, xmm0, [rbp + size];
+// vinsertps xmm1, xmm1, xmm0, 0x30.
+constexpr std::array<int, 122> kSpotAsked{
+    0x48, 0x8D, 0x96, 0x80, 0x00, 0x00, 0x00, 0x4C, 0x8D, 0x84, 0x24, kAny, kAny, kAny, kAny, 0x48, 0x89, 0xE9,
+    0xE8, kAny, kAny, kAny, kAny, 0x84, 0xC0, 0x0F, 0x84, kAny, kAny, kAny, kAny, 0xC5, 0xFD, 0x10, 0x8E, 0x80,
+    0x00, 0x00, 0x00, 0xC4, 0xC1, 0x75, 0x5C, 0x0E, 0xC5, 0xD8, 0x57, 0xE4, 0xC5, 0xFA, 0x10, 0x2D, kAny, kAny,
+    kAny, kAny, 0xC5, 0xFD, 0x5A, 0xC9, 0xC5, 0xF0, 0x59, 0xD1, 0xC5, 0xFA, 0x16, 0xC2, 0xC5, 0xE8, 0x12, 0xDA,
+    0xC5, 0xF8, 0x58, 0xC2, 0xC5, 0xF8, 0x58, 0xC3, 0xC5, 0xFA, 0x10, 0x9D, kAny, kAny, kAny, kAny, 0xC5, 0xD2,
+    0x5F, 0xD3, 0xC5, 0xDA, 0x10, 0xC0, 0xC5, 0xFA, 0x51, 0xC0, 0xC5, 0xFA, 0x5E, 0xC2, 0xC5, 0xFA, 0x5F, 0xC6,
+    0xC5, 0xFA, 0x59, 0x85, kAny, kAny, kAny, kAny, 0xC4, 0xE3, 0x71, 0x21, 0xC8, 0x30};
+constexpr std::size_t kSpotCallAt = 19;  // the call's distance, from the 4 bytes' end
+constexpr std::size_t kSpotFarAt = 84;
+constexpr std::size_t kSpotSizeAt = 112;
+
+// The function's beginning (build 27535554, 0xdc1ce0): push rbp; push rdi; push rsi; push rbx; sub rsp, ..; lea rsi,
+// [rsp + ..]; mov rbx, rcx (the world); mov rdi, rdx (the point); mov rbp, r8 (whether it is good).
+constexpr std::array<int, 25> kSpotBegins{0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xEC, kAny, kAny, kAny, kAny, 0x48, 0x8D,
+                                          0x74, 0x24, kAny, 0x48, 0x89, 0xCB, 0x48, 0x89, 0xD7, 0x4C, 0x89, 0xC5};
+// In it: cmp dword [rbx + tool], 4 (the drill); jne.
+constexpr std::array<int, 9> kSpotDrill{0x83, 0xBB, kAny, kAny, kAny, kAny, 0x04, 0x0F, 0x85};
+constexpr std::size_t kSpotToolAt = 2;
+// And, where the drill has no place: mov byte [rbp], 0; vmovdqu ymm0, [rbx + point]; movzx r9d, byte [rbx + aimed];
+// vmovdqu [rdi], ymm0.
+constexpr std::array<int, 24> kSpotOfAim{0xC6, 0x45, 0x00, 0x00, 0xC5, 0xFE, 0x6F, 0x83, kAny, kAny, kAny, kAny,
+                                         0x44, 0x0F, 0xB6, 0x8B, kAny, kAny, kAny, kAny, 0xC5, 0xFE, 0x7F, 0x07};
+constexpr std::size_t kSpotPointAt = 8;
+constexpr std::size_t kSpotAimedAt = 16;
+constexpr std::size_t kSpotLength = 0x130;  // bytes of the function that hold all three (0x116 in build 27535554)
+constexpr std::size_t kAimPointAfterAimed = 0x20;  // in the aim's record: the byte first, the point 0x20 after
+constexpr std::size_t kFloatBytes = 4;
+
 bool matches(std::span<const std::byte> bytes, std::size_t place, std::span<const int> pattern) {
     if (place + pattern.size() > bytes.size()) {
         return false;
@@ -222,6 +284,44 @@ void eachPlace(const Program &program, std::byte first, std::size_t length, Visi
     }
 }
 
+// The first place from begin, before end, where the pattern is.
+std::optional<std::size_t> firstMatch(std::span<const std::byte> bytes, std::size_t begin, std::size_t end,
+                                      std::span<const int> pattern) {
+    for (std::size_t place = begin; place + pattern.size() <= end; ++place) {
+        if (matches(bytes, place, pattern)) {
+            return place;
+        }
+    }
+    return std::nullopt;
+}
+
+bool isCode(const Program &program, std::size_t place, std::size_t length) {
+    return std::ranges::any_of(program.sections, [&](const Section &section) {
+        return section.code && section.begin + section.size <= program.bytes.size() && place >= section.begin &&
+               place + length <= section.begin + section.size;
+    });
+}
+
+// What the function of the drill's spot reads, when it is the one at this place of the program.
+std::optional<AimSpotPlaces> spotPlacesAt(const Program &program, std::size_t function) {
+    if (!isCode(program, function, kSpotLength) || !matches(program.bytes, function, kSpotBegins)) {
+        return std::nullopt;
+    }
+    const std::size_t end = function + kSpotLength;
+    const std::optional<std::size_t> drill = firstMatch(program.bytes, function, end, kSpotDrill);
+    const std::optional<std::size_t> ofAim = firstMatch(program.bytes, function, end, kSpotOfAim);
+    if (!drill || !ofAim) {
+        return std::nullopt;
+    }
+    const std::size_t aimed = number(program.bytes, *ofAim + kSpotAimedAt);
+    const std::size_t point = number(program.bytes, *ofAim + kSpotPointAt);
+    if (point != aimed + kAimPointAfterAimed) {
+        return std::nullopt;  // not the aim's record
+    }
+    return AimSpotPlaces{
+        .function = function, .tool = number(program.bytes, *drill + kSpotToolAt), .aimed = aimed, .point = point};
+}
+
 }  // namespace
 
 std::optional<PlayerPlaces> findPlayerPlaces(const Program &program) {
@@ -308,6 +408,80 @@ std::optional<FigurePlaces> findFigures(const Program &program) {
         return std::nullopt;
     }
     return FigurePlaces{.table = *table, .player = *player};
+}
+
+std::optional<std::size_t> findAimSetter(const Program &program) {
+    std::optional<std::size_t> found;
+    int count = 0;
+    eachPlace(program, std::byte{kAimSetter[0]}, kAimSetter.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  // The flag is the origin's neighbour: one ray, kept in one piece.
+                  if (matches(code, place, kAimSetter) &&
+                      number(code, place + kAimFlagAt) + kPointerBytes == number(code, place + kAimOriginAt)) {
+                      found = static_cast<std::size_t>(code.data() - program.bytes.data()) + place;
+                      ++count;
+                  }
+                  return true;
+              });
+    return count == 1 ? found : std::nullopt;
+}
+
+std::optional<WalkControls> findWalkControls(const Program &program) {
+    std::optional<WalkControls> found;
+    int count = 0;
+    eachPlace(program, std::byte{kWalkRead[0]}, kWalkRead.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (!matches(code, place, kWalkRead)) {
+                      return true;
+                  }
+                  ++count;
+                  // A call's distance is from its end, and counts both ways: the 32 bits wrap.
+                  const auto called = [&](std::size_t distanceAt) {
+                      const std::size_t start = static_cast<std::size_t>(code.data() - program.bytes.data());
+                      const auto end = static_cast<std::uint32_t>(start + place + distanceAt + sizeof(std::uint32_t));
+                      const std::uint32_t target = end + number(code, place + distanceAt);
+                      return std::size_t{target};
+                  };
+                  const std::size_t reader = called(kWalkAheadCallAt);
+                  const auto ahead = std::to_integer<std::uint8_t>(code[place + kWalkAheadAt]);
+                  const auto right = std::to_integer<std::uint8_t>(code[place + kWalkRightAt]);
+                  const bool inCode = std::ranges::any_of(program.sections, [&](const Section &section) {
+                      return section.code && reader >= section.begin && reader < section.begin + section.size;
+                  });
+                  // One function reads both, and they are two controls: 0 is none to the game.
+                  const bool sound =
+                      inCode && reader == called(kWalkRightCallAt) && ahead != right && ahead != 0 && right != 0;
+                  found = sound ? std::optional(WalkControls{.reader = reader, .ahead = ahead, .right = right})
+                                : std::nullopt;
+                  return true;
+              });
+    return count == 1 ? found : std::nullopt;
+}
+
+std::optional<AimSpotPlaces> findAimSpot(const Program &program) {
+    std::optional<AimSpotPlaces> found;
+    int count = 0;
+    eachPlace(program, std::byte{kSpotAsked[0]}, kSpotAsked.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (!matches(code, place, kSpotAsked)) {
+                      return true;
+                  }
+                  ++count;
+                  // A call's distance is from its end, and counts both ways: the 32 bits wrap.
+                  const std::size_t start = static_cast<std::size_t>(code.data() - program.bytes.data());
+                  const auto end = static_cast<std::uint32_t>(start + place + kSpotCallAt + sizeof(std::uint32_t));
+                  const std::uint32_t function = end + number(code, place + kSpotCallAt);
+                  found = spotPlacesAt(program, function);
+                  const std::size_t size = number(code, place + kSpotSizeAt);
+                  // The distance the radius grows from is the radius's neighbour: two settings of one spot.
+                  if (found && number(code, place + kSpotFarAt) == size + kFloatBytes) {
+                      found->size = size;
+                  } else {
+                      found.reset();
+                  }
+                  return true;
+              });
+    return count == 1 ? found : std::nullopt;
 }
 
 std::string_view machineClass(std::string_view name) {

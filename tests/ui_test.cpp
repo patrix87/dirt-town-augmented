@@ -76,3 +76,15 @@ TEST(the_cursor_is_white_with_a_black_edge) {
     }
     CHECK(premultiplied);
 }
+
+TEST(a_message_is_below_the_middle_of_the_view_ahead) {
+    constexpr double kAspect = 6.0;  // a message's picture, 768 x 128
+    const Panel message = dtvr::ui::messagePanel(kAspect);
+    CHECK_NEAR(message.center.x, 0.0, kTolerance);
+    CHECK(message.center.y < 0.0 && message.center.y > -0.5);                // below the middle, still well in view
+    CHECK(message.center.z < -0.5);                                          // ahead, at a reading distance
+    CHECK(message.center.z > dtvr::ui::interfacePanel({}, kWide).center.z);  // in front of the interface
+    CHECK_NEAR(message.width / message.height, kAspect, kTolerance);
+    const Vector3 facing = dtvr::rotate(message.orientation, dtvr::kForward);
+    CHECK_NEAR(facing.z, -1.0, kTolerance);  // turned to the player, who looks along -z
+}

@@ -3,6 +3,7 @@
 #include "stereo/stereo_view.h"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <limits>
@@ -12,7 +13,13 @@
 #include <utility>
 #include "mod/game_gpu.h"
 #include "mod/log.h"
+#include "common/aim_ray.h"
+#include "common/walk_way.h"
+#include "gamedata/aim_hook.h"
+#include "gamedata/aim_spot_hook.h"
+#include "gamedata/walk_hook.h"
 #include "gamedata/reader_hook.h"
+#include "mod/mod_texts.h"
 #include "mod/module_paths.h"
 #include "stereo/image_redirect.h"
 #include "stereo/mirror_crop.h"
@@ -75,11 +82,78 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     if (!headset_.start(queue, settings_.debug)) {
         return false;
     }
+    if (settings_.debug) {
+        hookClock_.start();
+        interface_.measure(headset_.marks(), hookClock_);
+    }
     hiddenArea_.start(device, sdl);
+    smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
+    frameSmoothing_.start(device, sdl, queue);
+    if (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing)) {
+        // NVIDIA's NGX takes two to three seconds to start: now, before the headset shows the game, when DLAA or
+        // DLSS is the player's choice; else when the key for the smoothing first gets to it, and never without either.
+        frameSmoothing_.works(Resolver::dlss);
+    }
+    prepareDlss();
+    message_.start(device, sdl);
+    aims_ = settings_.aimFromEye && gamedata::hookAim();
+    spots_ = aims_ && gamedata::hookAimSpot();
+    walks_ = settings_.walkWhereYouLook && gamedata::hookWalk();
+    texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     return true;
 }
 
+// Once, at start, when DLSS is the player's choice: the size the game will draw each eye at, and with it how much
+// finer the game's textures are to be read, which its samplers are given as the game makes them
+// (src/mod/sdl_hooks.cpp). So DLSS is only a choice the game starts with.
+void StereoView::prepareDlss() {
+    if (!isDlss(settings_.smoothing)) {
+        return;
+    }
+    const PictureSize shown = shownSize();
+    const bool runs = frameSmoothing_.works(Resolver::dlss);
+    const PictureSize drawn = runs ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
+    if (!runs || drawn == shown) {
+        log::write("stereo: DLSS cannot run here, as the lines above say: the eyes are shown as the game draws them");
+        return;
+    }
+    startDlss_ = settings_.smoothing;
+    textureBias_ = stereo::textureBias(drawn, shown);
+    log::info("stereo: the game started with DLSS ({}): its texture samplers will read {:.2f} mip levels finer, for "
+              "the detail of the picture DLSS makes, and the key for the smoothing gets to this DLSS after DLAA",
+              settings_text::smoothingText(settings_.smoothing), -textureBias_.load());
+}
+
+// What smooths over frames for the player's choice of smoothing: the mod's own pass, or DLSS in NVIDIA's mode.
+FrameMode StereoView::frameMode() const {
+    switch (settings_.smoothing) {
+        case Smoothing::taa:
+            return {.resolver = Resolver::taa};
+        case Smoothing::dlssQuality:
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::quality};
+        case Smoothing::dlssBalanced:
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::balanced};
+        case Smoothing::dlssPerformance:
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::performance};
+        case Smoothing::dlssUltra:
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::ultra};
+        default:
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::dlaa};
+    }
+}
+
+// The size of each eye's picture as the headset is shown it: the headset's, times the player's resolution setting.
+PictureSize StereoView::shownSize() const {
+    const xr::ImageSize eye = headset_.eyeSize();
+    return {.width = sideAt(settings_.resolution, eye.width), .height = sideAt(settings_.resolution, eye.height)};
+}
+
 void StereoView::stop() {
+    message_.stop();
+    smoothedImages_ = {};
+    smoothedWindow_ = nullptr;
+    smoothing_.stop();
+    frameSmoothing_.stop();
     hiddenArea_.stop();
     headset_.stop();
     releaseEyeTextures();
@@ -129,7 +203,12 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
     const bool looksAhead = input_.looksAhead() && viewIsFixed_;
     held_ = actionsDown(settings_.keys,
                         {.keys = sdl_.SDL_GetKeyboardState(nullptr), .buttons = pad_.down(sdl_, padButtons_)});
-    if (recenterKey_.pressed(held_.has(KeyAction::recenter)) || looksAhead || !origin_) {
+    const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
+    const bool recenterPressed = recenterKey_.pressed(held_.has(KeyAction::recenter));
+    if (recenterPressed || looksAhead || !origin_) {
+        if (origin_) {  // not the first frame's, which the player did not ask for
+            message_.show(texts_.of(Text::messageRecentered), now);
+        }
         origin_ = originAt(views[0], views[1]);
         look_.center();
         walkView_.level();
@@ -138,13 +217,55 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
     if (firstPersonKey_.pressed(held_.has(KeyAction::firstPerson))) {
         settings_.firstPerson = !settings_.firstPerson;
         log::write(settings_.firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
+        message_.show(texts_.of(settings_.firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
         save();
+    }
+    if (smoothingKey_.pressed(held_.has(KeyAction::smoothing))) {
+        switchSmoothing(now);
     }
     if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
         settings_.levelHorizon = !settings_.levelHorizon;
         log::write(settings_.levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
+        message_.show(texts_.of(settings_.levelHorizon ? Text::messageHorizonOn : Text::messageHorizonOff), now);
         save();
     }
+}
+
+// The key for the smoothing: from off to SMAA, to the mod's TAA, to DLAA where DLSS runs, and back to off; with the
+// debug setting the view of SMAA's edges after SMAA. The mod's pass is made when the key first gets to TAA, and
+// whether DLSS runs is found out when the key first gets to DLAA: a moment's wait, once. When the game started with
+// DLSS, that DLSS comes after DLAA, and otherwise DLSS Ultra Quality, with the game's textures a little softer as their
+// samplers were made without DLSS's finer detail: the game then draws at another size from the next frame on, as when
+// the headset is put on.
+void StereoView::switchSmoothing(double now) {
+    const Smoothing before = settings_.smoothing;
+    const bool taaIsNext = nextSmoothing(before, settings_.debug, true, false) == Smoothing::taa;
+    const bool taaRuns = taaIsNext && frameSmoothing_.works(Resolver::taa);
+    const bool dlaaIsNext = nextSmoothing(before, settings_.debug, taaRuns, true) == Smoothing::dlaa;
+    const bool dlssRuns = (dlaaIsNext || before == Smoothing::dlaa) && frameSmoothing_.works(Resolver::dlss);
+    settings_.smoothing = nextSmoothing(before, settings_.debug, taaRuns, dlssRuns, startDlss_);
+    if (settings_.smoothing == Smoothing::taa) {
+        log::write("stereo: edges smoothed over frames (TAA)");
+        message_.show(texts_.of(Text::messageSmoothingTaa), now);
+    } else if (isDlss(settings_.smoothing)) {
+        log::info("stereo: fewer pixels drawn, enlarged and smoothed over frames ({}){}",
+                  settings_text::smoothingText(settings_.smoothing),
+                  textureBias_.load() == 0.0f ? "; the textures a little softer, as the game started without DLSS"
+                                              : "");
+        message_.show(texts_.of(Text::messageSmoothingDlss), now);
+    } else if (settings_.smoothing == Smoothing::edges) {
+        // Only with the debug setting, so in English as the log is.
+        log::write("stereo: the edges SMAA finds are shown, in the place of the smoothed picture");
+        message_.show("SMAA: edges found", now);
+    } else if (settings_.smoothing == Smoothing::off) {
+        log::write("stereo: edges not smoothed by the mod");
+        message_.show(texts_.of(Text::messageSmoothingOff), now);
+    } else {
+        const bool smaa = settings_.smoothing == Smoothing::smaa;
+        log::write(smaa ? "stereo: edges smoothed (SMAA)" : "stereo: edges smoothed over frames (DLAA)");
+        message_.show(texts_.of(smaa ? Text::messageSmoothingSmaa : Text::messageSmoothingDlaa), now);
+    }
+    save();
 }
 
 bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
@@ -176,7 +297,10 @@ void StereoView::moveEyes(double now) {
     if (change != EyeMover::Change::none) {
         settings_.eyes.set(key, offset);
     }
-    if (change == EyeMover::Change::done) {
+    if (change == EyeMover::Change::reset) {
+        message_.show(texts_.of(Text::messageOffsetReset), now);
+    }
+    if (change == EyeMover::Change::done || change == EyeMover::Change::reset) {
         log::info("stereo: the view is moved {:.2f} m to the right, {:.2f} up and {:.2f} ahead", offset.x, offset.y,
                   -offset.z);
         save();
@@ -197,20 +321,36 @@ void StereoView::submitted(SDL_GPUCommandBuffer *commands) {
 }
 
 void StereoView::endFrame() {
-    const double before = timingNow();
-    const auto panels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
+    // Each in its own place, as the headset keeps one picture for each: the interface, the cursor, a message.
+    std::array<xr::PanelImage, xr::Headset::kMostPanels> panels{};
+    const auto interfacePanels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
+    std::ranges::copy(interfacePanels, panels.begin());
+    panels.at(ui::InterfaceMirror::kPanels) =
+        message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     if (sceneSubmitted_) {
         const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
         const auto image = [&](std::size_t eye) {
+            if (smoothedImages_.at(eye)) {
+                return smoothedImages_.at(eye).Get();
+            }
             return eye == last && lastEyeImage_ ? lastEyeImage_.Get() : textureResource(eyeTextures_.at(eye));
         };
-        const xr::EyeImages images{image(0), image(1)};
+        xr::EyeImages images{image(0), image(1)};
+        // With TAA, DLAA or DLSS, both eyes are smoothed now that the game's commands are on their way, and with DLSS
+        // enlarged: when that fails, they are shown as they were drawn.
+        const double before = timingNow();
+        if (xr::EyeImages smoothed{}; shift_ && frameSmoothing_.smooth(images, smoothed, headset_.marks())) {
+            images = smoothed;
+        }
+        timed(FrameTimes::Part::smoothing, before);
         headset_.endFrame(&images, panels);
         lastEyeImage_.Reset();  // the headset's copy holds it now, as long as the graphics card needs it
     } else {
         headset_.endFrame(nullptr, panels);
     }
-    timed(FrameTimes::Part::headset, before);
+    smoothedImages_ = {};  // the headset's copy holds them now
+    smoothedWindow_ = nullptr;
+    shift_.reset();
     countTime();
     asked_ = false;
     views_ = nullptr;
@@ -252,36 +392,67 @@ void StereoView::countTime() {
     if (!settings_.debug) {
         return;
     }
-    while (const std::optional<double> time = headset_.graphicsMs()) {
-        times_.addGraphics(*time);
+    using Part = FrameTimes::Part;
+    while (const std::optional<GraphicsTimes> times = headset_.marks().take()) {
+        if (times->whole > 0.0) {
+            times_.addGraphics(*times);
+        }
     }
+    // The hooks' times of this frame, in the order of Hook.
+    constexpr std::array kHookParts{Part::uniforms, Part::draws, Part::passes, Part::outside, Part::panels};
+    const HookClock::Frame hooks = hookClock_.take();
+    for (std::size_t i = 0; i < kHookParts.size(); i++) {
+        times_.add(kHookParts.at(i), hooks.hooks.at(i));
+    }
+    times_.add(Part::measuring, hooks.measuring);
+    times_.add(Part::copies, headset_.endTimes().copies);
+    times_.add(Part::submit, headset_.endTimes().submit);
     scan_.frames++;
     const auto day = std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch());
-    if (const std::optional<std::string> line = times_.endFrame(nowMs(), headset_.periodMs(), day.count())) {
-        log::write(*line);
-        // How much of the game's uniform data was looked through for the view's matrices: the mod's own work in
-        // each of the game's pushes, to know whether looking only where they can be is worth it.
-        const double frames = std::max<double>(static_cast<double>(scan_.frames), 1.0);
-        log::info("stereo: in a frame, {:.0f} uniform blocks looked through, {:.0f} floats, {:.0f} changed",
-                  static_cast<double>(scan_.blocks) / frames, static_cast<double>(scan_.floats) / frames,
-                  static_cast<double>(scan_.changed) / frames);
-        log::info("stereo: in a frame, {:.1f} of the game's passes into the eyes' image after its renderer, {:.2f} "
-                  "copies of the eye drawn first out of it",
-                  static_cast<double>(scan_.laterPasses) / frames, static_cast<double>(scan_.eyeCopies) / frames);
-        std::string places;
-        for (const Scan::Found &found : scan_.found) {
-            if (found.times != 0) {
-                places += std::format("; {} floats at {}{}: {:.0f}", found.size, found.place,
-                                      found.pixels ? " (pixels)" : "", static_cast<double>(found.times) / frames);
-            }
-        }
-        log::info("stereo: matrices replaced in a frame, by block size and place{}", places);
-        scan_ = {};
+    if (const std::optional<FrameTimes::Report> report = times_.endFrame(nowMs(), headset_.periodMs(), day.count())) {
+        log::write(report->whole);
+        log::write(report->processor);
+        log::write(report->graphics);
+        reportScan();
         reportShadows();
-        // With the log's line, every ten seconds: one write for some 1500 frames.
+        // With the log's lines, every ten seconds: one write for some 1500 frames.
         frameTable_ << times_.takeRows();
         frameTable_.flush();
     }
+}
+
+// With the debug setting, every ten seconds: what the mod looked through and replaced of the game's shader constants.
+void StereoView::reportScan() {
+    // How much of the game's uniform data was looked through for the view's matrices: the mod's own work in
+    // each of the game's pushes, to know whether looking only where they can be is worth it.
+    const double frames = std::max<double>(static_cast<double>(scan_.frames), 1.0);
+    log::info("stereo: in a frame, {:.0f} uniform blocks looked through, {:.0f} floats, {:.0f} changed",
+              static_cast<double>(scan_.blocks) / frames, static_cast<double>(scan_.floats) / frames,
+              static_cast<double>(scan_.changed) / frames);
+    log::info("stereo: in a frame, {:.1f} of the game's passes into the eyes' image after its renderer, {:.2f} "
+              "copies of the eye drawn first out of it",
+              static_cast<double>(scan_.laterPasses) / frames, static_cast<double>(scan_.eyeCopies) / frames);
+    std::string places;
+    for (const Scan::Found &found : scan_.found) {
+        if (found.times != 0) {
+            places += std::format("; {} floats at {}{}: {:.0f}", found.size, found.place,
+                                  found.pixels ? " (pixels)" : "", static_cast<double>(found.times) / frames);
+        }
+    }
+    log::info("stereo: matrices replaced in a frame, by block size and place{}", places);
+    scan_ = {};
+}
+
+void StereoView::mark(void *commands, GraphicsMark which) {
+    if (!settings_.debug) {
+        return;
+    }
+    ID3D12GraphicsCommandList *const list = commandList(static_cast<const SDL_GPUCommandBuffer *>(commands), device_);
+    if (list == nullptr && !std::exchange(unmarked_, true)) {
+        log::write("timing: the game's commands are not laid out as the mod knows them: the graphics card's time is "
+                   "told for the whole frame and the mod's own commands only");
+    }
+    headset_.marks().mark(list, which);
 }
 
 // The table of each frame's times beside the log, for the debug setting (tools/profile_session.py reads it).
@@ -313,7 +484,7 @@ void StereoView::startFrameTable() {
         log::info("stereo: no table of the frames' times at {}", file.string());
         return;
     }
-    frameTable_ << FrameTimes::kRowsHeader;
+    frameTable_ << FrameTimes::rowsHeader();
     times_.keepRows();
     log::info("stereo: each frame's times go to {}", file.string());
 }
@@ -332,6 +503,7 @@ bool StereoView::drawsPlayer() const {
 
 void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count,
                              const SDL_GPUDepthStencilTargetInfo *depth) {
+    const HookTime time(hookClock(), inRenderer() ? Hook::passes : Hook::outside);
     figures_.objectStarts();
     const auto isSceneSized = [this](SDL_GPUTexture *texture) {
         return texture != nullptr && textureInfo(texture).width == sceneImage_.width &&
@@ -369,6 +541,7 @@ void StereoView::countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets)
 // that image first. The game's passes over the whole picture after the scene have no depth image, and stay as they are.
 void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
                            const SDL_GPUDepthStencilTargetInfo *depth) {
+    const HookTime time(hookClock(), inRenderer() ? Hook::passes : Hook::outside);
     if (eye_ == nullptr || pass == nullptr || depth == nullptr || depth->texture == nullptr) {
         return;
     }
@@ -379,12 +552,21 @@ void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo
                   depth->load_op == SDL_GPU_LOADOP_CLEAR ? std::format("cleared to {}", depth->clear_depth)
                                                          : std::string("not cleared"));
     }
-    if (settings_.lensMask && info.width == sceneImage_.width && info.height == sceneImage_.height) {
+    if (info.width != sceneImage_.width || info.height != sceneImage_.height) {
+        return;
+    }
+    sceneDepth_ = depth->texture;
+    if (settings_.lensMask) {
         hiddenArea_.draw(pass, eyeIndex_, std::span(targets, targets != nullptr ? count : 0), *depth);
     }
 }
 
 std::span<const std::byte> StereoView::constants(std::span<const std::byte> data, bool forPixels) {
+    const HookTime time(hookClock(), inRenderer() ? Hook::uniforms : Hook::outside);
+    return replaceConstants(data, forPixels);
+}
+
+std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byte> data, bool forPixels) {
     const std::span floats(reinterpret_cast<const float *>(data.data()), data.size() / sizeof(float));
     const std::optional<ViewMatrices> view = readViewBlock(floats);
     if (view && headset_.running()) {
@@ -402,28 +584,49 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
         watchShadows(floats, forPixels, view);
     }
     if (view && !replacement_ && isViewOf(*view, eye_->camera)) {
-        replacement_.emplace(*view, eyeMatrices(*eye_, depthRange(*view)));
+        eyeDepth_ = depthRange(*view);
+        replacement_.emplace(*view, eyeMatrices(*shadedEye_, *eyeDepth_));
     }
+    // With the mod's smoothing, the game's own FXAA is left out of the eyes: SMAA is made for a picture as it was
+    // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all,
+    // docs/upstream.md), and DLAA for one whose edges are still hard. The game's pass still runs, and gives the
+    // picture as it is.
+    const bool smoothed = forPixels && view && (smooths() || shift_.has_value());
     if (!replacement_ || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
-        return data;
+        return smoothed && withoutFxaa(floats, replaced_, false) ? std::as_bytes(std::span(replaced_)) : data;
     }
     const std::span copy = std::span(replaced_).first(floats.size());
     const std::size_t replaced =
         forPixels ? replacement_->applyForPixels(floats, copy) : replacement_->apply(floats, copy);
     if (view && replaced != 0) {
-        outlineWidth_ = outlineWidth(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_);
+        constexpr double kPercent = 100.0;
+        gameOutlineWidth_ = copy[kOutlineWidthAt];
+        outlinePicture_ = {copy[kOutlinePictureAt], copy[kOutlinePictureAt + 1]};
+        outlineWidth_ = outlineWidth(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_,
+                                     settings_.outlinePercent / kPercent);
         copy[kOutlineWidthAt] = static_cast<float>(outlineWidth_);
     }
     replacements_ += replaced;
-    if (settings_.debug) {
-        scan_.blocks++;
-        scan_.floats += floats.size();
-        scan_.changed += replaced == 0 ? 0 : 1;
-        if (replaced != 0) {
-            noteFound(floats, copy, forPixels);
-        }
+    countBlock(floats, copy, replaced, forPixels);
+    if (smoothed && withoutFxaa(floats, copy, replaced != 0)) {
+        return std::as_bytes(copy);
     }
     return replaced == 0 ? data : std::as_bytes(copy);
+}
+
+// With the debug setting: one more of the game's blocks looked through for the view's matrices, of which so many were
+// replaced in `changed`.
+void StereoView::countBlock(std::span<const float> block, std::span<const float> changed, std::size_t replaced,
+                            bool forPixels) {
+    if (!settings_.debug) {
+        return;
+    }
+    scan_.blocks++;
+    scan_.floats += block.size();
+    scan_.changed += replaced == 0 ? 0 : 1;
+    if (replaced != 0) {
+        noteFound(block, changed, forPixels);
+    }
 }
 
 // With the debug setting, while an eye is drawn: the game's constants that have to do with its shadows. view: the
@@ -490,10 +693,11 @@ SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
     if (renderer != sceneRenderer_ || !worn()) {
         return wanted;
     }
-    const xr::ImageSize eye = headset_.eyeSize();
-    return {.width = sideAt(settings_.resolution, eye.width),
-            .height = sideAt(settings_.resolution, eye.height),
-            .scale = 1.0f};
+    // With DLSS the game draws fewer pixels, which DLSS enlarges to the size shown once the eyes are drawn.
+    const PictureSize shown = shownSize();
+    const PictureSize drawn =
+        isDlss(settings_.smoothing) && smoothsOverFrames() ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
+    return {.width = drawn.width, .height = drawn.height, .scale = 1.0f};
 }
 
 void StereoView::render(RenderFunction original, const RenderCall &call, const void *from) {
@@ -516,6 +720,8 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const double before = timingNow();
     hiddenDraws_ = 0;
     hiddenArea_.update(headset_, *views);
+    // With TAA, DLAA or DLSS, each frame's pictures are shifted by less than a pixel, another way in each frame.
+    shift_ = smoothsOverFrames() ? std::optional(frameSmoothing_.beginFrame(frameMode(), shownSize())) : std::nullopt;
     // The dominant eye last: the game then shows it in its window.
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
@@ -525,6 +731,8 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     }
     const bool lastDrawn = drawEye(original, steady, views->at(last), last);
     timed(FrameTimes::Part::drawing, before);
+    aimTools(call, camera, *views);
+    steerWalk(call, camera, *views);
     reportHidden(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     followRenderers(call.renderer);
     shownEye_ = lastDrawn ? std::optional(views->at(last)) : std::nullopt;
@@ -534,26 +742,141 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     }
 }
 
+// The game's aim until the next frame: in first person on foot the player's line of sight, from the dominant eye and
+// straight ahead of the head, as the game's camera of this frame sees it; the game's own otherwise. steady: the camera
+// the eyes were placed from.
+void StereoView::aimTools(const RenderCall &call, const GameCamera &steady, const xr::EyeViews &views) {
+    if (!aims_) {
+        return;
+    }
+    if (!walkView_.walker() || !origin_) {
+        gamedata::aimAsGame();
+        return;
+    }
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
+    const AimRay sight = sightRay(eyeCamera(steady, *origin_, views.at(last), aspect),
+                                  eyeCamera(steady, *origin_, views.at(1 - last), aspect));
+    gamedata::aimAlong(seenFrom(placeOf(*call.camera), call.camera->yaw, sight));
+    if (settings_.debug) {
+        reportAim(*call.camera, static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
+    }
+}
+
+// With the debug setting, every two seconds while the player's sight is the aim: what the game asked for and what it
+// got, to check the reading of the game's code (docs/game-memory.md) and for tools/aim_session.py.
+void StereoView::reportAim(const GameCamera &game, double now) {
+    constexpr double kEvery = 2.0;  // seconds
+    constexpr double kDegrees = 180.0 / std::numbers::pi;
+    aimFrames_++;
+    if (now < aimLogAt_) {
+        return;
+    }
+    aimLogAt_ = now + kEvery;
+    const gamedata::AimNotes notes = gamedata::takeAimNotes();
+    log::info("aim: {} calls of the game's aim in {} frames, {} given the player's sight, on {} thread", notes.calls,
+              aimFrames_, notes.sights, notes.otherThread ? "another" : "the render");
+    aimFrames_ = 0;
+    if (spots_) {
+        const gamedata::AimSpotNotes spot = gamedata::takeAimSpotNotes();
+        log::info("aim spot: {} calls of the game's spot, {} the drill's own, {} given the aim's point, on {} thread; "
+                  "at the last, tool {} in the hand and the aim on {}",
+                  spot.calls, spot.games, spot.spots, spot.otherThread ? "another" : "the render", spot.tool,
+                  spot.aimed ? "something within reach" : "nothing within reach");
+    }
+    if (notes.calls == 0) {
+        return;
+    }
+    const auto pitch = [](const Vector3 &direction) {
+        return std::asin(std::clamp(direction.y, -1.0, 1.0)) * kDegrees;
+    };
+    const Vector3 fromCamera = notes.game.origin - placeOf(game);
+    log::info("aim: the game's ray from ({:.2f}, {:.2f}, {:.2f}) heading {:.1f} pitch {:.1f} degrees, {:.3f} m from "
+              "the camera its renderer got",
+              notes.game.origin.x, notes.game.origin.y, notes.game.origin.z,
+              headingOf(notes.game.direction).value_or(0.0) * kDegrees, pitch(notes.game.direction),
+              std::sqrt(dot(fromCamera, fromCamera)));
+    if (notes.sights == 0) {
+        return;
+    }
+    const Vector3 apart = notes.sight.origin - notes.game.origin;
+    const double gameLength = std::sqrt(dot(notes.game.direction, notes.game.direction));
+    const double along = gameLength > 0.0 ? dot(notes.sight.direction, notes.game.direction) / gameLength : 1.0;
+    log::info("aim: the player's ray from ({:.2f}, {:.2f}, {:.2f}) heading {:.1f} pitch {:.1f} degrees, {:.2f} m "
+              "from the game's and {:.1f} degrees off it",
+              notes.sight.origin.x, notes.sight.origin.y, notes.sight.origin.z,
+              headingOf(notes.sight.direction).value_or(0.0) * kDegrees, pitch(notes.sight.direction),
+              std::sqrt(dot(apart, apart)), std::acos(std::clamp(along, -1.0, 1.0)) * kDegrees);
+}
+
+// The walker's way until the next frame: in first person on foot, forward is where the player's head looks, seen from
+// above, as far from the game's camera of this frame as the head is turned; the game's camera's otherwise, and while
+// the head looks straight up or down. steady: the camera the eyes were placed from.
+void StereoView::steerWalk(const RenderCall &call, const GameCamera &steady, const xr::EyeViews &views) {
+    if (!walks_) {
+        return;
+    }
+    std::optional<double> turn;
+    if (walkView_.walker() && origin_) {
+        const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
+        const AimRay sight = sightRay(eyeCamera(steady, *origin_, views.at(0), aspect),
+                                      eyeCamera(steady, *origin_, views.at(1), aspect));
+        turn = headTurn(sight.direction, call.camera->yaw);
+    }
+    if (!turn) {
+        gamedata::walkAsGame();
+        return;
+    }
+    gamedata::walkTurned(*turn);
+    if (settings_.debug) {
+        reportWalk(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
+    }
+}
+
+// With the debug setting, every two seconds while the walk follows the head: what the game read and what it was
+// given, to check the reading of the game's code (docs/game-memory.md, "The walk on foot").
+void StereoView::reportWalk(double now) {
+    constexpr double kEvery = 2.0;  // seconds
+    constexpr double kDegrees = 180.0 / std::numbers::pi;
+    walkFrames_++;
+    if (now < walkLogAt_) {
+        return;
+    }
+    walkLogAt_ = now + kEvery;
+    const gamedata::WalkNotes notes = gamedata::takeWalkNotes();
+    log::info("walk: {} readings of the walk's controls in {} frames, {} turned to the head, on {} thread; the last "
+              "push {:.2f} ahead and {:.2f} right, given as {:.2f} and {:.2f}, the head {:.1f} degrees to the right",
+              notes.reads, walkFrames_, notes.turned, notes.otherThread ? "another" : "the render", notes.pushed.ahead,
+              notes.pushed.right, notes.given.ahead, notes.given.right, notes.turn * kDegrees);
+    walkFrames_ = 0;
+}
+
 // Only a copy of the whole of the picture the eyes were drawn in, as the game makes into its window: its own copies of
 // parts of it are left as they are.
-void StereoView::windowBlit(SDL_GPUBlitInfo &info) {
+bool StereoView::windowBlit(SDL_GPUBlitInfo &info) {
     if (!shownEye_ || info.source.texture == nullptr || info.source.texture != eyeImage_) {
-        return;
+        return false;
     }
     const SDL_GPUTextureCreateInfo &picture = textureInfo(info.source.texture);
     if (info.source.x != 0 || info.source.y != 0 || info.source.w != picture.width || info.source.h != picture.height) {
-        return;
+        return false;
     }
-    const PictureRect crop =
-        mirrorCrop(picture.width, picture.height, info.destination.w, info.destination.h, *shownEye_);
+    // The same picture with its edges smoothed, as the headset shows it, where there is one: with DLSS it is larger
+    // than the game's, so the part to show is worked out in the pixels of the picture that is shown.
+    const SDL_GPUTextureCreateInfo &shown = smoothedWindow_ != nullptr ? textureInfo(smoothedWindow_) : picture;
+    const PictureRect crop = mirrorCrop(shown.width, shown.height, info.destination.w, info.destination.h, *shownEye_);
     info.source.x = crop.x;
     info.source.y = crop.y;
     info.source.w = crop.width;
     info.source.h = crop.height;
-    if (!std::exchange(windowCropped_, true)) {
-        log::info("window: the eye's {} x {} pixels shown from {} x {}, in the window's shape", picture.width,
-                  picture.height, crop.width, crop.height);
+    if (smoothedWindow_ != nullptr) {
+        info.source.texture = smoothedWindow_;
     }
+    if (!std::exchange(windowCropped_, true)) {
+        log::info("window: the eye's {} x {} pixels shown from {} x {}, in the window's shape", shown.width,
+                  shown.height, crop.width, crop.height);
+    }
+    return true;
 }
 
 // The kind of machine the player controls, as its eye offset is kept: "large_loader" for "large_loader_2". When the
@@ -677,6 +1000,15 @@ GameCamera StereoView::cabCamera(const GameCamera &game, const GameCamera &seat,
     return look_.turned(level);
 }
 
+// On foot, each frame, also when it is not used, so no counts wait for the next walk: the player's own tilt with the
+// mouse and the stick, radians up.
+double StereoView::playerTilt(float gameYaw, double now) {
+    const LookInput::Foot foot = input_.takeFoot();
+    const double seconds = footAt_ ? now - *footAt_ : 0.0;
+    footAt_ = now;
+    return footLook_.tilt(foot.mouseRight, foot.mouseDown, foot.stickDown, gameYaw, seconds);
+}
+
 // The camera on foot, and for a machine seen from outside. Also gets the player into the cab view, when the view is to
 // be from the figure's head all the time.
 GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now) {
@@ -684,8 +1016,9 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     const bool walked = walkView_.walker().has_value();
     // Not from a menu: the main menu has figures too. A menu during the walk changes nothing.
     const bool looks = settings_.firstPerson && !inMachine && !seated_ && (walked || inPlay());
+    const double tilt = playerTilt(call.camera->yaw, now);
     const GameCamera eyes =
-        walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt);
+        walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt, tilt);
     const bool walks = walkView_.walker().has_value();
     if (settings_.firstPerson && !inMachine && !seated_ && !walks) {
         reportNoWalker(now);
@@ -752,9 +1085,11 @@ std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderC
     }
     figures_.started(gameCamera_.place, role, gameCamera_, last);
     const double before = timingNow();
+    mark(call.commands, GraphicsMark::beforeSeat);
     asking_ = true;
     original(call.renderer, call.commands, call.world, &from, call.time, call.commands);
     asking_ = false;
+    mark(call.commands, GraphicsMark::seat);
     timed(FrameTimes::Part::seat, before);
     if (figures_.found()) {
         memory.learn(*figures_.found(), drawList_ ? drawListIn(call.world, *drawList_) : std::nullopt);
@@ -774,9 +1109,15 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     }
     const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
     const EyeCamera eye = eyeCamera(*call.camera, *origin_, view, aspect);
+    EyeCamera shaded = eye;
+    if (shift_) {
+        shaded.view = shifted(view, *shift_, sceneImage_.width, sceneImage_.height);
+    }
     figures_.started(placeOf(eye.camera), role_, gameCamera_,
                      role_ == Role::walker ? walkView_.walker() : std::optional<Pose>());
     target_ = nullptr;
+    sceneDepth_ = nullptr;
+    eyeDepth_.reset();
     replacement_.reset();
     pictureScale_ = pictureScale(*call.camera, view);
     replacements_ = 0;
@@ -789,23 +1130,95 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
         redirectImage(expected, eyeTextures_.at(index));
     }
     eye_ = &eye;
+    shadedEye_ = &shaded;
     eyeIndex_ = index;
     if (settings_.debug && !shadowWatch_.at(index).complete()) {
         shadowWatch_.at(index).start();
     }
+    mark(call.commands, index == last ? GraphicsMark::beforeLastEye : GraphicsMark::beforeFirstEye);
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
+    mark(call.commands, index == last ? GraphicsMark::lastEye : GraphicsMark::firstEye);
     eye_ = nullptr;
+    shadedEye_ = nullptr;
     shadowWatch_.at(index).stop();
     endImageRedirect();
     if (!described_) {
-        log::info("stereo: eye {}: {} matrices replaced, outlines {:.1f} pixels wide", index, replacements_,
-                  outlineWidth_);
+        log::info("stereo: eye {}: {} matrices replaced, outlines {:.2f} pixels wide (the game's {:.2f}), the outline "
+                  "pass's picture {:.0f} x {:.0f}, the eye's {} x {}",
+                  index, replacements_, outlineWidth_, gameOutlineWidth_, outlinePicture_[0], outlinePicture_[1],
+                  eyeTextureInfo_.width, eyeTextureInfo_.height);
         log::info(
             "stereo: eye {}: the game's camera sees {:.0f} degrees upright, the one it draws the eye with {:.0f}, "
             "from {} m to {} m",
             index, call.camera->fovDegrees, eye.camera.fovDegrees, eye.camera.nearM, eye.camera.farM);
     }
-    return keepImage(static_cast<SDL_GPUCommandBuffer *>(call.commands), index, expected);
+    return keepEye(static_cast<SDL_GPUCommandBuffer *>(call.commands), index, expected, eye);
+}
+
+// Once an eye is drawn, in the game's commands: its picture kept, then smoothed with SMAA, then its depth kept for
+// DLSS, as the settings have it. With the debug setting each has a mark of time after it, also when it did nothing.
+bool StereoView::keepEye(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto,
+                         const EyeCamera &eye) {
+    const bool isLast = index == (settings_.rightEyeDominant ? std::size_t{1} : std::size_t{0});
+    const auto ofEye = [isLast](GraphicsMark ofFirst) {
+        return isLast ? ofLastEye(ofFirst) : ofFirst;
+    };
+    const double before = timingNow();
+    const bool kept = keepImage(commands, index, drawnInto);
+    mark(commands, ofEye(GraphicsMark::firstEyeCopied));
+    if (kept) {
+        smoothEye(commands, index);
+        mark(commands, ofEye(GraphicsMark::firstEyeSmoothed));
+        keepForFrames(commands, index, eye);
+        mark(commands, ofEye(GraphicsMark::firstEyeDepth));
+    }
+    timed(FrameTimes::Part::eyePasses, before);
+    return kept;
+}
+
+// With TAA, DLAA or DLSS, once an eye's picture is kept: its depth image is kept too, in the game's commands, with
+// how the eye was drawn (src/stereo/frame_smoothing.cpp); both eyes are smoothed once the game has sent its commands.
+// The game's window shows the dominant eye's smoothed picture of the frame before: it is drawn before this frame's is
+// made.
+void StereoView::keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye) {
+    if (!shift_) {
+        return;
+    }
+    if (sceneDepth_ == nullptr || !eyeDepth_) {
+        frameSmoothing_.missed();  // the game drew this eye without a depth image of the picture's size, or a view
+        return;
+    }
+    constexpr int kFixed = 1;
+    constexpr int kWalks = 2;
+    const DrawnEye drawn{.frame = {.place = placeOf(eye.camera),
+                                   .worldFromEye = eye.worldFromEye,
+                                   .view = eye.view,
+                                   .depth = *eyeDepth_},
+                         .carried = viewIsFixed_ ? seatView_.seat() : std::nullopt,
+                         .view = (viewIsFixed_ ? kFixed : 0) + (walkView_.walker() ? kWalks : 0),
+                         .time = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND};
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    if (frameSmoothing_.keep(commands, index, sceneDepth_, textureInfo(target_), drawn) && index == last) {
+        smoothedWindow_ = frameSmoothing_.shown(index);
+    }
+}
+
+// With the smoothing setting, once an eye's picture is kept: the picture again with its edges smoothed, or with the
+// edges SMAA found shown over it, in a texture of the mod (src/stereo/edge_smoothing.cpp), which the headset then
+// takes in the place of where keepImage() left the eye, and which the game's window shows for the dominant eye. When
+// that fails, the eye is shown as it was kept.
+void StereoView::smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index) {
+    if (!smooths()) {
+        return;
+    }
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    const bool inGameImage = index == last && (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
+    SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, inGameImage ? target_ : eyeTextures_.at(index), index,
+                                                       settings_.smoothing == Smoothing::edges && settings_.debug);
+    smoothedImages_.at(index) = smoothed != nullptr ? textureResource(smoothed) : nullptr;
+    if (index == last) {
+        smoothedWindow_ = smoothed;
+    }
 }
 
 // drawnInto: the game's image the mod's texture of this eye was given to SDL for while the eye was drawn; nullptr:
@@ -834,6 +1247,7 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, co
     const bool sampled = (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
     if (index == last) {
         hiddenArea_.blacken(commands, target_, index);  // for the monitor: the headset never shows it
+        mark(commands, GraphicsMark::lastEyeBlack);
         lastEyeImage_ = textureResource(sampled ? target_ : eyeTextures_.at(index));
         if (sampled) {
             return true;

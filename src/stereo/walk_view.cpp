@@ -4,19 +4,17 @@
 
 namespace dtvr::stereo {
 
-GameCamera WalkView::camera(const GameCamera &game, const std::optional<Pose> &walker) {
+GameCamera WalkView::camera(const GameCamera &game, const std::optional<Pose> &walker, double playerTilt) {
     constexpr float kNear = 0.1f;       // metres; the game's 0.3 would cut open what the player stands at
-    constexpr float kMostPitch = 1.4f;  // radians, 80 degrees up or down
+    constexpr double kMostPitch = 1.4;  // radians, 80 degrees up or down
     walker_ = walker;
     if (!walker) {
-        levelPitch_.reset();
+        pitch_ = 0.0;
         return game;
     }
-    if (!levelPitch_) {
-        levelPitch_ = game.pitch;
-    }
+    pitch_ = looksUp_ ? std::clamp(pitch_ + playerTilt, -kMostPitch, kMostPitch) : 0.0;
     GameCamera eyes = game;
-    eyes.pitch = looksUp_ ? std::clamp(game.pitch - *levelPitch_, -kMostPitch, kMostPitch) : 0.0f;
+    eyes.pitch = static_cast<float>(pitch_);
     eyes.roll = 0.0f;
     eyes.nearM = kNear;
     const Vector3 place = walker->place + rotate(turnOf(eyes), kEyes + offset_);

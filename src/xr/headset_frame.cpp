@@ -19,7 +19,17 @@ EyeView eyeView(const XrView &view) {
             .down = std::tan(view.fov.angleDown)};
 }
 
-XrCompositionLayerQuad panelLayer(const Panel &panel, XrSpace room, const XrSwapchainSubImage &image) {
+// The processor's clock, milliseconds.
+double clockMs() {
+    constexpr double kMsPerSecond = 1000.0;
+    LARGE_INTEGER ticks{};
+    LARGE_INTEGER ticksPerSecond{};
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&ticksPerSecond);
+    return static_cast<double>(ticks.QuadPart) * kMsPerSecond / static_cast<double>(ticksPerSecond.QuadPart);
+}
+
+XrCompositionLayerQuad panelLayer(const Panel &panel, XrSpace space, const XrSwapchainSubImage &image) {
     const auto narrow = [](double value) {
         return static_cast<float>(value);
     };
@@ -28,7 +38,7 @@ XrCompositionLayerQuad panelLayer(const Panel &panel, XrSpace room, const XrSwap
     return {.type = XR_TYPE_COMPOSITION_LAYER_QUAD,
             .next = nullptr,
             .layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT,
-            .space = room,
+            .space = space,
             .eyeVisibility = XR_EYE_VISIBILITY_BOTH,
             .subImage = image,
             .pose = {.orientation = {narrow(turn.x), narrow(turn.y), narrow(turn.z), narrow(turn.w)},
@@ -62,6 +72,8 @@ bool Headset::waitFrame() {
     periodMs_ = static_cast<double>(timing.predictedDisplayPeriod) * kMsPerNs;
     if (timing.shouldRender == XR_FALSE) {
         endFrame(nullptr, {});  // the headset is not worn or shows something else
+    } else {
+        marks_.beginFrame();
     }
     return true;
 }
@@ -104,10 +116,16 @@ void Headset::endFrame(const EyeImages *images, std::span<const PanelImage> pane
     }
     inFrame_ = false;
     panels = panels.first(std::min(panels.size(), kMostPanels));
+    const double before = timed_ ? clockMs() : 0.0;
     const bool copied = copyPictures(images, panels);
-    timer_.end();
+    const double between = timed_ ? clockMs() : 0.0;
     // The frame is ended in any case: the runtime waits for it.
     const bool ended = copied ? endWithLayers(images != nullptr, panels) : endWithLayers(false, {});
+    if (timed_) {
+        endTimes_ = {.copies = between - before, .submit = clockMs() - between};
+    }
+    // After it: what the runtime puts on the game's queue for the frame is in the frame's time.
+    marks_.endFrame();
     if (!copied || !ended) {
         stopAfterError();
     }
@@ -135,7 +153,10 @@ bool Headset::endWithLayers(bool eyes, std::span<const PanelImage> panels) {
         layers.at(count++) = reinterpret_cast<const XrCompositionLayerBaseHeader *>(&scene);
     }
     for (std::size_t i = 0; i < panels.size(); i++) {
-        quads.at(i) = panelLayer(panels[i].panel, room_.get(), panels_.at(i).shown());
+        if (panels[i].image == nullptr) {
+            continue;
+        }
+        quads.at(i) = panelLayer(panels[i].panel, panels[i].onHead ? head_.get() : room_.get(), panels_.at(i).shown());
         layers.at(count++) = reinterpret_cast<const XrCompositionLayerBaseHeader *>(&quads.at(i));
     }
     const XrFrameEndInfo end{.type = XR_TYPE_FRAME_END_INFO,
@@ -151,14 +172,14 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     std::array<Swapchain *, ImageCopier::kMostImages> swapchains{};
     std::array<ImageCopy, ImageCopier::kMostImages> copies{};
     std::size_t count = 0;
-    // fixed: the picture is the one the swapchain holds already, if it still fits: no copy.
-    const auto acquire = [&](Swapchain &swapchain, ID3D12Resource *image, bool fixed) {
+    // unchanged: the picture is the one the swapchain holds already, if it still fits: no copy.
+    const auto acquire = [&](Swapchain &swapchain, ID3D12Resource *image, bool unchanged) {
         ImageCopy &copy = copies.at(count);
         copy.from = image;
         if (!check(swapchain.fit(session_.get(), image->GetDesc()), "creating images for the headset")) {
             return false;
         }
-        if (fixed && swapchain.holdsPicture()) {
+        if (unchanged && swapchain.holdsPicture()) {
             return true;
         }
         if (!check(swapchain.acquire(copy.into), "acquiring an image of the headset")) {
@@ -171,13 +192,22 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     for (std::size_t i = 0; images != nullptr && i < images->size(); i++) {
         acquired = acquired && acquire(eyes_.at(i), images->at(i), false);
     }
+    const std::size_t eyes = count;
     for (std::size_t i = 0; i < panels.size(); i++) {
-        acquired = acquired && acquire(panels_.at(i), panels[i].image, panels[i].fixed);
+        if (panels[i].image != nullptr) {
+            acquired = acquired && acquire(panels_.at(i), panels[i].image, panels[i].unchanged);
+        }
     }
     if (!acquired || count == 0) {
         return acquired;
     }
-    const HRESULT copied = copier_.copy(std::span(copies).first(count));
+    if (eyes != 0) {
+        copies.at(eyes - 1).then = GraphicsMark::eyesCopied;
+    }
+    if (count > eyes) {
+        copies.at(count - 1).then = GraphicsMark::panelsCopied;
+    }
+    const HRESULT copied = copier_.copy(std::span(copies).first(count), marks_);
     if (FAILED(copied)) {
         log::info("headset: copying the pictures failed (0x{:08x})", static_cast<unsigned int>(copied));
     }

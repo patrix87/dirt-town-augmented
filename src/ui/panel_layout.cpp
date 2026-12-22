@@ -10,6 +10,12 @@ constexpr double kDistance = 1.5;
 constexpr double kWidth = 1.8;
 constexpr double kCursorSize = 0.09;    // of its picture; the arrow is two thirds as high
 constexpr double kCursorAhead = 0.005;  // of the interface, towards the player
+// Read without effort, in front of the interface's panel, which is 1.5 m ahead: 1 m ahead and 0.21 m below the middle
+// of the view, 0.3 m wide (17 degrees), its letters about 1.1 degrees high. At 1.5 m it went through the interface,
+// and 0.8 m wide was far too big (product owner's tests, 2026-12-21).
+constexpr double kMessageDistance = 1.0;
+constexpr double kMessageBelow = 0.21;
+constexpr double kMessageWidth = 0.3;
 
 }  // namespace
 
@@ -29,6 +35,13 @@ Panel cursorPanel(const Panel &interfacePanel, double fromLeft, double fromTop) 
             .orientation = interfacePanel.orientation,
             .width = kCursorSize,
             .height = kCursorSize};
+}
+
+Panel messagePanel(double aspect) {
+    return {.center = kForward * kMessageDistance + Vector3{0.0, -kMessageBelow, 0.0},
+            .orientation = {},
+            .width = kMessageWidth,
+            .height = kMessageWidth / aspect};
 }
 
 }  // namespace dtvr::ui

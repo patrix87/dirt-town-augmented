@@ -17,10 +17,14 @@ class LookInput {
         double takeBack = 0.0;
     };
 
-    // The mouse has moved to look around, by SDL's counts.
-    void mouseMoved(double right, double down) {
-        mouseRight_ += std::fabs(right);
-        mouseDown_ += std::fabs(down);
+    // The mouse has moved to look around, by SDL's counts; buttonHeld: with a mouse button down.
+    void mouseMoved(double right, double down, bool buttonHeld) {
+        if (!buttonHeld) {  // in a cab a held button works a control with the mouse
+            mouseRight_ += std::fabs(right);
+            mouseDown_ += std::fabs(down);
+        }
+        foot_.mouseRight += right;  // on foot the player paints and digs while looking around
+        foot_.mouseDown += down;
     }
 
     // The right stick, as the game reads it: -1 to 1, right and down are positive. Of several gamepads, the one that is
@@ -31,6 +35,7 @@ class LookInput {
 
     void stickDown(double value) {
         stickDown_.read(value);
+        foot_.stickDown = value;
     }
 
     // Whether one of the buttons the game looks around with is down: the d-pad, as in an excavator, or an arrow key.
@@ -57,6 +62,20 @@ class LookInput {
     // Whether the right stick looks around, as far as the game's camera tells: the game can give it to a control.
     bool stickLooks() const {
         return stickLooks_;
+    }
+
+    // On foot, each frame: the mouse's counts since the last frame, which way, and the right stick now.
+    struct Foot {
+        double mouseRight = 0.0;  // counts, right positive
+        double mouseDown = 0.0;   // counts, down positive
+        double stickDown = 0.0;   // -1 to 1, down positive
+    };
+
+    Foot takeFoot() {
+        const Foot foot = foot_;
+        foot_.mouseRight = 0.0;
+        foot_.mouseDown = 0.0;
+        return foot;
     }
 
     // Another camera: what the stick does there is not known yet.
@@ -92,6 +111,7 @@ class LookInput {
     double tiltedSince_ = 0.0;        // the camera, radians
     double mouseRight_ = 0.0;         // counts since the last frame, whichever way
     double mouseDown_ = 0.0;
+    Foot foot_;
     bool stickLooks_ = true;
     bool leftStickWasIn_ = false;
 };

@@ -1,6 +1,8 @@
 // common_test.cpp - the pure helpers of src/common: log lines and SDL version numbers.
 #include "test.h"
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include "common/eye_offsets.h"
@@ -95,6 +97,99 @@ TEST(actions_down_from_keys_and_buttons) {
     CHECK(!dtvr::hiddenFromGame(keys, kView, kViewBit | kUpBit));  // the held one: the game sees it
 }
 
+TEST(smoothing_is_off_until_the_player_chooses_smaa) {
+    CHECK(dtvr::Settings().smoothing == dtvr::Smoothing::off);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).smoothing == dtvr::Smoothing::off);
+    dtvr::Settings chosen;
+    chosen.smoothing = dtvr::Smoothing::smaa;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing = smaa\n") != std::string::npos);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == dtvr::Smoothing::smaa);
+    CHECK(dtvr::parseSettings("smoothing = smaa\nsmoothing = off").smoothing == dtvr::Smoothing::off);
+    // Not a way of smoothing the mod has: what was chosen stays.
+    CHECK(dtvr::parseSettings("smoothing = smaa\nsmoothing = on").smoothing == dtvr::Smoothing::smaa);
+    CHECK(dtvr::parseSettings("smoothing = fxaa").smoothing == dtvr::Smoothing::off);
+}
+
+TEST(the_view_of_smaas_edges_is_a_setting_and_comes_after_smaa_with_the_debug_setting) {
+    using dtvr::Smoothing;
+    dtvr::Settings chosen;
+    chosen.smoothing = Smoothing::edges;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing = edges\n") != std::string::npos);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::edges);
+    // The key: on and off, and with the debug setting the edges between them.
+    CHECK(dtvr::nextSmoothing(Smoothing::off, false, false, false) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, false, false, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::off, true, false, false) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, false, false) == Smoothing::edges);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, true, false, false) == Smoothing::off);
+}
+
+// The mod's own smoothing over frames runs on every graphics card: the key gets to it after SMAA and its edges, and
+// from it to DLAA where that works.
+TEST(taa_is_a_choice_and_the_key_reaches_it_after_smaa) {
+    using dtvr::Smoothing;
+    dtvr::Settings chosen;
+    chosen.smoothing = Smoothing::taa;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing = taa\n") != std::string::npos);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::taa);
+    CHECK(!dtvr::isDlss(Smoothing::taa));
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, true, false) == Smoothing::taa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, true, true) == Smoothing::edges);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, true, true, true) == Smoothing::taa);
+    CHECK(dtvr::nextSmoothing(Smoothing::taa, false, true, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::taa, false, true, true) == Smoothing::dlaa);
+    // Where its pass could not be made, the key leaves it out, and after a failure in play it goes on.
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false, true) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::taa, false, false, false) == Smoothing::off);
+    // The whole round with everything: off, SMAA, TAA, DLAA, the DLSS the game started with, off.
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, true, Smoothing::dlssQuality) == Smoothing::dlssQuality);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssQuality, false, true, true, Smoothing::dlssQuality) == Smoothing::off);
+}
+
+// DLAA only runs on an NVIDIA RTX graphics card: the key gets to it where it works, after SMAA and its edges.
+TEST(dlaa_is_a_choice_and_the_key_reaches_it_where_it_works) {
+    using dtvr::Smoothing;
+    dtvr::Settings chosen;
+    chosen.smoothing = Smoothing::dlaa;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing = dlaa\n") != std::string::npos);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false, true) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, false, true) == Smoothing::edges);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, true, false, true) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, true) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, true, false, false) == Smoothing::off);
+}
+
+// DLSS is a choice the game starts with: the key gets to the one it started with, after DLAA, and to no other.
+TEST(dlss_is_a_choice_and_the_key_reaches_the_one_the_game_started_with) {
+    using dtvr::Smoothing;
+    for (const Smoothing dlss : {Smoothing::dlssQuality, Smoothing::dlssBalanced, Smoothing::dlssPerformance}) {
+        dtvr::Settings chosen;
+        chosen.smoothing = dlss;
+        CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == dlss);
+        CHECK(dtvr::isDlss(dlss));
+        CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, true, dlss) == dlss);
+        CHECK(dtvr::nextSmoothing(dlss, false, false, true, dlss) == Smoothing::off);
+        CHECK(dtvr::nextSmoothing(dlss, true, false, true) == Smoothing::off);
+    }
+    CHECK(dtvr::parseSettings("smoothing = dlss_quality").smoothing == Smoothing::dlssQuality);
+    CHECK(dtvr::parseSettings("smoothing = dlss_ultra").smoothing == Smoothing::dlssUltra);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, true, Smoothing::dlssUltra) == Smoothing::dlssUltra);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssUltra, false, true, true, Smoothing::dlssUltra) == Smoothing::off);
+    CHECK(dtvr::parseSettings("smoothing = dlss_balanced").smoothing == Smoothing::dlssBalanced);
+    CHECK(dtvr::parseSettings("smoothing = dlss_performance").smoothing == Smoothing::dlssPerformance);
+    CHECK(!dtvr::isDlss(Smoothing::dlaa) && !dtvr::isDlss(Smoothing::smaa) && !dtvr::isDlss(Smoothing::off));
+    // The whole round with the debug setting, and without DLSS on the graphics card.
+    CHECK(dtvr::nextSmoothing(Smoothing::off, true, false, true, Smoothing::dlssBalanced) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, false, true, Smoothing::dlssBalanced) == Smoothing::edges);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, true, false, true, Smoothing::dlssBalanced) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false, false, Smoothing::dlssBalanced) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, false, Smoothing::dlssBalanced) == Smoothing::off);
+    // The game started with another choice: the key does not get to DLSS.
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, true, Smoothing::smaa) == Smoothing::off);
+}
+
 TEST(mod_keys_and_new_options_survive_their_file) {
     dtvr::Settings changed;
     changed.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kHome, .modifiers = 4});  // Alt
@@ -104,14 +199,29 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.launcherStaysOpen = true;
     changed.rightEyeDominant = false;
     changed.language = "pt-BR";
+    changed.lensMask = false;
+    constexpr int kOutline = 60;
+    changed.outlinePercent = kOutline;
+    changed.anisotropic = false;
+    changed.outlineInk = dtvr::OutlineInk::onEdge;
+    changed.aimFromEye = true;
+    changed.walkWhereYouLook = true;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
     CHECK(read.keys == changed.keys);
     CHECK(read.keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);  // unchanged
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
-    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());  // "auto"
-    CHECK(dtvr::parseSettings("language = ../../x").language.empty());      // not a language's code
-    CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);     // not a value: the default
+    CHECK(!read.lensMask && read.aimFromEye);
+    CHECK(read.outlinePercent == kOutline && !read.anisotropic);
+    CHECK(read.outlineInk == dtvr::OutlineInk::onEdge);
+    CHECK(dtvr::parseSettings("outline_ink = off").outlineInk == dtvr::OutlineInk::off);
+    CHECK(dtvr::parseSettings("outline_ink = inside").outlineInk == dtvr::OutlineInk::around);  // not a choice
+    CHECK(dtvr::parseSettings("outline_width = 0").outlinePercent == dtvr::kLeastOutline);      // never under a third
+    CHECK(!dtvr::parseSettings("").aimFromEye);                                 // off until the player asks for it
+    CHECK(read.walkWhereYouLook && !dtvr::parseSettings("").walkWhereYouLook);  // the same
+    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());      // "auto"
+    CHECK(dtvr::parseSettings("language = ../../x").language.empty());          // not a language's code
+    CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);         // not a value: the default
     // An unknown name keeps the key it had; a file of an older version has none and keeps the defaults.
     CHECK(dtvr::parseSettings("key_horizon = Escape").keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);
     CHECK(dtvr::parseSettings("").keys.of(dtvr::KeyAction::firstPerson).key == dtvr::key::kF7);
@@ -147,9 +257,9 @@ TEST(frame_times_tell_where_the_time_goes) {
     for (int i = 0; i <= kFrames; i++) {
         times.add(dtvr::FrameTimes::Part::headset, kWaiting);
         times.add(dtvr::FrameTimes::Part::drawing, 2.0);
-        times.addGraphics(i % kSlowEvery == 0 ? kSlow : kUsual);
+        times.addGraphics({.parts = {}, .whole = i % kSlowEvery == 0 ? kSlow : kUsual, .queued = 0.0});
         if (const auto report = times.endFrame(i * kPeriod, kPeriod)) {
-            line = *report;
+            line = report->whole;
         }
     }
     const auto says = [&line](std::string_view text) {
@@ -175,10 +285,107 @@ TEST(frame_times_keep_each_frame_as_a_row) {
         static_cast<void>(times.endFrame(i * kPeriod, kPeriod, kDay + i * kPeriod));
     }
     const std::string rows = times.takeRows();
-    CHECK(rows == "1700000000010,10.000,7.000,3.000,0.000,0.000,1.500,0.000\n"
-                  "1700000000020,10.000,7.000,3.000,0.000,0.000,1.500,0.000\n");
+    // The day, the frame, the processor's share, 14 parts of the processor, the graphics card's whole time and its
+    // wait, and its 18 parts.
+    const std::string zeros = ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000") +
+                              ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000\n";
+    const std::string parts = ",3.000,0.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
+    CHECK(rows == "1700000000010,10.000,7.000" + parts + zeros + "1700000000020,10.000,7.000" + parts + zeros);
     CHECK(times.takeRows().empty());
-    CHECK(dtvr::FrameTimes::kRowsHeader.starts_with("day_ms,frame_ms,processor_ms"));
+    const std::string header = dtvr::FrameTimes::rowsHeader();
+    CHECK(header.starts_with("day_ms,frame_ms,processor_ms,headset_ms,window_ms,drawing_ms,seat_ms,uniforms_ms"));
+    CHECK(header.ends_with(",gpu_headset_end_ms\n"));
+    CHECK(std::ranges::count(header, ',') == std::ranges::count(rows, ',') / 2);
+}
+
+// The log's lines on the parts: each part's average and what 95 of 100 frames stay under.
+TEST(frame_times_tell_each_part) {
+    constexpr int kFrames = 1000;
+    constexpr double kPeriod = 10.0;  // milliseconds
+    constexpr double kUniforms = 0.25;
+    constexpr double kSmoothing = 0.1;
+    constexpr double kSlowSmoothing = 1.0;
+    constexpr int kSlowEvery = 10;  // frames
+    constexpr double kDlss = 1.25;
+    constexpr dtvr::GraphicsTimes kWhole{.parts = {}, .whole = 3.0, .queued = 0.5};
+    dtvr::FrameTimes times;
+    dtvr::FrameTimes::Report lines;
+    for (int i = 0; i <= kFrames; i++) {
+        times.add(dtvr::FrameTimes::Part::uniforms, kUniforms);
+        times.add(dtvr::FrameTimes::Part::smoothing, i % kSlowEvery == 0 ? kSlowSmoothing : kSmoothing);
+        dtvr::GraphicsTimes graphics = kWhole;
+        graphics.parts.at(static_cast<std::size_t>(dtvr::GraphicsPart::dlssLeft)) = kDlss;
+        times.addGraphics(graphics);
+        if (const auto report = times.endFrame(i * kPeriod, kPeriod)) {
+            lines = *report;
+        }
+    }
+    CHECK(lines.processor.starts_with("timing, the mod on the processor, ms a frame (in the slow ones): the shader "
+                                      "constants 0.25 (0."));
+    CHECK(lines.processor.find("DLSS's commands 0.19 (1.") != std::string::npos);
+    CHECK(lines.processor.find("waiting for the headset") == std::string::npos);
+    CHECK(lines.graphics.find("DLSS for the left eye 1.25 (1.") != std::string::npos);
+    CHECK(lines.graphics.find("; waiting on the queue 0.50 (0.5") != std::string::npos);
+}
+
+// The graphics card's time of each part of a frame, from the marks of time in the frame's commands.
+TEST(graphics_times_are_between_the_marks) {
+    using dtvr::GraphicsMark;
+    using dtvr::GraphicsPart;
+
+    struct Marked {
+        GraphicsMark mark;
+        std::uint64_t tick;
+    };
+
+    constexpr double kTicksPerMs = 1000.0;
+    constexpr double kExact = 1e-9;
+    constexpr std::array kMarked{
+        Marked{GraphicsMark::frameBegin, 10'000},     Marked{GraphicsMark::beforeFirstEye, 10'500},
+        Marked{GraphicsMark::firstEye, 12'500},       Marked{GraphicsMark::beforeLastEye, 12'500},
+        Marked{GraphicsMark::lastEye, 14'000},        Marked{GraphicsMark::lastEyeSmoothed, 14'250},
+        Marked{GraphicsMark::beforeInterface, 3'000},  // in commands the game dropped: an older frame's time
+        Marked{GraphicsMark::rightDlss, 16'000},       // sent before the left eye's
+        Marked{GraphicsMark::leftDlss, 17'250},
+    };
+    constexpr Marked kEnd{GraphicsMark::frameEnd, 17'500};
+    // What each part then took, milliseconds; the others nothing.
+    constexpr double kWhole = 7.5;
+    constexpr double kBefore = 0.5;
+    constexpr double kLastEye = 1.5;
+    constexpr double kSmaa = 0.25;
+    constexpr double kRightDlss = 1.75;
+    constexpr double kLeftDlss = 1.25;
+    constexpr double kHeadsetEnd = 0.25;
+    std::array<std::uint64_t, dtvr::kGraphicsMarks> ticks{};
+    std::uint64_t set = 0;
+    const auto mark = [&](const Marked &marked) {
+        ticks.at(static_cast<std::size_t>(marked.mark)) = marked.tick;
+        set |= std::uint64_t{1} << static_cast<unsigned>(marked.mark);
+    };
+    CHECK(!dtvr::graphicsTimes(ticks, set, kTicksPerMs));  // no marks
+    std::ranges::for_each(kMarked, mark);
+    CHECK(!dtvr::graphicsTimes(ticks, set, kTicksPerMs));  // the frame's last mark is missing
+    mark(kEnd);
+    const dtvr::GraphicsTimes times = dtvr::graphicsTimes(ticks, set, kTicksPerMs).value_or(dtvr::GraphicsTimes{});
+    const auto part = [&](GraphicsPart which) {
+        return times.parts.at(static_cast<std::size_t>(which));
+    };
+    CHECK_NEAR(times.whole, kWhole, kExact);
+    CHECK_NEAR(part(GraphicsPart::gameBefore), kBefore, kExact);
+    CHECK_NEAR(part(GraphicsPart::firstEye), 2.0, kExact);
+    CHECK_NEAR(part(GraphicsPart::lastEye), kLastEye, kExact);
+    CHECK_NEAR(part(GraphicsPart::smaa), kSmaa, kExact);
+    CHECK_NEAR(part(GraphicsPart::dlssRight), kRightDlss, kExact);
+    CHECK_NEAR(part(GraphicsPart::dlssLeft), kLeftDlss, kExact);
+    CHECK_NEAR(part(GraphicsPart::headsetEnd), kHeadsetEnd, kExact);
+    CHECK_NEAR(part(GraphicsPart::gameRest), 0.0, kExact);
+    double sum = 0.0;
+    for (const double time : times.parts) {
+        sum += time;
+    }
+    CHECK_NEAR(sum, times.whole, kExact);
+    CHECK(dtvr::ofLastEye(GraphicsMark::firstEyeDepth) == GraphicsMark::lastEyeDepth);
 }
 
 TEST(view_is_moved_in_each_cab_apart) {

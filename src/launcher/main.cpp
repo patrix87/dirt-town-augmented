@@ -145,8 +145,8 @@ struct Session {
                 }
                 break;
             case LauncherAction::SaveSettings:
-                view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;  // the mod may have written them since
-                chooseTexts(view, modDll.parent_path() / kLanguageFolder);   // the player may have chosen another
+                view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;       // the mod may have written them since
+                chooseTexts(view, modDll.parent_path() / dtvr::kLanguageFolder);  // the player may have chosen another
                 view.problem = dtvr::saveSettings(settingsFile, view.settings)
                                    ? std::string()
                                    : view.texts.of(dtvr::Text::couldNotWrite,
@@ -191,7 +191,7 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                     .latest = askLatestRelease(),
                     .game = {},
                     .checked = SDL_GetTicks()};
-    chooseTexts(session.view, modDll.parent_path() / kLanguageFolder);
+    chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);
     LauncherAction action = LauncherAction::None;
     while (window.frame([&] { action = drawLauncher(session.view); })) {
         session.update(window);

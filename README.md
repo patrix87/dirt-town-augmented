@@ -23,7 +23,24 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   view: the mod sets the game's view for you, whatever key changes it. Only if a game update stops that, the log says
   so and the mod presses the game's key instead: if you gave that key another letter, set it as `view_key` in
   `DirtTownVR.ini`, beside the mod.
+- On foot in first person, the game's tools (the spray can, the grade sticks, the drill and the others) can aim
+  **where you look**: along a line from your dominant eye, straight ahead of your head, instead of from the game's own
+  camera behind your character. Turn your head to aim; the mouse and the stick still turn you. It is an experiment,
+  off until you tick it in the launcher ("On foot, tools aim where you look"). The game's own crosshair, on the panel
+  of the HUD, does not show that spot: a small round spot in the world does, where the tool in your hand would hit the
+  ground or an object within your reach, as the game shows for its drill, a little smaller. Tell us how it works for
+  you.
+- On foot in first person, you can also **walk where you look**: forward is where your head points, not where the
+  game's camera does, as in most VR games. The mouse and the stick still turn you, and looking up or down changes
+  nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
+- **F4** switches the smoothing of edges, to compare: off, SMAA, TAA, DLAA where your graphics card has it, and off
+  again (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands
+  still for two or three seconds, while NVIDIA's software starts. If you started the game with DLSS, F4 gets to that
+  DLSS after DLAA; DLSS itself can only be chosen in the launcher, before the game starts. With the detailed log on, the
+  press after SMAA shows what SMAA found instead: a dark picture with every jagged edge drawn in bright colours.
+- Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
+  in the launcher's language.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
   right stick if you like, as fast as the game's own settings say; F5 or the left stick's button looks ahead again. The
   launcher has a setting to switch that off.
@@ -34,7 +51,47 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - The corners of the picture that the lenses of your headset never show are left out, where your VR software tells
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
   you can switch it off in the launcher, under More.
+- **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
+  **Outline width** (launcher, More): the game's black outlines in the headset, as a share of their width on a monitor,
+  in whole pixels: at 80 %, one pixel at most headsets' resolutions, the width that keeps thin sticks outlined; raise it
+  if outlines flicker, but distant sticks then get lines beside them again.
+  **Black outlines** (launcher, More) chooses where the game's dark lines go. *Around things* is the game's look: a
+  dark line around grade sticks and on both sides of every edge. *On the edge* draws them on the thing itself: a
+  distant grade stick is one dark line with nothing beside it, and the edges of machines and buildings are thinner.
+  *Off* draws no dark lines at all. The white edge of what you are about to use (a truck, a button) and the game's
+  coloured highlights are there with every choice. **Sharp textures at a slant** (on) keeps the ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
+- **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
+  **Smooth edges** in the launcher, under More. Each takes the place of the game's own FXAA, which blurs more, and shows
+  on the monitor too. All are off by default.
+  - **SMAA** smooths the jagged edges of each picture on its own: three more passes over every picture, which a fast
+    card hardly notices and a slower one does. Edges still crawl and thin lines still flicker while your head moves.
+  - **TAA** is the mod's own smoothing over several frames, on **every graphics card**: it steadies the edges that
+    shimmer in the distance and the thin lines that flicker while your head moves, which SMAA cannot. Try it first. It
+    costs little: about 0.35 ms of the graphics card's time in every frame for a Valve Index at 100 % on an RTX 4090, a
+    seventh of DLAA, and some 280 MB of the card's memory. The picture is a little softer than DLAA's while you move,
+    and things that move on their own (other machines, your own machine seen from behind, the boom and the bucket) get
+    softer while they move, as the game does not tell how they move. It is new and not yet tested in a headset.
+  - **DLAA** is NVIDIA DLSS at the picture's full size: it smooths each eye over several frames, which is what steadies
+    crawling edges and flickering lines. It needs an **NVIDIA RTX** graphics card with a recent driver; on any other
+    card the choice does nothing, and the mod's log says why. It is heavy: about 2.5 ms of the graphics card's time in
+    every frame for a Valve Index at 100 % on an RTX 4090, several times that on older RTX cards, and some 850 MB of the
+    card's memory. Things that move on their own (other machines, your own machine seen from behind, the boom and the
+    bucket) may leave short trails or lose their smoothing, as the game does not tell how they move.
+  - **DLSS Ultra Quality, Quality, Balanced** and **Performance** (NVIDIA RTX too) have the game draw fewer pixels,
+    0.77, two thirds, 58 % or half of each side, and NVIDIA DLSS makes the full picture of them, smoothed over frames
+    like DLAA: less work for the graphics card than DLAA, with a picture that is a little softer. The resolution setting
+    still says how large the picture in the headset is. DLSS's own work costs about as much as DLAA's, whatever the
+    choice; what you save is the game's own drawing. Ultra Quality is the sharpest of them and keeps thin things best;
+    so try Ultra Quality or Quality first, and compare it with DLAA and with Off by the frame timing of your VR
+    software. Choose it in the launcher: the game's textures are set up for it when the game starts. With another
+    choice, F4 gets to DLSS Ultra Quality after DLAA, with the textures a little softer. It is new and not yet tested in
+    a headset: the same trails as with DLAA may show, and the game's black outlines may be a little wider.
+  If the game no longer runs smoothly with one of them, switch it off again or lower the resolution.
+- **Choosing your headset's refresh rate.** Pick the highest rate your PC holds without dropping frames. The game moves
+  its world 60 times a second; while you dig, one of those steps can take longer than a frame lasts at 120 Hz or more,
+  so frames come late there. At rates that are not a multiple of 60 (80, 90 Hz) the world moves on most frames but not
+  all, which some players notice.
 - The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
   the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each kind of machine
   keeps its own place. In third person they do nothing.
@@ -43,16 +100,17 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 
 The launcher has every setting on one page:
 
-- **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; horizon
-  lock; the mouse and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
+- **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; tools on
+  foot that aim where you look, and walking where you look (two experiments, off by default); horizon lock; the mouse
+  and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
 - **Keys:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want, with
   Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one and
   press another (the game does not see the second while the first is held); Backspace takes them away. Actions have no
   buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset keybinds**
   puts them all back.
-- **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether the
-  launcher stays open while you play, and comes back when the game closes; a detailed log for problem reports; the
-  language, Windows' own by default.
+- **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether what the
+  lenses hide is drawn; smoother edges, with SMAA, DLAA or DLSS; whether the launcher stays open while you play, and
+  comes back when the game closes; a detailed log for problem reports; the language, Windows' own by default.
 
 When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
 The mod, its settings and its log are in the `mod` folder beside the launcher. To update, unzip the new version over
@@ -69,7 +127,8 @@ list of languages at once. Send it to us to have it in the next version.
 ## Known issues
 
 - Shadows flicker at some camera angles. The game does it without the mod too, so the mod cannot fix it.
-- Trees far away shimmer: the game smooths no edges, which shows more in a headset.
+- Trees far away shimmer: their leaves are thinner than a pixel there, which shows more in a headset. Smoothing
+  edges with SMAA (above) helps the edges of larger things, not that; DLAA, on an NVIDIA RTX card, is made for it.
 - With the sun to your left or right, shadows right around you can turn lighter or disappear: the game places its
   detailed shadows ahead of where you look, and the headset's wide view pushes them too far ahead. It will stay so.
 
@@ -84,11 +143,24 @@ not copied. Thank you to their authors:
   the game's own renderer with hooks found at runtime, resolution that follows the headset, horizon lock, held seat,
   VR controllers and Linux support.
 
+The edges are smoothed with [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez, Jose I. Echevarria, Belen Masia,
+Fernando Navarro and Diego Gutierrez, whose reference implementation and tables the mod uses.
+
+DLAA and DLSS are both NVIDIA DLSS, which the mod runs through NVIDIA's NGX software, from the
+[NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS). © NVIDIA Corporation. NVIDIA, NVIDIA RTX and DLSS are trademarks
+and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries. This mod is not sponsored or
+endorsed by NVIDIA.
+
 ## Building
 
 Developers: see `AGENTS.md` for the build, the tests and the lint.
 
 ## Licence
 
-MIT, see `LICENSE`. The mod ships SDL 3 (zlib licence), Dear ImGui (MIT) and the OpenXR loader (Apache 2.0); their
-licences are in the release's `licenses` folder.
+MIT, see `LICENSE`, for the mod's own code. The mod ships SDL 3 (zlib licence), Dear ImGui (MIT), the OpenXR loader
+(Apache 2.0), MinHook (BSD) and SMAA (MIT); their licences are in the release's `licenses` folder. It also ships
+NVIDIA DLSS (`mod/nvngx_dlss.dll`, and NVIDIA's NGX library inside `DirtTownVR.dll`), which is not open source: it is
+NVIDIA's, under the NVIDIA RTX SDKs licence in `licenses/NVIDIA-DLSS-LICENSE.txt`, which lets it be passed on only as
+a part of an application such as this one, and only for use with NVIDIA graphics cards; the notices of the third-party
+code in it are in `licenses/NVIDIA-DLSS-third-party-notices.txt`. Without `nvngx_dlss.dll` the mod runs as before,
+without DLAA and DLSS.

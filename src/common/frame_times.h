@@ -1,7 +1,9 @@
-// frame_times.h - where the time of a frame goes, summed up for the log, and frame by frame for a table.
+// frame_times.h - where the time of a frame goes, on the processor and on the graphics card, part by part: summed up
+// for the log, and frame by frame for a table.
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -10,17 +12,53 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include "common/graphics_parts.h"
 
 namespace dtvr {
 
 class FrameTimes {
   public:
+    // What the game's render thread spends a frame on. Milliseconds each.
     enum class Part : std::uint8_t {
-        headset,  // waiting until the headset wants the next frame, and giving it one
-        window,   // waiting for the game's window, or for the graphics card to catch up
-        drawing,  // the game's renderer, for both eyes
-        seat,     // the game's renderer, asked where the driver's seat is
+        headset,    // waiting until the headset wants the next frame
+        window,     // waiting for the game's window, or for the graphics card to catch up
+        drawing,    // the game's renderer, for both eyes, with the mod's work in it: the next four
+        seat,       // the game's renderer, asked where the driver's seat is, with the first three of them
+        uniforms,   // in the renderer: the game's shader constants looked through, and the view's replaced
+        draws,      // in the renderer: each of the game's draws checked, whether to leave it out
+        passes,     // in the renderer: each pass the game begins followed, and the lens mask drawn into it
+        eyePasses,  // after each eye: the mod's own passes recorded (black corners, a copy, SMAA, the depth kept)
+        outside,    // the same three hooks, in what the game draws outside its scene's renderer
+        panels,     // the game's interface repeated for its panel in the headset
+        smoothing,  // the commands of both eyes' motion pass and DLSS recorded and sent
+        copies,     // the headset's images acquired, the pictures copied into them, the images released
+        submit,     // the frame handed to the headset
+        measuring,  // the reading of the clock in the hooks, which is in the parts above
     };
+
+    static constexpr std::size_t kParts = 14;
+
+    struct Name {
+        std::string_view column;  // in the table of frames
+        std::string_view words;   // in the log
+    };
+
+    static constexpr std::array<Name, kParts> kPartNames{{
+        {"headset", "waiting for the headset"},
+        {"window", "waiting for the window"},
+        {"drawing", "drawing"},
+        {"seat", "asking for the seat"},
+        {"uniforms", "the shader constants"},
+        {"draws", "the draws checked"},
+        {"passes", "the passes followed"},
+        {"eye_passes", "the mod's passes after an eye"},
+        {"outside", "the same hooks outside the renderer"},
+        {"panels", "the interface's panel"},
+        {"smoothing", "DLSS's commands"},
+        {"copies", "the copies into the headset's images"},
+        {"submit", "handing the frame to the headset"},
+        {"measuring", "the measuring itself"},
+    }};
 
     // What the render thread spent on a part of this frame.
     void add(Part part, double time) {
@@ -28,15 +66,20 @@ class FrameTimes {
     }
 
     // What the graphics card spent on a frame, some frames later.
-    void addGraphics(double time) {
-        graphics_.add(time);
-        graphicsNow_ += time;
+    void addGraphics(const GraphicsTimes &times) {
+        graphics_.add(times.whole);
+        for (std::size_t i = 0; i < kGraphicsParts; i++) {
+            graphicsNow_.parts.at(i) += times.parts.at(i);
+        }
+        graphicsNow_.whole += times.whole;
+        graphicsNow_.queued += times.queued;
+        graphicsCount_++;
     }
 
-    // Each frame's times are also kept as lines of a table (comma-separated, under kRowsHeader), until taken: to find
+    // Each frame's times are also kept as lines of a table (comma-separated, under rowsHeader()), until taken: to find
     // the frames that come late, which the averages hide. Their room is made once.
     void keepRows() {
-        constexpr std::size_t kRoom = std::size_t{256} << 10U;  // bytes: 10 s at 144 Hz takes about 90 KB
+        constexpr std::size_t kRoom = std::size_t{1} << 20U;  // bytes: 10 s at 144 Hz takes about 400 KB
         keepingRows_ = true;
         rows_.reserve(kRoom);
     }
@@ -49,19 +92,38 @@ class FrameTimes {
         return taken;
     }
 
-    // In each row: the time of day of the frame's end, then its parts, milliseconds. The graphics card's time is the
-    // one that arrived in that frame, for a frame a few before.
-    static constexpr std::string_view kRowsHeader =
-        "day_ms,frame_ms,processor_ms,headset_ms,window_ms,drawing_ms,seat_ms,graphics_ms\n";
+    // In each row: the time of day of the frame's end, the frame, the processor's share of it (without the two
+    // waits), then the processor's parts, the graphics card's whole time and its wait on the queue, and the graphics
+    // card's parts; milliseconds. The graphics card's times are the ones that arrived in that frame, for a frame a few
+    // before; 0 when none did, and their average when those of several frames did.
+    static std::string rowsHeader() {
+        std::string header = "day_ms,frame_ms,processor_ms";
+        for (const Name &name : kPartNames) {
+            std::format_to(std::back_inserter(header), ",{}_ms", name.column);
+        }
+        header += ",graphics_ms,queue_ms";
+        for (const GraphicsPartName &name : kGraphicsPartNames) {
+            std::format_to(std::back_inserter(header), ",{}_ms", name.column);
+        }
+        return header + "\n";
+    }
+
+    // The lines for the log: the frame as a whole, the mod's parts on the processor, the graphics card's parts.
+    struct Report {
+        std::string whole;
+        std::string processor;
+        std::string graphics;
+    };
 
     // At the end of each frame, with the time now and how often the headset wants a frame, and the time of day for the
-    // rows. Every ten seconds, a line for the log.
-    std::optional<std::string> endFrame(double nowMs, double periodMs, double dayMs = 0.0) {
+    // rows. Every ten seconds, the lines for the log.
+    std::optional<Report> endFrame(double nowMs, double periodMs, double dayMs = 0.0) {
         constexpr double kReportEveryMs = 10'000.0;
         if (frameStartMs_) {
             addFrame(nowMs - *frameStartMs_, dayMs);
         }
-        graphicsNow_ = 0.0;
+        graphicsNow_ = {};
+        graphicsCount_ = 0;
         frameStartMs_ = nowMs;
         parts_ = {};
         if (!reportedMs_) {
@@ -70,19 +132,25 @@ class FrameTimes {
         if (nowMs - *reportedMs_ < kReportEveryMs || frames_ == 0) {
             return std::nullopt;
         }
-        std::string line = report(nowMs - *reportedMs_, periodMs);
+        Report lines{
+            .whole = report(nowMs - *reportedMs_, periodMs),
+            .processor = partsReport("timing, the mod on the processor", kPartNames, partSpreads_,
+                                     static_cast<std::size_t>(Part::uniforms)),
+            .graphics = partsReport("timing, the graphics card", kGraphicsPartNames, graphicsSpreads_, 0) +
+                        std::format("; waiting on the queue {:.2f} ({:.2f})", queued_.average(), queued_.mostOfThem())};
         reportedMs_ = nowMs;
         frames_ = 0;
         sums_ = {};
         processor_ = {};
         graphics_ = {};
-        return line;
+        queued_ = {};
+        partSpreads_ = {};
+        graphicsSpreads_ = {};
+        return lines;
     }
 
   private:
-    static constexpr std::size_t kParts = 4;
-
-    // The average of some times, and what 95 of 100 stay under.
+    // The average of some times, and what 95 of 100 stay under, to a tenth of a millisecond.
     class Spread {
       public:
         void add(double time) {
@@ -117,19 +185,83 @@ class FrameTimes {
         std::size_t count_ = 0;
     };
 
+    // The same for a part, whose times are from a microsecond to many milliseconds: in steps of a sixth more each, so
+    // what 95 of 100 stay under is told to a sixth, with little memory for each part.
+    class PartSpread {
+      public:
+        void add(double time) {
+            const double steps = time > kLeastMs ? std::log(time / kLeastMs) / std::log(kStep) + 1.0 : 0.0;
+            counts_.at(static_cast<std::size_t>(std::min(steps, static_cast<double>(kSteps - 1))))++;
+            sum_ += time;
+            count_++;
+        }
+
+        double average() const {
+            return count_ == 0 ? 0.0 : sum_ / static_cast<double>(count_);
+        }
+
+        double mostOfThem() const {
+            constexpr std::uint32_t kOf = 100;
+            constexpr std::uint32_t kMost = 95;
+            std::uint32_t seen = 0;
+            for (std::size_t i = 0; i < kSteps; i++) {
+                seen += counts_.at(i);
+                if (count_ != 0 && seen * kOf >= count_ * kMost) {
+                    return i == 0 ? 0.0 : kLeastMs * std::pow(kStep, static_cast<double>(i));
+                }
+            }
+            return 0.0;
+        }
+
+      private:
+        static constexpr double kLeastMs = 0.001;
+        static constexpr double kStep = 7.0 / 6.0;
+        static constexpr std::size_t kSteps = 80;  // up to 190 ms
+        std::array<std::uint32_t, kSteps> counts_{};
+        double sum_ = 0.0;
+        std::uint32_t count_ = 0;
+    };
+
     void addFrame(double time, double dayMs) {
         frames_++;
         for (std::size_t i = 0; i < kParts; i++) {
             sums_.at(i) += parts_.at(i);
+            partSpreads_.at(i).add(parts_.at(i));
         }
         const double waiting = part(parts_, Part::headset) + part(parts_, Part::window);
         const double processor = std::max(time - waiting, 0.0);
         processor_.add(processor);
-        if (keepingRows_) {
-            std::format_to(std::back_inserter(rows_), "{:.0f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f}\n",
-                           dayMs, time, processor, part(parts_, Part::headset), part(parts_, Part::window),
-                           part(parts_, Part::drawing), part(parts_, Part::seat), graphicsNow_);
+        if (graphicsCount_ > 1) {
+            // Of one frame, as the others: the average of those that arrived together.
+            const double frames = graphicsCount_;
+            graphicsNow_.whole /= frames;
+            graphicsNow_.queued /= frames;
+            for (double &value : graphicsNow_.parts) {
+                value /= frames;
+            }
         }
+        if (graphicsCount_ != 0) {
+            queued_.add(graphicsNow_.queued);
+            for (std::size_t i = 0; i < kGraphicsParts; i++) {
+                graphicsSpreads_.at(i).add(graphicsNow_.parts.at(i));
+            }
+        }
+        if (keepingRows_) {
+            addRow(time, processor, dayMs);
+        }
+    }
+
+    void addRow(double time, double processor, double dayMs) {
+        const auto out = std::back_inserter(rows_);
+        std::format_to(out, "{:.0f},{:.3f},{:.3f}", dayMs, time, processor);
+        for (const double value : parts_) {
+            std::format_to(out, ",{:.3f}", value);
+        }
+        std::format_to(out, ",{:.3f},{:.3f}", graphicsNow_.whole, graphicsNow_.queued);
+        for (const double value : graphicsNow_.parts) {
+            std::format_to(out, ",{:.3f}", value);
+        }
+        rows_ += '\n';
     }
 
     static double part(const std::array<double, kParts> &times, Part which) {
@@ -142,7 +274,10 @@ class FrameTimes {
         const auto average = [&](Part which) {
             return part(sums_, which) / frames;
         };
-        const double own = processor_.average() - average(Part::drawing) - average(Part::seat);
+        // The mod's own work outside the game's renderer is not the game's.
+        const double own = processor_.average() - average(Part::drawing) - average(Part::seat) -
+                           average(Part::outside) - average(Part::panels) - average(Part::smoothing) -
+                           average(Part::copies) - average(Part::submit);
         return std::format(
             "timing: {:.0f} frames per second, the headset wants {:.0f}. Graphics card {:.1f} ms, {:.1f} in "
             "the slow ones. Processor {:.1f} ms, {:.1f} in the slow ones: {:.1f} drawing, {:.1f} asking for "
@@ -152,14 +287,30 @@ class FrameTimes {
             average(Part::seat), own, average(Part::headset), average(Part::window));
     }
 
+    // Each part's average and, in brackets, what 95 of 100 frames stay under, from the part numbered `first` on.
+    template <class Names, class Spreads>
+    static std::string partsReport(std::string_view title, const Names &names, const Spreads &spreads,
+                                   std::size_t first) {
+        std::string line = std::format("{}, ms a frame (in the slow ones)", title);
+        for (std::size_t i = first; i < names.size(); i++) {
+            std::format_to(std::back_inserter(line), "{} {} {:.2f} ({:.2f})", i == first ? ":" : ";", names.at(i).words,
+                           spreads.at(i).average(), spreads.at(i).mostOfThem());
+        }
+        return line;
+    }
+
     std::array<double, kParts> parts_{};  // of this frame
     std::array<double, kParts> sums_{};   // since the last report
     Spread processor_;
     Spread graphics_;
+    PartSpread queued_;
+    std::array<PartSpread, kParts> partSpreads_;
+    std::array<PartSpread, kGraphicsParts> graphicsSpreads_;
     std::optional<double> frameStartMs_;
     std::optional<double> reportedMs_;
     int frames_ = 0;
-    double graphicsNow_ = 0.0;  // the graphics card's times that came in this frame
+    GraphicsTimes graphicsNow_;  // the graphics card's times that came in this frame
+    int graphicsCount_ = 0;      // of how many frames
     bool keepingRows_ = false;
     std::string rows_;
 };

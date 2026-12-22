@@ -85,6 +85,53 @@ constexpr std::size_t kFigureEntryAt = 8;   // int64: the figure's entry in the 
 // Nothing when either is not found as expected.
 std::optional<FigurePlaces> findFigures(const Program &program);
 
+// The game's function that sets the ray its tools on foot aim along, as bytes from the program's start:
+// `void f(world *, const double origin[4], const float direction[4])`, the origin in the world in metres, the direction
+// of any length. The play screen calls it in each frame the player walks, with its camera's place and direction; it
+// keeps the ray in the world and works out at once what the ray meets, which every tool then uses. Found by its
+// beginning, which reads the direction through r8, copies the origin from rdx into the world and stores whether the
+// direction has a length, 8 bytes before it (build 27535554: at 0xd26380, the ray's flag at world + 0x249d8;
+// docs/game-memory.md, "The aim on foot"). Nothing when that code is not found once.
+std::optional<std::size_t> findAimSetter(const Program &program);
+
+// How the game reads what the player pushes to walk. Its play screen, in each frame the player is on foot, asks one
+// function for two controls, `float f(bindings *, uint8 control, uint8 layer, more *)`: how far ahead and how far to
+// the right, 1 for all the way; then it takes the sine and cosine of its camera's yaw and makes the walk's direction
+// in the world of them: ahead times (sin, -cos) plus right times (cos, sin), in x and z. That direction goes into the
+// tick's inputs, which steer the walker (build 27535554: the reader at 0x10b90, called at 0x97ac2d and 0x97ac44 with
+// controls 0x10 and 0x11, the yaw at world + 0x35ce0; docs/game-memory.md, "The walk on foot").
+struct WalkControls {
+    std::size_t reader = 0;  // the function, as bytes from the program's start
+    std::uint8_t ahead = 0;  // the control's number
+    std::uint8_t right = 0;
+};
+
+// Found by the play screen's code that reads the two and loads the yaw. Nothing when that code is not found once, the
+// two calls go to different functions or outside the code, or the two controls are one.
+std::optional<WalkControls> findWalkControls(const Program &program);
+
+// The game's spot of the drill: a round spot its renderer draws in the world where the drill would be set up. The
+// renderer asks one function for it in each run, `bool f(world *, double point[4], bool *good)`: whether there is a
+// spot, where (the world, metres) and whether the drill can be set up there (white) or not (the colour of
+// `drill_bad`). The function gives one only with the drill in the hand; the renderer then draws it with the radius it
+// reads from the world right after (the game's setting `drill_dot`, metres, kept as wide to the eye from
+// `drill_dot_far` on). Build 27535554: the function at 0xdc1ce0, called at 0xcbce82; docs/game-memory.md, "The
+// drill's spot".
+struct AimSpotPlaces {
+    std::size_t function = 0;  // as bytes from the program's start
+    // Bytes from the start of the game's world:
+    std::size_t tool = 0;   // int32: the tool in the player's hand on foot (src/common/aim_spot.h)
+    std::size_t aimed = 0;  // byte: the ray the tools aim along meets something within the player's reach
+    std::size_t point = 0;  // four doubles: where, x, y, z in the world in metres, and one more
+    std::size_t size = 0;   // float: the spot's radius, metres
+};
+
+// Found by the renderer's code that calls the function and works out the radius, then in the function itself: its
+// beginning, its check of the tool for the drill, and where it gives the aim's point when the drill has no place.
+// Nothing when the renderer's code is not found once, the call goes outside the code, or the function is not as
+// expected.
+std::optional<AimSpotPlaces> findAimSpot(const Program &program);
+
 // The kind of machine, from its name: "large_loader_2" is a "large_loader", as the game's F8 dump says; the game cuts
 // a last "_" and the digits after it.
 std::string_view machineClass(std::string_view name);

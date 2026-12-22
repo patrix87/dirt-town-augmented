@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <span>
 #include "common/eye_view.h"
+#include "mod/hook_clock.h"
 #include "mod/sdl_table.h"
 #include "xr/headset.h"
 
@@ -18,6 +19,18 @@ class InterfaceMirror {
     // With SDL's own functions, without any hooks.
     void start(SDL_GPUDevice *device, const SdlTable &sdl);
     void stop();
+
+    // With the debug setting: the graphics card's time for the interface on the monitor and for its panel is marked
+    // in the game's commands and the mirror's own, and the processor's time of the repeating is counted by `clock`.
+    void measure(xr::GraphicsMarks &marks, HookClock &clock) {
+        marks_ = &marks;
+        clock_ = &clock;
+    }
+
+    // What counts the time of the repeating; nullptr without the debug setting.
+    HookClock *clock() const {
+        return clock_ != nullptr && onRenderThread() ? clock_ : nullptr;
+    }
 
     // A new frame of the game; whether the headset wants a picture of it.
     void beginFrame(bool wanted);
@@ -36,6 +49,8 @@ class InterfaceMirror {
     // The game has submitted these commands.
     void submitted(const SDL_GPUCommandBuffer *gameCommands);
 
+    static constexpr std::size_t kPanels = 2;  // the interface, and the cursor or none
+
     // This frame's interface and cursor in the room, once submitted; none when the game drew no interface. Valid until
     // the next frame.
     std::span<const xr::PanelImage> panels(const TrackingOrigin &origin);
@@ -50,6 +65,8 @@ class InterfaceMirror {
     SDL_GPUDevice *device_ = nullptr;  // nullptr: no headset, nothing is repeated
     SDL_ThreadID thread_ = 0;
     SdlTable sdl_;
+    xr::GraphicsMarks *marks_ = nullptr;  // with the debug setting
+    HookClock *clock_ = nullptr;
 
     SDL_GPUTexture *picture_ = nullptr;
     SDL_GPUTextureCreateInfo pictureInfo_{};
@@ -66,7 +83,7 @@ class InterfaceMirror {
     SDL_GPURenderPass *gamePass_ = nullptr;
     SDL_GPURenderPass *pass_ = nullptr;
     bool submitted_ = false;
-    std::array<xr::PanelImage, xr::Headset::kMostPanels> panels_{};
+    std::array<xr::PanelImage, kPanels> panels_{};
 };
 
 }  // namespace dtvr::ui

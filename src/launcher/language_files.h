@@ -8,9 +8,6 @@
 
 namespace dtvr::launcher {
 
-// The mod's folder for them, beside its DLL.
-constexpr const char *kLanguageFolder = "lang";
-
 struct LanguageFile {
     std::string code;  // the file's name without .txt, such as "fr"
     std::string name;  // the language's own name for itself, such as "Français"

@@ -1,6 +1,38 @@
 // fake_headset.h - what a test can ask the fake headset, by name: the OpenXR loader loads it, nothing links it.
 #pragma once
+#include <algorithm>
+#include <array>
+#include <charconv>
 #include <cstdint>
+#include <windows.h>
+
+// The size of the fake headset's eyes, in pixels: 100 x 110, which the tests' checks are made for. By hand, for a
+// look at the mod's pictures and its cost at a real headset's size: what DTVR_FAKE_EYE says in the environment, as
+// "2848x3168".
+struct FakeEyeSize {
+    std::uint32_t width = 100;
+    std::uint32_t height = 110;
+};
+
+// A size in pixels that a variable of the environment gives by hand, as "2848x3168"; `usual` without it.
+inline FakeEyeSize sizeByHand(const char *variable, FakeEyeSize usual) {
+    constexpr std::uint32_t kMostSide = 8192;
+    std::array<char, 32> wanted{};
+    const DWORD length = GetEnvironmentVariableA(variable, wanted.data(), static_cast<DWORD>(wanted.size()));
+    const char *const end = wanted.data() + (length < wanted.size() ? length : 0);
+    const char *const times = std::find(static_cast<const char *>(wanted.data()), end, 'x');
+    FakeEyeSize size;
+    if (times == end || std::from_chars(wanted.data(), times, size.width).ec != std::errc() ||
+        std::from_chars(times + 1, end, size.height).ec != std::errc() || size.width == 0 || size.height == 0 ||
+        size.width > kMostSide || size.height > kMostSide) {
+        return usual;
+    }
+    return size;
+}
+
+inline FakeEyeSize fakeEyeSize() {
+    return sizeByHand("DTVR_FAKE_EYE", {});
+}
 
 // How many frames had a picture for both eyes.
 extern "C" __declspec(dllexport) int fakeHeadsetPictures();
@@ -28,3 +60,7 @@ extern "C" __declspec(dllexport) std::uint32_t fakeHeadsetPixel(int eye);
 // The pixel in the middle of that picture. The fake headset's lenses hide a triangle in the top left corner of each
 // eye's picture, a fifth of its width, and nothing of the middle.
 extern "C" __declspec(dllexport) std::uint32_t fakeHeadsetMiddlePixel(int eye);
+
+// All of that picture, row by row from the top, into room for so many pixels. How many it has: none were written
+// when that is more than the room.
+extern "C" __declspec(dllexport) int fakeHeadsetPicture(int eye, std::uint32_t *pixels, int room);

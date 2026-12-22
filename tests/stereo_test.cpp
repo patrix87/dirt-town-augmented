@@ -10,6 +10,7 @@
 #include "stereo/game_camera.h"
 #include "stereo/hidden_mesh.h"
 #include "stereo/mirror_crop.h"
+#include "stereo/outline_shaders.h"
 #include "stereo/steady_camera.h"
 
 using dtvr::EyeView;
@@ -139,11 +140,38 @@ TEST(eye_leans_with_the_game) {
     CHECK_NEAR(tilted.camera.roll, leaning.roll + 0.1, kTolerance);
 }
 
-TEST(outlines_are_thinner_but_never_lost) {
-    constexpr double kGameWidth = 10.4;  // pixels, about the game's for a picture 2740 pixels high
-    constexpr double kScale = 0.37;      // a Valve Index
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale), kGameWidth * kScale / 3.0, kTolerance);
-    CHECK_NEAR(dtvr::stereo::outlineWidth(1.0, kScale), 1.0, kTolerance);
+TEST(outlines_are_thinner_but_never_lost_and_on_whole_pixels) {
+    constexpr double kGameWidth = 2.91;  // pixels, the game's for a picture 2240 pixels high (the product owner's log)
+    constexpr double kScale = 0.35;      // a Valve Index
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.8), 1.0, kTolerance);        // 0.81, not less than one
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 1.0), 1.0, kTolerance);        // 1.02
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth * 2.0, kScale, 1.0), 2.0, kTolerance);  // 2.04
+    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, 1.0, 1.0), 3.0, kTolerance);           // the game's view: 2.91
+}
+
+TEST(the_outline_shader_is_swapped_only_for_the_games_known_one) {
+    constexpr std::size_t kGameSize = 12220;  // bytes, of the game's shaders/outline_fs.dxil
+    constexpr std::array<std::uint8_t, 20> kStart{0x44, 0x58, 0x42, 0x43, 0x96, 0xA7, 0xC0, 0x2A, 0x3D, 0xAD,
+                                                  0xC0, 0x7E, 0x1B, 0xDA, 0x2D, 0xEB, 0x6A, 0x5B, 0xFB, 0x18};
+    std::vector<std::uint8_t> game(kGameSize, 0);
+    std::ranges::copy(kStart, game.begin());
+    CHECK(dtvr::stereo::isGameOutlineShader(game));
+    game.back() = 1;  // Direct3D refuses it then; the checksum is what the mod goes by
+    game.at(kStart.size() - 1) ^= 1U;
+    CHECK(!dtvr::stereo::isGameOutlineShader(game));  // another build's
+    CHECK(!dtvr::stereo::isGameOutlineShader(std::span(game).first(kStart.size())));
+    CHECK(!dtvr::stereo::isGameOutlineShader({}));
+
+    // One shader for each choice of the ink, each a container of DXIL code, none of them the game's.
+    const std::array inks{dtvr::OutlineInk::around, dtvr::OutlineInk::onEdge, dtvr::OutlineInk::off};
+    for (const dtvr::OutlineInk ink : inks) {
+        const std::span<const std::uint8_t> code = dtvr::stereo::outlineShader(ink);
+        CHECK(code.size() > kStart.size() && std::ranges::equal(code.first(4), std::span(kStart).first(4)));
+        CHECK(!dtvr::stereo::isGameOutlineShader(code));
+        for (const dtvr::OutlineInk other : inks) {
+            CHECK(other == ink || !std::ranges::equal(code, dtvr::stereo::outlineShader(other)));
+        }
+    }
 }
 
 TEST(the_picture_is_smaller_in_a_wider_view) {
@@ -179,6 +207,31 @@ TEST(view_block_is_recognised_and_replaced) {
     const auto replaced = dtvr::stereo::readViewBlock(block);
     CHECK(replaced && replaced->inverse == other.inverse && replaced->view == other.view);
     CHECK(block[kInverseAt * 2] == kFiller && block.back() == kFiller);  // the rest of the block is untouched
+}
+
+TEST(the_games_fxaa_is_left_out_of_a_view_block) {
+    constexpr float kOn = 1.0f;
+    constexpr float kStale = -3.0f;
+    std::vector<float> block(dtvr::stereo::kViewBlockFloats, kFiller);
+    block[dtvr::stereo::kFxaaSwitchAt] = kOn;
+    std::vector<float> out(block.size(), kStale);
+    CHECK(dtvr::stereo::withoutFxaa(block, out, false));
+    CHECK(out[dtvr::stereo::kFxaaSwitchAt] == 0.0f && block[dtvr::stereo::kFxaaSwitchAt] == kOn);
+    out[dtvr::stereo::kFxaaSwitchAt] = kOn;
+    CHECK(out == block);  // the rest is the game's
+    // A block that has the eye's view in it already keeps it.
+    std::vector<float> replaced(block.size(), kStale);
+    CHECK(dtvr::stereo::withoutFxaa(block, replaced, true));
+    CHECK(replaced[dtvr::stereo::kFxaaSwitchAt] == 0.0f && replaced.front() == kStale && replaced.back() == kStale);
+    // Off already, as on the game's Low settings: nothing to do, and nothing copied.
+    block[dtvr::stereo::kFxaaSwitchAt] = 0.0f;
+    std::vector<float> untouched(block.size(), kStale);
+    CHECK(!dtvr::stereo::withoutFxaa(block, untouched, false) && untouched.front() == kStale);
+    // Not a view block, or no room for it.
+    const std::vector<float> other(dtvr::stereo::kViewBlockFloats - 4, kOn);
+    CHECK(!dtvr::stereo::withoutFxaa(other, untouched, false));
+    block[dtvr::stereo::kFxaaSwitchAt] = kOn;
+    CHECK(!dtvr::stereo::withoutFxaa(block, std::span(untouched).first(4), false));
 }
 
 TEST(blocks_without_the_view_are_not_copied) {

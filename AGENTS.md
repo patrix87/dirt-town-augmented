@@ -37,12 +37,13 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with
-SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash). The launcher's window is also drawn into
-`build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it, and in each translation
-(`launcher_ready_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit.
-`cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the install
-rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
+Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with SDL's
+`SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's `nvngx_dlss.dll`
+(the same way, with the library the mod calls it through; 63 MB at the first configure). The launcher's window is also
+drawn into `build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it, and in each
+translation (`launcher_ready_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit.
+`cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the
+install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
 code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
@@ -73,8 +74,26 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 ## Testing limits: say what was not tested
 
-`ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat and with a fake
-headset.
+`ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
+headset, with it and the mod's smoothing of edges, with it and the view of the edges the smoothing found, with it and
+the mod's own smoothing over frames (TAA), with it and NVIDIA's DLAA, and with it and NVIDIA's DLSS. The runs with the
+fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`,
+`fake_game_edges.png`, `fake_game_taa.png`, `fake_game_dlaa.png` and `fake_game_dlss.png` (and
+`fake_game_taa_parked.png`, `fake_game_dlaa_parked.png` and `fake_game_dlss_parked.png`, before the camera moves, and
+`fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX
+graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the TAA run
+runs everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
+`build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
+headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
+which writes the time of each part of each frame, on the processor and on the graphics card, to
+`mod/DirtTownVR-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the place of
+Quality.
+
+`python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
+held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians
+repeat to a few thousandths of a millisecond, so the cost of a change can be told before and after it.
+`docs/performance.md` has the cost model of every part of the mod, the last bench, what cannot be measured and how to
+profile the real game. A change to what runs in a frame is benched, and the document's numbers are kept true.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
 The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of
@@ -98,7 +117,7 @@ build.
 | `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
-| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`) |
+| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
 each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of
@@ -136,6 +155,12 @@ predictability matter more than cleverness.
 - **Never take the game down:** check every SDL, D3D12, OpenXR and Win32 result; on failure log once and turn the
   feature off. No exceptions, no asserts that fire in release builds.
 - **Per-frame code stays cheap** (no allocation, file I/O or unbounded logging), and logging is rate-limited.
+- **Performance first** (product owner, 2026-12-21): in VR a late frame is felt at once, and the other VR mods for
+  this game perform very well. Every change is chosen by its cost per frame first, and says it (CPU and GPU) in its
+  commit message and, where it matters, in `docs/architecture.md`. Read what the mod needs from the game's memory
+  rather than working it out from what the game draws; do not touch the frame buffer (no depth reads, no passes over
+  the picture) unless that is the feature; nothing runs each frame that can run once or only on a change; an optional
+  feature that is off costs nothing (no passes, no hooks installed). The game's renderer runs twice a frame, never more.
 - **Threads:** a comment says which thread a function runs on; never block the game thread; shared data through a lock
   or `std::atomic`.
 

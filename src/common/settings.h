@@ -2,6 +2,7 @@
 // written by the launcher and by the mod.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include "common/eye_offsets.h"
 #include "common/keys.h"
 #include "common/text_file.h"
@@ -25,6 +27,74 @@ constexpr bool kDebugBuild = false;
 constexpr bool kDebugBuild = true;
 #endif
 
+// How the edges in each eye's picture are smoothed by the mod.
+enum class Smoothing : std::uint8_t {
+    off,   // as the game draws them, with its own FXAA from its Medium graphics settings
+    smaa,  // SMAA 1x in each eye, in the place of the game's FXAA: three more passes over each picture
+    // The same, but each eye shows what SMAA found in the place of what it makes of it: the picture dimmed, with the
+    // edges and the pixels it would mix in colours. To see in the headset whether the smoothing finds the edges:
+    // only with the debug setting, and SMAA without it.
+    edges,
+    // The mod's own smoothing over frames (TAA) in each eye, in the place of the game's FXAA: each picture is mixed
+    // with the ones before it, which steadies edges that crawl and flicker while the head moves, as SMAA cannot. One
+    // more pass over each picture, on every graphics card.
+    taa,
+    // NVIDIA's DLAA in each eye, in the place of the game's FXAA: DLSS at the picture's own size, which smooths over
+    // frames and so steadies edges that crawl while the head moves. Only on an NVIDIA RTX graphics card; elsewhere
+    // the eyes are shown as the game draws them.
+    dlaa,
+    // NVIDIA's DLSS in each eye: the game draws fewer pixels, two thirds of each side (Quality), 58 % (Balanced) or
+    // half (Performance), and DLSS makes the picture of the full size of them, smoothed over frames as with DLAA.
+    // Less work for the graphics card than the full size. Only on an NVIDIA RTX graphics card. The detail of the
+    // game's textures is set for it once, as the game makes its samplers: with another choice at the start, the key
+    // gets to DLSS with the textures a little softer.
+    dlssQuality,
+    dlssBalanced,
+    dlssPerformance,
+    // DLSS of the mod's own size, 0.77 of each side, NVIDIA's "Ultra Quality": sharper than Quality and its thin
+    // things lost less, for less saved (product owner, 2026-12-21: "maybe a DLSS Ultra would work, at 0.75 or 0.8").
+    dlssUltra,
+};
+
+// Whether the game draws fewer pixels with this choice, which DLSS enlarges.
+constexpr bool isDlss(Smoothing smoothing) {
+    return smoothing == Smoothing::dlssQuality || smoothing == Smoothing::dlssBalanced ||
+           smoothing == Smoothing::dlssPerformance || smoothing == Smoothing::dlssUltra;
+}
+
+// The smoothing the key for it switches to: from off to SMAA, to the mod's TAA where it works, to DLAA where the
+// graphics card has it, and back to off; with the debug setting, the view of SMAA's edges comes after SMAA. dlss: the
+// DLSS that comes after DLAA: the one the game started with, or DLSS Ultra Quality; off for none.
+constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool dlaaWorks,
+                                  Smoothing dlss = Smoothing::off) {
+    if (now == Smoothing::off) {
+        return Smoothing::smaa;
+    }
+    if (now == Smoothing::smaa && debug) {
+        return Smoothing::edges;
+    }
+    if ((now == Smoothing::smaa || now == Smoothing::edges) && taaWorks) {
+        return Smoothing::taa;
+    }
+    if (now == Smoothing::smaa || now == Smoothing::edges || now == Smoothing::taa) {
+        return dlaaWorks ? Smoothing::dlaa : Smoothing::off;
+    }
+    return now == Smoothing::dlaa && dlaaWorks && isDlss(dlss) ? dlss : Smoothing::off;
+}
+
+// Where the game's black ink goes in each eye's picture: the dark lines along the edges of everything. The white
+// edge of what the player is about to use, and the game's two coloured edges, are drawn with every choice.
+enum class OutlineInk : std::uint8_t {
+    around,  // as the game: around grade sticks and the like, on both sides of every other edge
+    onEdge,  // on the pixels of the thing itself, the nearer one at an edge: a thin stick is a whole line
+    off,     // no black ink at all
+};
+
+// Percent of the game's outline width on a monitor (Settings::outlinePercent).
+constexpr int kLeastOutline = 33;    // one pixel at most headsets' resolutions, the least there is
+constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
+constexpr int kMostOutline = 100;
+
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
     bool seatTravel = false;    // the driver's seat bounces, as in the game
@@ -38,12 +108,28 @@ struct Settings {
     bool debug = kDebugBuild;
     bool lookUpOnFoot = false;       // the mouse and the stick also tilt the view up and down in first person on foot
     bool launcherStaysOpen = false;  // the launcher waits while the game runs, and comes back when it closes
-    // The player's dominant eye: the game's window shows it, and aiming on foot will come from it. OpenXR cannot tell
+    // The player's dominant eye: the game's window shows it, and aiming on foot comes from it. OpenXR cannot tell
     // it; most players' is the right one.
     bool rightEyeDominant = true;
+    // In first person on foot the game's tools aim where the player looks, from the dominant eye, instead of from the
+    // game's camera behind the walker. Off until it is tested in a headset.
+    bool aimFromEye = false;
+    // In first person on foot the walker walks where the player's head looks, seen from above, instead of where the
+    // game's camera does; the mouse and the stick still turn both. Off until it is tested in a headset.
+    bool walkWhereYouLook = false;
     // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
     // monitor shows it black.
     bool lensMask = true;
+    Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
+    // The game's outlines in the eyes, percent of their width on a monitor, the eye's taller view taken into account,
+    // in whole pixels, at least one (src/stereo/eye_camera.cpp).
+    int outlinePercent = kDefaultOutline;
+    // Where the game's black ink goes: the mod hands the game a copy of its outline shader that does it
+    // (src/stereo/outline.hlsl), once, as the game makes its shaders.
+    OutlineInk outlineInk = OutlineInk::around;
+    // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
+    // the game makes its samplers; a little graphics card time.
+    bool anisotropic = true;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     EyeOffsets eyes{};       // where the player has moved the view in each cab
@@ -67,6 +153,20 @@ constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
+constexpr std::string_view kOutlineWidth = "outline_width";
+constexpr std::string_view kOutlineInk = "outline_ink";
+constexpr std::string_view kAround = "around";
+constexpr std::string_view kOnEdge = "edge";
+constexpr std::string_view kAnisotropic = "anisotropic";
+constexpr std::string_view kSmoothing = "smoothing";
+constexpr std::string_view kSmaa = "smaa";
+constexpr std::string_view kEdges = "edges";
+constexpr std::string_view kTaa = "taa";
+constexpr std::string_view kDlaa = "dlaa";
+constexpr std::string_view kDlssUltra = "dlss_ultra";
+constexpr std::string_view kDlssQuality = "dlss_quality";
+constexpr std::string_view kDlssBalanced = "dlss_balanced";
+constexpr std::string_view kDlssPerformance = "dlss_performance";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
@@ -74,6 +174,8 @@ constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kDominantEye = "dominant_eye";
+constexpr std::string_view kAimFromEye = "aim_from_eye";
+constexpr std::string_view kWalkWhereYouLook = "walk_where_you_look";
 constexpr std::string_view kRight = "right";
 constexpr std::string_view kLeft = "left";
 constexpr std::string_view kLanguage = "language";
@@ -120,6 +222,58 @@ inline std::string modKeysText(const ModKeys &keys) {
     return text;
 }
 
+// Each way of smoothing, by its name in the settings file.
+constexpr std::array<std::pair<std::string_view, Smoothing>, 9> kSmoothings{
+    {{kOff, Smoothing::off},
+     {kSmaa, Smoothing::smaa},
+     {kEdges, Smoothing::edges},
+     {kTaa, Smoothing::taa},
+     {kDlaa, Smoothing::dlaa},
+     {kDlssUltra, Smoothing::dlssUltra},
+     {kDlssQuality, Smoothing::dlssQuality},
+     {kDlssBalanced, Smoothing::dlssBalanced},
+     {kDlssPerformance, Smoothing::dlssPerformance}}};
+
+// One of those names; anything else keeps what it had.
+inline void readSmoothing(std::string_view value, Smoothing &setting) {
+    for (const auto &[name, smoothing] : kSmoothings) {
+        if (value == name) {
+            setting = smoothing;
+        }
+    }
+}
+
+constexpr std::string_view smoothingText(Smoothing setting) {
+    for (const auto &[name, smoothing] : kSmoothings) {
+        if (setting == smoothing) {
+            return name;
+        }
+    }
+    return kOff;
+}
+
+// Each place of the black ink, by its name in the settings file.
+constexpr std::array<std::pair<std::string_view, OutlineInk>, 3> kOutlineInks{
+    {{kAround, OutlineInk::around}, {kOnEdge, OutlineInk::onEdge}, {kOff, OutlineInk::off}}};
+
+// One of those names; anything else keeps what it had.
+inline void readOutlineInk(std::string_view value, OutlineInk &setting) {
+    for (const auto &[name, ink] : kOutlineInks) {
+        if (value == name) {
+            setting = ink;
+        }
+    }
+}
+
+constexpr std::string_view outlineInkText(OutlineInk setting) {
+    for (const auto &[name, ink] : kOutlineInks) {
+        if (setting == ink) {
+            return name;
+        }
+    }
+    return kAround;
+}
+
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
 inline void readLanguage(std::string_view value, std::string &setting) {
     constexpr std::size_t kLongest = 16;  // longer than any language's code
@@ -150,6 +304,38 @@ inline void readNumber(std::string_view value, int least, int most, int &setting
     }
 }
 
+// The settings of the eyes' picture. Whether the name was one of them.
+inline bool readPicture(std::string_view name, std::string_view value, Settings &settings) {
+    if (name == kLensMask) {
+        readSwitch(value, settings.lensMask);
+    } else if (name == kSmoothing) {
+        readSmoothing(value, settings.smoothing);
+    } else if (name == kOutlineWidth) {
+        readNumber(value, kLeastOutline, kMostOutline, settings.outlinePercent);
+    } else if (name == kOutlineInk) {
+        readOutlineInk(value, settings.outlineInk);
+    } else if (name == kAnisotropic) {
+        readSwitch(value, settings.anisotropic);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// The switches of first person on foot. Whether the name was one of them.
+inline bool readOnFoot(std::string_view name, std::string_view value, Settings &settings) {
+    if (name == kLookUpOnFoot) {
+        readSwitch(value, settings.lookUpOnFoot);
+    } else if (name == kAimFromEye) {
+        readSwitch(value, settings.aimFromEye);
+    } else if (name == kWalkWhereYouLook) {
+        readSwitch(value, settings.walkWhereYouLook);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 }  // namespace settings_text
 
 // Lines of "name = on", "name = off" or "name = 100". What is missing or cannot be read keeps its default.
@@ -163,7 +349,7 @@ inline Settings parseSettings(const std::string &text) {
         }
         const std::string_view name = settings_text::trimmed(std::string_view(line).substr(0, equals));
         const std::string_view value = settings_text::trimmed(std::string_view(line).substr(equals + 1));
-        if (settings.eyes.read(name, value)) {
+        if (settings.eyes.read(name, value) || settings_text::readOnFoot(name, value, settings)) {
             continue;
         }
         if (name == settings_text::kLevelHorizon) {
@@ -174,8 +360,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.mouseLook);
         } else if (name == settings_text::kHideDriver) {
             settings_text::readSwitch(value, settings.hideDriver);
-        } else if (name == settings_text::kLensMask) {
-            settings_text::readSwitch(value, settings.lensMask);
+        } else if (settings_text::readPicture(name, value, settings)) {
+            continue;
         } else if (name == settings_text::kFirstPerson) {
             settings_text::readSwitch(value, settings.firstPerson);
         } else if (name == settings_text::kViewKey) {
@@ -184,8 +370,6 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
             settings_text::readSwitch(value, settings.debug);
-        } else if (name == settings_text::kLookUpOnFoot) {
-            settings_text::readSwitch(value, settings.lookUpOnFoot);
         } else if (name == settings_text::kLauncherStaysOpen) {
             settings_text::readSwitch(value, settings.launcherStaysOpen);
         } else if (name == settings_text::kDominantEye &&
@@ -216,8 +400,14 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kLensMask, settings.lensMask) +
+           text(settings_text::kOutlineWidth, std::to_string(settings.outlinePercent)) +
+           text(settings_text::kOutlineInk, std::string(settings_text::outlineInkText(settings.outlineInk))) +
+           line(settings_text::kAnisotropic, settings.anisotropic) +
+           text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
+           line(settings_text::kAimFromEye, settings.aimFromEye) +
+           line(settings_text::kWalkWhereYouLook, settings.walkWhereYouLook) +
            text(settings_text::kLanguage,
                 settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
            settings_text::modKeysText(settings.keys) + settings.eyes.text();

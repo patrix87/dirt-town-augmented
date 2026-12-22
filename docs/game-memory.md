@@ -98,6 +98,203 @@ bytes of the load and of the play screen's copy, `0x910da0`.
 given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`) and
 the cab's following of the bucket (`src/gamedata/bucket_follow.cpp`). `docs/architecture.md` explains it.
 
+### The aim on foot
+
+`findAimSetter` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_hook.cpp` hooks it, for the setting
+`aim_from_eye`. Read in the exe of build 27535554 on 2026-12-20, code only: not seen at work in the game yet.
+
+**One ray for every tool.** The world keeps the ray the player's tools on foot aim along: a byte at world +0x249d8
+that says there is one, its origin as four doubles at +0x249e0 (x, y, z in the world, metres, and one more) and its
+direction as four floats at +0x24a00, of length 1. One function sets it, `0xd26380`: `void f(world *rcx, const
+double origin[4] (rdx), const float direction[4] (r8))`. It copies the origin, stores whether the direction has a
+length (the byte), and the direction made of length 1; then it works out at once what the ray meets (`0xd258d0`,
+which fills 0xb4 bytes) and copies that to world +0xaa0: the record the F8 dump prints under `[spray]` (`aim_tree`,
+`aim_machine`, `aim_rock`, `aim_wall`, `aim %.3f %.3f`): a byte at +0xaa0 when something is aimed at, the point as
+doubles at +0xac0, a machine's number at +0xb10, a byte for a wall at +0xb14. It ends in `0x11c6940` and `0x1030290`,
+which follow the aim up. So a caller that gives another ray changes all of it, and nothing else has to be written.
+
+**The game gives it its camera.** The play screen (`0x969d30`) calls it at `0x9724f5`, in each frame in which the
+player walks (the check `0xd14640`, the one the mod reads the player's places from): the origin is a copy of the
+four doubles at world +0x35cc0, the direction is made by `0x939bc0` from the floats at world +0x35ce0 and +0x35ce4, a
+yaw and a pitch. That is the layout of the camera the renderer is given (`GameCamera` in
+`src/stereo/game_camera.h`: the place, then yaw and pitch 0x20 and 0x24 after it): the game's camera, kept in the
+world. On foot it is behind the walker, so the game aims from behind the walker through the middle of its picture,
+as DirtTownVR found by trying (`docs/upstream.md`). The mouse's place is not read for it.
+
+The other caller, `0xfac0e0` at `0xfb03fd`, applies recorded actions at a tick (`shoot`, `[[belt]]`, `[[bore]]`): its
+ray starts at the walker's place plus 0.9 times the float at world +0x13884 upwards, towards a point of the action.
+
+**Who reads the ray:** `0xe4c9f0` and `0xe18d70` (how far a point is along it and beside it), `0xe18bf0` (a copy of
+it), `0xd26490` (where the drill can be set up: `no_aim`, `aim_past_reach`, `side_out_of_reach`), `0xd36e90` (a press
+of the Tool control: sticks, chain, drill, dynamite, anchor, spray can, remote, race gate), `0xd94b80` (the belt),
+`0xe1e0b0`, `0xd34b20`. Where the byte says there is no ray, they take the walker's own (`0xe17ce0`): from its place
+plus the same 0.9 times world +0x13884 upwards, along its own yaw and pitch (walker +0x1210 and
++0x1214), when the walker's byte at +0x1218 is set.
+
+**The hook** replaces the function's two arguments in first person on foot with the player's line of sight, the
+fourth numbers kept (`docs/architecture.md`, "Aiming on foot"). The function is found by its first 86 bytes, the
+places left out, once in the code:
+
+```text
+56 53 48 81 EC ?? ?? ?? ?? C4 C1 7A 7E 20 C4 C3 D9 22 48 08 01 C5 F0 59 C1 48 8D 74 24 ?? 48 89 CB 48 83 E6 E0
+C5 FA 16 D8 C5 F8 12 D0 C5 F8 58 C3 C5 FA 10 1D ?? ?? ?? ?? C5 F8 58 C2 C5 FE 6F 12 C5 FE 7F 91 [origin]
+C5 F8 2F D8 0F 92 C0 88 81 [flag]
+```
+
+`push rsi; push rbx; sub rsp, ..; vmovq xmm4, [r8]; vpinsrq xmm1, xmm4, [r8 + 8], 1; vmulps xmm0, xmm1, xmm1; lea
+rsi, [rsp + ..]; mov rbx, rcx; and rsi, -32; vmovshdup; vmovhlps; vaddps; vmovss xmm3, [rip + ..]; vaddps; vmovdqu
+ymm2, [rdx]; vmovdqu [rcx + origin], ymm2; vcomiss xmm3, xmm0; setb al; mov [rcx + flag], al`. The mod also wants
+the flag 8 bytes before the origin. `tests/aim_test.cpp` holds the real bytes.
+
+To find it again after an update: the middle of it alone, `C5 FE 6F 12 C5 FE 7F 91 ?? ?? ?? ?? C5 F8 2F D8 0F 92 C0
+88 81`, is once in the code too; or from the F8 dump's `[spray]\npaint` text, whose code reads the record at world
++0xaa0 (`refs`), then the function that copies 0xb4 bytes there (`find "C5 FE 7F 83 A0 0A 00 00"`), then `refs` of
+that function for the play screen's call.
+
+What is sure: the code above. What is not, and what the log's `aim:` lines with `debug = on` tell
+(`tools/aim_session.py` sums them up): that the play screen calls it once in every frame, and on which thread;
+that the camera at world +0x35cc0 is the one the renderer gets (the game's ray then starts 0.000 m from it); and,
+for the product owner's eyes only, that no tool reads the camera by another way.
+
+**The walker's camera** has settings of its own, which the function at `0x65e9a0` reads with the reader at
+`0x657670` (`void f(table, name, float *value)`) into the figure's settings: `camera.distance` at +0x660,
+`camera.elevation_deg` (+0x664), `camera.look_up_deg` (+0x668), `camera.look_up_pivot` (+0x66c), `camera.spray_lift`
+(+0x670) and `camera.tool_side` (+0x674). A lead for a camera locked to the character (Quality of life), not used.
+
+### The drill's spot
+
+`findAimSpot` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_spot_hook.cpp` hooks it, for the setting
+`aim_from_eye`: the spot the game draws for its drill, for the other tools on foot too. Read in the exe of build
+27535554 on 2026-12-21, code only: not seen at work in the game yet.
+
+**The tool in the hand** is an int32 at world +0xa88, in the order of the game's own list (the message for a wrong
+`[[belt]] tool` names them): 0 none, 1 sticks, 2 camera, 3 chain, 4 drill, 5 dynamite, 6 detonator, 7 anchor, 8 spray,
+9 flags. The code agrees: it is compared with 4 where the drill is set up (`0xd36710`, which says `drill in hand · no
+place to set it up here`) and with 8 where the aim is worked out (`0xd258d0`), beside the spray can's settings. The
+other numbers are from the list's order alone. (dirttown-vr-mod has the tool at +0xa58 in build 27366926.)
+
+**The aim's record, more of it** (world +0xaa0, "The aim on foot"; filled by `0xd258d0`): the byte at +0 (world
++0xaa0) is 1 when the ray meets something within the player's reach, the float at world +0x116dc, measured from the
+walker's eyes; the byte at +1 is 1 when it meets something past the reach and the drill is in the hand (the spray
+can then aims at nothing; what the other tools get past the reach, at `0xd26211`, was not decoded); the point is four
+doubles at +0x20 (world +0xac0) and the surface's normal three floats at +0x40 (world +0xae0; the F8 dump prints both
+as `aim_wall %.3f %.3f %.3f normal %.3f %.3f %.3f`).
+
+**One function says where the spot is**, `0xdc1ce0`: `bool f(world *rcx, double point[4] (rdx), bool *good (r8))`,
+called once, by the renderer (`0xcb3b30`, at `0xcbce82`). It returns whether there is a spot, and writes the point
+and the byte only then:
+
+- with the drill set up (the byte at world +0x1b65, the player walking, tool 4): the place at world +0x1c00, good;
+- not walking (`0xd14640`), or another tool than 4 in the hand, or the drill's phase (the byte at world +0x1b50) 1 to
+  3: no spot;
+- else it asks where the drill can be set up (`0xd26490`, whose record the F8 dump prints as `drill_spot valid %d why
+  %s pos .. stand .. normal ..`: valid at +0, the place as doubles at +0x20, the normal at +0x40, where to stand at
+  +0x440): a valid place is the spot, good;
+- no valid place: the point of the aim's record (world +0xac0), not good, when its byte at +0xaa0 or the one at
+  +0xaa1 is set.
+
+**The renderer draws it** right after the call: the point less the camera's place (`r14`), as floats, and in the
+fourth a radius: the distance divided by `drill_dot_far` (world +0x11810; at least 0.1), at least 1, times `drill_dot`
+(world +0x1180c). So the spot has a radius of `drill_dot` metres up to `drill_dot_far` metres away, and stays as wide
+to the eye farther off. The colour is white for a good spot and `drill_bad` (three floats at world +0x11814) for one
+that is not. All four go to the shaders with the frame's other numbers, so the spot is part of the scene, drawn in
+each run of the renderer: in each eye. The three settings are read from the game's files by `0xcefc60` (after `ghost`,
+in the block with the explosives' colours; 0.03 m, 8 m and (0.92, 0.25, 0.2) when the file has none) and copied to
+the world; `drill_dot` in the world is read by this one instruction of the renderer and no other code. The renderer
+asks only when its byte at +0xa28 is set, which the play screen's call of it (`0x939e30`) sets from a number of its
+own, 0 for yes, in each frame.
+
+**The hook** calls the game's function and, where it gives no spot, gives the aim's point as a good one: when the
+player's sight is the aim ("The aim on foot"), the tool in the hand is one that is aimed (not none, the camera or the
+detonator) and the aim's byte at +0xaa0 is set. For such a run of the renderer it writes `drill_dot` in the world 0.7
+times as big, and puts the game's value back in the next run that draws the drill's spot or none
+(`src/common/aim_spot.h`). The renderer's code is found once, by the call and the radius, the places left out:
+
+```text
+48 8D 96 80 00 00 00 4C 8D 84 24 ?? ?? ?? ?? 48 89 E9 E8 [function] 84 C0 0F 84 ?? ?? ?? ?? C5 FD 10 8E 80 00 00 00
+C4 C1 75 5C 0E C5 D8 57 E4 C5 FA 10 2D ?? ?? ?? ?? C5 FD 5A C9 C5 F0 59 D1 C5 FA 16 C2 C5 E8 12 DA C5 F8 58 C2
+C5 F8 58 C3 C5 FA 10 9D [far] C5 D2 5F D3 C5 DA 10 C0 C5 FA 51 C0 C5 FA 5E C2 C5 FA 5F C6 C5 FA 59 85 [size]
+C4 E3 71 21 C8 30
+```
+
+`lea rdx, [rsi + 0x80]; lea r8, [rsp + ..]; mov rcx, rbp; call; test al, al; je; vmovupd ymm1, [rsi + 0x80]; vsubpd
+ymm1, ymm1, [r14]; ...; vmovss xmm3, [rbp + far]; vmaxss; vmovss; vsqrtss; vdivss; vmaxss xmm0, xmm0, xmm6; vmulss
+xmm0, xmm0, [rbp + size]; vinsertps xmm1, xmm1, xmm0, 0x30`. The mod wants `far` 4 bytes after `size`. The function
+called must begin `55 57 56 53 48 81 EC ?? ?? ?? ?? 48 8D 74 24 ?? 48 89 CB 48 89 D7 4C 89 C5` (the world to `rbx`, the
+point to `rdi`, the byte to `rbp`) and have, in its first 0x130 bytes, `83 BB [tool] 04 0F 85` and `C6 45 00 00 C5 FE
+6F 83 [point] 44 0F B6 8B [aimed] C5 FE 7F 07`: `mov byte [rbp], 0`, `vmovdqu ymm0, [rbx + point]`, `movzx r9d, byte
+[rbx + aimed]` and `vmovdqu [rdi], ymm0`, the point 0x20 after the byte. `tests/aim_spot_test.cpp` holds the real
+bytes.
+
+To find it again after an update: `strings drill_dot`, `refs` of it for the function that reads the settings and where
+it stores them; or `refs` of the function behind the F8 dump's `drill_spot valid` (`0xd26490`): its caller that is
+called by the renderer is this one.
+
+What is sure: the code above. What is not, and what the log's `aim spot:` line with `debug = on` tells: that the
+renderer asks in every run on foot (its byte at +0xa28), and on the render thread. For the product owner's eyes only:
+which surfaces the game's shaders draw the spot on (the ground, rock, machines, trees), and how it looks on them.
+
+### The walk on foot
+
+`findWalkControls` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/walk_hook.cpp` hooks it, for the
+setting `walk_where_you_look`. Read in the exe of build 27535554 on 2026-12-21, code only: not seen at work in the
+game yet.
+
+**The play screen makes the walk's direction, from its camera's yaw.** Where the player is on foot (a branch of the
+play screen, `0x969d30`, taken at `0x9723d0`), it reads two controls with one function, `0x10b90`: `float f(bindings
+*rcx, uint8 control (dl), uint8 layer (r8b), more *r9)`, which adds up what three kinds of device give for a control
+(three calls of `0x106b0`), 1 for all the way. Control 0x10 at `0x97ac2d` is how far ahead, control 0x11 at `0x97ac44`
+how far to the right. Then, at `0x97ac55`, it takes the sine and the cosine (`0x19cf900`) of the float at world
++0x35ce0, the yaw of the game's camera kept in the world (the one "The aim on foot" starts from), and makes four
+floats of which it keeps two:
+
+```text
+x = ahead * sin(yaw) + right * cos(yaw)
+z = right * sin(yaw) - ahead * cos(yaw)
+```
+
+So ahead is (sin, -cos), along -z at a yaw of 0 and to +x a quarter turn to the right, as the camera looks, and right
+is (cos, sin). The two floats (`[rsp + 0x5f0]` and `[rsp + 0x5d0]`) go into the record of the tick's inputs (0xe3
+bytes, stored at `0x977acb` into the list at world +0x15958; x and z at +0xd8 and +0xdc of it), which steers the
+walker when the world steps. The walker's own facing (walker +0x1190) and its camera's yaw and pitch (walker +0x1210,
++0x1214) are not read for it: the walker's step (`0x54c370`, the function at +0x18 of its class table `0x1f3f450`)
+turns the facing itself, and reads neither +0x1210 nor +0x1214.
+
+One exception: when the player's walker record (`0xd14420`, 0x7260 bytes a walker) has 1 or 4 in the int32 at
++0x18c4, the direction is made by `0x6566b0` instead, along the level direction kept at +0x18d0 and +0x18d8 of that
+record, turned to the camera's side of it: ahead goes along that line, right across it. What those two states are is
+not known (the record's writers are in `0x5f9da0` and `0x5faa50`).
+
+**The lever.** No function takes the yaw for the walk: the sine and cosine are taken in the middle of the play
+screen, by a function everything uses. Writing the camera's yaw at world +0x35ce0 would turn the game's camera, the
+aim and the view with it. But the two controls are read by a function, and the direction is linear in them: a pair
+turned by an angle gives exactly the direction the game would make with its camera's yaw plus that angle. So the hook
+is on `0x10b90`: for the two walk controls, in first person on foot, it reads both and gives the pair turned by the
+head's turn from the game's camera (`src/common/walk_way.h`). Only the play screen reads these two controls with it
+(12 calls of it in the code, 6 in the play screen, 6 in `0x7bd50` with other controls). In the exception above the
+game gets the turned pair too, and walks along its line by it.
+
+The code is found once, by the two readings and the load of the yaw, the control numbers, the distances and the
+places left out; the function is where both calls go:
+
+```text
+BA [ahead] 00 00 00 48 89 F9 E8 ?? ?? ?? ?? 49 89 E9 45 89 E0 BA [right] 00 00 00 48 89 F9 C5 78 10 C0
+E8 ?? ?? ?? ?? C5 F8 10 F0 4C 8D 84 24 ?? ?? ?? ?? C4 C1 7A 10 86 [yaw] 48 8D 94 24 ?? ?? ?? ?? E8
+```
+
+`mov edx, ahead; mov rcx, rdi; call reader; mov r9, rbp; mov r8d, r12d; mov edx, right; mov rcx, rdi; vmovups xmm8,
+xmm0; call reader; vmovups xmm6, xmm0; lea r8, [rsp + ..]; vmovss xmm0, [r14 + yaw]; lea rdx, [rsp + ..]; call`.
+`tests/walk_way_test.cpp` holds the real bytes.
+
+To find it again after an update: `refs` of the camera's yaw in the world (the play screen reads it in eight places;
+the one after two calls of the same small function is this), or `refs 0x10b90`'s like: the function is 152 bytes that
+call one function three times with `r8d` 0, 1 and 2 and add the results.
+
+What is sure: the code above. What is not, and what the log's `walk:` line with `debug = on` tells: that the play
+screen reads the two controls once in every frame on foot, and on which thread; that reading a control twice in a
+frame changes nothing (the reader's own writes seen are into its caller's buffers; the functions below it were not
+all read); and, for the product owner's feet only, that left is left.
+
 ## Leads
 
 Not read yet. Each one would replace a guess the mod makes now; in order of value.

@@ -1,6 +1,7 @@
 // walk_view.h - first person on foot, which the game does not have: the view from the walker's eyes.
 // It looks where the game's camera does, to the side; up and down is for the player's own head, and as an option also
-// for the mouse and the stick. The walk goes that way too, as the game steers it by its camera.
+// for the mouse and the stick. The walk goes that way too, as the game steers it by its camera, or where the head
+// looks, as an option (src/gamedata/walk_hook.h).
 #pragma once
 #include <optional>
 #include "common/geometry.h"
@@ -14,22 +15,23 @@ class WalkView {
     static constexpr Vector3 kEyes{0.0, 1.65, 0.0};
 
     // The camera to draw a frame with: at the walker's eyes when there is a walker, the game's own otherwise.
-    GameCamera camera(const GameCamera &game, const std::optional<Pose> &walker);
+    // playerTilt: radians the player tilts the view up in this frame with the mouse and the stick (FootLook), used when
+    // lookUpAndDown is on: the game's camera's own tilt is not, as it tilts by itself over the ground.
+    GameCamera camera(const GameCamera &game, const std::optional<Pose> &walker, double playerTilt = 0.0);
 
     // Moves the view from the eyes: x right, y up, -z ahead, metres.
     void setOffset(const Vector3 &offset) {
         offset_ = offset;
     }
 
-    // Whether the mouse and the stick tilt the view up and down too: then it tilts as far as the game's camera has from
-    // where it was when the walk began, or since level() (the game's camera behind the walker always looks down).
+    // Whether the mouse and the stick tilt the view up and down too, from level when the walk began or since level().
     void lookUpAndDown(bool looks) {
         looksUp_ = looks;
     }
 
-    // The game's camera's tilt now is level, from the next frame.
+    // The view level again.
     void level() {
-        levelPitch_.reset();
+        pitch_ = 0.0;
     }
 
     // The walker in the last frame.
@@ -41,7 +43,7 @@ class WalkView {
     std::optional<Pose> walker_;
     Vector3 offset_;
     bool looksUp_ = false;
-    std::optional<float> levelPitch_;  // the game's camera's, radians
+    double pitch_ = 0.0;  // the player's tilt of the view, radians, up positive
 };
 
 }  // namespace dtvr::stereo
