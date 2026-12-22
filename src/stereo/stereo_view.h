@@ -384,10 +384,9 @@ class StereoView {
     Hotkey smoothingKey_;
     // The DLSS the game started with, where it runs: the key for the smoothing gets to it, as the game's textures
     // have their detail set for it. Off: the game started with another choice.
-    Smoothing startDlss_ = Smoothing::dlssUltra;  // the DLSS the key gets to after DLAA
-    std::atomic<float> textureBias_ = 0.0f;       // of the game's texture samplers, for that DLSS
-    float gameOutlineWidth_ = 0.0f;               // the game's own, before the mod's, for the log
-    std::array<float, 2> outlinePicture_{};       // what outline_fs divides by, pixels across and up, for the log
+    std::atomic<float> textureBias_ = 0.0f;  // of the game's texture samplers, for that DLSS
+    float gameOutlineWidth_ = 0.0f;          // the game's own, before the mod's, for the log
+    std::array<float, 2> outlinePicture_{};  // what outline_fs divides by, pixels across and up, for the log
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;         // the game's renderer runs only to tell where the seat is

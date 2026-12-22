@@ -142,9 +142,8 @@ TEST(taa_is_a_choice_and_the_key_reaches_it_after_smaa) {
     // Where its pass could not be made, the key leaves it out, and after a failure in play it goes on.
     CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false, true) == Smoothing::dlaa);
     CHECK(dtvr::nextSmoothing(Smoothing::taa, false, false, false) == Smoothing::off);
-    // The whole round with everything: off, SMAA, TAA, DLAA, the DLSS the game started with, off.
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, true, Smoothing::dlssQuality) == Smoothing::dlssQuality);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlssQuality, false, true, true, Smoothing::dlssQuality) == Smoothing::off);
+    // The whole round with everything: off, SMAA, TAA, DLAA, then every DLSS (below), off.
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, true) == Smoothing::dlssUltra);
 }
 
 // DLAA only runs on an NVIDIA RTX graphics card: the key gets to it where it works, after SMAA and its edges.
@@ -157,37 +156,28 @@ TEST(dlaa_is_a_choice_and_the_key_reaches_it_where_it_works) {
     CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false, true) == Smoothing::dlaa);
     CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, false, true) == Smoothing::edges);
     CHECK(dtvr::nextSmoothing(Smoothing::edges, true, false, true) == Smoothing::dlaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, true) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, true) == Smoothing::dlssUltra);
     CHECK(dtvr::nextSmoothing(Smoothing::dlaa, true, false, false) == Smoothing::off);
 }
 
-// DLSS is a choice the game starts with: the key gets to the one it started with, after DLAA, and to no other.
-TEST(dlss_is_a_choice_and_the_key_reaches_the_one_the_game_started_with) {
+// After DLAA, the key goes through every DLSS, from the sharpest to the fastest, where DLSS runs, then back to off.
+TEST(the_key_goes_through_every_dlss_after_dlaa) {
     using dtvr::Smoothing;
-    for (const Smoothing dlss : {Smoothing::dlssQuality, Smoothing::dlssBalanced, Smoothing::dlssPerformance}) {
+    for (const Smoothing dlss :
+         {Smoothing::dlssUltra, Smoothing::dlssQuality, Smoothing::dlssBalanced, Smoothing::dlssPerformance}) {
         dtvr::Settings chosen;
         chosen.smoothing = dlss;
         CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == dlss);
         CHECK(dtvr::isDlss(dlss));
-        CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, true, dlss) == dlss);
-        CHECK(dtvr::nextSmoothing(dlss, false, false, true, dlss) == Smoothing::off);
-        CHECK(dtvr::nextSmoothing(dlss, true, false, true) == Smoothing::off);
+        CHECK(dtvr::nextSmoothing(dlss, false, true, false) == Smoothing::off);  // DLSS stopped working
     }
-    CHECK(dtvr::parseSettings("smoothing = dlss_quality").smoothing == Smoothing::dlssQuality);
-    CHECK(dtvr::parseSettings("smoothing = dlss_ultra").smoothing == Smoothing::dlssUltra);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, true, Smoothing::dlssUltra) == Smoothing::dlssUltra);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlssUltra, false, true, true, Smoothing::dlssUltra) == Smoothing::off);
-    CHECK(dtvr::parseSettings("smoothing = dlss_balanced").smoothing == Smoothing::dlssBalanced);
-    CHECK(dtvr::parseSettings("smoothing = dlss_performance").smoothing == Smoothing::dlssPerformance);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, true) == Smoothing::dlssUltra);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssUltra, false, true, true) == Smoothing::dlssQuality);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssQuality, false, true, true) == Smoothing::dlssBalanced);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssBalanced, false, true, true) == Smoothing::dlssPerformance);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssPerformance, true, true, true) == Smoothing::off);
     CHECK(!dtvr::isDlss(Smoothing::dlaa) && !dtvr::isDlss(Smoothing::smaa) && !dtvr::isDlss(Smoothing::off));
-    // The whole round with the debug setting, and without DLSS on the graphics card.
-    CHECK(dtvr::nextSmoothing(Smoothing::off, true, false, true, Smoothing::dlssBalanced) == Smoothing::smaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, false, true, Smoothing::dlssBalanced) == Smoothing::edges);
-    CHECK(dtvr::nextSmoothing(Smoothing::edges, true, false, true, Smoothing::dlssBalanced) == Smoothing::dlaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false, false, Smoothing::dlssBalanced) == Smoothing::off);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, false, Smoothing::dlssBalanced) == Smoothing::off);
-    // The game started with another choice: the key does not get to DLSS.
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, true, Smoothing::smaa) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, false) == Smoothing::off);
 }
 
 TEST(mod_keys_and_new_options_survive_their_file) {

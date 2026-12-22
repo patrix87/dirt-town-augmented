@@ -97,5 +97,5 @@ message_offset_reset = Kopfversatz zurückgesetzt
 message_smoothing_smaa = Kantenglättung: SMAA
 message_smoothing_taa = Kantenglättung: TAA
 message_smoothing_dlaa = Kantenglättung: DLAA
-message_smoothing_dlss = Kantenglättung: DLSS
+message_smoothing_dlss = Kantenglättung: {mode}
 message_smoothing_off = Kantenglättung: aus

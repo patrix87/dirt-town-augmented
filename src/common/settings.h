@@ -62,11 +62,11 @@ constexpr bool isDlss(Smoothing smoothing) {
            smoothing == Smoothing::dlssPerformance || smoothing == Smoothing::dlssUltra;
 }
 
-// The smoothing the key for it switches to: from off to SMAA, to the mod's TAA where it works, to DLAA where the
-// graphics card has it, and back to off; with the debug setting, the view of SMAA's edges comes after SMAA. dlss: the
-// DLSS that comes after DLAA: the one the game started with, or DLSS Ultra Quality; off for none.
-constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool dlaaWorks,
-                                  Smoothing dlss = Smoothing::off) {
+// The smoothing the key for it switches to: from off to SMAA, to the mod's TAA where it works, to DLAA and then every
+// DLSS, from the sharpest (Ultra Quality) to the fastest (Performance), where the graphics card has it, and back to
+// off; with the debug setting, the view of SMAA's edges comes after SMAA (product owner, 2026-12-22: F4 went to one
+// DLSS).
+constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool dlaaWorks) {
     if (now == Smoothing::off) {
         return Smoothing::smaa;
     }
@@ -79,7 +79,21 @@ constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool
     if (now == Smoothing::smaa || now == Smoothing::edges || now == Smoothing::taa) {
         return dlaaWorks ? Smoothing::dlaa : Smoothing::off;
     }
-    return now == Smoothing::dlaa && dlaaWorks && isDlss(dlss) ? dlss : Smoothing::off;
+    if (!dlaaWorks) {
+        return Smoothing::off;
+    }
+    switch (now) {
+        case Smoothing::dlaa:
+            return Smoothing::dlssUltra;
+        case Smoothing::dlssUltra:
+            return Smoothing::dlssQuality;
+        case Smoothing::dlssQuality:
+            return Smoothing::dlssBalanced;
+        case Smoothing::dlssBalanced:
+            return Smoothing::dlssPerformance;
+        default:
+            return Smoothing::off;
+    }
 }
 
 // Where the game's black ink goes in each eye's picture: the dark lines along the edges of everything. The white

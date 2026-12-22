@@ -89,8 +89,9 @@ around or on the edge for each, and a width that scales with distance as an opti
 (SDL 3.4.16).
 
 Steps: [x] the eyes above the walker while the view tilts: the offset to the eyes is turned with the heading only, not
-the tilt (unit tested; not tested in a headset yet), [ ] still while the circular menu is open, [ ] F4 through the DLSS
-choices, with their names, [ ] the launcher's tabs, [ ] the outlines by type, [ ] headset test.
+the tilt (unit tested; not tested in a headset yet), [ ] still while the circular menu is open, [x] F4 through the DLSS
+choices after DLAA, Ultra Quality to Performance, and the message names each (unit tested; not tested in a headset yet),
+[ ] the launcher's tabs, [ ] the outlines by type, [ ] headset test.
 
 ## Product Backlog
 

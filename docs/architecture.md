@@ -207,8 +207,9 @@ each part is built:
      `docs/product.md`). Drawing fewer pixels and letting DLSS enlarge the picture is item 8.
   8. *Fewer pixels, enlarged:* four more choices of the same setting (`smoothing = dlss_ultra`, `dlss_quality`,
      `dlss_balanced`, `dlss_performance`), on NVIDIA RTX graphics cards only: NVIDIA's DLSS as it is known from flat
-     games, and Ultra Quality at 0.77 of each side, a size of the mod's own (`Dlss::bestSize`); the key gets to
-     Ultra Quality after DLAA when the game started with another choice, with the textures' samplers as they were. The game
+     games, and Ultra Quality at 0.77 of each side, a size of the mod's own (`Dlss::bestSize`); after DLAA the key goes
+     through every DLSS, Ultra Quality to Performance, and names it; when the game started without DLSS, with the
+     textures' samplers as they were. The game
      draws each eye with fewer pixels, and DLSS makes the picture of the full size of them, smoothed over frames as DLAA
      does: item 7's command list, with a smaller scene and smoothed pictures of the full size. **The sizes:** the size
      shown is the headset's times the `resolution` setting, as without DLSS (`StereoView::shownSize`). The size drawn is

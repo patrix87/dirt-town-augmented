@@ -36,9 +36,10 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
 - **F4** switches the smoothing of edges, to compare: off, SMAA, TAA, DLAA where your graphics card has it, and off
   again (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands
-  still for two or three seconds, while NVIDIA's software starts. If you started the game with DLSS, F4 gets to that
-  DLSS after DLAA; DLSS itself can only be chosen in the launcher, before the game starts. With the detailed log on, the
-  press after SMAA shows what SMAA found instead: a dark picture with every jagged edge drawn in bright colours.
+  still for two or three seconds, while NVIDIA's software starts. After DLAA, F4 goes through every DLSS, Ultra Quality,
+  Quality, Balanced and Performance, and the message names each; started with DLSS from the launcher, the textures are
+  set up for it. With the detailed log on, the press after SMAA shows what SMAA found instead: a dark picture with every
+  jagged edge drawn in bright colours.
 - Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
   in the launcher's language.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
@@ -85,8 +86,8 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
     choice; what you save is the game's own drawing. Ultra Quality is the sharpest of them and keeps thin things best;
     so try Ultra Quality or Quality first, and compare it with DLAA and with Off by the frame timing of your VR
     software. Choose it in the launcher: the game's textures are set up for it when the game starts. With another
-    choice, F4 gets to DLSS Ultra Quality after DLAA, with the textures a little softer. It is new and not yet tested in
-    a headset: the same trails as with DLAA may show, and the game's black outlines may be a little wider.
+    choice, F4 still gets to every DLSS after DLAA, with the textures a little softer. It is new and not yet tested in a
+    headset: the same trails as with DLAA may show, and the game's black outlines may be a little wider.
   If the game no longer runs smoothly with one of them, switch it off again or lower the resolution.
 - **Choosing your headset's refresh rate.** Pick the highest rate your PC holds without dropping frames. The game moves
   its world 60 times a second; while you dig, one of those steps can take longer than a frame lasts at 120 Hz or more,

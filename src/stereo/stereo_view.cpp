@@ -117,7 +117,6 @@ void StereoView::prepareDlss() {
         log::write("stereo: DLSS cannot run here, as the lines above say: the eyes are shown as the game draws them");
         return;
     }
-    startDlss_ = settings_.smoothing;
     textureBias_ = stereo::textureBias(drawn, shown);
     log::info("stereo: the game started with DLSS ({}): its texture samplers will read {:.2f} mip levels finer, for "
               "the detail of the picture DLSS makes, and the key for the smoothing gets to this DLSS after DLAA",
@@ -231,19 +230,38 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
     }
 }
 
+namespace {
+
+// The launcher's name of a DLSS choice, for the message in the headset.
+Text dlssName(Smoothing smoothing) {
+    switch (smoothing) {
+        case Smoothing::dlssUltra:
+            return Text::smoothDlssUltra;
+        case Smoothing::dlssBalanced:
+            return Text::smoothDlssBalanced;
+        case Smoothing::dlssPerformance:
+            return Text::smoothDlssPerformance;
+        default:
+            return Text::smoothDlssQuality;
+    }
+}
+
+}  // namespace
+
 // The key for the smoothing: from off to SMAA, to the mod's TAA, to DLAA where DLSS runs, and back to off; with the
 // debug setting the view of SMAA's edges after SMAA. The mod's pass is made when the key first gets to TAA, and
 // whether DLSS runs is found out when the key first gets to DLAA: a moment's wait, once. When the game started with
-// DLSS, that DLSS comes after DLAA, and otherwise DLSS Ultra Quality, with the game's textures a little softer as their
-// samplers were made without DLSS's finer detail: the game then draws at another size from the next frame on, as when
-// the headset is put on.
+// After DLAA every DLSS, from Ultra Quality to Performance, with the game's textures a little softer when the game did
+// not start with DLSS, as their samplers were made without DLSS's finer detail: the game then draws at another size
+// from the next frame on, as when the headset is put on.
 void StereoView::switchSmoothing(double now) {
     const Smoothing before = settings_.smoothing;
     const bool taaIsNext = nextSmoothing(before, settings_.debug, true, false) == Smoothing::taa;
     const bool taaRuns = taaIsNext && frameSmoothing_.works(Resolver::taa);
     const bool dlaaIsNext = nextSmoothing(before, settings_.debug, taaRuns, true) == Smoothing::dlaa;
-    const bool dlssRuns = (dlaaIsNext || before == Smoothing::dlaa) && frameSmoothing_.works(Resolver::dlss);
-    settings_.smoothing = nextSmoothing(before, settings_.debug, taaRuns, dlssRuns, startDlss_);
+    const bool dlssRuns =
+        (dlaaIsNext || before == Smoothing::dlaa || isDlss(before)) && frameSmoothing_.works(Resolver::dlss);
+    settings_.smoothing = nextSmoothing(before, settings_.debug, taaRuns, dlssRuns);
     if (settings_.smoothing == Smoothing::taa) {
         log::write("stereo: edges smoothed over frames (TAA)");
         message_.show(texts_.of(Text::messageSmoothingTaa), now);
@@ -252,7 +270,7 @@ void StereoView::switchSmoothing(double now) {
                   settings_text::smoothingText(settings_.smoothing),
                   textureBias_.load() == 0.0f ? "; the textures a little softer, as the game started without DLSS"
                                               : "");
-        message_.show(texts_.of(Text::messageSmoothingDlss), now);
+        message_.show(texts_.of(Text::messageSmoothingDlss, {{"mode", texts_.of(dlssName(settings_.smoothing))}}), now);
     } else if (settings_.smoothing == Smoothing::edges) {
         // Only with the debug setting, so in English as the log is.
         log::write("stereo: the edges SMAA finds are shown, in the place of the smoothed picture");

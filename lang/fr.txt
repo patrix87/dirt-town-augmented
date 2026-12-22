@@ -98,5 +98,5 @@ message_offset_reset = Décalage de la tête annulé
 message_smoothing_smaa = Lissage des contours : SMAA
 message_smoothing_taa = Lissage des contours : TAA
 message_smoothing_dlaa = Lissage des contours : DLAA
-message_smoothing_dlss = Lissage des contours : DLSS
+message_smoothing_dlss = Lissage des contours : {mode}
 message_smoothing_off = Lissage des contours : désactivé
