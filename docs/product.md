@@ -363,6 +363,18 @@ their outline more with DLSS, most with Performance, seen when F4 changes the ch
 smaller picture, so sticks fall under a pixel at a shorter distance. To try: a DLSS of the mod's own between Quality and
 DLAA, some 0.8 of each side.
 
+The plan for the shimmering of distant edges (product owner, 2026-12-21: "I just want the best quality and the best
+performance... losing a lot of frames is not a compromise everyone is ready to do"): (1) the profiler, part by part
+(building); (2) a smoothing over frames of the mod's own (TAA), on the motion the mod already works out, one pass of
+some 12 texture reads a pixel, an estimated 0.3 to 0.6 ms for both eyes on an RTX 4090, on every graphics card: most of
+DLAA's steadiness for a fraction of its cost; (3) for DLSS: a choice of the mod's own at about 0.77 of each side
+(NVIDIA's Ultra Quality), F4 to DLSS from any start (with softer textures when the game did not start with it), and the
+same NVIDIA model for every choice, as Performance was slower than Quality. Each measured with the bench. Why DLSS saves
+little here: the game's drawing is light (3 to 4 ms for both eyes), and each eye is more pixels than a 4K screen, which
+DLSS's own cost goes by. Kept for later: AMD's FSR 3.1 at the picture's own size (open source, on every card, some 1 ms;
+as much work as DLAA was), if the mod's TAA is not good enough; supersampling (the `resolution` setting above 100 %), to
+measure against the others; MSAA, which would change how the game makes its pictures and does not smooth its outlines.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
