@@ -101,7 +101,8 @@ a spot in the world where the tools on foot aim, drawn by the game as its drill'
 head (with `aim_from_eye`; from the game's code only, not tested in a headset yet), [x] DLAA, NVIDIA's DLSS at the
 picture's own size, as a third choice of the smoothing, on NVIDIA RTX graphics cards (`smoothing = dlaa`, off by
 default; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [x] the controls
-the game forgets (below), [ ] headset test.
+the game forgets (below), [x] headset test (most of the list, product owner, 2026-12-21: all fine; the pedals
+are the outside tester's), and asked next: DLSS, the outlines of distant grade sticks, profiling (below).
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
@@ -266,6 +267,11 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
    the grade sticks a little wider than in v0.3.0 and steadier while the head moves, the grade sticks not broken up; the
    ground and roads at a slant sharp into the distance; then outline width 33 % and anisotropic off, the same place, to
    compare. The timing line's graphics card time, both ways.
+
+Result (product owner, 2026-12-21): he went through most of the list and everything looked fine; DLAA had very few
+missed frames in SteamVR, at a cost that is high, as expected. Still seen: the outline beside instead of around grade
+sticks at very long distances, as in the flat game without mods. Asked for next: DLSS; that outline fixed entirely; the
+cost of every part of the mod, worked out from its compute and where it runs, and measured in a repeatable way.
 
 ## Product Backlog
 
