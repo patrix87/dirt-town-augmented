@@ -92,7 +92,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     if (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing)) {
         // NVIDIA's NGX takes two to three seconds to start: now, before the headset shows the game, when DLAA or
         // DLSS is the player's choice; else when the key for the smoothing first gets to it, and never without either.
-        frameSmoothing_.works();
+        frameSmoothing_.works(Resolver::dlss);
     }
     prepareDlss();
     message_.start(device, sdl);
@@ -111,8 +111,9 @@ void StereoView::prepareDlss() {
         return;
     }
     const PictureSize shown = shownSize();
-    const PictureSize drawn = frameSmoothing_.works() ? frameSmoothing_.drawnSize(dlssMode(), shown) : shown;
-    if (!frameSmoothing_.works() || drawn == shown) {
+    const bool runs = frameSmoothing_.works(Resolver::dlss);
+    const PictureSize drawn = runs ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
+    if (!runs || drawn == shown) {
         log::write("stereo: DLSS cannot run here, as the lines above say: the eyes are shown as the game draws them");
         return;
     }
@@ -123,17 +124,19 @@ void StereoView::prepareDlss() {
               settings_text::smoothingText(settings_.smoothing), -textureBias_.load());
 }
 
-// NVIDIA's mode for the player's choice of smoothing.
-DlssMode StereoView::dlssMode() const {
+// What smooths over frames for the player's choice of smoothing: the mod's own pass, or DLSS in NVIDIA's mode.
+FrameMode StereoView::frameMode() const {
     switch (settings_.smoothing) {
+        case Smoothing::taa:
+            return {.resolver = Resolver::taa};
         case Smoothing::dlssQuality:
-            return DlssMode::quality;
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::quality};
         case Smoothing::dlssBalanced:
-            return DlssMode::balanced;
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::balanced};
         case Smoothing::dlssPerformance:
-            return DlssMode::performance;
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::performance};
         default:
-            return DlssMode::dlaa;
+            return {.resolver = Resolver::dlss, .dlss = DlssMode::dlaa};
     }
 }
 
@@ -226,15 +229,22 @@ void StereoView::handleKeys(const xr::EyeViews &views) {
     }
 }
 
-// The key for the smoothing: from off to SMAA, to DLAA where DLSS runs, and back to off; with the debug setting the
-// view of SMAA's edges after SMAA. Whether DLSS runs is found out when the key first gets to it: a moment's wait, once.
-// When the game started with DLSS, that DLSS comes after DLAA: the game then draws at another size from the next
-// frame on, as when the headset is put on.
+// The key for the smoothing: from off to SMAA, to the mod's TAA, to DLAA where DLSS runs, and back to off; with the
+// debug setting the view of SMAA's edges after SMAA. The mod's pass is made when the key first gets to TAA, and
+// whether DLSS runs is found out when the key first gets to DLAA: a moment's wait, once. When the game started with
+// DLSS, that DLSS comes after DLAA: the game then draws at another size from the next frame on, as when the headset is
+// put on.
 void StereoView::switchSmoothing(double now) {
-    const bool dlaaIsNext = nextSmoothing(settings_.smoothing, settings_.debug, true) == Smoothing::dlaa;
-    const bool dlssRuns = (dlaaIsNext || settings_.smoothing == Smoothing::dlaa) && frameSmoothing_.works();
-    settings_.smoothing = nextSmoothing(settings_.smoothing, settings_.debug, dlssRuns, startDlss_);
-    if (isDlss(settings_.smoothing)) {
+    const Smoothing before = settings_.smoothing;
+    const bool taaIsNext = nextSmoothing(before, settings_.debug, true, false) == Smoothing::taa;
+    const bool taaRuns = taaIsNext && frameSmoothing_.works(Resolver::taa);
+    const bool dlaaIsNext = nextSmoothing(before, settings_.debug, taaRuns, true) == Smoothing::dlaa;
+    const bool dlssRuns = (dlaaIsNext || before == Smoothing::dlaa) && frameSmoothing_.works(Resolver::dlss);
+    settings_.smoothing = nextSmoothing(before, settings_.debug, taaRuns, dlssRuns, startDlss_);
+    if (settings_.smoothing == Smoothing::taa) {
+        log::write("stereo: edges smoothed over frames (TAA)");
+        message_.show(texts_.of(Text::messageSmoothingTaa), now);
+    } else if (isDlss(settings_.smoothing)) {
         log::info("stereo: fewer pixels drawn, enlarged and smoothed over frames ({})",
                   settings_text::smoothingText(settings_.smoothing));
         message_.show(texts_.of(Text::messageSmoothingDlss), now);
@@ -321,7 +331,7 @@ void StereoView::endFrame() {
             return eye == last && lastEyeImage_ ? lastEyeImage_.Get() : textureResource(eyeTextures_.at(eye));
         };
         xr::EyeImages images{image(0), image(1)};
-        // With DLAA or DLSS, both eyes are smoothed now that the game's commands are on their way, and with DLSS
+        // With TAA, DLAA or DLSS, both eyes are smoothed now that the game's commands are on their way, and with DLSS
         // enlarged: when that fails, they are shown as they were drawn.
         const double before = timingNow();
         if (xr::EyeImages smoothed{}; shift_ && frameSmoothing_.smooth(images, smoothed, headset_.marks())) {
@@ -681,7 +691,7 @@ SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
     // With DLSS the game draws fewer pixels, which DLSS enlarges to the size shown once the eyes are drawn.
     const PictureSize shown = shownSize();
     const PictureSize drawn =
-        isDlss(settings_.smoothing) && smoothsOverFrames() ? frameSmoothing_.drawnSize(dlssMode(), shown) : shown;
+        isDlss(settings_.smoothing) && smoothsOverFrames() ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
     return {.width = drawn.width, .height = drawn.height, .scale = 1.0f};
 }
 
@@ -705,8 +715,8 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const double before = timingNow();
     hiddenDraws_ = 0;
     hiddenArea_.update(headset_, *views);
-    // With DLAA or DLSS, each frame's pictures are shifted by less than a pixel, another way in each frame.
-    shift_ = smoothsOverFrames() ? std::optional(frameSmoothing_.beginFrame(dlssMode(), shownSize())) : std::nullopt;
+    // With TAA, DLAA or DLSS, each frame's pictures are shifted by less than a pixel, another way in each frame.
+    shift_ = smoothsOverFrames() ? std::optional(frameSmoothing_.beginFrame(frameMode(), shownSize())) : std::nullopt;
     // The dominant eye last: the game then shows it in its window.
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
@@ -1161,9 +1171,10 @@ bool StereoView::keepEye(SDL_GPUCommandBuffer *commands, std::size_t index, cons
     return kept;
 }
 
-// With DLAA or DLSS, once an eye's picture is kept: its depth image is kept too, in the game's commands, with how the
-// eye was drawn (src/stereo/frame_smoothing.cpp); both eyes are smoothed once the game has sent its commands. The
-// game's window shows the dominant eye's smoothed picture of the frame before: it is drawn before this frame's is made.
+// With TAA, DLAA or DLSS, once an eye's picture is kept: its depth image is kept too, in the game's commands, with
+// how the eye was drawn (src/stereo/frame_smoothing.cpp); both eyes are smoothed once the game has sent its commands.
+// The game's window shows the dominant eye's smoothed picture of the frame before: it is drawn before this frame's is
+// made.
 void StereoView::keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye) {
     if (!shift_) {
         return;

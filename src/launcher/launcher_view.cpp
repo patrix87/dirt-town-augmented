@@ -307,16 +307,18 @@ bool drawLanguage(LauncherView &view) {
     return changed;
 }
 
-// How the mod smooths the edges in each eye: not at all, with SMAA, with NVIDIA's DLAA, or with NVIDIA's DLSS, which
-// has the game draw fewer pixels; the mod only runs the last two on an NVIDIA RTX graphics card. A list to choose
-// from, as six choices are more than a row holds. The view of SMAA's edges, which only the settings file or the key in
-// play chooses, shows as SMAA, and stays until another is chosen. Whether the player chose another.
+// How the mod smooths the edges in each eye: not at all, with SMAA, with its own smoothing over frames (TAA), with
+// NVIDIA's DLAA, or with NVIDIA's DLSS, which has the game draw fewer pixels; the mod only runs the last two on an
+// NVIDIA RTX graphics card. A list to choose from, as seven choices are more than a row holds. The view of SMAA's
+// edges, which only the settings file or the key in play chooses, shows as SMAA, and stays until another is chosen.
+// Whether the player chose another.
 bool drawSmoothing(LauncherView &view) {
     Smoothing &smoothing = view.settings.smoothing;
     const Texts &texts = view.texts;
-    constexpr std::array<std::pair<Smoothing, Text>, 6> kChoices{
+    constexpr std::array<std::pair<Smoothing, Text>, 7> kChoices{
         {{Smoothing::off, Text::smoothOff},
          {Smoothing::smaa, Text::smoothSmaa},
+         {Smoothing::taa, Text::smoothTaa},
          {Smoothing::dlaa, Text::smoothDlaa},
          {Smoothing::dlssQuality, Text::smoothDlssQuality},
          {Smoothing::dlssBalanced, Text::smoothDlssBalanced},

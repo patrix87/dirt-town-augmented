@@ -53,6 +53,7 @@ CHOICES = (
     Choice("off", "vr"),
     Choice("off_no_mask", "vr", settings="lens_mask = off"),
     Choice("smaa", "smooth"),
+    Choice("taa", "taa"),
     Choice("dlaa", "dlaa"),
     Choice("dlaa_no_mask", "dlaa", settings="lens_mask = off"),
     Choice("dlss_quality", "dlss", dlss="quality"),

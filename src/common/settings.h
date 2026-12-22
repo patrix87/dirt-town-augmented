@@ -35,6 +35,10 @@ enum class Smoothing : std::uint8_t {
     // edges and the pixels it would mix in colours. To see in the headset whether the smoothing finds the edges:
     // only with the debug setting, and SMAA without it.
     edges,
+    // The mod's own smoothing over frames (TAA) in each eye, in the place of the game's FXAA: each picture is mixed
+    // with the ones before it, which steadies edges that crawl and flicker while the head moves, as SMAA cannot. One
+    // more pass over each picture, on every graphics card.
+    taa,
     // NVIDIA's DLAA in each eye, in the place of the game's FXAA: DLSS at the picture's own size, which smooths over
     // frames and so steadies edges that crawl while the head moves. Only on an NVIDIA RTX graphics card; elsewhere
     // the eyes are shown as the game draws them.
@@ -55,17 +59,21 @@ constexpr bool isDlss(Smoothing smoothing) {
            smoothing == Smoothing::dlssPerformance;
 }
 
-// The smoothing the key for it switches to: from off to SMAA, to DLAA where the graphics card has it, and back to
-// off; with the debug setting, the view of SMAA's edges comes after SMAA. dlss: the DLSS the game started with, which
-// then comes after DLAA; off when it started with another choice.
-constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool dlaaWorks, Smoothing dlss = Smoothing::off) {
+// The smoothing the key for it switches to: from off to SMAA, to the mod's TAA where it works, to DLAA where the
+// graphics card has it, and back to off; with the debug setting, the view of SMAA's edges comes after SMAA. dlss: the
+// DLSS the game started with, which then comes after DLAA; off when it started with another choice.
+constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool dlaaWorks,
+                                  Smoothing dlss = Smoothing::off) {
     if (now == Smoothing::off) {
         return Smoothing::smaa;
     }
     if (now == Smoothing::smaa && debug) {
         return Smoothing::edges;
     }
-    if (now == Smoothing::smaa || now == Smoothing::edges) {
+    if ((now == Smoothing::smaa || now == Smoothing::edges) && taaWorks) {
+        return Smoothing::taa;
+    }
+    if (now == Smoothing::smaa || now == Smoothing::edges || now == Smoothing::taa) {
         return dlaaWorks ? Smoothing::dlaa : Smoothing::off;
     }
     return now == Smoothing::dlaa && dlaaWorks && isDlss(dlss) ? dlss : Smoothing::off;
@@ -137,6 +145,7 @@ constexpr std::string_view kAnisotropic = "anisotropic";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 constexpr std::string_view kEdges = "edges";
+constexpr std::string_view kTaa = "taa";
 constexpr std::string_view kDlaa = "dlaa";
 constexpr std::string_view kDlssQuality = "dlss_quality";
 constexpr std::string_view kDlssBalanced = "dlss_balanced";
@@ -197,10 +206,11 @@ inline std::string modKeysText(const ModKeys &keys) {
 }
 
 // Each way of smoothing, by its name in the settings file.
-constexpr std::array<std::pair<std::string_view, Smoothing>, 7> kSmoothings{
+constexpr std::array<std::pair<std::string_view, Smoothing>, 8> kSmoothings{
     {{kOff, Smoothing::off},
      {kSmaa, Smoothing::smaa},
      {kEdges, Smoothing::edges},
+     {kTaa, Smoothing::taa},
      {kDlaa, Smoothing::dlaa},
      {kDlssQuality, Smoothing::dlssQuality},
      {kDlssBalanced, Smoothing::dlssBalanced},

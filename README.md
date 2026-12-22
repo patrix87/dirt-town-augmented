@@ -34,11 +34,11 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   game's camera does, as in most VR games. The mouse and the stick still turn you, and looking up or down changes
   nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
-- **F4** switches the smoothing of edges, to compare: off, SMAA, DLAA where your graphics card has it, and off again
-  (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands still for
-  two or three seconds, while NVIDIA's software starts. If you started the game with DLSS, F4 gets to that DLSS after
-  DLAA; DLSS itself can only be chosen in the launcher, before the game starts. With the detailed log on, the press
-  after SMAA shows what SMAA found instead: a dark picture with every jagged edge drawn in bright colours.
+- **F4** switches the smoothing of edges, to compare: off, SMAA, TAA, DLAA where your graphics card has it, and off
+  again (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands
+  still for two or three seconds, while NVIDIA's software starts. If you started the game with DLSS, F4 gets to that
+  DLSS after DLAA; DLSS itself can only be chosen in the launcher, before the game starts. With the detailed log on, the
+  press after SMAA shows what SMAA found instead: a dark picture with every jagged edge drawn in bright colours.
 - Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
   in the launcher's language.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
@@ -57,11 +57,17 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   if outlines flicker, but distant sticks then get lines beside them again; at 0 % there are no outlines at all. **Sharp
   textures at a slant** (on) keeps the ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
-- **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **DLAA** or **DLSS** beside **Smooth
-  edges** in the launcher, under More. Each takes the place of the game's own FXAA, which blurs more, and shows on the
-  monitor too. All are off by default.
+- **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
+  **Smooth edges** in the launcher, under More. Each takes the place of the game's own FXAA, which blurs more, and shows
+  on the monitor too. All are off by default.
   - **SMAA** smooths the jagged edges of each picture on its own: three more passes over every picture, which a fast
     card hardly notices and a slower one does. Edges still crawl and thin lines still flicker while your head moves.
+  - **TAA** is the mod's own smoothing over several frames, on **every graphics card**: it steadies the edges that
+    shimmer in the distance and the thin lines that flicker while your head moves, which SMAA cannot. Try it first. It
+    costs little: about 0.35 ms of the graphics card's time in every frame for a Valve Index at 100 % on an RTX 4090, a
+    seventh of DLAA, and some 280 MB of the card's memory. The picture is a little softer than DLAA's while you move,
+    and things that move on their own (other machines, your own machine seen from behind, the boom and the bucket) get
+    softer while they move, as the game does not tell how they move. It is new and not yet tested in a headset.
   - **DLAA** is NVIDIA DLSS at the picture's full size: it smooths each eye over several frames, which is what steadies
     crawling edges and flickering lines. It needs an **NVIDIA RTX** graphics card with a recent driver; on any other
     card the choice does nothing, and the mod's log says why. It is heavy: about 2.5 ms of the graphics card's time in

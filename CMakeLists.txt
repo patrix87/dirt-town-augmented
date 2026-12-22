@@ -108,6 +108,7 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/eye_motion.cpp"
     "${SRC}/stereo/enlarging.h"
     "${SRC}/stereo/enlarging.cpp"
+    "${SRC}/stereo/taa_maths.h"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
@@ -368,6 +369,10 @@ if(WIN32)
         "${SRC}/stereo/motion_pass_shaders.cpp"
         "${SRC}/stereo/dlss.h"
         "${SRC}/stereo/dlss.cpp"
+        "${SRC}/stereo/taa.h"
+        "${SRC}/stereo/taa.cpp"
+        "${SRC}/stereo/taa_shaders.h"
+        "${SRC}/stereo/taa_shaders.cpp"
         "${SRC}/stereo/render_hook.h"
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"
@@ -470,7 +475,8 @@ if(DTVR_BUILD_TESTS)
 
         # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime, once with a
         # fake headset, once with it and smoothed edges, once with it and the edges the smoothing found shown, once
-        # with it and NVIDIA's DLAA, once with it and NVIDIA's DLSS. None needs a headset nor starts SteamVR.
+        # with it and the mod's own smoothing over frames (TAA), once with it and NVIDIA's DLAA, once with it and
+        # NVIDIA's DLSS. None needs a headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -500,10 +506,12 @@ if(DTVR_BUILD_TESTS)
         # With the mod's setting to smooth edges, and to show the edges it found, which the game writes.
         set(DTVR_RUNTIME_smooth "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_edges "${DTVR_RUNTIME_vr}")
+        # With the mod's setting for its own smoothing over frames, which runs on every graphics card.
+        set(DTVR_RUNTIME_taa "${DTVR_RUNTIME_vr}")
         # With the mod's setting for NVIDIA's DLAA, and for its DLSS: skipped where DLSS cannot run, as on CI.
         set(DTVR_RUNTIME_dlaa "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_dlss "${DTVR_RUNTIME_vr}")
-        foreach(mode IN ITEMS flat vr smooth edges dlaa dlss)
+        foreach(mode IN ITEMS flat vr smooth edges taa dlaa dlss)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log"

@@ -223,13 +223,16 @@ class StereoView {
                smoothing_.works();
     }
 
-    // Whether each eye is smoothed over frames now, with DLAA or DLSS: the setting, and DLSS running on the game's
-    // graphics card, which is found out when this is first asked with the setting.
+    // Whether each eye is smoothed over frames now, with the mod's TAA, DLAA or DLSS: the setting, and the mod's
+    // pass made, or DLSS running on the game's graphics card, which is found out when this is first asked with the
+    // setting.
     bool smoothsOverFrames() {
-        return (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing)) && frameSmoothing_.works();
+        const Smoothing chosen = settings_.smoothing;
+        return (chosen == Smoothing::taa || chosen == Smoothing::dlaa || isDlss(chosen)) &&
+               frameSmoothing_.works(frameMode().resolver);
     }
 
-    DlssMode dlssMode() const;
+    FrameMode frameMode() const;
     PictureSize shownSize() const;
     void prepareDlss();
 

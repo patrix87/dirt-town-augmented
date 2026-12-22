@@ -106,16 +106,16 @@ outside tester's), and asked next: DLSS, the outlines of distant grade sticks, p
 distant grade sticks (below; not tested in a headset yet), [x] DLSS: the game draws each eye with fewer pixels and
 NVIDIA's DLSS enlarges the picture, as three more choices of the smoothing (`smoothing = dlss_quality`, `dlss_balanced`,
 `dlss_performance`; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [x]
-profiling: with `debug = on` every part of a frame is measured, on the processor and on the graphics card, and a
-bench of the fake game gives each part's cost the same from run to run (below; the timing in the game is not tested in
-the game yet).
-
-Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
-0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
-aim where the player looks, but the game's crosshair stays on the interface's panel, so a dot of the mod's shows the
-aim to the dominant eye; on foot the view tilted down with the back to a hill, as the game's camera does by itself:
-the mouse and stick's tilt now counts only while the player tilts. Asked for in this sprint, and built as a setting
-that is off: walking where the player looks. Wished for: DLSS and DLAA, with SMAA as the first step (Quality, item 1).
+profiling: with `debug = on` every part of a frame is measured, on the processor and on the graphics card, and a bench
+of the fake game gives each part's cost the same from run to run (below; the timing in the game is not tested in the
+game yet), [x] TAA, the mod's own smoothing over frames, on every graphics card, as one more choice of the smoothing
+(`smoothing = taa`; it runs in the fake game, on CI too; not tested in the game or a headset yet: below). Found in the
+headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of 0.8); smoothing
+could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools aim where the
+player looks, but the game's crosshair stays on the interface's panel, so a dot of the mod's shows the aim to the
+dominant eye; on foot the view tilted down with the back to a hill, as the game's camera does by itself: the mouse and
+stick's tilt now counts only while the player tilts. Asked for in this sprint, and built as a setting that is off:
+walking where the player looks. Wished for: DLSS and DLAA, with SMAA as the first step (Quality, item 1).
 
 Second look (product owner, 2026-12-21), done: the messages 1 m ahead, in front of the interface, which they went
 through at 1.5 m; on foot the view's tilt is now the mouse's and the stick's own, at the game's speed, as the game's
@@ -390,15 +390,85 @@ DLAA, some 0.8 of each side.
 
 The plan for the shimmering of distant edges (product owner, 2026-12-21: "I just want the best quality and the best
 performance... losing a lot of frames is not a compromise everyone is ready to do"): (1) the profiler, part by part
-(building); (2) a smoothing over frames of the mod's own (TAA), on the motion the mod already works out, one pass of
-some 12 texture reads a pixel, an estimated 0.3 to 0.6 ms for both eyes on an RTX 4090, on every graphics card: most of
-DLAA's steadiness for a fraction of its cost; (3) for DLSS: a choice of the mod's own at about 0.77 of each side
-(NVIDIA's Ultra Quality), F4 to DLSS from any start (with softer textures when the game did not start with it), and the
-same NVIDIA model for every choice, as Performance was slower than Quality. Each measured with the bench. Why DLSS saves
-little here: the game's drawing is light (3 to 4 ms for both eyes), and each eye is more pixels than a 4K screen, which
-DLSS's own cost goes by. Kept for later: AMD's FSR 3.1 at the picture's own size (open source, on every card, some 1 ms;
-as much work as DLAA was), if the mod's TAA is not good enough; supersampling (the `resolution` setting above 100 %), to
-measure against the others; MSAA, which would change how the game makes its pictures and does not smooth its outlines.
+(building); (2) a smoothing over frames of the mod's own (TAA; built, below), on the motion the mod already works out,
+one pass of some 12 texture reads a pixel, an estimated 0.3 to 0.6 ms for both eyes on an RTX 4090, on every graphics
+card: most of DLAA's steadiness for a fraction of its cost; (3) for DLSS: a choice of the mod's own at about 0.77 of
+each side (NVIDIA's Ultra Quality), F4 to DLSS from any start (with softer textures when the game did not start with
+it), and the same NVIDIA model for every choice, as Performance was slower than Quality. Each measured with the bench.
+Why DLSS saves little here: the game's drawing is light (3 to 4 ms for both eyes), and each eye is more pixels than a 4K
+screen, which DLSS's own cost goes by. Kept for later: AMD's FSR 3.1 at the picture's own size (open source, on every
+card, some 1 ms; as much work as DLAA was), if the mod's TAA is not good enough; supersampling (the `resolution` setting
+above 100 %), to measure against the others; MSAA, which would change how the game makes its pictures and does not
+smooth its outlines.
+
+TAA, step 2 of that plan: built, as far as it can be tested without the game. One more choice beside "Smooth edges" in
+the launcher (Off, SMAA, TAA, DLAA, the three DLSS), `smoothing = taa`, off by default, on every graphics card; F4 goes
+off, SMAA, TAA, DLAA where it runs, off; the headset says "Smooth edges: TAA". `docs/architecture.md`, Stereo view, item
+9, says how it works.
+
+Decisions. *Another maker of the same picture, not a second pipeline:* TAA is given what DLAA is given (the picture
+drawn with the frame's shift, the eye's depth, the cameras of two frames, the same frames told as fresh), by the same
+code; only what makes the smoothed picture differs. *One pass, no image of motion:* the pass works out each pixel's
+motion from the depth itself, so DLAA's motion pass is left out. *The result is its own history,* at the picture's 8
+bits: half the memory and half the writing of a history with more bits; what 8 bits lose is made up by rounding with
+noise. *In sRGB values,* as luma and two differences of colour: near what the eye takes as even steps, and what the 8
+bits are spent on. *A twentieth of each frame at rest, a tenth from a pixel a frame on:* at rest the picture is then as
+steady as DLAA's in the fake game; with a tenth everywhere it was nearly twice as unsteady. *No sharpening pass:* the
+last result is read with a curve a little sharper than Catmull-Rom's, which costs nothing; a pass of its own would be a
+second write of both eyes. *No guess at what moves on its own:* choosing between two places for a pixel's last colour by
+which fits better cannot tell a thin line on a machine that moves from an edge of the world that the head moves past,
+and would bring the flicker back to the second to mend the first.
+
+Measured in the fake game at 2848 x 3168 for each eye on an RTX 4090, with SteamVR running beside it: the graphics
+card's time of a whole frame, as the median of some 180 frames and, in brackets, the quietest tenth of them. Off 0.27 ms
+(0.23), SMAA 0.34 (0.33), **TAA 0.61 (0.60)**, DLAA 2.63 (2.44). So TAA costs 0.35 ms for both eyes, under the 0.6 ms
+aimed at, and a seventh of DLAA's 2.4 ms: 0.15 ms for the two copies of depth and the writing of two pictures, 0.2 ms
+for the pass's own 20 reads a pixel. The processor: 0.03 to 0.05 ms more than off. Memory: 275 MB of textures (four
+depth copies and four pictures of that size), where DLAA has 663 MB of NVIDIA's and 180 MB of the mod's. Nothing while
+it is off. A slower card pays in proportion to its speed at reading textures; a lower `resolution` makes it cheaper, as
+it goes by the pixels.
+
+What the fake game's pictures show (`fake_game_taa_parked.png`, `fake_game_taa.png`, `fake_game_taa_slid.png` in
+`build/tests/Release`; the run is `dtvr_fake_game_taa`, on CI too, where Windows' software graphics card gives the same
+numbers): a striped wall that stands has edges as smooth as with DLAA (291 pixels between light and dark, DLAA 299) and
+as steady but for the rounding's noise (two pictures ten frames apart differ by 0.21 of 255, DLAA 0.17); while the
+camera moves by more than a pixel a frame the stripes stay clear and are a little softer than DLAA's (190 such pixels,
+DLAA 164); a wall that moves on its own, which the mod takes for standing, leaves no trail and is softer while it moves.
+The fake scene's thin line and the edge of its ground are fixed to the picture and not shifted, so no smoothing over
+frames can smooth them; TAA draws that line a little lighter than DLAA does, as it weighs each frame's pixels as if they
+were shifted.
+
+Known faults and doubts, before any test in the headset. *What moves on its own* (other machines, the player's machine
+seen from behind while it drives, a boom, a bucket, the walker's hands) has the camera's motion only, as with DLAA: no
+trail, but softer while it moves, and a line a pixel wide on it, as the game's outlines, may fade or flicker; DLAA is
+expected to do better there. That is most of a vehicle seen from behind while it drives, which is where the product
+owner sees the shimmering: the headset has to say whether TAA is good enough there. *The 2.5 m of the cab,* as DLAA.
+*Softer in motion* than DLAA; whether that shows in a headset is not known. *The game's real picture:* its noise, bloom,
+particles and transparent things are not in the fake game; the box of colours may flicker in a noisy picture. *Other
+graphics cards:* it ran on NVIDIA's and on Windows' software card; not on AMD's or Intel's.
+
+What the product owner should test in the headset (any graphics card; `debug = on` for the timing):
+
+1. **The launcher:** "Smooth edges" lists Off, SMAA, TAA, DLAA and the three DLSS, in English, French and German, with
+   no scroll bar in the open list (the tests' previews only show the list closed).
+2. **It runs:** choose TAA and start; the log has `taa: each eye's ... pixels are smoothed over frames with TAA`. Any
+   other `taa:` line says why not: send the log.
+3. **The shimmering,** standing still and looking at distant edges, fences, wires and machines, then turning the head
+   slowly: are the edges steady where they crawl and flicker with Off and SMAA? Compare with F4 (off, SMAA, TAA, DLAA)
+   in the same place. A picture that shakes or swims is a fault: say with which view.
+4. **Sharpness:** standing still, then walking and turning the head at a normal pace: is the picture as sharp as with
+   Off, or softer; much softer than DLAA?
+5. **What moves on its own:** a machine that drives past; the player's own machine from behind while driving; the boom
+   and the bucket from the cab; the hands on foot. Trails behind them, outlines that fade or flicker, a smear? Against
+   DLAA in the same place.
+6. **In a cab,** driving: the dashboard, the levers and the window frames against the world going by: steady, or
+   smeared? (The 2.5 m guess, as with DLAA.)
+7. **Jumps of the view:** F7, getting in and out of a cab, a new site, recentering: one frame may look rough; anything
+   longer is a fault.
+8. **The monitor** shows the smoothed picture too, a frame late.
+9. **The cost:** the timing line's graphics card time and SteamVR's missed frames in the same place with Off, TAA and
+   DLAA: TAA is expected some 0.3 to 0.4 ms over Off on the RTX 4090 at the Index's size.
+10. **Off costs nothing:** with any other choice, the log has no `taa:` line; F4 back to Off, everything as before.
 
 ## Product Backlog
 
@@ -583,6 +653,10 @@ that look right: kept as it is.
       the headset says: the motion of machines that move on their own, which needs every moving thing drawn again with
       its last place; and for cards without DLSS, the same shift, depth and motion given to FSR 3.1 or to a pass of our
       own.
+      **TAA built in sprint 14** (`smoothing = taa`, `docs/architecture.md`, Stereo view, item 9; the sprint's section
+      above has the decisions, the measured cost, the known faults and what to test): the pass of our own, on every
+      graphics card, 0.35 ms of an RTX 4090 for both eyes of 2848 x 3168, measured in the fake game, where the estimate
+      here was 0.3 to 0.6 ms. Not tested in the game or a headset yet.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
 

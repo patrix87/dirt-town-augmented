@@ -76,11 +76,13 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
 headset, with it and the mod's smoothing of edges, with it and the view of the edges the smoothing found, with it and
-NVIDIA's DLAA, and with it and NVIDIA's DLSS. The runs with the fake headset write what the left eye saw to
-`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_edges.png`, `fake_game_dlaa.png` and
-`fake_game_dlss.png` (and `fake_game_dlaa_parked.png` and `fake_game_dlss_parked.png`, before the camera moves), to look
-at. The DLAA and DLSS runs need an NVIDIA RTX graphics card: elsewhere, as on CI, they check that the eyes are as the
-game drew them and count as skipped. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
+the mod's own smoothing over frames (TAA), with it and NVIDIA's DLAA, and with it and NVIDIA's DLSS. The runs with the
+fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`,
+`fake_game_edges.png`, `fake_game_taa.png`, `fake_game_dlaa.png` and `fake_game_dlss.png` (and
+`fake_game_taa_parked.png`, `fake_game_dlaa_parked.png` and `fake_game_dlss_parked.png`, before the camera moves, and
+`fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX
+graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the TAA run
+runs everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
 `build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
 headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
 which writes the time of each part of each frame, on the processor and on the graphics card, to

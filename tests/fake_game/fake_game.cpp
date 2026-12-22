@@ -4,7 +4,7 @@
 // the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
-// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|edges|dlaa|dlss <the mod's log>
+// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|edges|dlaa|dlss|taa <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -16,6 +16,8 @@
 //   dlss    the same with the setting for NVIDIA's DLSS, Quality: the game must then draw each eye with fewer pixels,
 //           the headset must be shown pictures of its own size, with the wall as in the dlaa run, and the game's
 //           texture samplers must read their textures finer. Skipped where DLSS cannot run, as the dlaa run
+//   taa     the same as the dlaa run with the setting for the mod's own smoothing over frames, which must run on every
+//           graphics card: never skipped for the want of one
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
 // look at.
 // Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here.
@@ -80,12 +82,14 @@ enum class Mode : std::uint8_t {
     smooth,
     edges,
     dlaa,
-    dlss
+    dlss,
+    taa
 };
 
-// Whether a run has the mod smooth the eyes over frames, with NVIDIA's DLSS: these runs have the wall.
+// Whether a run has the mod smooth the eyes over frames, with NVIDIA's DLSS or its own pass: these runs have the
+// wall.
 bool overFrames(Mode mode) {
-    return mode == Mode::dlaa || mode == Mode::dlss;
+    return mode == Mode::dlaa || mode == Mode::dlss || mode == Mode::taa;
 }
 
 // The fake headset's eyes, in pixels, as the checks of the pictures are made for.
@@ -167,6 +171,11 @@ constexpr int kFaintTop = 85;  // from here down, the ground and its faint edge 
 // frames after the fake headset is put on, and how many frames before it another is taken, to compare.
 constexpr int kParkedLook = 250;
 constexpr int kParkedApart = 10;
+// In the taa run: the frames after that in which the wall moves aside on its own, by a pixel or so a frame, as a
+// machine that drives by: the mod only knows how the camera moves. The camera still stands.
+constexpr int kSlideFrom = 252;
+constexpr int kSlideFrames = 8;
+constexpr double kSlidePerFrame = 0.1;  // metres
 
 // Looks along -z, so the eyes are apart along x.
 constexpr GameCamera kCamera{.position = {kCameraX, 2.0, 5.0, 0.0},
@@ -188,6 +197,7 @@ struct Game {
     SDL_GPUGraphicsPipeline *wall = nullptr;   // in the dlaa run: draws the wall that stands in the world
     std::vector<std::uint32_t> parkedEarlier;  // in the dlaa run: the left eye's picture while the camera stands,
     std::vector<std::uint32_t> parked;         // and ten frames later
+    std::vector<std::uint32_t> slid;           // in the taa run: in the last frame in which the wall moved aside
     bool eyesWereRight = true;                 // at each change of the picture
     Uint32 width = 0;
     Uint32 height = 0;
@@ -261,25 +271,31 @@ void uploadDriver(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
 }
 
 // The wall of the dlaa run: 5 m wide and tall, 6 m ahead of where the camera stands at first, facing it, turned by
-// 0.2 radians about the line to it so that its edges slant. Its corners from the camera, for the wall's shader.
-void uploadWall(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
+// 0.2 radians about the line to it so that its edges slant, and `aside` metres to the right of there. Its corners from
+// the camera, for the wall's shader.
+void uploadWall(SDL_GPUCommandBuffer *commands, const GameCamera &eye, double aside) {
     constexpr double kAhead = 6.0;  // metres
     constexpr double kHalf = 2.5;
     constexpr double kTurn = 0.2;
     constexpr std::size_t kCorners = 4;
-    const std::array<double, 3> middle{kCamera.position[0], kCamera.position[1], kCamera.position[2] - kAhead};
+    const std::array<double, 3> middle{kCamera.position[0] + aside, kCamera.position[1], kCamera.position[2] - kAhead};
     const std::array<double, 3> right{kHalf * std::cos(kTurn), kHalf * std::sin(kTurn), 0.0};
     const std::array<double, 3> above{-kHalf * std::sin(kTurn), kHalf * std::cos(kTurn), 0.0};
     std::array<float, kCorners * 4> corners{};
     for (std::size_t corner = 0; corner < kCorners; corner++) {
-        const double aside = (corner & 1U) != 0 ? 1.0 : -1.0;
+        const double along = (corner & 1U) != 0 ? 1.0 : -1.0;
         const double upwards = corner >= 2 ? 1.0 : -1.0;
         for (std::size_t i = 0; i < 3; i++) {
             corners.at(corner * 4 + i) =
-                static_cast<float>(middle.at(i) + aside * right.at(i) + upwards * above.at(i) - eye.position.at(i));
+                static_cast<float>(middle.at(i) + along * right.at(i) + upwards * above.at(i) - eye.position.at(i));
         }
     }
     SDL_PushGPUVertexUniformData(commands, 1, corners.data(), sizeof corners);
+}
+
+// How far the wall has moved aside on its own by a frame, metres: only in the taa run.
+double wallAside(const Game &game) {
+    return game.mode == Mode::taa ? kSlidePerFrame * std::clamp(game.frame - kSlideFrom + 1, 0, kSlideFrames) : 0.0;
 }
 
 // How much blue the picture of a frame has, of 255.
@@ -324,7 +340,7 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     if (game->wall != nullptr) {
         constexpr Uint32 kWallCorners = 6;  // of its two triangles
         uploadView(commands, *camera);
-        uploadWall(commands, *camera);
+        uploadWall(commands, *camera, wallAside(*game));
         SDL_BindGPUGraphicsPipeline(pass, game->wall);
         SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
     }
@@ -760,6 +776,8 @@ WallLook wallLook(const std::vector<std::uint32_t> &picture) {
 // In the dlss run, from 68 x 74 pixels enlarged to the headset's 100 x 110: 563 light, 598 dark and 352 mixed, and
 // 0.33; 62, 75 and 213 at the end. With the shifts told the wrong way round: 648 mixed and 4.56, and no stripes left
 // at the end; told in pixels of the picture shown, 1.5 times too large: 394 and 0.46; not told at all: 531 and 0.45.
+// In the taa run, with the mod's own pass, on an RTX 4090 and on Windows' software graphics card alike: 600 light, 608
+// dark and 291 mixed, and 0.21; 74, 78 and 190 at the end.
 bool wallIsRight(const Game &game) {
     const WallLook parked = wallLook(game.parked);
     const WallLook moved = wallLook(shownPicture(0));
@@ -775,6 +793,23 @@ bool wallIsRight(const Game &game) {
     return parked.light >= kLeastStripe && parked.dark >= kLeastStripe && parked.mixed >= kLeastMixed &&
            parked.mixed <= kMostMixed && unsteady <= kMostUnsteady && moved.light >= kLeastMovedStripe &&
            moved.dark >= kLeastMovedStripe;
+}
+
+// The taa run, in the last of the frames in which the wall moved aside on its own, by a pixel or so a frame: the mod
+// took the wall for standing, so the last picture it mixes in has the wall where it was. That must not show: the wall
+// leaves no trail of its colours behind it, so no more pixels have its blue than while it stood, and its stripes are
+// still light and dark.
+bool trailIsShort(const Game &game) {
+    const WallLook stood = wallLook(game.parked);
+    const WallLook slid = wallLook(game.slid);
+    const int before = stood.light + stood.dark + stood.mixed;
+    const int after = slid.light + slid.dark + slid.mixed;
+    std::printf("fake_game: the wall while it moved on its own: %d light, %d dark and %d mixed pixels, %d in all, and "
+                "%d while it stood\n",
+                slid.light, slid.dark, slid.mixed, after, before);
+    constexpr int kLeastStripe = 300;  // pixels of each kind
+    constexpr int kMostMore = 40;      // pixels: one frame's trail would be 40, the wall's height
+    return slid.light >= kLeastStripe && slid.dark >= kLeastStripe && after - before <= kMostMore;
 }
 
 // The hidden corners of the dlaa run's last pictures where DLSS runs: as the game cleared them for the left eye, with
@@ -800,7 +835,7 @@ bool cornersAreRight() {
 // without an NVIDIA RTX graphics card, what the game drew and nothing else: the player sees no change.
 bool dlaaIsRight(const Game &game, bool dlssRuns) {
     if (dlssRuns) {
-        return cornersAreRight() && wallIsRight(game);
+        return cornersAreRight() && wallIsRight(game) && (game.mode != Mode::taa || trailIsShort(game));
     }
     return pictureIsRight(shownPicture(0), false) && pictureIsRight(shownPicture(1), false);
 }
@@ -839,6 +874,9 @@ bool drawWatchedFrame(Game &game) {
     }
     if (overFrames(game.mode) && frame == kParkedLook) {
         game.parked = shownPicture(0);
+    }
+    if (game.mode == Mode::taa && frame == kSlideFrom + kSlideFrames - 1) {
+        game.slid = shownPicture(0);
     }
     return true;
 }
@@ -920,6 +958,8 @@ void writeSettings(const char *logFile, Mode mode) {
     std::string settings;
     if (mode == Mode::smooth || mode == Mode::dlaa) {
         settings = mode == Mode::smooth ? "smoothing = smaa\n" : "smoothing = dlaa\n";
+    } else if (mode == Mode::taa) {
+        settings = "smoothing = taa\n";
     } else if (mode == Mode::dlss) {
         std::array<char, 16> byHand{};  // longer than "performance"
         const DWORD length =
@@ -977,6 +1017,7 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
            times("stereo: the eye drawn first is copied from the game's image") >= 2 &&
            times("pixels are smoothed with SMAA") == (smoothed ? 1 : 0) && times("the edges are not smoothed") == 0 &&
            times("pixels are smoothed over frames with DLAA") == (dlssRuns && mode == Mode::dlaa ? 1 : 0) &&
+           times("pixels are smoothed over frames with TAA") == (mode == Mode::taa ? 1 : 0) &&
            times("could not be smoothed") == 0 && times("the eyes are not smoothed any more") == 0;
 }
 
@@ -1001,11 +1042,16 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     if (overFrames(mode)) {
         savePicture((std::string(name) + "_parked").c_str(), game.parked);
     }
+    if (mode == Mode::taa) {
+        savePicture((std::string(name) + "_slid").c_str(), game.slid);
+    }
     if (headset && eyesByHand()) {
         return endByHand(game, logFile);
     }
+    // The mod's own pass runs on every graphics card.
+    const bool smoothed = dlssRuns || mode == Mode::taa;
     const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode) &&
-                                   (overFrames(mode) ? dlaaIsRight(game, dlssRuns) : picturesAreRight(mode)));
+                                   (overFrames(mode) ? dlaaIsRight(game, smoothed) : picturesAreRight(mode)));
     // With NGX's memory to search through, the seat is read later than while the camera stands (logIsRight).
     const bool readInTime = game.readWhileParked || dlssRuns;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsStill() &&
@@ -1014,7 +1060,7 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
     const bool right = shown && logIsRight(log, mode, dlssRuns);
-    if (right && overFrames(mode) && !dlssRuns) {
+    if (right && overFrames(mode) && !smoothed) {
         // The line of the mod's log that says why.
         const std::size_t why = log.find("dlss: not available");
         const std::string reason = why == std::string::npos ? std::string("the mod's log does not say why")
@@ -1075,7 +1121,8 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 6> kModes{"flat", "vr", "smooth", "edges", "dlaa", "dlss"};  // as Mode
+        constexpr std::array<std::string_view, 7> kModes{"flat", "vr",   "smooth", "edges",
+                                                         "dlaa", "dlss", "taa"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

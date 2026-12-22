@@ -35,7 +35,7 @@ enum class GraphicsMark : std::uint8_t {
     beforeInterface,  // the game begins to draw its interface onto its window
     panelBegin,       // the game's commands are done, and the mod's copy of the interface begins
     panel,
-    smoothingBegin,  // the mod's command list with both eyes' motion pass and DLSS
+    smoothingBegin,  // the mod's command list with both eyes' motion pass and DLSS, or the mod's TAA (no motion pass)
     leftMotion,
     leftDlss,
     rightMotion,

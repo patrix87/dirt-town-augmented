@@ -118,13 +118,13 @@ each part is built:
      commands (Timing, below). Whether SMAA finds the edges of the
      game's picture cannot be seen in the smoothed picture itself, so a third value of the setting shows it, only with
      `debug = on` (`smoothing = edges`, which is SMAA without it; the smoothing key then goes from off to SMAA to this
-     view, to DLAA where it runs (item 7), and back to off): the first two passes run as always, and a fourth pixel
-     shader, `edgesViewMain`, takes the place of the third, so it is three passes too. Its pipeline is made when the
-     view is first asked for. Each eye, and the monitor, then has the picture at a quarter of its brightness and over
-     it, in full colours, every pixel with a step: red for a step to the pixel on the left, green for one to the pixel
-     above, and blue with them (magenta, cyan, white) where the second pass gave the pixel a weight, so where the third
-     would mix it. Red or green alone is a step along a straight row or column of pixels, which needs no mixing. The
-     game's FXAA is left out as with SMAA, so the view shows what SMAA works on.
+     view, to TAA (item 9), to DLAA where it runs (item 7), and back to off): the first two passes run as always, and a
+     fourth pixel shader, `edgesViewMain`, takes the place of the third, so it is three passes too. Its pipeline is made
+     when the view is first asked for. Each eye, and the monitor, then has the picture at a quarter of its brightness
+     and over it, in full colours, every pixel with a step: red for a step to the pixel on the left, green for one to
+     the pixel above, and blue with them (magenta, cyan, white) where the second pass gave the pixel a weight, so where
+     the third would mix it. Red or green alone is a step along a straight row or column of pixels, which needs no
+     mixing. The game's FXAA is left out as with SMAA, so the view shows what SMAA works on.
   7. *Smoothing over frames:* a third choice of the same setting (`smoothing = dlaa`), off by default, on NVIDIA RTX
      graphics cards only: NVIDIA's DLSS at the picture's own size, which NVIDIA calls DLAA. SMAA cannot steady what
      crawls and flickers while the head moves (outlines a pixel wide, most on vehicles; `docs/product.md`, Quality, item
@@ -205,7 +205,7 @@ each part is built:
      same samplers as the anisotropic filtering), which is at its start: **DLSS is a choice the game starts with.**
      `StereoView::prepareDlss` works the bias out when the mod starts, if DLSS is the setting and runs on the graphics
      card; otherwise it is 0 and no sampler is changed for it. **The key for the smoothing** gets to the DLSS the game
-     started with, after DLAA, and to no other: off, SMAA, DLAA, that DLSS, off. When the game started with another
+     started with, after DLAA, and to no other: off, SMAA, TAA, DLAA, that DLSS, off. When the game started with another
      choice, the key leaves DLSS out. With the key the size the game draws at changes from one frame to the next, which
      the game and the mod handle as when the headset is put on: the game makes its images anew, the mod its eye
      textures, its depth copies and DLSS (0.1 s). The fake game went four times round that way, by hand, without a
@@ -238,6 +238,65 @@ each part is built:
      and the image of motion at the size drawn, two smoothed pictures at the size shown), where DLAA has 180 MB. With
      any other setting it costs nothing: NGX is not started for it, no sampler is changed, the scene keeps its size. Not
      tested in the game or a headset yet.
+  9. *Smoothing over frames, the mod's own (TAA):* one more choice of the same setting (`smoothing = taa`), off by
+     default, on every graphics card: no vendor's software. It steadies what crawls and flickers while the head moves,
+     as DLAA does (item 7), for a seventh of DLAA's cost. It is given the same of each eye as DLSS, by the same code
+     (`src/stereo/frame_smoothing.cpp`): the picture drawn with the frame's shift, one of 16, and without the game's
+     FXAA; the copy of the eye's depth image; and the eye's camera in this frame and the last, as the two matrices of
+     item 7 (for what stands still, and for what moves with the cab's seat, nearer than 2.5 m), with the same frames
+     told as fresh. What makes the smoothed picture is chosen for each frame (`FrameMode`: the mod's own pass, or DLSS
+     in one of its modes); the textures are made again when that changes, as with the key. **The pass**
+     (`src/stereo/taa.cpp`, `taa.hlsl`): one compute shader over each eye's picture, in the mod's command list after the
+     game's commands, where DLSS runs. It needs no image of motion: it works out where a pixel's point was from the
+     depth and the matrices itself, so the motion pass is left out. For each pixel: (1) *this frame's colour:* the nine
+     pixels around it, each weighed by how far its middle is from the pixel's once the frame's shift is taken off (a
+     bell curve 0.4 pixels wide; the six weights are worked out once a frame, `sampleWeights`), so the result does not
+     shake with the shifts. (2) *Where its point was:* by the nearest depth of the pixel and the four beside it, so that
+     an edge's pixels go with the edge. (3) *The last result there,* read between its pixels with a cubic curve over 4 x
+     4 of them, as five mixes of four (Jimenez 2016); the curve is a little sharper than Catmull-Rom's (-0.75 where that
+     has -0.5), which keeps stripes four pixels wide at 0.97 of their contrast for 0.88, and still makes no detail
+     stronger than it was. (4) *Held to this frame's colours:* the last colour is brought into a box around the mean of
+     the nine colours, one deviation each way and within their least and most (variance clipping, Salvi 2016), along the
+     line from the box's middle. A colour that belongs to something else, as where a machine has moved on, is gone at
+     once on a plain surface. (5) *Dropped where it was hidden:* the mod keeps the last frame's depth copy too; where
+     the farthest of the four depths around the point's last place is nearer than 0.9 of the point's own distance then,
+     something stood before it, and the last result counts less, at 0.75 not at all. (6) *The mix:* a twentieth of this
+     frame where nothing moves, a tenth from a pixel a frame on, up to three tenths at 40 pixels a frame, and all of it
+     where there is no last result: hidden, outside the picture, or a fresh frame. Each colour counts less the brighter
+     it is (Karis 2014), against the flicker of a thin bright line. (7) *Rounded with noise:* the picture has 8 bits a
+     colour, and so has the last result; a mix of a twentieth moves a colour by less than half a step when the two are
+     within ten steps, and plain rounding would leave it there for ever, as the faint shape of a shadow that has moved
+     on. So each colour is rounded up or down by chance, as often as the rest is large (interleaved gradient noise,
+     another in each frame). **The colour space:** the bytes' own sRGB values, as luma and two differences of colour
+     (YCoCg), for the box and the mix alike. sRGB values are near what the eye takes as even steps, so the box and the
+     weights mean the same in the dark and in the light and the 8 bits are spent evenly; a mix in linear light would be
+     truer to the light of a thin bright line, and banded in the dark. **No sharpening pass:** the curve of (3) is what
+     keeps the picture sharp in motion; a pass of its own would be a second write of both eyes, and a second smoothed
+     picture to keep. **History:** the result is its own history: two smoothed pictures for each eye, written in turn,
+     and two depth copies in turn. The headset takes the one just written, the game's window the one of the frame
+     before; its alpha is the picture's. The lenses' hidden area (depth 1) is passed on as it is, with one read and one
+     write. **The sums** are in `src/stereo/taa_maths.h`, one number at a time, in what HLSL and C++ both read: the
+     shader includes the file, and so do the unit tests (`tests/taa_test.cpp`), which then test the shader's own sums.
+     **Cost:** nothing while it is off: its pipeline is made when the setting or the key first asks for it
+     (milliseconds), its textures at the first frame, and without it no picture is shifted. In a frame, measured in the
+     fake game at 2848 x 3168 for each eye on an RTX 4090, with SteamVR running beside it, as in item 8 (the median of
+     some 180 frames and the quietest tenth): 0.61 ms (0.60) for the whole frame, where off has 0.27 (0.23), SMAA 0.34
+     (0.33) and DLAA 2.63 (2.44). So 0.35 ms for both eyes, of which 0.15 ms are the two copies of depth and the writing
+     of two pictures (measured with a pass that only copies), and 0.2 ms the pass's own work: 20 reads a pixel (nine of
+     the picture, five of depth, five mixes of the last result, the four last depths in one). The processor: 0.03 to
+     0.05 ms more than off, to record the list. Memory: 275 MB of textures at that size (four depth copies and four
+     pictures), and nothing else. **In the fake game** (`dtvr_fake_game_taa`, which runs on CI: Windows' software
+     graphics card gives the same numbers): a striped wall that stands has 291 pixels between light and dark where DLAA
+     has 299, and two pictures ten frames apart differ by 0.21 of 255 (DLAA 0.17); once the camera moves by more than a
+     pixel a frame the wall has 190 such pixels (DLAA 164): a little softer in motion. A wall that moves on its own by a
+     pixel a frame, which the mod takes for standing, leaves no trail: 1517 pixels have its colours, 1499 while it
+     stood; its stripes are softer while it moves (464 pixels between them). **Known weak points:** what moves on its
+     own (other machines, the player's machine seen from behind while it drives, a boom, a bucket) has the camera's
+     motion only, as with DLAA; the box keeps it from leaving a trail, but it is softer while it moves, and a line a
+     pixel wide on it may fade, where DLAA is expected to do better. The 2.5 m of the cab are DLAA's guess. When
+     anything fails (no pass, no textures, a picture that is not of 8 bits a colour, a depth image of another kind) the
+     log says so once, under `taa:`, nothing is shifted, and the eyes are shown as the game drew them. Not tested in the
+     game or a headset yet.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
@@ -512,7 +571,10 @@ each part is built:
 | `src/stereo/edge_smoothing.h`, `src/stereo/edge_smoothing.cpp` | the edges in each eye's picture smoothed with SMAA, in three passes after the game has drawn the eye, as a setting; or the edges it found shown over the picture |
 | `src/stereo/edge_smoothing.hlsl`, `src/stereo/edge_smoothing_shaders.h`, `src/stereo/edge_smoothing_shaders.cpp` | the shaders of those passes, around SMAA's reference implementation, and their compiled code with the commands that make it |
 | `src/stereo/eye_motion.h`, `src/stereo/eye_motion.cpp` | what smoothing over frames needs of an eye's camera: each frame's shift of the picture by less than a pixel, and the matrix from a pixel to where it was in the last picture, for what stands still and for what moves with the seat (unit tested) |
-| `src/stereo/frame_smoothing.h`, `src/stereo/frame_smoothing.cpp` | each eye smoothed over frames with NVIDIA's DLAA, or drawn with fewer pixels and enlarged with its DLSS, as a setting: the size the game draws at, the eye's depth kept in the game's commands, and after them one command list with each eye's motion pass and DLSS |
+| `src/stereo/frame_smoothing.h`, `src/stereo/frame_smoothing.cpp` | each eye smoothed over frames, as a setting: by the mod's own pass (TAA), with NVIDIA's DLAA, or drawn with fewer pixels and enlarged with its DLSS; the size the game draws at, the eye's depth kept in the game's commands, and after them one command list with each eye's pass of the mod's own, or its motion pass and DLSS |
+| `src/stereo/taa.h`, `src/stereo/taa.cpp` | the mod's own smoothing over frames (TAA): a Direct3D 12 compute pipeline that mixes an eye's picture with its last result, read where each pixel's point was |
+| `src/stereo/taa.hlsl`, `src/stereo/taa_shaders.h`, `src/stereo/taa_shaders.cpp` | the compute shader of that pass, and its compiled code with the command that makes it |
+| `src/stereo/taa_maths.h` | the sums of that pass, one number at a time, read by the shader and by C++: the colour space, the weights, the box, the mix, the rounding (unit tested) |
 | `src/stereo/enlarging.h`, `src/stereo/enlarging.cpp` | what drawing fewer pixels for DLSS to enlarge needs worked out: the size the game draws at, from the one DLSS names; how many shifts of the picture there are; the mip bias of the game's texture samplers (unit tested) |
 | `src/stereo/motion_pass.h`, `src/stereo/motion_pass.cpp` | the image of each pixel's motion since the frame before, from the eye's depth and its two cameras: a Direct3D 12 compute pipeline |
 | `src/stereo/motion_pass.hlsl`, `src/stereo/motion_pass_shaders.h`, `src/stereo/motion_pass_shaders.cpp` | the compute shader of that pass, and its compiled code with the command that makes it |
@@ -588,6 +650,7 @@ each part is built:
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
 | `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |
+| `tests/taa_test.cpp` | the unit tests of the sums of the mod's own smoothing over frames, which its shader reads from the same file |
 | `tests/shadow_probe_test.cpp` | the unit tests of reading the game's shadow maps from its view block |
 | `tests/seat_test.cpp` | the unit tests of the view fixed to the driver's seat |
 | `tests/walk_test.cpp` | the unit tests of first person on foot |
@@ -596,7 +659,7 @@ each part is built:
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with the edges the smoothing found shown, in VR with DLAA and a striped wall that stands in the world, and in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run); `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with the edges the smoothing found shown, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), and in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card); `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, and the wall of the DLAA and DLSS runs, drawn through the game's view; and their compiled code |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown; its eyes can have a real headset's size, by hand |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
