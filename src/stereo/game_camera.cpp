@@ -155,11 +155,11 @@ bool ViewReplacement::isDerived(std::span<const float> matrix) const {
     return direction > kRelative && std::fabs(offset - depth_.offset) <= kRelative * depth_.offset;
 }
 
-std::size_t ViewReplacement::apply(std::span<float> block) const {
-    return apply(block, block);
+std::size_t ViewReplacement::apply(std::span<float> block, Picture picture) const {
+    return apply(block, block, picture);
 }
 
-std::size_t ViewReplacement::apply(std::span<const float> block, std::span<float> out) const {
+std::size_t ViewReplacement::apply(std::span<const float> block, std::span<float> out, Picture picture) const {
     // Read in block, written in out: the matrices replaced do not overlap the ones read after them (kViewAt is past a
     // matrix), so reading the game's block is the same as reading the copy.
     const auto holds = [block](std::size_t place, const Matrix4 &matrix) {
@@ -184,7 +184,7 @@ std::size_t ViewReplacement::apply(std::span<const float> block, std::span<float
             }
         } else if (holds(place, from_.inverse)) {
             put(place, with_.inverse);
-        } else if (isDerived(block.subspan(place, kMatrixFloats))) {
+        } else if (picture == Picture::camera && isDerived(block.subspan(place, kMatrixFloats))) {
             put(place, multiply(correction_, matrixAt(block, place)));
         } else {
             place += kRowFloats;
@@ -196,12 +196,12 @@ std::size_t ViewReplacement::apply(std::span<const float> block, std::span<float
     return replaced;
 }
 
-std::size_t ViewReplacement::applyForPixels(std::span<float> block) const {
-    return applyForPixels(block, block);
+std::size_t ViewReplacement::applyForPixels(std::span<float> block, Picture picture) const {
+    return applyForPixels(block, block, picture);
 }
 
-std::size_t ViewReplacement::applyForPixels(std::span<const float> block, std::span<float> out) const {
-    const std::size_t replaced = apply(block, out);
+std::size_t ViewReplacement::applyForPixels(std::span<const float> block, std::span<float> out, Picture picture) const {
+    const std::size_t replaced = apply(block, out, picture);
     if (replaced != 0 && block.size() == kViewBlockFloats) {
         std::ranges::copy(from_.viewProjection, out.begin());
     }

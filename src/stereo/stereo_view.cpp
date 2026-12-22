@@ -530,8 +530,19 @@ void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count
     };
     scenePass_ = isSceneSized(targets != nullptr && count != 0 ? targets->texture : nullptr) ||
                  isSceneSized(depth != nullptr ? depth->texture : nullptr);
+    otherPicture_ = false;
     if (targets == nullptr || count == 0 || targets->texture == nullptr) {
         return;
+    }
+    // A picture in colour with a depth of its own, of another size than the scene's: a camera of the game's own, as
+    // the mirrors' (square, before the scene, as DirtTownVR found them). The shadows have no colour, the passes over
+    // the whole picture no depth.
+    otherPicture_ = !scenePass_ && depth != nullptr && depth->texture != nullptr;
+    if (otherPicture_ && eye_ != nullptr && !std::exchange(otherPictureLogged_, true)) {
+        const SDL_GPUTextureCreateInfo &other = textureInfo(targets->texture);
+        log::info("stereo: the game draws a camera of its own into {} x {}, as for its mirrors; the objects in it are "
+                  "left as the game drew them",
+                  other.width, other.height);
     }
     countLaterPass(std::span(targets, count));
     const SDL_GPUTextureCreateInfo &info = textureInfo(targets->texture);
@@ -615,8 +626,9 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
         return smoothed && withoutFxaa(floats, replaced_, false) ? std::as_bytes(std::span(replaced_)) : data;
     }
     const std::span copy = std::span(replaced_).first(floats.size());
+    const Picture picture = drawnPicture();
     const std::size_t replaced =
-        forPixels ? replacement_->applyForPixels(floats, copy) : replacement_->apply(floats, copy);
+        forPixels ? replacement_->applyForPixels(floats, copy, picture) : replacement_->apply(floats, copy, picture);
     if (view && replaced != 0) {
         // The outlines' widths in the eye's picture: the ink's where the game has its one width, which its own
         // outline shader and its ground shaders read; the rest of the player's choices where only the mod's outline
@@ -635,6 +647,13 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
         return std::as_bytes(copy);
     }
     return replaced == 0 ? data : std::as_bytes(copy);
+}
+
+// In a mirror's picture the objects stay in the mirror camera's view. The eye's correction takes the game's view of the
+// eye to the eye's own, wider or narrower and turned with the head: in a mirror's picture it would enlarge and move
+// what the glass shows, which the glass then looks up as the game drew it.
+Picture StereoView::drawnPicture() const {
+    return otherPicture_ ? Picture::otherCamera : Picture::camera;
 }
 
 // With the debug setting: one more of the game's blocks looked through for the view's matrices, of which so many were

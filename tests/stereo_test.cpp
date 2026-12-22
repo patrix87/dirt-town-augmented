@@ -320,6 +320,38 @@ TEST(object_matrices_move_to_the_other_view) {
     }
 }
 
+TEST(objects_in_a_mirrors_picture_stay_in_its_view) {
+    const auto mine = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5));
+    const auto other = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.6f), {}, eyeAt({}, {}), 1.5));
+    // A mirror 1.2 m to the left, facing right: its camera has the game's projection, and looks from the eye's place
+    // reflected in the glass, through a reflection of the world (x to -x about the glass).
+    Matrix4 reflection = dtvr::rotationMatrix({});
+    constexpr float kGlassX = -1.2f;
+    constexpr std::size_t kAcrossX = 0;  // column 0, row 0
+    constexpr std::size_t kMoveX = 12;   // column 3, row 0
+    reflection.at(kAcrossX) = -1.0f;
+    reflection.at(kMoveX) = 2.0f * kGlassX;
+    const Matrix4 mirror = dtvr::multiply(mine.viewProjection, reflection);
+    Matrix4 object = dtvr::rotationMatrix(dtvr::aboutUp(1.0));
+    constexpr std::array<float, 3> kPlace{3.0f, -1.0f, 8.0f};
+    std::ranges::copy(kPlace, object.end() - 4);
+    const Matrix4 drawn = dtvr::multiply(mirror, object);
+
+    std::vector<float> block(drawn.begin(), drawn.end());
+    std::ranges::copy(object, std::back_inserter(block));
+    const std::vector<float> asDrawn = block;
+    // It looks like the view times an object's place: in the camera's picture it would move to the eye's view.
+    std::vector<float> changed = block;
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(changed) == 1);
+    // In the mirror's own picture it stays, and so does the rest.
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(block, dtvr::stereo::Picture::otherCamera) == 0);
+    CHECK(block == asDrawn);
+    // The camera's own view is still the eye's there.
+    std::vector<float> view(dtvr::stereo::kViewBlockFloats, kFiller);
+    std::ranges::copy(mine.viewProjection, view.begin());
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(view, dtvr::stereo::Picture::otherCamera) == 1);
+}
+
 TEST(camera_is_told_from_other_memory) {
     CHECK(dtvr::stereo::plausible(gameCamera(0.0f)));
     CHECK(!dtvr::stereo::plausible(GameCamera{}));

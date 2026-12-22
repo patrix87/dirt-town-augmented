@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include "common/geometry.h"
@@ -79,25 +80,33 @@ struct DepthRange {
 
 DepthRange depthRange(const ViewMatrices &matrices);
 
+// Whose picture the game draws: the camera's it was given, or a camera's of its own, such as a mirror's. A mirror's
+// camera has the same projection as the game's, so its matrices look like the view's times an object's place.
+enum class Picture : std::uint8_t {
+    camera,
+    otherCamera
+};
+
 // Puts one view in the place of another in shader constants.
 class ViewReplacement {
   public:
     ViewReplacement(const ViewMatrices &from, const ViewMatrices &with);
 
-    // Replaces the view's matrices wherever the block has them, and with them the matrices the game has made of its
-    // view-projection and an object's place: it draws single objects (poles, wheels, the figure) with those. How many
-    // it replaced.
-    std::size_t apply(std::span<float> block) const;
+    // Replaces the view's matrices wherever the block has them, and with them, in the camera's picture, the matrices
+    // the game has made of its view-projection and an object's place: it draws single objects (poles, wheels, the
+    // figure) with those. How many it replaced.
+    std::size_t apply(std::span<float> block, Picture picture = Picture::camera) const;
 
     // The same into out, which takes a copy of block at the first replacement only: most of the game's blocks have
     // nothing to replace, and are left as they are, uncopied. out: as large as block, not the same memory.
-    std::size_t apply(std::span<const float> block, std::span<float> out) const;
+    std::size_t apply(std::span<const float> block, std::span<float> out, Picture picture = Picture::camera) const;
 
     // The same in the view block of a pixel shader, where the view-projection stays the game's. Pixels only use it to
     // find the lights near them: the game sorts those into cells of its own view, which is not quite the eye's (found
     // in all of its pixel shaders, 2026-12-17).
-    std::size_t applyForPixels(std::span<float> block) const;
-    std::size_t applyForPixels(std::span<const float> block, std::span<float> out) const;
+    std::size_t applyForPixels(std::span<float> block, Picture picture = Picture::camera) const;
+    std::size_t applyForPixels(std::span<const float> block, std::span<float> out,
+                               Picture picture = Picture::camera) const;
 
   private:
     bool isDerived(std::span<const float> matrix) const;

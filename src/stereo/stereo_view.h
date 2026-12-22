@@ -193,6 +193,7 @@ class StereoView {
         return settings_.debug ? &hookClock_ : nullptr;
     }
 
+    Picture drawnPicture() const;  // whose picture the game draws now
     std::span<const std::byte> replaceConstants(std::span<const std::byte> data, bool forPixels);
     const xr::EyeViews *beginFrame();
     bool drawsPlayer() const;
@@ -304,6 +305,8 @@ class StereoView {
     bool hasCab_ = false;     // and that machine has a cab view
     // The game draws its outlines with the mod's shader. Here, beside other flags, where it adds no padding.
     std::atomic<bool> ownOutlineShader_ = false;
+    bool otherPicture_ = false;        // what the game draws now is a camera's of its own, such as a mirror's
+    bool otherPictureLogged_ = false;  // the log says where the game draws such a picture
 
     struct DriverEyes {
         std::string kind;

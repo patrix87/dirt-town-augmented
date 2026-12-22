@@ -86,7 +86,7 @@ F4 does not go through the DLSS choices, and its message says only "DLSS"; (3) a
 tabs, Comfort, Graphics and Keybinds; (4) the outlines by type (the black ink, the white edge of what the player is
 about to use, the coloured highlights): a width for each from 0 (none, as the 0 % he liked, removed in sprint 14),
 around or on the edge for each, and a width that scales with distance as an option. The outside tester checks the pedals
-(SDL 3.4.16).
+(SDL 3.4.16). Then (5) the machines' mirrors look zoomed in, and follow the head, but not quite.
 
 Steps: [x] the eyes above the walker while the view tilts: the offset to the eyes is turned with the heading only, not
 the tilt (unit tested; not tested in a headset yet), [x] still while the circular menu is open: the game's action wheel
@@ -99,7 +99,22 @@ lock, looking around in the cab, the hidden driver, the seat's travel, the domin
 edges, the lens mask, anisotropic filtering, the outlines) and Keybinds; the checklist, the language, "keep the launcher
 open", the detailed log and the two buttons are outside of them; the window is smaller, 900 x 840, and the test that
 draws it (each tab in English, French and German) fails when a tab would scroll, [x] the outlines by type (below;
-checked on the graphics card against the game's shader, not tested in a headset yet), [ ] headset test.
+checked on the graphics card against the game's shader, not tested in a headset yet), [x] the mirrors (below; unit
+tested, not tested in a headset yet), [ ] headset test.
+
+**The mirrors** (2026-12-22). The game draws each mirror's picture in a pass of its own before the scene, from the eye's
+place reflected in the glass, with a camera that has the game's projection (its shaders `mirror_vs` and `mirror_fs`: the
+glass looks each of its points up through that camera's matrix). So each object in a mirror's picture comes with that
+camera's matrix times its place, which looks to the mod like the view's times an object's place: the mod moved them to
+the eye's view as it does in the eye's picture, which enlarges the mirror's picture by as much as the game's view is
+wider than the eye's and moves it with the head's turn and lean, while the glass looks it up as the game drew it: what
+the product owner saw, as far as the game's shaders and the mod's code tell (to be confirmed in the headset). Now,
+in a pass with a colour image and a depth image of another size than the scene's, the objects stay as the game drew
+them (DirtTownVR found the mirror passes so: square, before the scene); the eye's own view is still put in. The log
+says once `stereo: the game draws a camera of its own into ...`. Nothing more a frame (one comparison a pass). The
+mirrors stay flat (`machine.mirror_wide` 1). To test, in a truck with mirrors: the picture in each is the size the
+world would be in a flat mirror, the same in both eyes, and moves as a real mirror's does when the head moves, turns
+and leans; the cab, the windows and everything else as before.
 
 **The outlines by type** (built 2026-12-22). The launcher's Graphics tab has a row for each of the three types the
 product owner sees: the black ink (the game's kind 4 marks, grade sticks and the spot the tools aim at, and the dark
@@ -407,7 +422,8 @@ it was, why it was left, and who decided when. An item comes back to the backlog
 - **Cab mirrors corrected for the head:** DirtTownVR shears each mirror's scene for the eye's place, as the game
   reflects it from its own camera's (`docs/upstream.md`). Left: not needed: the mod gives the game's renderer each eye's
   own camera, so the game reflects each mirror from each eye already, and its view changes as the head moves (the
-  product owner saw it). (product owner and development team, 2026-12-20)
+  product owner saw it). (product owner and development team, 2026-12-20) Still true; what was wrong in the mirrors
+  was the mod's own correction of the objects in them, fixed in sprint 15.
 - **A launcher hint to set the headset to 90 Hz:** built in sprint 14 from the measurements of digging (the game's steps
   take up to 8.6 ms, more than a frame at 120 Hz). Left: too simple. 90 Hz helps late frames but no rate under 120 moves
   the game's 60 steps evenly, and a PC that cannot hold 90 frames a second does worse at 90 Hz (the outside tester, at

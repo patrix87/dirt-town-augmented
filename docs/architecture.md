@@ -445,7 +445,11 @@ each part is built:
   a little of the graphics card's time where the textures are seen at a slant.
 - **Mirrors:** the game draws them for the camera it is given, so for each eye. It makes them wider than flat ones, which
   is wrong up close with two eyes: the mod changes `machine.mirror_wide` and `machine.cab_mirror_wide` to 1 as the game
-  reads them (`src/gamedata/flat_mirrors.cpp`).
+  reads them (`src/gamedata/flat_mirrors.cpp`). Each mirror's picture is drawn in a pass of its own, from the eye's
+  place reflected in the glass, with a camera that has the game's projection: its objects' matrices look like the
+  view's times an object's place, so in a pass with a colour and a depth image of another size than the scene's the
+  mod leaves them as the game made them (`otherPicture_` in `src/stereo/stereo_view.cpp`, `Picture` in
+  `src/stereo/game_camera.h`); the glass then finds in the picture what the game put there.
 - **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
