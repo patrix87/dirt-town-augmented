@@ -2,6 +2,7 @@
 // written by the launcher and by the mod.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include "common/eye_offsets.h"
 #include "common/keys.h"
 #include "common/text_file.h"
@@ -37,18 +39,36 @@ enum class Smoothing : std::uint8_t {
     // frames and so steadies edges that crawl while the head moves. Only on an NVIDIA RTX graphics card; elsewhere
     // the eyes are shown as the game draws them.
     dlaa,
+    // NVIDIA's DLSS in each eye: the game draws fewer pixels, two thirds of each side (Quality), 58 % (Balanced) or
+    // half (Performance), and DLSS makes the picture of the full size of them, smoothed over frames as with DLAA.
+    // Less work for the graphics card than the full size. Only on an NVIDIA RTX graphics card, and only as the
+    // choice the game starts with: the detail of the game's textures is set for it once, as the game makes its
+    // samplers.
+    dlssQuality,
+    dlssBalanced,
+    dlssPerformance,
 };
 
+// Whether the game draws fewer pixels with this choice, which DLSS enlarges.
+constexpr bool isDlss(Smoothing smoothing) {
+    return smoothing == Smoothing::dlssQuality || smoothing == Smoothing::dlssBalanced ||
+           smoothing == Smoothing::dlssPerformance;
+}
+
 // The smoothing the key for it switches to: from off to SMAA, to DLAA where the graphics card has it, and back to
-// off; with the debug setting, the view of SMAA's edges comes after SMAA.
-constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool dlaaWorks) {
+// off; with the debug setting, the view of SMAA's edges comes after SMAA. dlss: the DLSS the game started with, which
+// then comes after DLAA; off when it started with another choice.
+constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool dlaaWorks, Smoothing dlss = Smoothing::off) {
     if (now == Smoothing::off) {
         return Smoothing::smaa;
     }
     if (now == Smoothing::smaa && debug) {
         return Smoothing::edges;
     }
-    return now != Smoothing::dlaa && dlaaWorks ? Smoothing::dlaa : Smoothing::off;
+    if (now == Smoothing::smaa || now == Smoothing::edges) {
+        return dlaaWorks ? Smoothing::dlaa : Smoothing::off;
+    }
+    return now == Smoothing::dlaa && dlaaWorks && isDlss(dlss) ? dlss : Smoothing::off;
 }
 
 // Percent of the game's outline width on a monitor (Settings::outlinePercent).
@@ -118,6 +138,9 @@ constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 constexpr std::string_view kEdges = "edges";
 constexpr std::string_view kDlaa = "dlaa";
+constexpr std::string_view kDlssQuality = "dlss_quality";
+constexpr std::string_view kDlssBalanced = "dlss_balanced";
+constexpr std::string_view kDlssPerformance = "dlss_performance";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
@@ -173,20 +196,32 @@ inline std::string modKeysText(const ModKeys &keys) {
     return text;
 }
 
-// "off", "smaa", "edges" or "dlaa"; anything else keeps what it had.
+// Each way of smoothing, by its name in the settings file.
+constexpr std::array<std::pair<std::string_view, Smoothing>, 7> kSmoothings{
+    {{kOff, Smoothing::off},
+     {kSmaa, Smoothing::smaa},
+     {kEdges, Smoothing::edges},
+     {kDlaa, Smoothing::dlaa},
+     {kDlssQuality, Smoothing::dlssQuality},
+     {kDlssBalanced, Smoothing::dlssBalanced},
+     {kDlssPerformance, Smoothing::dlssPerformance}}};
+
+// One of those names; anything else keeps what it had.
 inline void readSmoothing(std::string_view value, Smoothing &setting) {
-    if (value == kOff || value == kSmaa) {
-        setting = value == kSmaa ? Smoothing::smaa : Smoothing::off;
-    } else if (value == kEdges || value == kDlaa) {
-        setting = value == kEdges ? Smoothing::edges : Smoothing::dlaa;
+    for (const auto &[name, smoothing] : kSmoothings) {
+        if (value == name) {
+            setting = smoothing;
+        }
     }
 }
 
 constexpr std::string_view smoothingText(Smoothing setting) {
-    if (setting == Smoothing::off || setting == Smoothing::smaa) {
-        return setting == Smoothing::off ? kOff : kSmaa;
+    for (const auto &[name, smoothing] : kSmoothings) {
+        if (setting == smoothing) {
+            return name;
+        }
     }
-    return setting == Smoothing::edges ? kEdges : kDlaa;
+    return kOff;
 }
 
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.

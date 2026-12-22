@@ -35,9 +35,10 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
 - **F4** switches the smoothing of edges, to compare: off, SMAA, DLAA where your graphics card has it, and off again
-  (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands still
-  for two or three seconds, while NVIDIA's software starts. With the detailed log on, the press after SMAA shows what
-  SMAA found instead: a dark picture with every jagged edge drawn in bright colours.
+  (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands still for
+  two or three seconds, while NVIDIA's software starts. If you started the game with DLSS, F4 gets to that DLSS after
+  DLAA; DLSS itself can only be chosen in the launcher, before the game starts. With the detailed log on, the press
+  after SMAA shows what SMAA found instead: a dark picture with every jagged edge drawn in bright colours.
 - Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
   in the launcher's language.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
@@ -56,19 +57,26 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
   if outlines flicker, but distant sticks then get lines beside them again. **Sharp textures at a slant** (on) keeps the
   ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
-- **Smoother edges**, if your graphics card has time to spare: choose **SMAA** or **DLAA** beside **Smooth edges** in
-  the launcher, under More. Both take the place of the game's own FXAA, which blurs more, and show on the monitor too.
-  Both are off by default.
+- **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **DLAA** or **DLSS** beside **Smooth
+  edges** in the launcher, under More. Each takes the place of the game's own FXAA, which blurs more, and shows on the
+  monitor too. All are off by default.
   - **SMAA** smooths the jagged edges of each picture on its own: three more passes over every picture, which a fast
     card hardly notices and a slower one does. Edges still crawl and thin lines still flicker while your head moves.
-  - **DLAA** is NVIDIA DLSS at the picture's full size: it smooths each eye over several frames, which is what
-    steadies crawling edges and flickering lines. It needs an **NVIDIA RTX** graphics card with a recent driver; on
-    any other card the choice does nothing, and the mod's log says why. It is heavy: about 2.4 ms of the graphics
-    card's time in every frame for a Valve Index at 100 % on an RTX 4090, several times that on older RTX cards, and
-    some 850 MB of the card's memory. It is new and not yet tested in a headset: things that move on their own
-    (other machines, your own machine seen from behind, the boom and the bucket) may leave short trails or lose
-    their smoothing, as the game does not tell how they move.
-  If the game no longer runs smoothly with either, switch it off again or lower the resolution.
+  - **DLAA** is NVIDIA DLSS at the picture's full size: it smooths each eye over several frames, which is what steadies
+    crawling edges and flickering lines. It needs an **NVIDIA RTX** graphics card with a recent driver; on any other
+    card the choice does nothing, and the mod's log says why. It is heavy: about 2.5 ms of the graphics card's time in
+    every frame for a Valve Index at 100 % on an RTX 4090, several times that on older RTX cards, and some 850 MB of the
+    card's memory. Things that move on their own (other machines, your own machine seen from behind, the boom and the
+    bucket) may leave short trails or lose their smoothing, as the game does not tell how they move.
+  - **DLSS Quality, Balanced** and **Performance** (NVIDIA RTX too) have the game draw fewer pixels, two thirds, 58 % or
+    half of each side, and NVIDIA DLSS makes the full picture of them, smoothed over frames like DLAA: less work for the
+    graphics card than DLAA, with a picture that is a little softer. The resolution setting still says how large the
+    picture in the headset is. DLSS's own work costs about as much as DLAA's, whatever the choice, and Performance a
+    little more than the others on an RTX 4090; what you save is the game's own drawing. So try Quality first, and
+    compare it with DLAA and with Off by the frame timing of your VR software. Choose it in the launcher: the game's
+    textures are set up for it when the game starts. It is new and not yet tested in a headset: the same trails as with
+    DLAA may show, and the game's black outlines may be a little wider.
+  If the game no longer runs smoothly with one of them, switch it off again or lower the resolution.
 - **Choosing your headset's refresh rate.** Pick the highest rate your PC holds without dropping frames. The game moves
   its world 60 times a second; while you dig, one of those steps can take longer than a frame lasts at 120 Hz or more,
   so frames come late there. At rates that are not a multiple of 60 (80, 90 Hz) the world moves on most frames but not
@@ -90,8 +98,8 @@ The launcher has every setting on one page:
   buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset keybinds**
   puts them all back.
 - **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether what the
-  lenses hide is drawn; smoother edges, with SMAA or DLAA; whether the launcher stays open while you play, and comes
-  back when the game closes; a detailed log for problem reports; the language, Windows' own by default.
+  lenses hide is drawn; smoother edges, with SMAA, DLAA or DLSS; whether the launcher stays open while you play, and
+  comes back when the game closes; a detailed log for problem reports; the language, Windows' own by default.
 
 When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
 The mod, its settings and its log are in the `mod` folder beside the launcher. To update, unzip the new version over
@@ -127,7 +135,7 @@ not copied. Thank you to their authors:
 The edges are smoothed with [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez, Jose I. Echevarria, Belen Masia,
 Fernando Navarro and Diego Gutierrez, whose reference implementation and tables the mod uses.
 
-DLAA is NVIDIA DLSS, which the mod runs through NVIDIA's NGX software, from the
+DLAA and DLSS are both NVIDIA DLSS, which the mod runs through NVIDIA's NGX software, from the
 [NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS). © NVIDIA Corporation. NVIDIA, NVIDIA RTX and DLSS are trademarks
 and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries. This mod is not sponsored or
 endorsed by NVIDIA.
@@ -144,4 +152,4 @@ NVIDIA DLSS (`mod/nvngx_dlss.dll`, and NVIDIA's NGX library inside `DirtTownVR.d
 NVIDIA's, under the NVIDIA RTX SDKs licence in `licenses/NVIDIA-DLSS-LICENSE.txt`, which lets it be passed on only as
 a part of an application such as this one, and only for use with NVIDIA graphics cards; the notices of the third-party
 code in it are in `licenses/NVIDIA-DLSS-third-party-notices.txt`. Without `nvngx_dlss.dll` the mod runs as before,
-without DLAA.
+without DLAA and DLSS.

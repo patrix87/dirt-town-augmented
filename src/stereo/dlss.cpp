@@ -53,6 +53,20 @@ void NVSDK_CONV logLine(const char *message, NVSDK_NGX_Logging_Level /*level*/, 
     log::info("ngx: {}", line);
 }
 
+NVSDK_NGX_PerfQuality_Value qualityOf(DlssMode mode) {
+    switch (mode) {
+        case DlssMode::quality:
+            return NVSDK_NGX_PerfQuality_Value_MaxQuality;
+        case DlssMode::balanced:
+            return NVSDK_NGX_PerfQuality_Value_Balanced;
+        case DlssMode::performance:
+            return NVSDK_NGX_PerfQuality_Value_MaxPerf;
+        case DlssMode::dlaa:
+            break;
+    }
+    return NVSDK_NGX_PerfQuality_Value_DLAA;
+}
+
 }  // namespace
 
 bool Dlss::start(ID3D12Device *device, const std::filesystem::path &folder) {
@@ -126,14 +140,41 @@ bool Dlss::isAvailable() {
     return true;
 }
 
+// As NGX_DLSS_GET_OPTIMAL_SETTINGS of NGX's helpers does: the function NGX gives for it, asked with the size shown
+// and the mode.
+std::optional<PictureSize> Dlss::bestSize(DlssMode mode, const PictureSize &shown) const {
+    void *callback = nullptr;
+    if (capabilities_ == nullptr) {
+        return std::nullopt;
+    }
+    NVSDK_NGX_Parameter_GetVoidPointer(capabilities_, NVSDK_NGX_Parameter_DLSSOptimalSettingsCallback, &callback);
+    if (callback == nullptr) {
+        return std::nullopt;
+    }
+    NVSDK_NGX_Parameter_SetUI(capabilities_, NVSDK_NGX_Parameter_Width, shown.width);
+    NVSDK_NGX_Parameter_SetUI(capabilities_, NVSDK_NGX_Parameter_Height, shown.height);
+    NVSDK_NGX_Parameter_SetI(capabilities_, NVSDK_NGX_Parameter_PerfQualityValue, qualityOf(mode));
+    NVSDK_NGX_Parameter_SetI(capabilities_, NVSDK_NGX_Parameter_RTXValue, 0);  // older DLSS DLLs expect it set
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): NGX gives its function as a void pointer
+    const auto tell = reinterpret_cast<PFN_NVSDK_NGX_DLSS_GetOptimalSettingsCallback>(callback);
+    PictureSize best;
+    if (failed(tell(capabilities_)) ||
+        failed(NVSDK_NGX_Parameter_GetUI(capabilities_, NVSDK_NGX_Parameter_OutWidth, &best.width)) ||
+        failed(NVSDK_NGX_Parameter_GetUI(capabilities_, NVSDK_NGX_Parameter_OutHeight, &best.height))) {
+        return std::nullopt;
+    }
+    return best;
+}
+
 bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPicture &picture) {
     if (!started_ || parameters_ == nullptr) {
         return false;
     }
-    if (picture.width != width_ || picture.height != height_) {
+    if (picture.mode != mode_ || picture.drawn != drawn_ || picture.shown != shown_) {
         releaseFeatures();
-        width_ = picture.width;
-        height_ = picture.height;
+        mode_ = picture.mode;
+        drawn_ = picture.drawn;
+        shown_ = picture.shown;
     }
     if (features_.at(eye) == nullptr && !create(list, eye, picture)) {
         return false;
@@ -143,14 +184,14 @@ bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPi
     call.Feature.pInOutput = picture.smoothed;
     call.pInDepth = picture.depth;
     call.pInMotionVectors = picture.motion;
-    // As the picture's content was moved, in pixels, x to the right and y down. Found by trying, in the fake game's
-    // dlaa run: a still wall is sharp and steady with these signs, and blurred and unsteady with the others (twice
-    // the pixels between its stripes, four times the change between two frames).
+    // As the picture's content was moved, in pixels of the size drawn, x to the right and y down. Found by trying, in
+    // the fake game's dlaa run: a still wall is sharp and steady with these signs, and blurred and unsteady with the
+    // others (twice the pixels between its stripes, four times the change between two frames).
     call.InJitterOffsetX = static_cast<float>(picture.shift.x);
     call.InJitterOffsetY = static_cast<float>(picture.shift.y);
-    call.InRenderSubrectDimensions = {.Width = picture.width, .Height = picture.height};
+    call.InRenderSubrectDimensions = {.Width = picture.drawn.width, .Height = picture.drawn.height};
     call.InReset = picture.fresh ? 1 : 0;
-    call.InMVScaleX = 1.0f;  // the motion is in pixels already
+    call.InMVScaleX = 1.0f;  // the motion is in pixels of the size drawn already, as DLSS wants it
     call.InMVScaleY = 1.0f;
     const NVSDK_NGX_Result result = NGX_D3D12_EVALUATE_DLSS_EXT(list, features_.at(eye), parameters_, &call);
     if (failed(result)) {
@@ -160,23 +201,24 @@ bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPi
     return true;
 }
 
-// DLSS for one eye's pictures of this size, which are not enlarged: DLAA. The picture is the game's finished one, 8
-// bits a colour in sRGB values, which DLSS takes as it is when it is not told of a high range; the depth is reversed;
-// the motion is of the picture's size and has no shift in it.
+// DLSS for one eye's pictures of this size, enlarged or not (DLAA). The picture is the game's finished one, 8 bits a
+// colour in sRGB values, which DLSS takes as it is when it is not told of a high range; the depth is reversed; the
+// motion is of the size drawn and has no shift in it.
 bool Dlss::create(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPicture &picture) {
     NVSDK_NGX_DLSS_Create_Params wanted{};
-    wanted.Feature = {.InWidth = picture.width,
-                      .InHeight = picture.height,
-                      .InTargetWidth = picture.width,
-                      .InTargetHeight = picture.height,
-                      .InPerfQualityValue = NVSDK_NGX_PerfQuality_Value_DLAA};
+    wanted.Feature = {.InWidth = picture.drawn.width,
+                      .InHeight = picture.drawn.height,
+                      .InTargetWidth = picture.shown.width,
+                      .InTargetHeight = picture.shown.height,
+                      .InPerfQualityValue = qualityOf(picture.mode)};
     wanted.InFeatureCreateFlags =
         static_cast<int>(static_cast<unsigned int>(NVSDK_NGX_DLSS_Feature_Flags_MVLowRes) |
                          static_cast<unsigned int>(NVSDK_NGX_DLSS_Feature_Flags_DepthInverted));
     const NVSDK_NGX_Result result = NGX_D3D12_CREATE_DLSS_EXT(list, 1, 1, &features_.at(eye), parameters_, &wanted);
     if (failed(result)) {
         features_.at(eye) = nullptr;
-        log::info("dlss: no DLSS for pictures of {} x {}: {}", picture.width, picture.height, nameOf(result));
+        log::info("dlss: no DLSS for pictures of {} x {} shown at {} x {}: {}", picture.drawn.width,
+                  picture.drawn.height, picture.shown.width, picture.shown.height, nameOf(result));
         return false;
     }
     return true;
@@ -226,8 +268,8 @@ void Dlss::stop() {
     NVSDK_NGX_D3D12_Shutdown1(device_.Get());
     device_.Reset();
     started_ = false;
-    width_ = 0;
-    height_ = 0;
+    drawn_ = {};
+    shown_ = {};
 }
 
 }  // namespace dtvr::stereo

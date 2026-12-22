@@ -100,10 +100,12 @@ you look, as a setting that is off (`walk_where_you_look`; from the game's code 
 a spot in the world where the tools on foot aim, drawn by the game as its drill's, in the place of the dot fixed to the
 head (with `aim_from_eye`; from the game's code only, not tested in a headset yet), [x] DLAA, NVIDIA's DLSS at the
 picture's own size, as a third choice of the smoothing, on NVIDIA RTX graphics cards (`smoothing = dlaa`, off by
-default; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [x] the controls
-the game forgets (below), [x] headset test (most of the list, product owner, 2026-12-21: all fine; the pedals
-are the outside tester's), and asked next: DLSS, the outlines of distant grade sticks, profiling (below), [x] the
-outlines of distant grade sticks (below; not tested in a headset yet).
+default; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [x] the controls the
+game forgets (below), [x] headset test (most of the list, product owner, 2026-12-21: all fine; the pedals are the
+outside tester's), and asked next: DLSS, the outlines of distant grade sticks, profiling (below), [x] the outlines of
+distant grade sticks (below; not tested in a headset yet), [x] DLSS: the game draws each eye with fewer pixels and
+NVIDIA's DLSS enlarges the picture, as three more choices of the smoothing (`smoothing = dlss_quality`, `dlss_balanced`,
+`dlss_performance`; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below).
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
@@ -284,6 +286,72 @@ the changed shader, and refuses one with a bit changed. Not tested in a headset 
 with an outline around them, near ones and vehicles as before; the log says `outlines: the game's outline shader looks
 for edges on whole pixels`. At 2848 x 3168 the width at 80 % is still one pixel (1.16).
 
+DLSS (product owner, 2026-12-21: "I would like to see DLSS working... we already have DLAA so it should not be that much
+work"). Built on DLAA, as far as it can be tested without the game: three more choices beside "Smooth edges" in the
+launcher, DLSS Quality, Balanced and Performance (`smoothing = dlss_quality`, `dlss_balanced`, `dlss_performance`), now
+a list to choose from, as six choices are more than a row holds. The game draws each eye at the size NVIDIA's software
+names as its best for the choice (for a Valve Index at 100 %, 2848 x 3168: 1900 x 2112, 1652 x 1838 or 1424 x 1584), and
+DLSS makes the picture of the full size of it, which the headset, the monitor and everything after get, as with DLAA.
+`docs/architecture.md`, Stereo view, item 8, says how it works.
+
+Decisions. *More values of `smoothing`, not a setting of its own:* SMAA, DLAA and DLSS exclude each other, and one
+choice in the launcher says it all. *The `resolution` setting stays the size shown:* DLSS draws less than it, so both
+can be used together, and DLSS's own cost goes by the size shown. *DLSS is the launcher's choice, and F4 gets to it only
+when the game started with it:* the detail of the game's textures has to follow the size drawn (a mip bias of -0.58,
+-0.79 or -1 on the game's texture samplers, as NVIDIA's guide says), and a sampler can only be set as the game makes it,
+at its start. The mod itself handles a change of the size in play, as when the headset is put on, so when the game
+started with DLSS, F4 goes off, SMAA, DLAA, that DLSS, off, to compare in the same place; the textures keep their finer
+detail through the round. *The sizes are NVIDIA's, asked at run time,* not ratios written into the mod; each side is
+made even, as the eye's own size is. *The shifts* are in pixels of the size drawn, 18, 24 or 32 of them (8 for each
+pixel drawn times the pixels shown, as the guide says), where DLAA keeps 16. *The outline's width is left as it is*
+(another task): the game draws the outlines in the smaller picture and DLSS enlarges them.
+
+Cost, measured in the fake game with eyes of 2848 x 3168 on the RTX 4090, with SteamVR running beside it: the graphics
+card's time of a frame, the median of 195 frames and in brackets the quietest tenth of them, of five runs each: off 0.23
+ms (0.20), SMAA 0.34 (0.33), DLAA 3.0 (2.5), DLSS Quality 2.6 (2.25), Balanced 2.6 (2.2), Performance 3.4 (2.8). Memory:
+DLSS holds 663 MB with DLAA, Quality and Balanced and 992 MB with Performance, and the mod's own textures are 120, 108
+and 99 MB where DLAA has 180 MB. 2.6 s once to start NVIDIA's software and 0.1 s at the first frame, as with DLAA; the
+processor as with DLAA. What this says: **DLSS's own work costs about what DLAA's does,** as it goes by the pixels
+written, and Performance costs more than Quality, as NVIDIA's model for it is a heavier one. The fake game's scene is
+free at any size, so the saving does not show there: it is the part of the game's own 3 to 4 ms that goes by the pixels
+drawn, which only the game can tell. At best DLSS Quality comes out about level with no smoothing on that card and 2 ms
+under DLAA, with DLAA's steadiness; Performance looks like a poor trade on that card. For a slower RTX card, lowering
+`resolution` is what makes DLSS's own share smaller. Nothing while another choice is set: NVIDIA's software is not
+started for it, no sampler is changed, the scene keeps its size.
+
+Known faults and doubts, before any test in the headset: DLAA's (things that move on their own, the 2.5 m of the cab);
+the outlines may be wider on the picture shown than without DLSS, as they are drawn in the smaller one (unless the
+game's own width goes by the size of its scene); the game's bloom, tone mapping and outlines are enlarged with the rest,
+where NVIDIA's guide would have them drawn after DLSS; whether the finer detail of textures shimmers with F4 at off or
+SMAA; whether the game makes all its texture samplers at its start (one made later gets the bias too, one made before
+the mod starts cannot be); how long the game takes to make its images anew when F4 changes the size. A frame at another
+size than DLSS was told is shown as drawn; after a second of them DLSS is off until the game ends, and the log says so.
+
+Headset test of DLSS, for the product owner, with `py -3.12 tools/run_game.py` (NVIDIA RTX card; `debug = on`):
+
+1. **The launcher:** "Smooth edges" is a list with Off, SMAA, DLAA and the three DLSS choices, in English, French and
+   German; the longest fits; no scroll bar.
+2. **Start with DLSS Quality.** The log must have `dlss: for DLSS Quality, the game draws each eye at 1900 x 2112
+   pixels`, `the first of the game's texture samplers gets -0.58 added to its mip bias`, `stereo: 1900 x 2112 pixels per
+   eye` and `dlss: each eye's 1900 x 2112 pixels are enlarged to 2848 x 3168`; any `dlss:` line that says "not" tells
+   why it does not run: send the log.
+3. **The picture,** standing still, then moving the head, on foot and in a cab, against DLAA in the same place: the
+   dashboard and the levers as sharp, or how much softer; edges as smooth and steady; the textures of the ground and of
+   machines as detailed, not blurrier and not shimmering; the game's outlines, a little wider than before: say whether
+   that is fine. Compare with F4: off, SMAA, DLAA, DLSS, off. Each change between DLAA and DLSS, and between DLSS and
+   off, makes the game draw at another size: say how long the picture stands still, and whether anything is wrong after
+   it.
+4. **The lens corners, the monitor and the panels:** black corners where the lenses hide the picture, in both eyes, at
+   the same place as without DLSS; the monitor shows the dominant eye, in the window's shape, not stretched and not a
+   part of the picture only; the menus, the HUD, the cursor and the messages where they were.
+5. **Motion:** walking and turning with the mouse, driving in a cab, a machine driving past, third person behind a
+   machine: trails and lost smoothing as with DLAA, or worse?
+6. **The cost:** the timing line's graphics card time and SteamVR's missed frames in the same place with off, DLAA, DLSS
+   Quality, and after a restart each with Balanced and Performance. Expected on the RTX 4090: Quality about level with
+   off and well under DLAA; Performance no better than Quality.
+7. **Off costs nothing:** with Off, SMAA or DLAA chosen in the launcher, F4 never gets to DLSS, the log has no line
+   about a mip bias, and everything is as before.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
@@ -460,9 +528,13 @@ that look right: kept as it is.
       all, which DLSS takes, so nothing goes into the game's post-processing; 2.4 ms of an RTX 4090 for both eyes of
       2848 x 3168, measured in the fake game, less than the estimate here. First headset test (product owner,
       2026-12-21, Valve Index): very few missed frames in SteamVR's frame timing; the cost is high, as expected.
-      Next, by what the headset says: DLSS proper (fewer pixels drawn, for slower RTX cards); the motion of machines
-      that move on their own, which needs every moving thing drawn again with its last place; and for cards without
-      DLSS, the same shift, depth and motion given to FSR 3.1 or to a pass of our own.
+      **DLSS built in sprint 14** (`smoothing = dlss_quality`, `dlss_balanced`, `dlss_performance`,
+      `docs/architecture.md`, Stereo view, item 8; the sprint's section above has the decisions, the measured cost and
+      the doubts): the game draws each eye with fewer pixels and DLSS enlarges the picture; DLSS's own work costs what
+      DLAA's does, so what it saves is the game's own drawing. Not tested in the game or a headset yet. Next, by what
+      the headset says: the motion of machines that move on their own, which needs every moving thing drawn again with
+      its last place; and for cards without DLSS, the same shift, depth and motion given to FSR 3.1 or to a pass of our
+      own.
    4. Anisotropic samplers: the mod can ask for them where the game creates its samplers (cheap, for textures seen at a
       slant, less for thin leaves).
 

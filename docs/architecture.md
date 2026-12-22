@@ -72,7 +72,8 @@ each part is built:
      the one given the same renderer and a size of the window's shape is it. That is done in the main menu, also while
      the headset is off: on a map the renderer is called from another place, without that function just before it. The
      mod then gives it the size the OpenXR runtime asks for, which has the runtime's own resolution setting in it, times
-     the launcher's. The window, its menus and its mouse keep theirs.
+     the launcher's. The window, its menus and its mouse keep theirs. With DLSS the scene is smaller than that, and DLSS
+     enlarges each eye's picture to that size (item 8).
   5. *What the lenses hide:* the corners of each eye's picture that the headset's lenses never show are not shaded.
      The OpenXR runtime tells them (`XR_KHR_visibility_mask`, where it has it: `src/xr/headset_mask.cpp`) as triangles
      on the plane 1 ahead of the eye, when the session begins and again when it says they changed. With the eye's own
@@ -175,11 +176,68 @@ each part is built:
      mod's textures (two depth copies, two smoothed pictures, one image of motion). They stay once made, also while the
      key has switched it off. When anything fails (no NVIDIA card, an old driver, the DLL missing, a depth image of
      another kind, an error of NGX) the log says so once, under `dlss:`, nothing is shifted, and the eyes are shown as
-     the game drew them, with its FXAA: as without the setting. Not tested in a headset yet. Drawing fewer pixels and
-     letting DLSS enlarge the picture (DLSS proper) is the same list with a smaller scene (`sceneSize`) and smoothed
-     pictures of the headset's size; it is not built: the outline's width, the lenses' hidden area, the monitor's crop
-     and the interface's place all take the scene's size for the picture's, and the detail of textures would have to
-     follow.
+     the game drew them, with its FXAA: as without the setting. Tested in a headset once (product owner, 2026-12-21,
+     `docs/product.md`). Drawing fewer pixels and letting DLSS enlarge the picture is item 8.
+  8. *Fewer pixels, enlarged:* three more choices of the same setting (`smoothing = dlss_quality`, `dlss_balanced`,
+     `dlss_performance`), on NVIDIA RTX graphics cards only: NVIDIA's DLSS as it is known from flat games. The game
+     draws each eye with fewer pixels, and DLSS makes the picture of the full size of them, smoothed over frames as DLAA
+     does: item 7's command list, with a smaller scene and smoothed pictures of the full size. **The sizes:** the size
+     shown is the headset's times the `resolution` setting, as without DLSS (`StereoView::shownSize`). The size drawn is
+     the one DLSS names as its best for the mode and the size shown (`Dlss::bestSize`: asked of NGX, once for each mode
+     and size, not worked out by the mod), each side made even (`drawnSize` in `src/stereo/enlarging.cpp`). For a Valve
+     Index's 2848 x 3168: 1900 x 2112 with Quality (two thirds of each side, 44 % of the pixels), 1652 x 1838 with
+     Balanced (58 % of each side, 34 % of the pixels) and 1424 x 1584 with Performance (half of each side, 25 % of the
+     pixels). The game's resize function is given that size (item 4), so everything the game draws for an eye has it:
+     the scene, its depth, its outlines, its post-processing. The mod's eye textures, its depth copies and its image of
+     motion follow the picture, as at every change of the scene's size. **What DLSS is given:** the picture, the depth
+     and the motion at the size drawn; the motion in pixels of that size (a scale of 1) and the frame's shift in pixels
+     of that size; the smoothed picture it writes has the size shown. **The shifts:** an enlarged picture needs more of
+     them before they repeat, so that every pixel shown is covered as often. NVIDIA's guide asks for 8 times the pixels
+     shown for each pixel drawn (`shiftCount`): 18 with Quality, 24 with Balanced, 32 with Performance, where DLAA keeps
+     its 16. In the fake game a wall's stripes came out clearest and steadiest with the shift told in pixels of the size
+     drawn and with DLAA's sign; told in pixels of the size shown, the other way round or not at all, more of the wall's
+     pixels were mixed and two pictures ten frames apart differed more (`tests/fake_game/fake_game.cpp` has the
+     numbers). **The detail of textures:** the graphics card picks how fine it reads a texture by the pixels drawn,
+     which would give the enlarged picture the blurrier textures of a small one. So the game's texture samplers get the
+     base 2 logarithm of the width drawn over the width shown added to their mip bias, as NVIDIA's guide says
+     (`textureBias`): -0.58 with Quality, -0.79 with Balanced, -1 with Performance. A sampler cannot be changed once it
+     is made, so that is done where the game makes its samplers (`createSampler` in `src/mod/sdl_hooks.cpp`, for the
+     same samplers as the anisotropic filtering), which is at its start: **DLSS is a choice the game starts with.**
+     `StereoView::prepareDlss` works the bias out when the mod starts, if DLSS is the setting and runs on the graphics
+     card; otherwise it is 0 and no sampler is changed for it. **The key for the smoothing** gets to the DLSS the game
+     started with, after DLAA, and to no other: off, SMAA, DLAA, that DLSS, off. When the game started with another
+     choice, the key leaves DLSS out. With the key the size the game draws at changes from one frame to the next, which
+     the game and the mod handle as when the headset is put on: the game makes its images anew, the mod its eye
+     textures, its depth copies and DLSS (0.1 s). The fake game went four times round that way, by hand, without a
+     fault. The samplers keep their bias through the round, so with off, SMAA and DLAA the textures are then read finer
+     than the game means them to be, which may show as shimmering far away. **What follows the size:** the lenses'
+     hidden area is told in the eye's own edges, not in pixels, and goes into the smaller depth image as before; the
+     dominant eye's corners are made black in the smaller picture, before DLSS. The headset takes the smoothed pictures,
+     and its images follow their size (`Swapchain::fit`). The game's window shows the dominant eye's smoothed picture of
+     the frame before, which is larger than the game's own, so the part of it to show is worked out in the pixels of the
+     picture that is shown (`StereoView::windowBlit`). The interface, the cursor and the messages are on panels of their
+     own, at the window's size. **What does not:** the game draws its outlines in the smaller picture, at the width the
+     mod works out as before, in pixels of that picture, and DLSS enlarges them with the rest: on the picture shown they
+     are wider than without DLSS, by the picture's enlarging, unless the game's own width goes by the size of its scene,
+     which only the headset can tell. The game's bloom and tone mapping are in the picture DLSS gets, as with DLAA. In a
+     frame whose picture does not have the size DLSS was told, as in the frame of a change, nothing is smoothed and the
+     headset is shown the picture as it was drawn; after a second of such frames DLSS is off until the game ends, and
+     the log says so. **Cost,** measured in the fake game at 2848 x 3168 for each eye on an RTX 4090, with SteamVR
+     running beside it: the graphics card's time of a whole frame, as the median of 195 frames and, in brackets, the
+     quietest tenth of them. Off 0.23 ms (0.20), SMAA 0.34 (0.33), DLAA 3.0 (2.5), DLSS Quality 2.6 (2.25), Balanced 2.6
+     (2.2), Performance 3.4 (2.8). So DLSS itself costs about what DLAA costs: its work goes by the pixels it writes,
+     not by those it reads. Performance costs more than Quality, as NVIDIA's own choice of model for it is a heavier
+     one: DLSS holds 992 MB of the card's memory with it, and 663 MB with the others and with DLAA. The fake game's
+     scene costs next to nothing at any size, so these numbers do not show what DLSS is for. That is the game's own
+     drawing, 3 to 4 ms for both eyes of this size on that card, of which the part that goes by the pixels drawn falls
+     to 44 % with Quality and to 25 % with Performance; how large that part is has not been measured, as it needs the
+     game. At best, by these numbers, DLSS Quality costs about as much as no smoothing at all on that card, and 2 ms
+     less than DLAA. On a slower RTX card DLSS's own share is several times as large; a lower `resolution` makes it
+     smaller, as it goes by the size shown. The processor's time is DLAA's, 0.05 to 0.1 ms more than off, to record the
+     list. The mod's own textures: 120 MB with Quality, 108 MB with Balanced, 99 MB with Performance (two depth copies
+     and the image of motion at the size drawn, two smoothed pictures at the size shown), where DLAA has 180 MB. With
+     any other setting it costs nothing: NGX is not started for it, no sampler is changed, the scene keeps its size. Not
+     tested in the game or a headset yet.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
@@ -428,11 +486,11 @@ each part is built:
 | `src/stereo/edge_smoothing.h`, `src/stereo/edge_smoothing.cpp` | the edges in each eye's picture smoothed with SMAA, in three passes after the game has drawn the eye, as a setting; or the edges it found shown over the picture |
 | `src/stereo/edge_smoothing.hlsl`, `src/stereo/edge_smoothing_shaders.h`, `src/stereo/edge_smoothing_shaders.cpp` | the shaders of those passes, around SMAA's reference implementation, and their compiled code with the commands that make it |
 | `src/stereo/eye_motion.h`, `src/stereo/eye_motion.cpp` | what smoothing over frames needs of an eye's camera: each frame's shift of the picture by less than a pixel, and the matrix from a pixel to where it was in the last picture, for what stands still and for what moves with the seat (unit tested) |
-| `src/stereo/frame_smoothing.h`, `src/stereo/frame_smoothing.cpp` | each eye smoothed over frames with NVIDIA's DLAA, as a setting: the eye's depth kept in the game's commands, and after them one command list with each eye's motion pass and DLSS |
+| `src/stereo/frame_smoothing.h`, `src/stereo/frame_smoothing.cpp` | each eye smoothed over frames with NVIDIA's DLAA, or drawn with fewer pixels and enlarged with its DLSS, as a setting: the size the game draws at, the eye's depth kept in the game's commands, and after them one command list with each eye's motion pass and DLSS |
 | `src/stereo/enlarging.h`, `src/stereo/enlarging.cpp` | what drawing fewer pixels for DLSS to enlarge needs worked out: the size the game draws at, from the one DLSS names; how many shifts of the picture there are; the mip bias of the game's texture samplers (unit tested) |
 | `src/stereo/motion_pass.h`, `src/stereo/motion_pass.cpp` | the image of each pixel's motion since the frame before, from the eye's depth and its two cameras: a Direct3D 12 compute pipeline |
 | `src/stereo/motion_pass.hlsl`, `src/stereo/motion_pass_shaders.h`, `src/stereo/motion_pass_shaders.cpp` | the compute shader of that pass, and its compiled code with the command that makes it |
-| `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run, one DLSS feature for each eye, and their evaluation in a command list |
+| `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run and which size it draws best from, one DLSS feature for each eye, and their evaluation in a command list |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
@@ -511,8 +569,8 @@ each part is built:
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with the edges the smoothing found shown, and in VR with DLAA and a striped wall that stands in the world (skipped where DLSS cannot run) |
-| `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, and the wall of the DLAA run, drawn through the game's view; and their compiled code |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with the edges the smoothing found shown, in VR with DLAA and a striped wall that stands in the world, and in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run) |
+| `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, and the wall of the DLAA and DLSS runs, drawn through the game's view; and their compiled code |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown; its eyes can have a real headset's size, by hand |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |

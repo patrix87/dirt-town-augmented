@@ -103,6 +103,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                 .texts = dtvr::launcher::englishTexts(),
                                 .languages = {}};
     LauncherView keys = ready;
+    keys.settings.smoothing = dtvr::Smoothing::dlssPerformance;  // the longest of the choices, to see that it fits
     keys.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
     keys.settings.keys.set(dtvr::KeyAction::horizon, dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
     keys.settings.keys.set(dtvr::KeyAction::recenter,

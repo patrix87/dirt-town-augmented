@@ -1,7 +1,9 @@
-// frame_smoothing.cpp - DLAA for both eyes: the textures made once for a size of picture, each eye's depth copied in
+// frame_smoothing.cpp - DLSS for both eyes: the textures made once for a size of picture, each eye's depth copied in
 // the game's commands, and after them one command list with each eye's motion pass and DLSS.
 #include "stereo/frame_smoothing.h"
+#include <format>
 #include <functional>
+#include <string>
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
@@ -36,6 +38,12 @@ bool copiesDepth(ID3D12Device *device) {
     D3D12_FEATURE_DATA_D3D12_OPTIONS2 options{};
     return SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS2, &options, sizeof options)) &&
            options.ProgrammableSamplePositionsTier != D3D12_PROGRAMMABLE_SAMPLE_POSITIONS_TIER_NOT_SUPPORTED;
+}
+
+// NVIDIA's name of a mode.
+const char *nameOf(DlssMode mode) {
+    constexpr std::array<const char *, 4> kNames{"DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance"};
+    return kNames.at(static_cast<std::size_t>(mode));
 }
 
 }  // namespace
@@ -93,9 +101,7 @@ bool FrameSmoothing::begin() {
         dlss_.stop();
         return false;
     }
-    log::info("dlss: NVIDIA DLSS is ready, to smooth each eye's picture at its own size (DLAA); it started in "
-              "{:.0f} ms",
-              took);
+    log::info("dlss: NVIDIA DLSS is ready; it started in {:.0f} ms", took);
     return true;
 }
 
@@ -109,13 +115,37 @@ void FrameSmoothing::turnOff(const char *why) {
 void FrameSmoothing::missed() {
     constexpr std::size_t kMostMissed = 180;  // eyes: a second at 90 Hz; a change of the scene's size misses a few
     if (state_ == State::working && ++missed_ > kMostMissed) {
-        turnOff("the game draws the eyes without a depth image of their size");
+        turnOff("the game draws the eyes without a depth image of their size, or not at the size DLSS enlarges");
     }
 }
 
-PixelShift FrameSmoothing::beginFrame() {
+PictureSize FrameSmoothing::drawnSize(DlssMode mode, const PictureSize &shown) {
+    if (sized_ && mode == mode_ && shown == shown_) {
+        return drawn_;
+    }
+    mode_ = mode;
+    shown_ = shown;
+    drawn_ = shown;
+    sized_ = true;
+    if (mode == DlssMode::dlaa || state_ != State::working) {
+        return drawn_;
+    }
+    const std::optional<PictureSize> best = dlss_.bestSize(mode, shown);
+    const std::optional<PictureSize> drawn = best ? stereo::drawnSize(*best, shown) : std::nullopt;
+    if (!drawn) {
+        turnOff("DLSS names no smaller size to draw the eyes at");
+        return drawn_;
+    }
+    drawn_ = *drawn;
+    log::info("dlss: for {}, the game draws each eye at {} x {} pixels, which DLSS enlarges to {} x {}; DLSS's own "
+              "best is {} x {}",
+              nameOf(mode), drawn_.width, drawn_.height, shown.width, shown.height, best->width, best->height);
+    return drawn_;
+}
+
+PixelShift FrameSmoothing::beginFrame(DlssMode mode, const PictureSize &shown) {
     frame_++;
-    shift_ = shiftOf(frame_);
+    shift_ = shiftOf(frame_, shiftCount(drawnSize(mode, shown), shown));
     return shift_;
 }
 
@@ -132,13 +162,15 @@ void FrameSmoothing::releaseTextures() {
     }
     smoothedOnce_ = false;
     pictureInfo_ = {};
+    shownSize_ = {};
 }
 
-// The textures for pictures of this size, made at the first one and again for another: a copy of the depth image
-// and a smoothed picture for each eye, and the image of motion.
-bool FrameSmoothing::prepare(const SDL_GPUTextureCreateInfo &picture, const SDL_GPUTextureCreateInfo &depth) {
+// The textures for pictures of this size, shown at that size, made at the first one and again for another: a copy of
+// the depth image and a smoothed picture for each eye, and the image of motion.
+bool FrameSmoothing::prepare(const SDL_GPUTextureCreateInfo &picture, const SDL_GPUTextureCreateInfo &depth,
+                             const PictureSize &shown) {
     if (eyes_[0].smoothed != nullptr && pictureInfo_.format == picture.format && pictureInfo_.width == picture.width &&
-        pictureInfo_.height == picture.height) {
+        pictureInfo_.height == picture.height && shownSize_ == shown) {
         return true;
     }
     // DLSS writes the smoothed picture as a compute shader does, which Direct3D 12 lets it do into few formats.
@@ -158,8 +190,8 @@ bool FrameSmoothing::prepare(const SDL_GPUTextureCreateInfo &picture, const SDL_
     commands_.wait();  // the graphics card is done with the last textures, and with DLSS's history of their size
     releaseTextures();
     pictureInfo_ = picture;
-    const SDL_GPUTextureCreateInfo smoothed =
-        flatTexture(picture.format, picture.width, picture.height, kSmoothedUsage);
+    shownSize_ = shown;
+    const SDL_GPUTextureCreateInfo smoothed = flatTexture(picture.format, shown.width, shown.height, kSmoothedUsage);
     const SDL_GPUTextureCreateInfo copy = flatTexture(kDepthFormat, picture.width, picture.height, kDepthUsage);
     for (Eye &eye : eyes_) {
         eye.depth = sdl_.SDL_CreateGPUTexture(device_, &copy);
@@ -186,11 +218,14 @@ bool FrameSmoothing::keep(SDL_GPUCommandBuffer *commands, std::size_t index, SDL
         return false;
     }
     const SDL_GPUTextureCreateInfo &depthInfo = textureInfo(depth);
-    if (depthInfo.width != picture.width || depthInfo.height != picture.height) {
+    // DLAA smooths a picture of any size; a mode that enlarges, one of the size it has the game draw at.
+    const PictureSize size{.width = picture.width, .height = picture.height};
+    const bool enlarges = mode_ != DlssMode::dlaa;
+    if (depthInfo.width != picture.width || depthInfo.height != picture.height || (enlarges && size != drawn_)) {
         missed();  // as in the frames of a change of the scene's size
         return false;
     }
-    if (!prepare(picture, depthInfo)) {
+    if (!prepare(picture, depthInfo, enlarges ? shown_ : size)) {
         return false;
     }
     Eye &eye = eyes_.at(index);
@@ -259,15 +294,29 @@ bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures,
     smoothedOnce_ = true;
     if (!described_) {
         described_ = true;
-        constexpr double kBytesPerMb = 1024.0 * 1024.0;
-        constexpr double kNsPerMs = 1e6;
-        log::info("dlss: each eye's {} x {} pixels are smoothed over frames with DLAA; DLSS was made for them in "
-                  "{:.0f} ms and holds {:.0f} MB of the graphics card's memory",
-                  pictureInfo_.width, pictureInfo_.height,
-                  static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs,
-                  static_cast<double>(dlss_.memory()) / kBytesPerMb);
+        describe(before);
     }
     return true;
+}
+
+// In the log, once for each size and mode: what DLSS does with the eyes, how long making it took, since `before`, and
+// the memory it holds.
+void FrameSmoothing::describe(Uint64 before) {
+    constexpr double kBytesPerMb = 1024.0 * 1024.0;
+    constexpr double kNsPerMs = 1e6;
+    const std::string made =
+        std::format("DLSS was made for them in {:.0f} ms and holds {:.0f} MB of the graphics card's memory",
+                    static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs,
+                    static_cast<double>(dlss_.memory()) / kBytesPerMb);
+    if (mode_ == DlssMode::dlaa) {
+        log::info("dlss: each eye's {} x {} pixels are smoothed over frames with DLAA; {}", pictureInfo_.width,
+                  pictureInfo_.height, made);
+    } else {
+        log::info("dlss: each eye's {} x {} pixels are enlarged to {} x {} and smoothed over frames with {}, with "
+                  "{} shifts of the picture; {}",
+                  pictureInfo_.width, pictureInfo_.height, shownSize_.width, shownSize_.height, nameOf(mode_),
+                  shiftCount(drawn_, shownSize_), made);
+    }
 }
 
 // One eye in the list: its picture and depth to where a compute shader reads them, its smoothed picture to where
@@ -293,8 +342,9 @@ bool FrameSmoothing::record(ID3D12GraphicsCommandList *list, std::size_t index, 
                                     .depth = depth,
                                     .motion = motionPass_.image(),
                                     .smoothed = smoothed,
-                                    .width = pictureInfo_.width,
-                                    .height = pictureInfo_.height,
+                                    .mode = mode_,
+                                    .drawn = {.width = pictureInfo_.width, .height = pictureInfo_.height},
+                                    .shown = shownSize_,
                                     .shift = shift_,
                                     .fresh = eye.fresh});
     list->ResourceBarrier(static_cast<UINT>(after.size()), after.data());

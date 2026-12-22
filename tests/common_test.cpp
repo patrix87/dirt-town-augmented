@@ -137,6 +137,32 @@ TEST(dlaa_is_a_choice_and_the_key_reaches_it_where_it_works) {
     CHECK(dtvr::nextSmoothing(Smoothing::dlaa, true, false) == Smoothing::off);
 }
 
+// DLSS is a choice the game starts with: the key gets to the one it started with, after DLAA, and to no other.
+TEST(dlss_is_a_choice_and_the_key_reaches_the_one_the_game_started_with) {
+    using dtvr::Smoothing;
+    for (const Smoothing dlss : {Smoothing::dlssQuality, Smoothing::dlssBalanced, Smoothing::dlssPerformance}) {
+        dtvr::Settings chosen;
+        chosen.smoothing = dlss;
+        CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == dlss);
+        CHECK(dtvr::isDlss(dlss));
+        CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, dlss) == dlss);
+        CHECK(dtvr::nextSmoothing(dlss, false, true, dlss) == Smoothing::off);
+        CHECK(dtvr::nextSmoothing(dlss, true, true) == Smoothing::off);
+    }
+    CHECK(dtvr::parseSettings("smoothing = dlss_quality").smoothing == Smoothing::dlssQuality);
+    CHECK(dtvr::parseSettings("smoothing = dlss_balanced").smoothing == Smoothing::dlssBalanced);
+    CHECK(dtvr::parseSettings("smoothing = dlss_performance").smoothing == Smoothing::dlssPerformance);
+    CHECK(!dtvr::isDlss(Smoothing::dlaa) && !dtvr::isDlss(Smoothing::smaa) && !dtvr::isDlss(Smoothing::off));
+    // The whole round with the debug setting, and without DLSS on the graphics card.
+    CHECK(dtvr::nextSmoothing(Smoothing::off, true, true, Smoothing::dlssBalanced) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, true, Smoothing::dlssBalanced) == Smoothing::edges);
+    CHECK(dtvr::nextSmoothing(Smoothing::edges, true, true, Smoothing::dlssBalanced) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false, Smoothing::dlssBalanced) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false, Smoothing::dlssBalanced) == Smoothing::off);
+    // The game started with another choice: the key does not get to DLSS.
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true, Smoothing::smaa) == Smoothing::off);
+}
+
 TEST(mod_keys_and_new_options_survive_their_file) {
     dtvr::Settings changed;
     changed.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kHome, .modifiers = 4});  // Alt

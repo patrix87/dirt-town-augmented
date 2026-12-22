@@ -155,8 +155,16 @@ class StereoView {
     // The game calls its renderer, from this address.
     void render(RenderFunction original, const RenderCall &call, const void *from);
 
-    // The size to draw at instead of the game's: the headset's, for the scene, while it is worn.
+    // The size to draw at instead of the game's: the headset's, for the scene, while it is worn; smaller with DLSS,
+    // which then enlarges each eye's picture to that size.
     SceneSize sceneSize(const void *renderer, const SceneSize &wanted);
+
+    // What is added to the mip bias of the samplers the game makes for its textures: below 0 when the game started
+    // with DLSS and draws fewer pixels than are shown, so that the textures keep the detail of the picture shown; 0
+    // otherwise. Set at start(), before the game makes a sampler. Any thread.
+    float textureBias() const {
+        return textureBias_.load();
+    }
 
   private:
     const xr::EyeViews *beginFrame();
@@ -194,11 +202,15 @@ class StereoView {
                smoothing_.works();
     }
 
-    // Whether each eye is smoothed over frames now, with DLAA: the setting, and DLSS running on the game's graphics
-    // card, which is found out when this is first asked with the setting.
+    // Whether each eye is smoothed over frames now, with DLAA or DLSS: the setting, and DLSS running on the game's
+    // graphics card, which is found out when this is first asked with the setting.
     bool smoothsOverFrames() {
-        return settings_.smoothing == Smoothing::dlaa && frameSmoothing_.works();
+        return (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing)) && frameSmoothing_.works();
     }
+
+    DlssMode dlssMode() const;
+    PictureSize shownSize() const;
+    void prepareDlss();
 
     double playerTilt(float gameYaw, double now);
     void findDrawList();
@@ -347,6 +359,10 @@ class StereoView {
     Hotkey horizonKey_;
     Hotkey firstPersonKey_;
     Hotkey smoothingKey_;
+    // The DLSS the game started with, where it runs: the key for the smoothing gets to it, as the game's textures
+    // have their detail set for it. Off: the game started with another choice.
+    Smoothing startDlss_ = Smoothing::off;
+    std::atomic<float> textureBias_ = 0.0f;  // of the game's texture samplers, for that DLSS
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;                // the game's renderer runs only to tell where the seat is

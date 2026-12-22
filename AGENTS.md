@@ -75,14 +75,16 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 ## Testing limits: say what was not tested
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
-headset, with it and the mod's smoothing of edges, with it and the view of the edges the smoothing found, and with it
-and NVIDIA's DLAA. The runs with the fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`,
-`fake_game_smooth.png`, `fake_game_edges.png` and `fake_game_dlaa.png` (and `fake_game_dlaa_parked.png`, before the
-camera moves), to look at. The DLAA run needs an NVIDIA RTX graphics card: elsewhere, as on CI, it checks that the eyes
-are as the game drew them and counts as skipped. For a look at the mod's pictures and its cost at a real headset's size,
-by hand, in `build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168`
-gives the fake headset eyes of that size (the pictures are then written and not checked), and `DTVR_FAKE_DEBUG=1` the
-mod's debug setting, which writes the graphics card's time of each frame to `mod/DirtTownVR-frames.csv`.
+headset, with it and the mod's smoothing of edges, with it and the view of the edges the smoothing found, with it and
+NVIDIA's DLAA, and with it and NVIDIA's DLSS. The runs with the fake headset write what the left eye saw to
+`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_edges.png`, `fake_game_dlaa.png` and
+`fake_game_dlss.png` (and `fake_game_dlaa_parked.png` and `fake_game_dlss_parked.png`, before the camera moves), to look
+at. The DLAA and DLSS runs need an NVIDIA RTX graphics card: elsewhere, as on CI, they check that the eyes are as the
+game drew them and count as skipped. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
+`build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
+headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
+which writes the graphics card's time of each frame to `mod/DirtTownVR-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or
+`performance` gives the DLSS run that DLSS in the place of Quality.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
 The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of

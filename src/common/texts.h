@@ -48,6 +48,9 @@ enum class Text : std::uint8_t {
     smoothOff,
     smoothSmaa,
     smoothDlaa,
+    smoothDlssQuality,
+    smoothDlssBalanced,
+    smoothDlssPerformance,
     keepOpen,
     detailedLog,
     language,
@@ -85,9 +88,10 @@ enum class Text : std::uint8_t {
     messageOffsetReset,
     messageSmoothingSmaa,
     messageSmoothingDlaa,
+    messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 71;
+constexpr std::size_t kTexts = 75;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -124,6 +128,9 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "smooth_off",
     "smooth_smaa",
     "smooth_dlaa",
+    "smooth_dlss_quality",
+    "smooth_dlss_balanced",
+    "smooth_dlss_performance",
     "keep_open",
     "detailed_log",
     "language",
@@ -161,6 +168,7 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "message_offset_reset",
     "message_smoothing_smaa",
     "message_smoothing_dlaa",
+    "message_smoothing_dlss",
     "message_smoothing_off",
 };
 static_assert(static_cast<std::size_t>(Text::messageSmoothingOff) + 1 == kTexts, "a name for every text");

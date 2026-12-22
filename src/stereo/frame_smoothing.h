@@ -1,7 +1,8 @@
-// frame_smoothing.h - each eye's picture smoothed over frames with NVIDIA's DLAA, which steadies the edges that crawl
-// while the head moves: the eye's depth image is kept while the game draws, and once the game's commands are on their
-// way to the graphics card, each pixel's motion is worked out and DLSS makes the smoothed picture, in commands of the
-// mod's own. Nothing is made, and NGX is not started, before works() is first asked.
+// frame_smoothing.h - each eye's picture smoothed over frames with NVIDIA's DLSS, which steadies the edges that crawl
+// while the head moves: at the picture's own size (DLAA), or from a picture the game draws with fewer pixels, which
+// DLSS enlarges. The eye's depth image is kept while the game draws, and once the game's commands are on their way to
+// the graphics card, each pixel's motion is worked out and DLSS makes the smoothed picture, in commands of the mod's
+// own. Nothing is made, and NGX is not started, before works() is first asked.
 // Everything runs on the game's render thread.
 #pragma once
 #include <array>
@@ -36,23 +37,31 @@ class FrameSmoothing {
     // after a failure it stays false until the game ends.
     bool works();
 
-    // A frame's eyes are about to be drawn: how each eye's picture is to be shifted in this frame.
-    PixelShift beginFrame();
+    // The size the game is to draw each eye at, for a picture shown at `shown`: smaller with a mode that enlarges,
+    // as DLSS names its best for it, which the log then says; `shown` with DLAA, and where DLSS names none, after
+    // which nothing is smoothed any more. Asked of DLSS only when the mode or the size changes. Only while it works().
+    PictureSize drawnSize(DlssMode mode, const PictureSize &shown);
+
+    // A frame's eyes are about to be drawn, at drawnSize() of these: how each eye's picture is to be shifted in this
+    // frame, in pixels of the size drawn.
+    PixelShift beginFrame(DlssMode mode, const PictureSize &shown);
 
     // An eye (0 left, 1 right) has been drawn with that shift, into a picture like `picture`: keeps a copy of its
     // depth image, in the game's commands, and what the eye was drawn with. `depth`: the game's depth image of the
-    // scene, of the picture's size, as the eye's renderer left it. False: this frame cannot be smoothed.
+    // scene, of the picture's size, as the eye's renderer left it. False: this frame cannot be smoothed, as when the
+    // picture is not of the size the frame's mode draws at; with DLAA it may have any size.
     bool keep(SDL_GPUCommandBuffer *commands, std::size_t eye, SDL_GPUTexture *depth,
               const SDL_GPUTextureCreateInfo &picture, const DrawnEye &drawn);
 
     // An eye was drawn with the frame's shift and could not be kept, as the game drew it without a depth image of
-    // the picture's size. After a second of such frames, the smoothing is off until the game ends: the log says so.
+    // the picture's size, or at another size than the frame's mode draws at. After a second of such frames, the
+    // smoothing is off until the game ends: the log says so.
     void missed();
 
     // Once the game's commands that drew both eyes are on the queue, and both were kept: the eyes' pictures, in the
-    // ALL_SHADER_RESOURCE state before and after, smoothed into images of the mod, which `smoothed` gets, in the same
-    // state. They stay as they are until the next frame's call, and are held until the graphics card is done with
-    // them. False: nothing was smoothed, and the pictures are to be shown as they are.
+    // ALL_SHADER_RESOURCE state before and after, smoothed into images of the mod, of the size shown, which
+    // `smoothed` gets, in the same state. They stay as they are until the next frame's call, and are held until the
+    // graphics card is done with them. False: nothing was smoothed, and the pictures are to be shown as they are.
     bool smooth(const std::array<ID3D12Resource *, 2> &pictures, std::array<ID3D12Resource *, 2> &smoothed);
 
     // The eye's smoothed picture of the last frame, for the game's window, which the game draws before this frame's
@@ -78,7 +87,9 @@ class FrameSmoothing {
     };
 
     bool begin();
-    bool prepare(const SDL_GPUTextureCreateInfo &picture, const SDL_GPUTextureCreateInfo &depth);
+    bool prepare(const SDL_GPUTextureCreateInfo &picture, const SDL_GPUTextureCreateInfo &depth,
+                 const PictureSize &shown);
+    void describe(Uint64 before);
     void releaseTextures();
     void setMotion(Eye &eye, const DrawnEye &drawn, const PixelShift &shift) const;
     bool record(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture);
@@ -92,7 +103,12 @@ class FrameSmoothing {
     MotionPass motionPass_;
     Dlss dlss_;
     std::array<Eye, 2> eyes_;
-    SDL_GPUTextureCreateInfo pictureInfo_{};  // what the textures were made for
+    SDL_GPUTextureCreateInfo pictureInfo_{};  // what the textures were made for: the picture drawn,
+    PictureSize shownSize_;                   // and the size it is shown at
+    DlssMode mode_ = DlssMode::dlaa;          // of this frame
+    PictureSize shown_;                       // of this frame, with a mode that enlarges
+    PictureSize drawn_;                       // what the game is to draw at for them
+    bool sized_ = false;                      // drawn_ is for mode_ and shown_
     std::uint64_t frame_ = 0;                 // counts the frames whose eyes were shifted
     std::array<std::uint64_t, 2> keptIn_{};   // the frame each eye was last kept in
     PixelShift shift_;                        // of this frame

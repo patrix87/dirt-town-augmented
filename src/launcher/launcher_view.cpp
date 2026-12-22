@@ -1,6 +1,7 @@
 // launcher_view.cpp - the launcher's look, drawn with Dear ImGui.
 #include "launcher/launcher_view.h"
 #include <array>
+#include <cfloat>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -306,25 +307,40 @@ bool drawLanguage(LauncherView &view) {
     return changed;
 }
 
-// How the mod smooths the edges in each eye: not at all, with SMAA or with NVIDIA's DLAA, which the mod only runs on
-// an NVIDIA RTX graphics card. The view of SMAA's edges, which only the settings file or the key in play chooses,
-// shows as SMAA, and stays until another is clicked. Whether the player chose another.
+// How the mod smooths the edges in each eye: not at all, with SMAA, with NVIDIA's DLAA, or with NVIDIA's DLSS, which
+// has the game draw fewer pixels; the mod only runs the last two on an NVIDIA RTX graphics card. A list to choose
+// from, as six choices are more than a row holds. The view of SMAA's edges, which only the settings file or the key in
+// play chooses, shows as SMAA, and stays until another is chosen. Whether the player chose another.
 bool drawSmoothing(LauncherView &view) {
     Smoothing &smoothing = view.settings.smoothing;
     const Texts &texts = view.texts;
-    constexpr std::array<std::pair<Smoothing, Text>, 3> kChoices{
-        {{Smoothing::off, Text::smoothOff}, {Smoothing::smaa, Text::smoothSmaa}, {Smoothing::dlaa, Text::smoothDlaa}}};
+    constexpr std::array<std::pair<Smoothing, Text>, 6> kChoices{
+        {{Smoothing::off, Text::smoothOff},
+         {Smoothing::smaa, Text::smoothSmaa},
+         {Smoothing::dlaa, Text::smoothDlaa},
+         {Smoothing::dlssQuality, Text::smoothDlssQuality},
+         {Smoothing::dlssBalanced, Text::smoothDlssBalanced},
+         {Smoothing::dlssPerformance, Text::smoothDlssPerformance}}};
+    const Smoothing shown = smoothing == Smoothing::edges ? Smoothing::smaa : smoothing;
+    Text name = Text::smoothOff;
+    for (const auto &[choice, text] : kChoices) {
+        name = choice == shown ? text : name;
+    }
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(texts.of(Text::smoothEdges).c_str());
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-FLT_MIN);  // to the column's edge: the longest choice then fits in every language
+    if (!ImGui::BeginCombo("##smoothing", texts.of(name).c_str())) {
+        return false;
+    }
     bool changed = false;
     for (const auto &[choice, text] : kChoices) {
-        const bool chosen = smoothing == choice || (choice == Smoothing::smaa && smoothing == Smoothing::edges);
-        ImGui::SameLine();
-        if (ImGui::RadioButton(texts.of(text).c_str(), chosen) && !chosen) {
+        if (ImGui::Selectable(texts.of(text).c_str(), choice == shown) && choice != shown) {
             smoothing = choice;
             changed = true;
         }
     }
+    ImGui::EndCombo();
     return changed;
 }
 

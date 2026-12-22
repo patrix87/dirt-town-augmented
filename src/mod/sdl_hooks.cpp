@@ -1,6 +1,7 @@
 // sdl_hooks.cpp - following the game through its SDL calls: the headset starts with the game's graphics device, gets a
 // frame with each of the game's frames, and stops before the device goes.
 #include "mod/sdl_hooks.h"
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -239,21 +240,30 @@ void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
 }
 
 // Any thread, once for each sampler the game makes: with the setting, the samplers of its textures filter at 16
-// times anisotropy, as a picture seen at a slant (the ground ahead) stays sharp. Not those that compare depth (the
-// shadows') or are not filtered with mipmaps (the picture's own passes). Nothing in a frame.
+// times anisotropy, as a picture seen at a slant (the ground ahead) stays sharp; and when the game started with DLSS,
+// which has it draw fewer pixels than are shown, they read the textures as fine as the picture shown needs them (a
+// mip bias below 0, StereoView::textureBias). Not those that compare depth (the shadows') or are not filtered with
+// mipmaps (the picture's own passes). Nothing in a frame.
 SDL_GPUSampler *SDLCALL createSampler(SDL_GPUDevice *device, const SDL_GPUSamplerCreateInfo *info) {
     constexpr float kAnisotropy = 16.0f;  // the most Direct3D 12 allows
-    const bool sharpens = info != nullptr && state().settings.anisotropic && !info->enable_compare &&
-                          info->min_filter == SDL_GPU_FILTER_LINEAR &&
-                          info->mipmap_mode == SDL_GPU_SAMPLERMIPMAPMODE_LINEAR &&
-                          (!info->enable_anisotropy || info->max_anisotropy < kAnisotropy);
-    if (!sharpens) {
+    const bool ofTextures = info != nullptr && !info->enable_compare && info->min_filter == SDL_GPU_FILTER_LINEAR &&
+                            info->mipmap_mode == SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
+    const float bias = ofTextures ? state().view.textureBias() : 0.0f;
+    const bool sharpens =
+        ofTextures && state().settings.anisotropic && (!info->enable_anisotropy || info->max_anisotropy < kAnisotropy);
+    if (!ofTextures || (!sharpens && bias == 0.0f)) {
         return state().sdl.SDL_CreateGPUSampler(device, info);
     }
-    SDL_GPUSamplerCreateInfo sharp = *info;
-    sharp.enable_anisotropy = true;
-    sharp.max_anisotropy = kAnisotropy;
-    return state().sdl.SDL_CreateGPUSampler(device, &sharp);
+    SDL_GPUSamplerCreateInfo changed = *info;
+    if (sharpens) {
+        changed.enable_anisotropy = true;
+        changed.max_anisotropy = kAnisotropy;
+    }
+    changed.mip_lod_bias += bias;
+    if (static std::atomic<bool> told = false; bias != 0.0f && !told.exchange(true)) {
+        log::info("the first of the game's texture samplers gets {:.2f} added to its mip bias, for DLSS", bias);
+    }
+    return state().sdl.SDL_CreateGPUSampler(device, &changed);
 }
 
 // Any thread, once for each shader the game makes: with a headset, its outline shader gets the steps of its ring on
