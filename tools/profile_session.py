@@ -1,7 +1,8 @@
 """A guided session that measures the mod frame by frame, step by step: sitting still in a machine, turning the cab,
 digging, walking. With debug = on, the mod writes each frame's times to DirtTownVR-frames.csv beside its log; this
 script speaks the steps, notes when each one runs, then sums each step up: to see in which one frames come late, and
-whether the time is the game's, the mod's or the graphics card's, and in which part of them.
+whether the time is the game's, the mod's or the graphics card's, and in which part of them (docs/performance.md
+names the parts).
 
   python tools/profile_session.py                 # the guided session, with the game running with the mod
   python tools/profile_session.py --analyze       # the sums again, from the files of the last session

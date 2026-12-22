@@ -482,7 +482,7 @@ if(DTVR_BUILD_TESTS)
         add_executable(dtvr_fake_game "${CMAKE_SOURCE_DIR}/tests/fake_game/fake_game.cpp")
         set_target_properties(dtvr_fake_game PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_game PRIVATE "${CMAKE_SOURCE_DIR}/tests")
-        target_link_libraries(dtvr_fake_game PRIVATE dtvr_stereo_math dtvr_ui_layout imgui sdl3_dll)
+        target_link_libraries(dtvr_fake_game PRIVATE dtvr_stereo_math dtvr_ui_layout imgui sdl3_dll d3d12 dxgi)
         dtvr_defaults(dtvr_fake_game)
         # The fake game loads its own copy of the mod, in tests/<config>/mod: the mod writes its log and reads its
         # settings beside its DLL, so the tests run with the default settings and leave the log of the player's last

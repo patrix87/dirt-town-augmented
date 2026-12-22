@@ -105,7 +105,10 @@ game forgets (below), [x] headset test (most of the list, product owner, 2026-12
 outside tester's), and asked next: DLSS, the outlines of distant grade sticks, profiling (below), [x] the outlines of
 distant grade sticks (below; not tested in a headset yet), [x] DLSS: the game draws each eye with fewer pixels and
 NVIDIA's DLSS enlarges the picture, as three more choices of the smoothing (`smoothing = dlss_quality`, `dlss_balanced`,
-`dlss_performance`; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below).
+`dlss_performance`; it runs in the fake game on an RTX 4090, not tested in the game or a headset yet: below), [x]
+profiling: with `debug = on` every part of a frame is measured, on the processor and on the graphics card, and a
+bench of the fake game gives each part's cost the same from run to run (below; the timing in the game is not tested in
+the game yet).
 
 Found in the headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of
 0.8); smoothing could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools
@@ -204,6 +207,28 @@ game's calls to: it is inside the exe, which exports nothing. Done: the mod and 
 code as the game's. Its function table is 3.4.0's (two parameters made `const`), and SDL's Direct3D 12 structures that
 the mod reads are the same up to the fields it reads (one flag added after them). No cost per frame. It runs in the fake
 game, DLAA included; not tested in the game yet. The tester's pedals are the check, as the product owner has none.
+
+Profiling (product owner, 2026-12-21: "measure the theoretical impact of every part of the mod based on the compute it
+requires and where it does that compute", in a way that gives the same data each time; and DLAA felt much heavier in
+the headset than off and DLSS, while the log's one number for the graphics card said 2.8 to 4.5 ms a frame at 144 Hz).
+Done: `docs/performance.md` has the cost model, one row for each part of the mod: where it runs, the work it does, what
+that should cost and what it costs. With `debug = on` the mod now measures 18 parts of a frame on the graphics card,
+with marks of time between them, also inside the game's own commands (each eye's run of the renderer, the mod's passes
+there, the monitor's picture, the interface), and 14 on the processor; the log has them every ten seconds, and
+`DirtTownVR-frames.csv` frame by frame. `python tools/bench.py` runs the fake game at 2848 x 3168 for each eye and a
+window of 3840 x 2160 for every choice of the smoothing, with the graphics card's clock held still; the medians repeat
+to 0.007 ms on the graphics card. Measured on an RTX 4090, both eyes: DLAA 2.32 ms for DLSS itself (1.16 an eye, the
+same with DLSS Quality and Balanced, 1.45 with Performance), 0.13 for the motion passes, 0.07 for the depth copies, and
+0.15 ms of the processor to record it; SMAA 0.20 ms; the copies into the headset's images 0.09 for the eyes and 0.03
+for the interface's panel; the interface drawn again for its panel 0.03; the monitor's picture 0.03 to 0.05; the lens
+mask's black corners 0.001. All of the mod without smoothing: 0.15 ms of the graphics card and 0.07 of the processor
+a frame. So DLAA's own parts explain about 1.9 ms at the product owner's 2468 x 2740, not a headset that feels much
+heavier: what else it is has to be measured in the game, where the compositor shares the graphics card (a session with
+the game started beside the bench showed DLSS's time more than doubled by another program's drawing). For the product
+owner: tick the detailed log, play half a minute each with off, SMAA and DLAA in one place (F4), then
+`py -3.12 tools/profile_session.py --by-smoothing`; `docs/performance.md` says what to look at. The measuring costs
+0.02 ms of a frame with `debug = on`, and nothing without. Not tested in the game: the marks inside the game's commands
+were only run in the fake game.
 
 Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.py`:
 

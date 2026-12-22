@@ -1,0 +1,224 @@
+# Performance
+
+What each part of the mod costs in a frame: where it runs, the work it does, what that work should cost, and what it
+does cost. And how to measure it: a bench that repeats, the timing in the game, and other tools for a closer look.
+`docs/architecture.md` says how each part works; the rule that every change says its cost is in `AGENTS.md`.
+
+The numbers are for an NVIDIA RTX 4090 and a Valve Index at 100 %: 2848 x 3168 pixels for each eye, 9.02 million, and
+a window of 3840 x 2160, 8.29 million. A picture of an eye is 36 MB (4 bytes a pixel), as are its depth image and the
+image of its pixels' motion; the window's picture is 33 MB.
+
+## A frame, in the order the graphics card works on it
+
+1. The game's commands before its renderer draws the eyes.
+2. The game's renderer for the eye drawn first, into the mod's texture; then the mod's passes for that eye, in the
+   game's commands: SMAA, or the copy of its depth for DLSS, as the setting has it.
+3. The same for the dominant eye, drawn last into the game's own image, and the lens mask's black corners in it.
+4. The game's copy of the dominant eye into its window, its interface on the window, and the window shown.
+5. The mod's copy of the interface, for its panel in the headset.
+6. With DLAA or DLSS, the mod's command list: for each eye the motion pass, then DLSS.
+7. The mod's command list with the copies into the headset's images: both eyes, then the panels.
+8. The frame is handed to the headset.
+
+On the processor, the game's render thread does all of it, in the same order, from the game's own SDL calls: it
+waits for the headset, runs the renderer twice with the mod's hooks in it, records the mod's passes and lists, and
+hands the frame over.
+
+## The cost model
+
+**The graphics card.** A pass that only moves pixels costs what its bytes take to move: the bytes read plus the bytes
+written, over the speed of the card's memory, 1008 GB a second on an RTX 4090 (384 wires at 21 Gbit a second), so one
+millisecond for each 1008 MB. That is what "expected" means below, for a picture with detail everywhere. The fake
+game's pictures are flat colours, and the card moves those faster than their size says (it most likely keeps them
+compressed), so the bench is below the expected cost where a part reads or writes such a picture; the game's pictures
+will be nearer to it. "Bench" is the median of the bench below, for both eyes together where a part runs for each.
+
+| Part | Column | Where, how often | The work | Expected | Bench |
+| --- | --- | --- | --- | --- | --- |
+| Lens mask, into depth | in `gpu_eye_first`, `gpu_eye_last` | the game's commands; one draw in each pass of an eye that clears a depth image of the scene's size | a few hundred corners; depth written where the lenses hide the picture; it saves the game's shading there | 0.005 ms a pass if a seventh of the picture were hidden (5 MB), and a saving | not apart |
+| Lens mask, black corners | `gpu_lens_black` | the game's commands; one pass, the dominant eye | the same corners, colour written | 0.005 ms, likewise | 0.001 |
+| Copy of the eye drawn first | `gpu_eye_copy` | the game's commands; only in a frame in which the game's final image is not the expected one | 36 MB read, 36 MB written | 0.07 ms, then | 0.000 |
+| SMAA | `gpu_smaa` | the game's commands; three passes an eye | edges: the picture read, 2 bytes a pixel written; weights: the edges read, 4 bytes written, with up to some 40 reads at an edge pixel; blend: the picture and the weights read, the picture written: 217 MB an eye | 0.43 ms | 0.202 |
+| Depth kept for DLSS | `gpu_depth_copy` | the game's commands; one copy an eye, of the size drawn | 36 MB read, 36 MB written, an eye | 0.14 ms | 0.068 |
+| Motion pass | `gpu_motion` | the mod's list; one compute dispatch an eye, of the size drawn | a pixel: its depth read, two matrices applied, two 16-bit floats written; 72 MB an eye | 0.14 ms | 0.131 |
+| DLAA or DLSS | `gpu_dlss_left`, `gpu_dlss_right` | the mod's list; one evaluation an eye | NVIDIA's network, by the pixels shown, not by those drawn | cannot be worked out | 2.32 (DLAA), 2.28 (Quality), 2.27 (Balanced), 2.91 (Performance) |
+| The monitor's picture | `gpu_monitor` | the game's commands; one blit | the part of the dominant eye in the window's shape read (18 MB), the window written (33 MB) | 0.05 ms | 0.028, 0.046 with DLAA's picture |
+| The interface's panel | `gpu_panel` | the mod's SDL commands; once, when the game draws its interface | the panel's picture cleared (33 MB written) and the game's interface drawn again | 0.03 ms and the interface | 0.031 |
+| The eyes into the headset's images | `gpu_headset_eyes` | the mod's list; two copies | 36 MB read, 36 MB written, an eye, of the size shown | 0.14 ms | 0.088 |
+| The panels into the headset's images | `gpu_headset_panels` | the mod's list; the interface each frame it is shown, the cursor and a message once | 33 MB read, 33 MB written | 0.07 ms | 0.031, 0.037 with DLSS |
+| The headset's own | `gpu_headset_end` | the game's queue, when the frame is handed over | whatever the headset's software puts there | none with the fake headset | 0.003 |
+
+DLSS is the one part that cannot be worked out, and by far the largest: 1.16 ms an eye for 9.02 million pixels shown,
+0.13 ns a pixel, nearly the same with DLAA, Quality and Balanced; Performance takes 1.45 ms, as NVIDIA's model for it
+is a heavier one. It goes by the pixels shown: for the product owner's 2468 x 2740 (6.76 million) that is 0.87 ms an
+eye, and with the motion passes and the depth copies about 1.9 ms a frame for DLAA. A slower RTX card takes several times
+that.
+
+What changes the game's own drawing, inside `gpu_eye_first` and `gpu_eye_last`, and has no part of its own: DLSS, by
+the fewer pixels drawn (the fake game's renderer falls from 0.034 to 0.019, 0.016 and 0.013 ms); the 16 times
+anisotropic filtering and DLSS's finer textures, in the game's texture reads; the lens mask's saving; the game's FXAA
+left out with the mod's smoothing. They are measured by a run with the setting and one without.
+
+**The processor,** the game's render thread. The work is counted in calls; roughly, a call of SDL's GPU functions
+takes a few tenths of a microsecond, a pass begun one to two, a command list sent ten or more.
+
+| Part | Column | How often | The work | Bench |
+| --- | --- | --- | --- | --- |
+| Shader constants | `uniforms_ms` | each block of constants the game gives a shader while its renderer runs | a few numbers compared to tell a view block; in an eye, the block looked through in steps of 4 floats for the view's matrices, and copied where one is replaced. In the game some 550 blocks and 50 000 floats a frame (sprint 12): tens of microseconds expected | 0.003, 0.005 with DLSS (10 blocks a frame) |
+| Draws | `draws_ms` | each of the game's draws in the renderer | two flags read; the player's figure compared while the view is on it | 0.000 (a few draws) |
+| Passes | `passes_ms` | each pass the game begins in the renderer | two sizes compared; in a pass that clears the scene's depth, the lens mask: three SDL calls | 0.005 |
+| The mod's passes after an eye | `eye_passes_ms` | once an eye | the black corners (5 SDL calls); SMAA (15 an eye); the depth copy for DLSS (3 an eye) | 0.002, 0.016 with SMAA, 0.014 with DLSS |
+| The same hooks elsewhere | `outside_ms` | each block, draw and pass of the game outside its scene's renderer | as above, without the scan | 0.000 |
+| The interface's panel | `panels_ms` | each SDL call the game draws with, and those of its interface twice | a comparison in each call; the interface's calls made again; one SDL command buffer acquired and sent | 0.027 |
+| DLSS's commands | `smoothing_ms` | once a frame | one Direct3D 12 list: 12 changes of state, 2 dispatches, NVIDIA's 2 evaluations; sent, and a fence signalled | 0.15 to 0.19 |
+| The copies | `copies_ms` | once a frame | the headset's images acquired, waited for and released, three or four of them; one list with their copies | 0.03 to 0.04 |
+| Handing over | `submit_ms` | once a frame | `xrEndFrame` | 0.001 (the fake headset does nothing) |
+| Waiting for the headset | `headset_ms` | once a frame | `xrWaitFrame`: the headset's rhythm, not a cost | 0.001 |
+| Waiting for the window | `window_ms` | once a frame | the game's wait for its window image: not a cost; in the bench, the wait for the graphics card | |
+
+`drawing_ms` is the game's renderer for both eyes with the first four parts in it, `seat_ms` the renderer asked where
+the seat is, which runs only until the mod has found the seat in the game's memory.
+
+**Once, or on a change,** never in a frame: NVIDIA's NGX starts in 2.2 s, with the game when DLAA or DLSS is the
+setting; DLSS is made for a size of picture in 0.1 s; the textures of SMAA, of DLSS and of the eyes are made at the
+first frame and at a change of the scene's size; the game's functions are found in the first hundred frames; the
+lenses' hidden area goes to the graphics card when the headset tells a new one; a message's picture when a message
+changes; the game's samplers and its outline shader are changed as the game makes them.
+
+## The bench
+
+`python tools/bench.py` runs the fake game (`tests/fake_game/fake_game.cpp`) with the mod, as `ctest` does, with the
+fake headset's eyes at 2848 x 3168 and the window at 3840 x 2160, with `debug = on`: once for each choice of the
+smoothing (off, SMAA, DLAA, DLSS Quality, Balanced and Performance, and off and DLAA without the lens mask), 1600
+frames each, of which the last 1000 count, three runs of each. Nothing holds the frames back, so the graphics card
+works on one frame after the other. The graphics card's clock is held still for the run: Direct3D 12's
+`SetStablePowerState`, which needs Windows' developer mode, asked by the fake game only (`DTVR_FAKE_STABLE`), never by
+the mod. The table goes to `build/tests/Release/bench.md`. It does not run while the game does.
+
+The fake game's scene costs next to nothing (0.03 ms an eye), so the bench tells the mod's parts, not the game's
+drawing. Its interface is one sheet over the whole window.
+
+Measured on 2026-12-21, RTX 4090, with SteamVR running beside it. The median of 1000 frames and,
+after the stroke, what 95 of 100 frames stay under, each the median of three runs; milliseconds a frame.
+
+| Part | off | SMAA | DLAA | DLSS Quality | DLSS Balanced | DLSS Performance |
+| --- | --- | --- | --- | --- | --- | --- |
+| `gpu_eye_first_ms` | 0.034 / 0.034 | 0.034 / 0.035 | 0.036 / 0.037 | 0.019 / 0.020 | 0.016 / 0.017 | 0.013 / 0.013 |
+| `gpu_eye_last_ms` | 0.031 / 0.032 | 0.032 / 0.032 | 0.035 / 0.036 | 0.018 / 0.018 | 0.016 / 0.016 | 0.013 / 0.013 |
+| `gpu_lens_black_ms` | 0.001 / 0.001 | 0.001 / 0.001 | 0.001 / 0.001 | 0.000 / 0.001 | 0.000 / 0.001 | 0.000 / 0.001 |
+| `gpu_smaa_ms` | 0 | 0.202 / 0.203 | 0 | 0 | 0 | 0 |
+| `gpu_depth_copy_ms` | 0 | 0 | 0.068 / 0.070 | 0.033 / 0.034 | 0.027 / 0.028 | 0.023 / 0.024 |
+| `gpu_monitor_ms` | 0.028 / 0.028 | 0.028 / 0.028 | 0.046 / 0.049 | 0.037 / 0.038 | 0.036 / 0.038 | 0.035 / 0.036 |
+| `gpu_game_interface_ms` | 0.040 / 0.046 | 0.040 / 0.041 | 0.041 / 0.042 | 0.039 / 0.040 | 0.039 / 0.040 | 0.039 / 0.040 |
+| `gpu_game_before_ms`, `gpu_game_rest_ms` | 0.009 / 0.067 | 0.009 / 0.011 | 0.016 / 0.019 | 0.016 / 0.019 | 0.016 / 0.019 | 0.016 / 0.018 |
+| `gpu_panel_ms` | 0.031 / 0.032 | 0.031 / 0.031 | 0.031 / 0.032 | 0.031 / 0.032 | 0.031 / 0.032 | 0.031 / 0.032 |
+| `gpu_motion_ms` | 0 | 0 | 0.131 / 0.134 | 0.079 / 0.081 | 0.060 / 0.062 | 0.045 / 0.047 |
+| `gpu_dlss_left_ms` | 0 | 0 | 1.164 / 1.442 | 1.142 / 1.505 | 1.138 / 1.655 | 1.462 / 1.738 |
+| `gpu_dlss_right_ms` | 0 | 0 | 1.156 / 1.426 | 1.134 / 1.502 | 1.128 / 1.662 | 1.446 / 1.729 |
+| `gpu_headset_eyes_ms` | 0.088 / 0.089 | 0.089 / 0.091 | 0.084 / 0.086 | 0.086 / 0.087 | 0.086 / 0.087 | 0.077 / 0.078 |
+| `gpu_headset_panels_ms` | 0.031 / 0.032 | 0.032 / 0.033 | 0.037 / 0.038 | 0.037 / 0.038 | 0.037 / 0.038 | 0.037 / 0.038 |
+| `gpu_headset_end_ms` | 0.003 / 0.004 | 0.003 / 0.004 | 0.003 / 0.004 | 0.003 / 0.004 | 0.003 / 0.004 | 0.003 / 0.004 |
+| The graphics card, the medians' sum | 0.296 | 0.501 | 2.849 | 2.674 | 2.632 | 3.242 |
+| `uniforms_ms` | 0.003 / 0.004 | 0.003 / 0.004 | 0.005 / 0.007 | 0.005 / 0.009 | 0.005 / 0.009 | 0.006 / 0.009 |
+| `passes_ms` | 0.005 / 0.007 | 0.006 / 0.008 | 0.006 / 0.009 | 0.007 / 0.011 | 0.007 / 0.011 | 0.008 / 0.012 |
+| `eye_passes_ms` | 0.002 / 0.004 | 0.016 / 0.023 | 0.014 / 0.020 | 0.015 / 0.024 | 0.015 / 0.024 | 0.017 / 0.028 |
+| `panels_ms` | 0.027 / 0.045 | 0.024 / 0.040 | 0.026 / 0.039 | 0.033 / 0.048 | 0.033 / 0.048 | 0.036 / 0.052 |
+| `smoothing_ms` | 0 | 0 | 0.147 / 0.210 | 0.168 / 0.244 | 0.170 / 0.246 | 0.192 / 0.280 |
+| `copies_ms` | 0.031 / 0.055 | 0.029 / 0.042 | 0.031 / 0.044 | 0.038 / 0.055 | 0.038 / 0.056 | 0.042 / 0.062 |
+| `submit_ms` | 0.001 / 0.001 | 0.001 / 0.001 | 0.001 / 0.002 | 0.001 / 0.002 | 0.001 / 0.002 | 0.001 / 0.002 |
+| `drawing_ms`, the fake game's renderer with the first three | 0.030 / 0.045 | 0.045 / 0.066 | 0.052 / 0.075 | 0.059 / 0.089 | 0.059 / 0.090 | 0.062 / 0.100 |
+| The mod on the processor, the medians' sum | 0.07 | 0.08 | 0.23 | 0.27 | 0.27 | 0.30 |
+
+Without the lens mask, off and DLAA measure the same to 0.002 ms in every part of the graphics card, and
+`passes_ms` is 0: the fake headset's lenses hide a fortieth of a picture that costs nothing to draw. What the mask
+saves in the game has to be measured in the game.
+
+**How well it repeats.** Over the three runs, the medians of the graphics card's parts are 0.007 ms apart at most
+(DLSS, of 1.16 ms; the other parts 0.001), those of the processor's parts 0.014 at most (DLSS's commands; the others
+0.003). Three sessions of three runs, within two hours, gave the same medians to 0.01 ms for the graphics card's parts; the
+processor's parts differ by up to 0.04 ms between sessions, with what else the PC does. What does not repeat is what
+95 of 100 frames stay under, and the median of a whole frame: another program that draws gets the graphics card for a
+quarter of a millisecond or more, in the middle of whichever part is running, most often the longest. In one session
+the real game was started beside the bench: DLAA's median for an eye was then 2.7 to 5.3 ms in place of 1.16, while
+the short parts kept their medians to 0.002 ms. So a part's cost is its median, a frame's the sum of them, and a bench
+is run with nothing else drawing.
+
+**What the measuring costs,** with `debug = on` only. On the processor 0.020 to 0.023 ms a frame in the bench (the
+fake game's frame without smoothing, 0.31 ms without it and 0.33 with it, in four sessions of three runs each; one
+run alone has said 0.04): two command lists of the
+mod's own, 29 queries, the times read back, a row of the table of 37 numbers, and two readings of the processor's
+counter in each hooked call, which `measuring_ms` tells: 0.001 ms in the fake game, more in the game, by its thousands
+of calls. On the graphics card the queries and the two lists: nothing that can be told, as the frame with DLAA, whose
+pace the graphics card sets, took 2.88 ms with it and 2.91 without. Without the setting none of it exists: a
+comparison in each hook.
+
+## What is not measured
+
+- **The lens mask's draw into the depth image** is inside the game's own passes, one small draw in each, and the game
+  has several such passes an eye: a mark of time around one draw tells little, as the graphics card works on what
+  comes after it at the same time. Its cost and its saving are the difference of `gpu_eye_first_ms` and
+  `gpu_eye_last_ms` with `lens_mask` on and off.
+- **What the mod changes in the game's own drawing** (above): inside the renderer's parts.
+- **The game's renderer, if it sends commands of its own.** Each eye's marks are in the command buffer the game gives
+  its renderer. If the renderer acquires and sends others, their work is in `gpu_game_before_ms`. Not seen in the
+  fake game; to be checked in the game: the two eyes should take about as long as the game's own `gpu cost` says.
+- **The headset's software.** Its compositor draws in its own process: its work is in none of the parts, and a part
+  it interrupts is longer by it. `queue_ms` tells how long a frame's first commands waited for the graphics card.
+  SteamVR's own frame timing (its settings, Developer) shows the compositor's time and the frames that came late.
+- **Other hooks on the processor:** the texture replaced while the eye drawn first is drawn (a read and a comparison
+  in each SDL call that names a texture), the mouse and the gamepad, and the hooks on the game's own thread (the aim,
+  the walk, the settings the game reads). All a few instructions a call; none is timed.
+- **Memory.** DLSS holds 663 MB of the graphics card's memory, 992 MB with Performance; the mod's textures are in
+  `docs/architecture.md`. A card whose memory is full slows down in ways no part shows.
+
+## How to profile
+
+**A change to the mod:** `python tools/bench.py` before and after it, with the game closed, and the two tables
+compared part by part. `--only dlaa,off --runs 1` is quicker; `--eye 2468x2740` another headset.
+
+**The game,** with the detailed log ticked in the launcher (`debug = on`). Every ten seconds the log has three lines
+that begin with `timing`: the frame as a whole (frames a second and what the headset wants, the graphics card, the
+processor, the waits), the mod's parts on the processor, and the graphics card's parts with its wait on the queue;
+each with the average and, in brackets, what 95 of 100 frames stay under. `DirtTownVR-frames.csv` beside the log has
+a row for each frame with every part as a column. Two ways to sum it up:
+
+```text
+python tools/profile_session.py                  # a spoken session: sitting, turning, digging, walking
+python tools/profile_session.py --by-smoothing   # the frames by the smoothing that ran: off, SMAA, DLAA or DLSS
+```
+
+For the second, play half a minute with each smoothing in the same place, with the key that switches it (F4), and wait
+ten seconds before closing the game or running the tool, as the rows are written every ten seconds. `--log` names
+the log when the mod is not in `build/Release/mod`.
+
+**A closer look,** when a part is long and the reason is not clear:
+
+- PIX on Windows: a timing capture of `dirttown.exe` shows each command list on the game's queue against the
+  processor's threads, and the other programs' work on the graphics card. Start the game from PIX with the
+  environment `tools/run_game.py` gives it (`SDL3_DYNAMIC_API` naming the mod's DLL, and Steam's two app ids).
+- NVIDIA Nsight Graphics: its frame profiler tells the time of each draw and dispatch of a frame, DLSS's own
+  dispatches among them. The same start.
+- SteamVR's frame timing: the compositor's time on the graphics card, the game's as SteamVR sees it, and reprojected
+  and dropped frames.
+
+Neither PIX nor Nsight has been run on the game with the mod yet.
+
+## DLAA in the game: what the bench cannot tell
+
+In the headset, DLAA felt much heavier than off and than DLSS (product owner, 2026-12-21), while the log's timing of
+that session said 2.8 to 4.5 ms of the graphics card a frame with DLAA at 144 Hz, at 2468 x 2740 for each eye. The
+bench says what DLAA's own parts should take there: about 1.9 ms on the graphics card and 0.15 ms on the processor.
+That session's timing had one number for the whole frame; the timing now has the parts. What to look at in a session
+with DLAA, off and DLSS in the same place:
+
+- Frames a second against what the headset wants: whether frames are late at all, and in which setting.
+- `gpu_dlss_left_ms` and `gpu_dlss_right_ms` against 0.87 ms: longer means the graphics card was given to another
+  program in the middle of them, the compositor most likely, which SteamVR's frame timing then shows too.
+- `queue_ms`: how long the frame waited for the graphics card before it began.
+- `gpu_eye_first_ms` and `gpu_eye_last_ms` with DLAA and with off: the game draws the same pixels, so they should be
+  the same; with DLSS they should fall with the pixels drawn.
+- `smoothing_ms`, `copies_ms`, `submit_ms` and `headset_ms`: whether the render thread waits somewhere with DLAA that
+  it does not without.
+- Whether it is the time at all: DLAA gives what moves on its own the motion of something that stands still, and the
+  cab's inside by a guess of its depth (`docs/architecture.md`), which can show as smearing while the head or the
+  machine moves, and feel like late frames.

@@ -14,19 +14,24 @@ struct FakeEyeSize {
     std::uint32_t height = 110;
 };
 
-inline FakeEyeSize fakeEyeSize() {
+// A size in pixels that a variable of the environment gives by hand, as "2848x3168"; `usual` without it.
+inline FakeEyeSize sizeByHand(const char *variable, FakeEyeSize usual) {
     constexpr std::uint32_t kMostSide = 8192;
     std::array<char, 32> wanted{};
-    const DWORD length = GetEnvironmentVariableA("DTVR_FAKE_EYE", wanted.data(), static_cast<DWORD>(wanted.size()));
+    const DWORD length = GetEnvironmentVariableA(variable, wanted.data(), static_cast<DWORD>(wanted.size()));
     const char *const end = wanted.data() + (length < wanted.size() ? length : 0);
     const char *const times = std::find(static_cast<const char *>(wanted.data()), end, 'x');
     FakeEyeSize size;
     if (times == end || std::from_chars(wanted.data(), times, size.width).ec != std::errc() ||
         std::from_chars(times + 1, end, size.height).ec != std::errc() || size.width == 0 || size.height == 0 ||
         size.width > kMostSide || size.height > kMostSide) {
-        return {};
+        return usual;
     }
     return size;
+}
+
+inline FakeEyeSize fakeEyeSize() {
+    return sizeByHand("DTVR_FAKE_EYE", {});
 }
 
 // How many frames had a picture for both eyes.

@@ -83,8 +83,15 @@ at. The DLAA and DLSS runs need an NVIDIA RTX graphics card: elsewhere, as on CI
 game drew them and count as skipped. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
 `build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
 headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
-which writes the graphics card's time of each frame to `mod/DirtTownVR-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or
-`performance` gives the DLSS run that DLSS in the place of Quality.
+which writes the time of each part of each frame, on the processor and on the graphics card, to
+`mod/DirtTownVR-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the place of
+Quality.
+
+`python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
+held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians
+repeat to a few thousandths of a millisecond, so the cost of a change can be told before and after it.
+`docs/performance.md` has the cost model of every part of the mod, the last bench, what cannot be measured and how to
+profile the real game. A change to what runs in a frame is benched, and the document's numbers are kept true.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
 The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of
@@ -108,7 +115,7 @@ build.
 | `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
-| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`) |
+| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
 each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of

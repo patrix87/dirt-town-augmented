@@ -1,7 +1,7 @@
 # Architecture
 
 How the mod works and where its code is. It grows with the code: every source file is in the source map below
-(`tools/check_repo.py` fails otherwise).
+(`tools/check_repo.py` fails otherwise). What each part of the mod costs in a frame is in `docs/performance.md`.
 
 ## Overview
 
@@ -413,8 +413,8 @@ each part is built:
   the eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and whether
   the light matrices the maps were drawn with are the ones the pixels look the shadow up with.
 - **Timing:** every ten seconds the log has three lines on where the time of a frame goes
-  (`src/common/frame_times.h`), each part with its average and what 95 of 100 frames stay under. **The graphics
-  card:** the mod puts
+  (`src/common/frame_times.h`), each part with its average and what 95 of 100 frames stay under; `docs/performance.md`
+  names every part, works out what it should cost and says what it does cost. **The graphics card:** the mod puts
   marks of time, Direct3D 12 timestamp queries, between the parts of a frame's commands (`src/xr/graphics_marks.cpp`),
   29 in a frame: on the game's queue before the game's first commands and once the frame is handed to the headset; in
   the game's own commands around each run of its renderer, after each of the mod's passes there (the black corners,
@@ -438,7 +438,7 @@ each part is built:
   (`src/mod/hook_clock.h`), as such a call takes less than a tick of that clock, and the reading's own share is taken
   off and told as a part of its own. **What the measuring costs,** with `debug = on` only: two more command lists a
   frame on the game's queue, 29 queries written and read back, two readings of the counter in each hooked call, and a
-  row of the table; 0.02 ms of a frame in the fake game.
+  row of the table; in the bench 0.02 ms of a frame (`docs/performance.md`).
 - **Settings:** `DirtTownVR.ini` beside the mod, read when the game starts. The launcher writes it, and the mod when the
   player changes a setting in the game (`src/common/settings.h`). The mod's keys are kept there by their place on the
   keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
@@ -596,7 +596,7 @@ each part is built:
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with the edges the smoothing found shown, in VR with DLAA and a striped wall that stands in the world, and in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run) |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with the edges the smoothing found shown, in VR with DLAA and a striped wall that stands in the world, and in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run); `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, and the wall of the DLAA and DLSS runs, drawn through the game's view; and their compiled code |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown; its eyes can have a real headset's size, by hand |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
@@ -605,6 +605,7 @@ each part is built:
 | `tools/memory_watch.py` | watches the running game's memory while the player presses a key, to find what it changes (`docs/game-memory.md`) |
 | `tools/write_watch.py` | catches the game's code that writes a place in its memory, as a debugger (`docs/game-memory.md`) |
 | `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up, part by part; or sums the frames up by the smoothing that ran |
+| `tools/bench.py` | a bench of the mod's cost, part by part, that repeats: the fake game at a real headset's size, once for each choice of the smoothing, with the graphics card's clock held still (`docs/performance.md`) |
 | `tools/pointer_path.py` | a spoken session that finds the pointers from the player's machine or the world to the seat and the walker |
 | `tools/aim_session.py` | a spoken session that checks aiming on foot along the player's sight, from the mod's log (`tools/test_aim_session.py`) |
 | `tools/outline_ring.py` | makes the change of `src/stereo/outline_ring.cpp` from the game's outline shader, with its checksum |

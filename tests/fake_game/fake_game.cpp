@@ -24,8 +24,14 @@
 // DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
 // DirtTownVR-frames.csv beside its log. With DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS in
 // the place of Quality (its checks of the log then fail, as they are made for Quality).
+// For measuring, as tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the
+// interface and its panel (nothing is checked then either); DTVR_FAKE_FRAMES=1500 has the game draw so many frames,
+// and say how long each of those after the usual 400 took; DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80" adds
+// lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds the graphics card's clock still, as Direct3D 12 does on a
+// PC in Windows' developer mode, so that its times are the same from run to run.
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -37,6 +43,9 @@
 #include <string_view>
 #include <vector>
 #include <windows.h>
+#include <d3d12.h>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <backends/imgui_impl_sdlgpu3.h>
@@ -83,9 +92,61 @@ bool overFrames(Mode mode) {
 constexpr int kEyeWidth = 100;
 constexpr int kEyeHeight = 110;
 
-// Whether the fake headset's eyes have another size, by hand (DTVR_FAKE_EYE): the pictures are then not checked.
+// The game's window, in pixels: 64 x 64, or what DTVR_FAKE_WINDOW says by hand.
+FakeEyeSize windowSize() {
+    return sizeByHand("DTVR_FAKE_WINDOW", {.width = kWindowSize, .height = kWindowSize});
+}
+
+// Whether the fake headset's eyes or the window have another size, by hand (DTVR_FAKE_EYE, DTVR_FAKE_WINDOW): the
+// pictures are then not checked.
 bool eyesByHand() {
-    return fakeEyeSize().width != kEyeWidth || fakeEyeSize().height != kEyeHeight;
+    return fakeEyeSize().width != kEyeWidth || fakeEyeSize().height != kEyeHeight ||
+           windowSize().width != kWindowSize || windowSize().height != kWindowSize;
+}
+
+// What a variable of the environment says by hand; empty without it, or when it is longer than a line.
+std::string byHand(const char *variable) {
+    std::array<char, 256> text{};
+    const DWORD length = GetEnvironmentVariableA(variable, text.data(), static_cast<DWORD>(text.size()));
+    return length < text.size() ? std::string(text.data(), length) : std::string();
+}
+
+// How many frames the game draws: 400, or more by hand (DTVR_FAKE_FRAMES), for measuring.
+int framesToDraw() {
+    const std::string wanted = byHand("DTVR_FAKE_FRAMES");
+    int frames = kFrames;
+    constexpr int kMostFrames = 1'000'000;
+    if (std::from_chars(wanted.data(), wanted.data() + wanted.size(), frames).ec != std::errc()) {
+        return kFrames;
+    }
+    return std::clamp(frames, kFrames, kMostFrames);
+}
+
+// By hand, for measuring (DTVR_FAKE_STABLE): the graphics card's clock held still, so that its times are the same
+// from run to run. Direct3D 12 does that on a PC in Windows' developer mode, for as long as the device that asked
+// lives. A device of this program's own, on the graphics card SDL draws with: where Windows refuses, it removes the
+// device that asked. nullptr: not asked for.
+Microsoft::WRL::ComPtr<ID3D12Device> stableClock() {
+    Microsoft::WRL::ComPtr<IDXGIFactory6> factory;
+    Microsoft::WRL::ComPtr<IDXGIAdapter1> card;
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (byHand("DTVR_FAKE_STABLE").empty()) {
+        return nullptr;
+    }
+    HRESULT result = CreateDXGIFactory1(IID_PPV_ARGS(&factory));
+    if (SUCCEEDED(result)) {
+        result = factory->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&card));
+    }
+    if (SUCCEEDED(result)) {
+        result = D3D12CreateDevice(card.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device));
+    }
+    if (SUCCEEDED(result)) {
+        result = device->SetStablePowerState(TRUE);
+    }
+    std::printf("fake_game: the graphics card's clock is %s (result 0x%08lx)\n",
+                SUCCEEDED(result) ? "held still" : "not held still: is Windows in developer mode?",
+                static_cast<unsigned long>(result));
+    return device;
 }
 
 // The colours of the scene, as bytes: red in the lowest, then green, blue and alpha. And the rows of the picture its
@@ -349,7 +410,7 @@ __declspec(noinline) void resize(void *renderer, std::uint32_t width, std::uint3
 // As in the game: in the main menu each frame the size, then the scene.
 __declspec(noinline) void drawMenu(Game &game, SDL_GPUCommandBuffer *commands, float time) {
     const GameCamera camera = kCamera;
-    resize(&game, kWindowSize, kWindowSize, 1.0f);
+    resize(&game, windowSize().width, windowSize().height, 1.0f);
     render(&game, commands, nullptr, &camera, time, nullptr);
     game.frame++;  // last, so the renderer returns here and not to this function's caller
 }
@@ -415,7 +476,7 @@ bool drawFrame(Game &game) {
     if (game.frame < kMenuFrames) {
         drawMenu(game, commands, time);
     } else {
-        resize(&game, kWindowSize, kWindowSize, 1.0f);
+        resize(&game, windowSize().width, windowSize().height, 1.0f);
         constexpr int kStillOff = kMenuFrames + 40;  // the fake headset is put on later
         if (game.frame == kStillOff) {
             game.flatIsRight = game.width == kWindowSize && game.height == kWindowSize;
@@ -428,8 +489,8 @@ bool drawFrame(Game &game) {
         blit.source.w = game.width;
         blit.source.h = game.height;
         blit.destination.texture = window;
-        blit.destination.w = kWindowSize;
-        blit.destination.h = kWindowSize;
+        blit.destination.w = windowSize().width;
+        blit.destination.h = windowSize().height;
         SDL_BlitGPUTexture(commands, &blit);
     }
     if (window != nullptr) {
@@ -439,16 +500,18 @@ bool drawFrame(Game &game) {
 }
 
 bool open(Game &game) {
-    game.window = SDL_CreateWindow("fake game", kWindowSize, kWindowSize, SDL_WINDOW_HIDDEN);
+    const FakeEyeSize size = windowSize();
+    game.window =
+        SDL_CreateWindow("fake game", static_cast<int>(size.width), static_cast<int>(size.height), SDL_WINDOW_HIDDEN);
     if (game.window == nullptr || !SDL_ClaimWindowForGPUDevice(game.device, game.window)) {
         return false;
     }
-    resize(&game, kWindowSize, kWindowSize, 1.0f);
+    resize(&game, size.width, size.height, 1.0f);
     game.scene = scenePipeline(game.device, false);
     game.wall = overFrames(game.mode) ? scenePipeline(game.device, true) : nullptr;
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
-    ImGui::GetIO().DisplaySize = {kWindowSize, kWindowSize};
+    ImGui::GetIO().DisplaySize = {static_cast<float>(size.width), static_cast<float>(size.height)};
     ImGui_ImplSDLGPU3_InitInfo backend;
     backend.Device = game.device;
     backend.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(game.device, game.window);
@@ -870,6 +933,9 @@ void writeSettings(const char *logFile, Mode mode) {
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
         settings += "debug = on\n";  // by hand: for the graphics card's time of each frame
     }
+    std::string more = byHand("DTVR_FAKE_SETTINGS");  // by hand: more lines, with ; between them
+    std::ranges::replace(more, ';', '\n');
+    settings += more.empty() ? "" : more + "\n";
     if (!settings.empty()) {
         std::ofstream(file, std::ios::binary) << settings;
     }
@@ -977,10 +1043,27 @@ int play(Mode mode, const char *name, const char *logFile) {
     if (!open(game)) {
         return fail("window");
     }
-    while (game.frame < kFrames) {
+    const Microsoft::WRL::ComPtr<ID3D12Device> stable = stableClock();  // until the last frame
+    const int frames = framesToDraw();
+    std::vector<Uint64> took;  // each frame after the usual ones, nanoseconds
+    took.reserve(static_cast<std::size_t>(frames - kFrames));
+    while (game.frame < frames) {
+        const Uint64 before = SDL_GetTicksNS();
+        const bool more = game.frame >= kFrames;
         if (!(mode != Mode::flat ? drawWatchedFrame(game) : drawFrame(game))) {
             return fail("frame");
         }
+        if (more) {
+            took.push_back(SDL_GetTicksNS() - before);
+        }
+    }
+    if (!took.empty()) {
+        // By hand, for measuring: how fast the game runs with the mod as it is set, when nothing holds it back. The
+        // median, as other programs' work on the graphics card makes some frames longer.
+        const auto middle = took.begin() + static_cast<std::ptrdiff_t>(took.size() / 2);
+        std::nth_element(took.begin(), middle, took.end());
+        std::printf("fake_game: the last %zu frames took %.4f ms each, by the median\n", took.size(),
+                    static_cast<double>(*middle) / SDL_NS_PER_MS);
     }
     return judge(game, mode, name, logFile);
 }
