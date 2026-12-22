@@ -470,6 +470,12 @@ What the product owner should test in the headset (any graphics card; `debug = o
    DLAA: TAA is expected some 0.3 to 0.4 ms over Off on the RTX 4090 at the Index's size.
 10. **Off costs nothing:** with any other choice, the log has no `taa:` line; F4 back to Off, everything as before.
 
+The bench after TAA was merged with the profiler (2026-12-21, 2848 x 3168 an eye, RTX 4090, clock held still, one run
+each; the graphics card's parts of a frame, summed): off 0.30 ms, SMAA 0.50, TAA 0.79, DLAA 2.85, DLSS Quality 2.67.
+TAA's own: 0.07 for the depth copies and 0.40 for its two passes, against DLAA's 0.2 for depth and motion and 2.3 for
+DLSS. The fake scene costs nothing to draw, so the game's own drawing, and what DLSS saves of it, is for the game's
+timing (`docs/performance.md`).
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
