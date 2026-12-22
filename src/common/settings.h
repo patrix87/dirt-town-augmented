@@ -88,7 +88,7 @@ enum class OutlineInk : std::uint8_t {
 };
 
 // Percent of the game's outline width on a monitor (Settings::outlinePercent).
-constexpr int kLeastOutline = 0;     // no outlines at all, to compare
+constexpr int kLeastOutline = 33;    // one pixel at most headsets' resolutions, the least there is
 constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
 constexpr int kMostOutline = 100;
 
@@ -119,8 +119,7 @@ struct Settings {
     bool lensMask = true;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
     // The game's outlines in the eyes, percent of their width on a monitor, the eye's taller view taken into account,
-    // in whole pixels, at least one (src/stereo/eye_camera.cpp); 0: none at all, the game's outline shader then
-    // looks for edges only at the pixel itself (asked by the product owner as a test, 2026-12-21).
+    // in whole pixels, at least one (src/stereo/eye_camera.cpp).
     int outlinePercent = kDefaultOutline;
     // Where the game's black ink goes: the mod hands the game a copy of its outline shader that does it
     // (src/stereo/outline.hlsl), once, as the game makes its shaders.

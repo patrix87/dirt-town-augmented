@@ -537,6 +537,9 @@ or `outline_ink = around`, `edge`, `off` in `DirtTownVR.ini` beside the mod):
    there; grade sticks in the distance still readable without their outline?
 5. **Outline width** from 33 to 100 % with each choice, and each smoothing (F4) once with "edge".
 
+The outline width's 0 % is gone: it was a test, it took the white edge and the coloured highlights away with the ink,
+and "Off" now does what it was for. The width goes from a third again; a file that says 0 gives a third.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no

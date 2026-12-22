@@ -54,7 +54,7 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
   **Outline width** (launcher, More): the game's black outlines in the headset, as a share of their width on a monitor,
   in whole pixels: at 80 %, one pixel at most headsets' resolutions, the width that keeps thin sticks outlined; raise it
-  if outlines flicker, but distant sticks then get lines beside them again; at 0 % there are no outlines at all.
+  if outlines flicker, but distant sticks then get lines beside them again.
   **Black outlines** (launcher, More) chooses where the game's dark lines go. *Around things* is the game's look: a
   dark line around grade sticks and on both sides of every edge. *On the edge* draws them on the thing itself: a
   distant grade stick is one dark line with nothing beside it, and the edges of machines and buildings are thinner.

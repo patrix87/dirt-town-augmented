@@ -213,8 +213,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(read.outlineInk == dtvr::OutlineInk::onEdge);
     CHECK(dtvr::parseSettings("outline_ink = off").outlineInk == dtvr::OutlineInk::off);
     CHECK(dtvr::parseSettings("outline_ink = inside").outlineInk == dtvr::OutlineInk::around);  // not a choice
-    CHECK(dtvr::parseSettings("outline_width = -5").outlinePercent == dtvr::kLeastOutline);
-    CHECK(dtvr::parseSettings("outline_width = 0").outlinePercent == 0);        // none
+    CHECK(dtvr::parseSettings("outline_width = 0").outlinePercent == dtvr::kLeastOutline);      // never under a third
     CHECK(!dtvr::parseSettings("").aimFromEye);                                 // off until the player asks for it
     CHECK(read.walkWhereYouLook && !dtvr::parseSettings("").walkWhereYouLook);  // the same
     CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());      // "auto"

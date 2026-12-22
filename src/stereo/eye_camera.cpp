@@ -111,9 +111,8 @@ double outlineWidth(double gameWidth, double pictureScale, double share) {
     // next to any stick find it; at 2 or more, sticks thinner than that are missed by the pixels next to them again.
     // The game's own width is 1.3 pixels for every 1000 of the picture's height (2.91 for 2240), for its narrow view:
     // smaller by as much as things are smaller in the eye's wider one (0.35 on a Valve Index), then the player's share.
-    // A share of 0 is no outline: with a width of 0 every place of the ring is the pixel itself, which finds nothing.
     constexpr double kLeast = 1.0;  // pixels; below that there would be no outlines
-    return share > 0.0 ? std::max(std::round(gameWidth * pictureScale * share), kLeast) : 0.0;
+    return std::max(std::round(gameWidth * pictureScale * share), kLeast);
 }
 
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth) {
