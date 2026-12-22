@@ -476,6 +476,15 @@ TAA's own: 0.07 for the depth copies and 0.40 for its two passes, against DLAA's
 DLSS. The fake scene costs nothing to draw, so the game's own drawing, and what DLSS saves of it, is for the game's
 timing (`docs/performance.md`).
 
+TAA's headset test (product owner, 2026-12-21, 2468 x 2740 an eye, 144 Hz): all went well, no trails, no issues, the
+cost as expected. Measured with the profiler, medians a frame: the game's drawing 2.6 ms an eye; the graphics card's
+whole frame 6.87 ms with SMAA and 6.87 with TAA (TAA's own some 0.32 ms, SMAA's 0.18), 7.16 with DLAA (DLSS 0.86 ms an
+eye, as the bench foretold, while looking at cheaper places). The outline width at 0 %: "looks amazing", but the white
+edge that shows what the player is about to use (a truck, a button) goes too. Read in outline_fs: it keeps the strongest
+of four kinds it finds on its ring, white for the first (that edge), two colours of the game's constants for the next
+two, and for the fourth the black ink, shaded with distance. The black ink alone cannot be left out by a constant or a
+change in place; a copy of the shader of the mod's own could, checked pixel for pixel against the game's by a test.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
