@@ -346,6 +346,36 @@ bool drawSmoothing(LauncherView &view) {
     return changed;
 }
 
+// Where the game's black ink goes: around things as in the game, on their own edge, or nowhere. Whether the player
+// chose another.
+bool drawOutlineInk(LauncherView &view) {
+    OutlineInk &ink = view.settings.outlineInk;
+    const Texts &texts = view.texts;
+    constexpr std::array<std::pair<OutlineInk, Text>, 3> kChoices{{{OutlineInk::around, Text::outlineInkAround},
+                                                                   {OutlineInk::onEdge, Text::outlineInkEdge},
+                                                                   {OutlineInk::off, Text::outlineInkOff}}};
+    Text name = Text::outlineInkAround;
+    for (const auto &[choice, text] : kChoices) {
+        name = choice == ink ? text : name;
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(texts.of(Text::outlineInk).c_str());
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-FLT_MIN);  // to the column's edge
+    if (!ImGui::BeginCombo("##outline_ink", texts.of(name).c_str())) {
+        return false;
+    }
+    bool changed = false;
+    for (const auto &[choice, text] : kChoices) {
+        if (ImGui::Selectable(texts.of(text).c_str(), choice == ink) && choice != ink) {
+            ink = choice;
+            changed = true;
+        }
+    }
+    ImGui::EndCombo();
+    return changed;
+}
+
 bool drawMoreOptions(LauncherView &view) {
     Settings &settings = view.settings;
     const Texts &texts = view.texts;
@@ -356,6 +386,7 @@ bool drawMoreOptions(LauncherView &view) {
     changed = ImGui::SliderInt(texts.of(Text::outlineWidth).c_str(), &settings.outlinePercent, kLeastOutline,
                                kMostOutline, "%d %%", ImGuiSliderFlags_AlwaysClamp) ||
               changed;
+    changed = drawOutlineInk(view) || changed;
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(texts.of(Text::dominantEye).c_str());
     ImGui::SameLine();

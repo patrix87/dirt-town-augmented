@@ -54,8 +54,12 @@ In the headset (the keys are those the mod starts with; the launcher's Keys chan
 - **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
   **Outline width** (launcher, More): the game's black outlines in the headset, as a share of their width on a monitor,
   in whole pixels: at 80 %, one pixel at most headsets' resolutions, the width that keeps thin sticks outlined; raise it
-  if outlines flicker, but distant sticks then get lines beside them again; at 0 % there are no outlines at all. **Sharp
-  textures at a slant** (on) keeps the ground ahead sharp.
+  if outlines flicker, but distant sticks then get lines beside them again; at 0 % there are no outlines at all.
+  **Black outlines** (launcher, More) chooses where the game's dark lines go. *Around things* is the game's look: a
+  dark line around grade sticks and on both sides of every edge. *On the edge* draws them on the thing itself: a
+  distant grade stick is one dark line with nothing beside it, and the edges of machines and buildings are thinner.
+  *Off* draws no dark lines at all. The white edge of what you are about to use (a truck, a button) and the game's
+  coloured highlights are there with every choice. **Sharp textures at a slant** (on) keeps the ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
   **Smooth edges** in the launcher, under More. Each takes the place of the game's own FXAA, which blurs more, and shows

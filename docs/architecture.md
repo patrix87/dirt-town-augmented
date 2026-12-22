@@ -66,22 +66,22 @@ each part is built:
      game's file is the one the copy was written from, by its size and the checksum Direct3D checks (build 27535554),
      else the game keeps its own and the log says so. It differs in two things. The ring's diagonals are at half of it:
      at 1 pixel every place is on a pixel, and the pixels next to any stick find it. And the black ink goes where the
-     player chooses (`outline_ink`), one compiled shader for each choice, picked once: **around** (the default) is the
-     game's look; **edge** puts the ink on the thing itself: a pixel of kind 4 is inked when one of the 8 pixels around
-     it, a width away, is not of that kind and not well in front of it, so a stick one or two pixels wide is a whole
-     line with nothing beside it; depth edges are inked only on the nearer side, and normal edges not against a thing in
-     front; **off** draws no black ink, and the pass then only looks at the ring. White and the two colours are drawn
-     with every choice. *Checked* by `tools/outline_check.py`, where the game is installed (the game's file is not ours
-     to ship, so not on CI): it compiles `outline.hlsl` with the game's diagonals, the only difference from "around",
-     and draws it and the game's own shader with Direct3D 12 into float pictures, over made-up images with every kind of
-     mark, sticks one and two pixels wide, steps in depth and noise, 7 sets of the game's constants and both ways of
-     reading textures: 28 pictures of 96 x 72, the largest difference 0.00000012 (one step of a float), none beyond
-     rounding. 25 copies of the shader with one number changed, one for each of its parts, all fail that comparison. It
-     also checks what each choice does to sticks, and that the bytes in `outline_shaders.cpp` are what `outline.hlsl`
-     compiles to. *Cost:* nothing in a frame on the processor (one shader handed over while the game loads); on the
-     graphics card the game's own pass with the same reads of textures, measured by the same tool at 2016 x 2240 on an
-     RTX 4090 (a busy made-up picture, the clock not held, so rough): the game's 0.27 ms, around 0.27, edge 0.27, off
-     0.24. The fake game has no outline pass, so the bench does not show it.
+     player chooses (`outline_ink`, in the launcher under More), one compiled shader for each choice, picked once:
+     **around** (the default) is the game's look; **edge** puts the ink on the thing itself: a pixel of kind 4 is inked
+     when one of the 8 pixels around it, a width away, is not of that kind and not well in front of it, so a stick one
+     or two pixels wide is a whole line with nothing beside it; depth edges are inked only on the nearer side, and
+     normal edges not against a thing in front; **off** draws no black ink, and the pass then only looks at the ring.
+     White and the two colours are drawn with every choice. *Checked* by `tools/outline_check.py`, where the game is
+     installed (the game's file is not ours to ship, so not on CI): it compiles `outline.hlsl` with the game's
+     diagonals, the only difference from "around", and draws it and the game's own shader with Direct3D 12 into float
+     pictures, over made-up images with every kind of mark, sticks one and two pixels wide, steps in depth and noise, 7
+     sets of the game's constants and both ways of reading textures: 28 pictures of 96 x 72, the largest difference
+     0.00000012 (one step of a float), none beyond rounding. 25 copies of the shader with one number changed, one for
+     each of its parts, all fail that comparison. It also checks what each choice does to sticks, and that the bytes in
+     `outline_shaders.cpp` are what `outline.hlsl` compiles to. *Cost:* nothing in a frame on the processor (one shader
+     handed over while the game loads); on the graphics card the game's own pass with the same reads of textures,
+     measured by the same tool at 2016 x 2240 on an RTX 4090 (a busy made-up picture, the clock not held, so rough): the
+     game's 0.27 ms, around 0.27, edge 0.27, off 0.24. The fake game has no outline pass, so the bench does not show it.
   3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
      last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
      (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye

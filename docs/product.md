@@ -518,8 +518,11 @@ frame; the graphics card's pass is the game's own (0.27 ms for the game's, aroun
 2240 on the RTX 4090, rough; the bench cannot show it, the fake game has no outlines). Which kind is what in the game
 is partly a guess, and "edge" is a look nobody has seen yet.
 
-Not tested in the game or a headset yet. To test, each choice in the same places (`outline_ink = around`, `edge`,
-`off` in `DirtTownVR.ini` beside the mod, or the launcher's choice once it has one):
+The launcher has the choice under More, below the outline width: "Black outlines: Around things, On the edge, Off",
+in English, French and German; its window is 30 pixels taller for the row, and its pictures show no scroll bar.
+
+Not tested in the game or a headset yet. To test, each choice in the same places (the launcher's "Black outlines",
+or `outline_ink = around`, `edge`, `off` in `DirtTownVR.ini` beside the mod):
 
 1. **The log** says `outlines: the game draws them with the mod's shader, on whole pixels, the black ink around` (or
    `edge`, `off`). If it says the game's shader is not the one the mod knows, the game was updated: say so.
