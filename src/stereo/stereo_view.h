@@ -308,11 +308,9 @@ class StereoView {
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
 
-    double pictureScale_ = 1.0;              // of the eye being drawn
-    double outlineWidth_ = 0.0;              // the last one, in pixels
-    float gameOutlineWidth_ = 0.0f;          // the game's own, before the mod's, for the log
-    std::array<float, 2> outlinePicture_{};  // what outline_fs divides by, pixels across and up, for the log
-    std::size_t replacements_ = 0;           // matrices, in the eye being drawn
+    double pictureScale_ = 1.0;     // of the eye being drawn
+    double outlineWidth_ = 0.0;     // the last one, in pixels
+    std::size_t replacements_ = 0;  // matrices, in the eye being drawn
 
     struct Scan {
         std::size_t frames = 0;
@@ -363,6 +361,8 @@ class StereoView {
     // have their detail set for it. Off: the game started with another choice.
     Smoothing startDlss_ = Smoothing::off;
     std::atomic<float> textureBias_ = 0.0f;  // of the game's texture samplers, for that DLSS
+    float gameOutlineWidth_ = 0.0f;          // the game's own, before the mod's, for the log
+    std::array<float, 2> outlinePicture_{};  // what outline_fs divides by, pixels across and up, for the log
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     bool asking_ = false;                // the game's renderer runs only to tell where the seat is
