@@ -46,15 +46,42 @@ each part is built:
      eye's wide view (0.35 on a Valve Index), then to a share the player chooses in the launcher (`outline_width`, a
      third to all of it, 80 % by default: the outside tester's best, in DirtTownVR whose percent is ours), and rounded
      to whole pixels, at least one: 1 at most headsets' resolutions. Nothing in a frame: the mod writes that number in
-     the constants it replaces anyway. The game's outline shader, `outline_fs`, draws an outline at a pixel that finds a
-     marked thing on a ring of 8 places around it, 4 straight across at twice the width and 4 at the diagonals, 0.707 of
-     that across and up: between pixels, where the texture it reads is filtered, so the pixel next to a stick a pixel or
-     two wide misses it and the one two pixels away does not, and distant sticks get lines beside them, in the flat game
-     too. With a headset the mod hands the game that shader with the diagonals at half of it
-     (`src/stereo/outline_ring.cpp`, as the game makes it, in `src/mod/sdl_hooks.cpp`): at 1 pixel every place is then
-     on a pixel, and the pixels next to any stick find it. 70 bytes of the file change in place, and its checksum, which
-     Direct3D checks; only when the file is the known one, byte for byte, else the game's is used. The same work on the
-     graphics card, nothing in a frame. `tools/outline_ring.py` makes the change from the game's file.
+     the constants it replaces anyway. *The game's outline shader,* `outline_fs`, is one pass over the picture, with an
+     image of normals and depth in which the length of a normal says what a thing is (read in its compiled code with
+     `dxc -dumpbin`, and in `part_fs`, which writes it): 1 for an ordinary thing, and 1.5, 2, 2.5 or 3 for a marked
+     thing of kind 1 to 4. A pixel that is not marked looks for marked things on a ring of 8 places around it, 4
+     straight across at twice the width and 4 at the diagonals, and takes the strongest kind it finds: white for kind 1,
+     a colour of the game's constants for kind 2 (`toolRing`) and for kind 3 (`gateRing`), the black ink for kind 4.
+     Every other pixel, but those of kind 4, is inked where the depth bends or the normal turns between it and the 4
+     pixels a width beside it: the dark lines along the edges of everything, on both sides of an edge. What the kinds
+     are in the game is not all known: kind 4 is what `part_fs` gives the round spot the tools aim at, and by what is
+     seen in the game the grade sticks and pickets; kind 1, white, by what is seen the edge of what the player is about
+     to use; kinds 2 and 3 by their constants' names a tool's and a gate's ring (guesses). The game's diagonals are
+     0.707 of the ring across and up: between pixels at a width of one, where the texture is filtered, so the pixel next
+     to a stick a pixel or two wide misses it and the one two pixels away does not, and distant sticks get lines beside
+     them, in the flat game too. *The mod's copy:* with a headset the mod hands the game a shader of its own in the
+     place of that one (`src/stereo/outline.hlsl`, compiled by hand into `src/stereo/outline_shaders.cpp`; given as the
+     game makes its shaders, in `src/mod/sdl_hooks.cpp`): the game's shader written again from its compiled code, step
+     for step, with the same inputs, constants, textures and samplers, so the game's pipeline takes it. Only when the
+     game's file is the one the copy was written from, by its size and the checksum Direct3D checks (build 27535554),
+     else the game keeps its own and the log says so. It differs in two things. The ring's diagonals are at half of it:
+     at 1 pixel every place is on a pixel, and the pixels next to any stick find it. And the black ink goes where the
+     player chooses (`outline_ink`), one compiled shader for each choice, picked once: **around** (the default) is the
+     game's look; **edge** puts the ink on the thing itself: a pixel of kind 4 is inked when one of the 8 pixels around
+     it, a width away, is not of that kind and not well in front of it, so a stick one or two pixels wide is a whole
+     line with nothing beside it; depth edges are inked only on the nearer side, and normal edges not against a thing in
+     front; **off** draws no black ink, and the pass then only looks at the ring. White and the two colours are drawn
+     with every choice. *Checked* by `tools/outline_check.py`, where the game is installed (the game's file is not ours
+     to ship, so not on CI): it compiles `outline.hlsl` with the game's diagonals, the only difference from "around",
+     and draws it and the game's own shader with Direct3D 12 into float pictures, over made-up images with every kind of
+     mark, sticks one and two pixels wide, steps in depth and noise, 7 sets of the game's constants and both ways of
+     reading textures: 28 pictures of 96 x 72, the largest difference 0.00000012 (one step of a float), none beyond
+     rounding. 25 copies of the shader with one number changed, one for each of its parts, all fail that comparison. It
+     also checks what each choice does to sticks, and that the bytes in `outline_shaders.cpp` are what `outline.hlsl`
+     compiles to. *Cost:* nothing in a frame on the processor (one shader handed over while the game loads); on the
+     graphics card the game's own pass with the same reads of textures, measured by the same tool at 2016 x 2240 on an
+     RTX 4090 (a busy made-up picture, the clock not held, so rough): the game's 0.27 ms, around 0.27, edge 0.27, off
+     0.24. The fake game has no outline pass, so the bench does not show it.
   3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
      last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
      (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye
@@ -583,7 +610,7 @@ each part is built:
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
-| `src/stereo/outline_ring.h`, `src/stereo/outline_ring.cpp` | the game's outline shader with the diagonal steps of its ring on whole pixels, so distant grade sticks keep their outline |
+| `src/stereo/outline.hlsl`, `src/stereo/outline_shaders.h`, `src/stereo/outline_shaders.cpp` | the mod's copy of the game's outline shader, with the steps of its ring on whole pixels, so distant grade sticks keep their outline, and the black ink where the player chooses; its compiled code, one for each choice, with the command that makes it; and how the game's own file is known |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
 | `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye, from its shader constants, for the log (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |
@@ -672,7 +699,7 @@ each part is built:
 | `tools/bench.py` | a bench of the mod's cost, part by part, that repeats: the fake game at a real headset's size, once for each choice of the smoothing, with the graphics card's clock held still (`docs/performance.md`) |
 | `tools/pointer_path.py` | a spoken session that finds the pointers from the player's machine or the world to the seat and the walker |
 | `tools/aim_session.py` | a spoken session that checks aiming on foot along the player's sight, from the mod's log (`tools/test_aim_session.py`) |
-| `tools/outline_ring.py` | makes the change of `src/stereo/outline_ring.cpp` from the game's outline shader, with its checksum |
+| `tools/outline_check.py` | draws the mod's outline shader beside the game's and compares every pixel, where the game is installed; checks that it would catch a fault, and what each choice of the ink does; `--write` compiles `outline.hlsl` into `src/stereo/outline_shaders.cpp` |
 | `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
 | `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |

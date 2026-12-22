@@ -106,7 +106,7 @@ double pictureScale(const GameCamera &game, const EyeView &eye) {
 double outlineWidth(double gameWidth, double pictureScale, double share) {
     // The game looks for a marked thing (a grade stick, a picket) on a ring around each pixel, at 8 places, and draws
     // the outline where it finds it: 4 straight across at twice the width, 4 at the diagonals, at the width with the
-    // mod's ring (outline_ring.h). On whole pixels every place lands on a pixel; between pixels, where the texture it
+    // mod's ring (outline.hlsl). On whole pixels every place lands on a pixel; between pixels, where the texture it
     // reads is filtered, a thin stick is missed, and gets lines beside it instead of an outline. At 1 pixel the pixels
     // next to any stick find it; at 2 or more, sticks thinner than that are missed by the pixels next to them again.
     // The game's own width is 1.3 pixels for every 1000 of the picture's height (2.91 for 2240), for its narrow view:

@@ -6,7 +6,6 @@
 #include <memory>
 #include <span>
 #include <string_view>
-#include <vector>
 #include <windows.h>
 #include <MinHook.h>
 #include "common/settings.h"
@@ -17,7 +16,7 @@
 #include "mod/log.h"
 #include "mod/module_paths.h"
 #include "stereo/image_redirect.h"
-#include "stereo/outline_ring.h"
+#include "stereo/outline_shaders.h"
 #include "stereo/stereo_view.h"
 #include "ui/interface_hooks.h"
 #include "ui/interface_mirror.h"
@@ -273,10 +272,10 @@ SDL_GPUSampler *SDLCALL createSampler(SDL_GPUDevice *device, const SDL_GPUSample
     return state().sdl.SDL_CreateGPUSampler(device, &changed);
 }
 
-// Any thread, once for each shader the game makes: with a headset, its outline shader gets the steps of its ring on
-// whole pixels, so distant grade sticks get an outline around them and not lines beside them
-// (src/stereo/outline_ring.h). The game's own when it is not the known file. Nothing in a frame, and the same work on
-// the graphics card.
+// Any thread, once for each shader the game makes: with a headset, the game gets the mod's copy of its outline shader
+// in the place of its own (src/stereo/outline_shaders.h): the steps of its ring on whole pixels, so distant grade
+// sticks get an outline and not lines beside them, and the black ink where the player chose. The game's own when it
+// is not the file the copy was written from. Nothing in a frame, and the same pass on the graphics card.
 SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCreateInfo *info) {
     const bool isOutline = info != nullptr && state().device != nullptr && info->code != nullptr &&
                            info->format == SDL_GPU_SHADERFORMAT_DXIL && info->stage == SDL_GPU_SHADERSTAGE_FRAGMENT &&
@@ -285,20 +284,23 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
     if (!isOutline) {
         return state().sdl.SDL_CreateGPUShader(device, info);
     }
-    const std::vector<std::uint8_t> changed = stereo::outlineRingOnPixels(std::span(info->code, info->code_size));
-    if (changed.empty()) {
+    if (!stereo::isGameOutlineShader(std::span(info->code, info->code_size))) {
         log::info("outlines: the game's outline shader is not the one the mod knows; it is used as it is");
         return state().sdl.SDL_CreateGPUShader(device, info);
     }
-    SDL_GPUShaderCreateInfo ring = *info;
-    ring.code = changed.data();
-    SDL_GPUShader *const shader = state().sdl.SDL_CreateGPUShader(device, &ring);  // SDL keeps a copy of the code
+    const OutlineInk ink = state().settings.outlineInk;
+    const std::span<const std::uint8_t> code = stereo::outlineShader(ink);
+    SDL_GPUShaderCreateInfo own = *info;  // the same entry point, textures, samplers and constants
+    own.code = code.data();
+    own.code_size = code.size();
+    SDL_GPUShader *const shader = state().sdl.SDL_CreateGPUShader(device, &own);  // SDL keeps a copy of the code
     if (shader == nullptr) {
-        log::info("outlines: SDL refused the outline shader with its ring on whole pixels ({}); the game's is used",
+        log::info("outlines: SDL refused the mod's outline shader ({}); the game's is used",
                   state().sdl.SDL_GetError());
         return state().sdl.SDL_CreateGPUShader(device, info);
     }
-    log::info("outlines: the game's outline shader looks for edges on whole pixels");
+    log::info("outlines: the game draws them with the mod's shader, on whole pixels, the black ink {}",
+              settings_text::outlineInkText(ink));
     return shader;
 }
 

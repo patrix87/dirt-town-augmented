@@ -200,6 +200,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     constexpr int kOutline = 60;
     changed.outlinePercent = kOutline;
     changed.anisotropic = false;
+    changed.outlineInk = dtvr::OutlineInk::onEdge;
     changed.aimFromEye = true;
     changed.walkWhereYouLook = true;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
@@ -209,6 +210,9 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(!read.lensMask && read.aimFromEye);
     CHECK(read.outlinePercent == kOutline && !read.anisotropic);
+    CHECK(read.outlineInk == dtvr::OutlineInk::onEdge);
+    CHECK(dtvr::parseSettings("outline_ink = off").outlineInk == dtvr::OutlineInk::off);
+    CHECK(dtvr::parseSettings("outline_ink = inside").outlineInk == dtvr::OutlineInk::around);  // not a choice
     CHECK(dtvr::parseSettings("outline_width = -5").outlinePercent == dtvr::kLeastOutline);
     CHECK(dtvr::parseSettings("outline_width = 0").outlinePercent == 0);        // none
     CHECK(!dtvr::parseSettings("").aimFromEye);                                 // off until the player asks for it

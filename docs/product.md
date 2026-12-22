@@ -109,7 +109,10 @@ NVIDIA's DLSS enlarges the picture, as three more choices of the smoothing (`smo
 profiling: with `debug = on` every part of a frame is measured, on the processor and on the graphics card, and a bench
 of the fake game gives each part's cost the same from run to run (below; the timing in the game is not tested in the
 game yet), [x] TAA, the mod's own smoothing over frames, on every graphics card, as one more choice of the smoothing
-(`smoothing = taa`; it runs in the fake game, on CI too; not tested in the game or a headset yet: below). Found in the
+(`smoothing = taa`; it runs in the fake game, on CI too; not tested in the game or a headset yet: below), [x] the
+game's outlines drawn by a shader of the mod's own, the same as the game's pixel for pixel, with the black ink where
+the player chooses: around things, on their edge, or off (`outline_ink`; checked against the game's shader on the
+graphics card, not tested in the game or a headset yet: "The black ink", below). Found in the
 headset test (product owner, 2026-12-21), and done: the messages much smaller (0.45 m wide instead of 0.8); smoothing
 could not be told apart, so F4 switches it on and off in play, with a message, to compare; the tools aim where the
 player looks, but the game's crosshair stays on the interface's panel, so a dot of the mod's shows the aim to the
@@ -489,6 +492,47 @@ change in place; a copy of the shader of the mod's own could, checked pixel for 
 Done after the plan: every DLSS choice with the same NVIDIA model, K, the default of DLAA, Quality and Balanced
 (Performance's own, M, cost more than Quality). The bench: DLSS 1.12 ms an eye with Performance instead of 1.46, the
 frame's parts 2.57 ms against Quality's 2.65, which is as before; not seen in the headset yet.
+
+The black ink (product owner, 2026-12-21: without outlines the game "looks amazing", but the white edge must stay; and
+"why does the outline go outside the edge and not right on it", which would fix distant grade sticks). Built: the
+game's outline shader written again from its compiled code (`src/stereo/outline.hlsl`), which the mod hands the game in
+the place of its own, with a headset, when the game's file is the known one. Read in the game's shader, and now
+written down in `docs/architecture.md`: the outline of a marked thing (kind 4 of four: grade sticks by what is seen,
+and the round spot the tools aim at by the game's code) is drawn *around* it, on a ring two widths away, and never on
+the thing; every other edge is inked on both of its sides. Three choices, `outline_ink` in `DirtTownVR.ini`:
+
+- `around`, the default: the game's look, with the ring on whole pixels as since the step before (the change in place
+  of the game's file is deleted: the copy has it).
+- `edge`: the ink on the thing itself. A stick one or two pixels wide is a whole dark line with nothing beside it; a
+  wider thing of kind 4 has its two sides inked, a width each; every other edge is inked only on the nearer thing
+  (a truck's edge on the truck, not on the ground behind it), so those lines are half as wide.
+- `off`: no black ink. The white edge of what the player is about to use and the game's two coloured edges stay.
+
+Checked with `py -3.12 tools/outline_check.py`, on the graphics card, without the game: the copy with the game's ring
+beside the game's own shader, 28 made-up pictures (every kind of mark, sticks one and two pixels wide, steps in depth,
+noise; 7 sets of constants): the largest difference is 0.00000012, one step of a float; 25 copies with one number
+changed all fail; "around" is also the same as the game's file with the earlier change in place. With "edge" all 150
+pixels of the sticks one and two pixels wide are inked and none beside them; with "around" none of the sticks and the
+pixels beside them; "off" changes nothing but keeps every white and coloured pixel. Cost: none on the processor in a
+frame; the graphics card's pass is the game's own (0.27 ms for the game's, around and edge, 0.24 for off, at 2016 x
+2240 on the RTX 4090, rough; the bench cannot show it, the fake game has no outlines). Which kind is what in the game
+is partly a guess, and "edge" is a look nobody has seen yet.
+
+Not tested in the game or a headset yet. To test, each choice in the same places (`outline_ink = around`, `edge`,
+`off` in `DirtTownVR.ini` beside the mod, or the launcher's choice once it has one):
+
+1. **The log** says `outlines: the game draws them with the mod's shader, on whole pixels, the black ink around` (or
+   `edge`, `off`). If it says the game's shader is not the one the mod knows, the game was updated: say so.
+2. **Around:** everything as before this step: distant grade sticks and pickets with an outline around them,
+   vehicles, the white edge on a truck and on a button, the two coloured highlights (a tool's ring, a gate's), the
+   round spot the tools aim at with its dark ring.
+3. **Edge:** distant grade sticks and pickets are one dark line each, with no lines beside them, near and far; near
+   ones keep their colour between two dark sides; vehicles' and buildings' edges are thinner and sit on the thing; the
+   white edge and the coloured highlights as with "around"; the round spot: its rim dark, nothing around it. Do thin
+   lines flicker more than with "around"? Is anything without an edge that should have one?
+4. **Off:** no dark lines anywhere; the white edge on a truck and on a button and the coloured highlights still
+   there; grade sticks in the distance still readable without their outline?
+5. **Outline width** from 33 to 100 % with each choice, and each smoothing (F4) once with "edge".
 
 ## Product Backlog
 

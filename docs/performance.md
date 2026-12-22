@@ -83,7 +83,7 @@ the seat is, which runs only until the mod has found the seat in the game's memo
 setting; DLSS is made for a size of picture in 0.1 s; the textures of SMAA, of DLSS and of the eyes are made at the
 first frame and at a change of the scene's size; the game's functions are found in the first hundred frames; the
 lenses' hidden area goes to the graphics card when the headset tells a new one; a message's picture when a message
-changes; the game's samplers and its outline shader are changed as the game makes them.
+changes; the game's samplers are changed, and its outline shader replaced by the mod's copy, as the game makes them.
 
 ## The bench
 

@@ -79,6 +79,14 @@ constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool
     return now == Smoothing::dlaa && dlaaWorks && isDlss(dlss) ? dlss : Smoothing::off;
 }
 
+// Where the game's black ink goes in each eye's picture: the dark lines along the edges of everything. The white
+// edge of what the player is about to use, and the game's two coloured edges, are drawn with every choice.
+enum class OutlineInk : std::uint8_t {
+    around,  // as the game: around grade sticks and the like, on both sides of every other edge
+    onEdge,  // on the pixels of the thing itself, the nearer one at an edge: a thin stick is a whole line
+    off,     // no black ink at all
+};
+
 // Percent of the game's outline width on a monitor (Settings::outlinePercent).
 constexpr int kLeastOutline = 0;     // no outlines at all, to compare
 constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
@@ -114,6 +122,9 @@ struct Settings {
     // in whole pixels, at least one (src/stereo/eye_camera.cpp); 0: none at all, the game's outline shader then
     // looks for edges only at the pixel itself (asked by the product owner as a test, 2026-12-21).
     int outlinePercent = kDefaultOutline;
+    // Where the game's black ink goes: the mod hands the game a copy of its outline shader that does it
+    // (src/stereo/outline.hlsl), once, as the game makes its shaders.
+    OutlineInk outlineInk = OutlineInk::around;
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
@@ -141,6 +152,9 @@ constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
 constexpr std::string_view kOutlineWidth = "outline_width";
+constexpr std::string_view kOutlineInk = "outline_ink";
+constexpr std::string_view kAround = "around";
+constexpr std::string_view kOnEdge = "edge";
 constexpr std::string_view kAnisotropic = "anisotropic";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
@@ -234,6 +248,28 @@ constexpr std::string_view smoothingText(Smoothing setting) {
     return kOff;
 }
 
+// Each place of the black ink, by its name in the settings file.
+constexpr std::array<std::pair<std::string_view, OutlineInk>, 3> kOutlineInks{
+    {{kAround, OutlineInk::around}, {kOnEdge, OutlineInk::onEdge}, {kOff, OutlineInk::off}}};
+
+// One of those names; anything else keeps what it had.
+inline void readOutlineInk(std::string_view value, OutlineInk &setting) {
+    for (const auto &[name, ink] : kOutlineInks) {
+        if (value == name) {
+            setting = ink;
+        }
+    }
+}
+
+constexpr std::string_view outlineInkText(OutlineInk setting) {
+    for (const auto &[name, ink] : kOutlineInks) {
+        if (setting == ink) {
+            return name;
+        }
+    }
+    return kAround;
+}
+
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
 inline void readLanguage(std::string_view value, std::string &setting) {
     constexpr std::size_t kLongest = 16;  // longer than any language's code
@@ -272,6 +308,8 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         readSmoothing(value, settings.smoothing);
     } else if (name == kOutlineWidth) {
         readNumber(value, kLeastOutline, kMostOutline, settings.outlinePercent);
+    } else if (name == kOutlineInk) {
+        readOutlineInk(value, settings.outlineInk);
     } else if (name == kAnisotropic) {
         readSwitch(value, settings.anisotropic);
     } else {
@@ -359,6 +397,7 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kLensMask, settings.lensMask) +
            text(settings_text::kOutlineWidth, std::to_string(settings.outlinePercent)) +
+           text(settings_text::kOutlineInk, std::string(settings_text::outlineInkText(settings.outlineInk))) +
            line(settings_text::kAnisotropic, settings.anisotropic) +
            text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kDominantEye,
