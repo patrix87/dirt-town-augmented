@@ -16,13 +16,14 @@ into float pictures, with the game's own vertex shader:
   must be the same but for rounding; the largest difference is printed.
 - **It would catch a fault:** copies of outline.hlsl with one number changed each, one for every part of the shader,
   must all fail that comparison.
-- **One width, around things:** what the mod ships, given one width for every type, all around things, none thinner
-  far away, or the game's own constants, draws what that shader does with the mod's ring (GAME_CHOICES alone).
+- **One width, around things:** what the mod ships, given one width for every type, all around things, none of real
+  size, or the game's own constants, draws what that shader does with the mod's ring (GAME_CHOICES alone).
 - **The choices:** for the black ink, the white edge and the coloured highlights each: around things it is on the
   pixels beside a stick and not on the stick, on the edge on the stick and not beside it, with a width of 0 nowhere,
   and then every pixel of the other types is as it was; with a width each, each type is where that width puts it; a
-  type that gets thinner far away is whole up to 10 m and less the farther, by its own choice only. Copies of
-  outline.hlsl with one change each in those parts must fail these checks.
+  type of real size is as many pixels wide as its millimetres are where they are seen, whole up to 8 pixels, and under
+  a pixel as faint as it is thinner, around things also beside a near stick in front of a far wall, by its own choice
+  only. Copies of outline.hlsl with one change each in those parts must fail these checks.
 - **What the mod ships:** the bytes in outline_shaders.cpp are what dxc makes of outline.hlsl today.
 
 It never starts the game.
@@ -79,8 +80,8 @@ FAULTS = (
     ("kind 1 seen from kind 1", "found = placeKind < 2.5;", "found = placeKind < 3.5;"),
     (
         "white",
-        "return coloured(lit, float3(1.0, 1.0, 1.0), choices.whiteThins, nearest);",
-        "return coloured(lit, float3(1.0, 1.0, 0.9), choices.whiteThins, nearest);",
+        "return coloured(lit, float3(1.0, 1.0, 1.0), shareAt(choices.white, choices.whiteReal, ndc, nearest));",
+        "return coloured(lit, float3(1.0, 1.0, 0.9), shareAt(choices.white, choices.whiteReal, ndc, nearest));",
     ),
     ("the tool's colour", "if (strongest > 0.75) {", "if (strongest > 1.25) {"),
     ("the ink of kind 4", "return forInk ? 0.25 : 0.0;", "return forInk ? 0.5 : 0.0;"),
@@ -129,28 +130,28 @@ FAULTS = (
 CHOICE_FAULTS = (
     (
         "the white edge's own ring",
-        "                width = choices.white;",
-        "                width = choices.ink;",
+        "                width = whiteWidth;",
+        "                width = inkWidth;",
     ),
     (
         "the coloured highlights' own ring",
-        "                width = choices.colour;",
-        "                width = choices.ink;",
+        "                width = colourWidth;",
+        "                width = inkWidth;",
     ),
     (
         "the white edge without the ink",
-        "const bool whiteWithInk = white && choices.white == choices.ink;",
+        "const bool whiteWithInk = white && whiteWidth == inkWidth;",
         "const bool whiteWithInk = white;",
     ),
     (
         "the white edge on the edge",
-        "onOwnEdge(uv, nd, choices.white, 0.5, 1.5)",
-        "onOwnEdge(uv, nd, choices.white, 1.5, 2.5)",
+        "onOwnEdge(uv, nd, whiteWidth, 0.5, 1.5)",
+        "onOwnEdge(uv, nd, whiteWidth, 1.5, 2.5)",
     ),
     (
         "the coloured highlights on the edge",
-        "onOwnEdge(uv, nd, choices.colour, kind - 0.5, kind + 0.5)",
-        "onOwnEdge(uv, nd, choices.colour, kind + 0.5, kind + 1.5)",
+        "onOwnEdge(uv, nd, colourWidth, kind - 0.5, kind + 0.5)",
+        "onOwnEdge(uv, nd, colourWidth, kind + 0.5, kind + 1.5)",
     ),
     (
         "the ink on the edge by its own choice",
@@ -158,19 +159,44 @@ CHOICE_FAULTS = (
         "    if (choices.whiteOnEdge) {\n        // Only where",
     ),
     (
-        "thinner far away",
-        "saturate(kFullWidthWithin / max(depth, 0.001))",
-        "saturate(max(depth, 0.001) / kFullWidthWithin)",
+        "the pixels of a real size",
+        "return millimetres * 0.001 / (along * pixelAngle);",
+        "return millimetres * 0.0012 / (along * pixelAngle);",
     ),
     (
-        "the coloured highlights thinner by their own choice",
-        "return coloured(lit, toolRing.rgb, choices.colourThins, nearest);",
-        "return coloured(lit, toolRing.rgb, choices.whiteThins, nearest);",
+        "the distance along the pixel's way",
+        "const float along = max(depth / max(dot(ray, ahead), 0.001), 0.001);",
+        "const float along = max(depth, 0.001);",
     ),
     (
-        "the ink's own edges thinner far away",
-        "thinned(inkLeft(ndc, nd.w) * edge, choices.inkThins, nd.w)",
-        "thinned(inkLeft(ndc, nd.w) * edge, false, nd.w)",
+        "a real size under a pixel fainter",
+        "        return saturate(realPixels(value, ndc, depth));",
+        "        return 1.0;",
+    ),
+    (
+        "the coloured highlights of real size by their own choice",
+        "const float share = shareAt(choices.colour, choices.colourReal, ndc, nearest);",
+        "const float share = shareAt(choices.colour, choices.whiteReal, ndc, nearest);",
+    ),
+    (
+        "the ink's own edges of real size",
+        "float amount = inkLeft(ndc, nd.w) * edge * shareAt(choices.ink, choices.inkReal, ndc, nd.w);",
+        "float amount = inkLeft(ndc, nd.w) * edge;",
+    ),
+    (
+        "the ring at a near thing's own width",
+        "            } else if (farStrongest > 0.0 && reach > own) {",
+        "            } else if (false) {",
+    ),
+    (
+        "the most width of a real size",
+        "static const float kMostPixels = 8.0;",
+        "static const float kMostPixels = 6.0;",
+    ),
+    (
+        "the ink's millimetres",
+        "            choices.ink = (float)((bits >> 10) & 31);",
+        "            choices.ink = (float)((bits >> 11) & 31);",
     ),
 )
 
@@ -727,8 +753,11 @@ FAR_WALL = 400.0
 FAR_STEP = 11  # pixels between two sticks
 FAR_STICK_ROW = 20  # a row all the sticks cross
 FAR_BOX_ROW = 50  # and one all the boxes do
-FULL_WIDTH_WITHIN = 10.0  # metres: kFullWidthWithin of outline.hlsl
-FAR_TOLERANCE = 1e-3  # of a line's share: rounding of floats near 1
+# The real size of the checks, in millimetres, and how much narrower their view is than the others': with it a pixel
+# is about 2 mm across at a metre, as in a headset, so the line is 4 pixels wide at 3 m and under one from 14 m.
+REAL_MM = 30
+REAL_NARROWING = 0.1
+REAL_TOLERANCE = 0.01  # of a line's share: the pixel's way worked out here and on the graphics card
 
 
 def far_stick(index: int) -> int:
@@ -737,7 +766,7 @@ def far_stick(index: int) -> int:
 
 def far_scene(generator: random.Random, kind: int) -> Scene:
     """Sticks of one kind, a pixel wide, and boxes of ordinary things under them, each farther away than the one
-    before, in front of a far wall: for lines that get thinner far away."""
+    before, in front of a far wall: for lines of real size."""
     scene = empty_scene(f"far sticks of kind {kind}", generator)
     for y in range(scene.height):
         for x in range(scene.width):
@@ -748,6 +777,23 @@ def far_scene(generator: random.Random, kind: int) -> Scene:
         for y in range(44, 58):
             for x in range(far_stick(index), far_stick(index) + 5):
                 scene.put(x, y, (0.0, 0.0, 1.0), 1.0, depth)
+    return scene
+
+
+NEAR_BOX = (10, 40, 16, 56)  # left, right (past it), top and bottom (past it) of the near box of near_scene
+NEAR_DEPTHS = (3.0, 1.5)  # metres: a line of 5 pixels there, and of the most
+NEAR_ROW = 36  # a row it crosses
+MOST_PIXELS = 8  # kMostPixels of outline.hlsl
+
+
+def near_scene(generator: random.Random, kind: int, depth: float) -> Scene:
+    """A wide box of one kind, near, in front of a far wall: around it a line of real size is wider than a pixel's."""
+    scene = empty_scene(f"a box of kind {kind} {depth:g} m away", generator)
+    left, right, top, bottom = NEAR_BOX
+    for y in range(scene.height):
+        for x in range(scene.width):
+            inside = left <= x < right and top <= y < bottom
+            scene.put(x, y, (0.0, 0.0, 1.0), kind_length(kind) if inside else 1.0, depth if inside else FAR_WALL)
     return scene
 
 
@@ -777,6 +823,43 @@ def view_block(generator: random.Random, width: float, marks: bool, size: tuple[
     return view
 
 
+def narrower(view: array.array) -> array.array:
+    """The view block with a view REAL_NARROWING as wide: of the inverse view-projection, the columns of x and y."""
+    narrow = array.array("f", view)
+    for at in range(ROW_INVERSE * 4, (ROW_INVERSE + 2) * 4):
+        narrow[at] = view[at] * REAL_NARROWING
+    return narrow
+
+
+def ndc_of(x: int, y: int) -> tuple[float, float]:
+    """A pixel's middle in the picture's own units, from -1 to 1, up the picture, as the game's vertex shader gives."""
+    return ((x + 0.5) / WIDTH * 2.0 - 1.0, 1.0 - (y + 0.5) / HEIGHT * 2.0)
+
+
+def ray_at(view: array.array, ndc: tuple[float, float]) -> tuple[float, ...]:
+    """rayAt of outline.hlsl: the way a pixel looks, from the inverse view-projection."""
+
+    def column(index: int) -> list[float]:
+        return list(view[(ROW_INVERSE + index) * 4 : (ROW_INVERSE + index) * 4 + 4])
+
+    across, up, place = column(0), column(1), column(3)
+    point = [up[i] * ndc[1] + across[i] * ndc[0] + place[i] for i in range(4)]
+    way = [point[i] / point[3] for i in range(3)]
+    size = math.sqrt(sum(part * part for part in way))
+    return tuple(part / size for part in way)
+
+
+def real_pixels(view: array.array, x: int, y: int, depth: float, millimetres: float) -> float:
+    """realPixels of outline.hlsl: how many pixels wide a line of real size is on a thing this far ahead."""
+    ndc = ndc_of(x, y)
+    ray = ray_at(view, ndc)
+    above = ray_at(view, (ndc[0], ndc[1] + 2.0 / view[ROW_PICTURE * 4 + 1]))
+    angle = max(math.dist(above, ray), 1e-6)
+    ahead = [-view[(ROW_VIEW + column) * 4 + 2] for column in range(3)]
+    along = max(depth / max(sum(ray[i] * ahead[i] for i in range(3)), 0.001), 0.001)
+    return millimetres * 0.001 / (along * angle)
+
+
 def view_blocks(generator: random.Random) -> list[tuple[str, array.array]]:
     whole = (float(WIDTH), float(HEIGHT))
     return [
@@ -792,25 +875,33 @@ def view_blocks(generator: random.Random) -> list[tuple[str, array.array]]:
 
 # The player's choices as the mod writes them for outline.hlsl (src/stereo/outline_choices.h has the same numbers).
 CHOICES_AT = ROW_TOOL * 4 + 3  # a float no shader of the game reads
-CHOICES_MARK = 65536.0
+CHOICES_MARK = 4194304.0
+COLOUR_TIMES = 32
+INK_MM_TIMES = 1024
+FLAGS_TIMES = 32768
 INK_ON_EDGE = 1
 WHITE_ON_EDGE = 2
 COLOUR_ON_EDGE = 4
-INK_THINS = 8
-WHITE_THINS = 16
-COLOUR_THINS = 32
+INK_REAL = 8
+WHITE_REAL = 16
+COLOUR_REAL = 32
 ALL_ON_EDGE = INK_ON_EDGE | WHITE_ON_EDGE | COLOUR_ON_EDGE
-ALL_THIN = INK_THINS | WHITE_THINS | COLOUR_THINS
+ALL_REAL = INK_REAL | WHITE_REAL | COLOUR_REAL
 
-Widths = tuple[int, int, int]  # of the ink, the white edge and the coloured highlights, in pixels
+# Of the ink, the white edge and the coloured highlights: in pixels, or in millimetres for a type of real size.
+Widths = tuple[int, int, int]
 
 
 def chosen(view: array.array, widths: Widths, flags: int = 0) -> array.array:
-    """The view block with a width for each type and the choices of where they go and which get thinner far away."""
+    """The view block with a width for each type and the choices of where they go and which have a real size. The
+    ink of real size keeps a pixel in the game's width, which the game's ground shaders read."""
     ink, white, colour = widths
+    ink_mm = ink if flags & INK_REAL else 0
     with_choices = array.array("f", view)
-    with_choices[ROW_OUTLINE * 4] = float(ink)
-    with_choices[CHOICES_AT] = CHOICES_MARK + white + 16 * colour + 256 * flags
+    with_choices[ROW_OUTLINE * 4] = 1.0 if flags & INK_REAL else float(ink)
+    with_choices[CHOICES_AT] = (
+        CHOICES_MARK + white + COLOUR_TIMES * colour + INK_MM_TIMES * ink_mm + FLAGS_TIMES * flags
+    )
     return with_choices
 
 
@@ -880,7 +971,7 @@ def check_faults(
 
 
 def check_unchosen(gpu: Gpu, scenes: list[Scene], views: list[tuple[str, array.array]]) -> bool:
-    """What the mod ships, with one width for every type, around things, none thinner far away, is the shader that
+    """What the mod ships, with one width for every type, around things, none of real size, is the shader that
     was compared with the game's, with the mod's ring; and so it is with the game's own constants, without choices."""
     difference = Difference()
     drawn = 0
@@ -929,7 +1020,7 @@ class Type:
     kinds: tuple[int, ...]  # of the marked things it is drawn for
     at: int  # in the widths
     on_edge: int  # its choices
-    thins: int
+    real: int
 
     def widths(self, width: int) -> Widths:
         """This width for the type, a pixel for the others."""
@@ -940,9 +1031,9 @@ class Type:
         )
 
 
-INK = Type("the black ink", (INK_KIND,), 0, INK_ON_EDGE, INK_THINS)
-WHITE_EDGE = Type("the white edge", (WHITE_KIND,), 1, WHITE_ON_EDGE, WHITE_THINS)
-HIGHLIGHTS = Type("the coloured highlights", (TOOL_KIND, GATE_KIND), 2, COLOUR_ON_EDGE, COLOUR_THINS)
+INK = Type("the black ink", (INK_KIND,), 0, INK_ON_EDGE, INK_REAL)
+WHITE_EDGE = Type("the white edge", (WHITE_KIND,), 1, WHITE_ON_EDGE, WHITE_REAL)
+HIGHLIGHTS = Type("the coloured highlights", (TOOL_KIND, GATE_KIND), 2, COLOUR_ON_EDGE, COLOUR_REAL)
 TYPES = (INK, WHITE_EDGE, HIGHLIGHTS)
 
 
@@ -962,8 +1053,8 @@ class Choices:
         if self.tell:
             print(text)
 
-    def draw(self, widths: Widths, flags: int = 0) -> array.array:
-        return self.gpu.draw(self.shader, "nearest", chosen(self.view, widths, flags))
+    def draw(self, widths: Widths, flags: int = 0, view: array.array | None = None) -> array.array:
+        return self.gpu.draw(self.shader, "nearest", chosen(self.view if view is None else view, widths, flags))
 
     def drawn(self, picture: array.array, lit: array.array, kind: int, x: int, y: int) -> bool:
         """Whether this pixel shows the line of a marked thing of this kind: its colour, or for the ink any change."""
@@ -1063,44 +1154,74 @@ class Choices:
 
     @staticmethod
     def left(on: array.array, off: array.array, lit: array.array, x: int, y: int) -> float:
-        """How much of a line is left at a pixel when its type gets thinner far away: of what the line adds to the
-        picture when it does not; -1 where there is no line."""
+        """How much of a line is left at a pixel when its type has a real size: of what the line of a pixel adds to the
+        picture; -1 where there is no line."""
         at = (y * WIDTH + x) * 4
         part = max(range(3), key=lambda index: abs(off[at + index] - lit[at + index]))
         if abs(off[at + part] - lit[at + part]) <= TOLERANCE:
             return -1.0
         return (on[at + part] - lit[at + part]) / (off[at + part] - lit[at + part])
 
-    def thinner(self, outline: Type, kind: int) -> bool:
-        """A type that gets thinner far away is whole up to FULL_WIDTH_WITHIN metres and then as much less as it is
-        farther, never more than nearer by; around things and on the edge, and for the ink also the edges of
-        ordinary things; and the other types' choices do not change it."""
+    def real(self, outline: Type, kind: int) -> bool:
+        """A type of real size is whole where its millimetres are a pixel or more and as much less as they are less,
+        the farther the less, around things and on the edge, and for the ink also the edges of ordinary things; around
+        a near stick in front of a far wall it is wider than a pixel's line; and the other types' choices do not
+        change it."""
         far = far_scene(self.generator, kind)
         show(self.gpu, far)
+        view = narrower(self.view)
+        widths: Widths = (
+            REAL_MM if outline.at == 0 else 1,
+            REAL_MM if outline.at == 1 else 1,
+            REAL_MM if outline.at == 2 else 1,
+        )  # noqa: PLR2004: the third
         worst = 0.0
         good = True
         shown = []
         for on_edge, across in ((0, 1), (outline.on_edge, 0)):  # the pixel beside the stick, or the stick's own
-            off = self.draw((1, 1, 1), on_edge)
-            thin = self.draw((1, 1, 1), on_edge | outline.thins)
-            others = self.draw((1, 1, 1), on_edge | (ALL_THIN & ~outline.thins))
+            off = self.draw((1, 1, 1), on_edge, view)
+            real = self.draw(widths, on_edge | outline.real, view)
+            others = self.draw((1, 1, 1), on_edge | (ALL_REAL & ~outline.real), view)
             rows = [(FAR_STICK_ROW, across)]
             if outline is INK and on_edge == 0:
                 rows.append((FAR_BOX_ROW, 0))  # the side of a box: an edge of an ordinary thing, on the box
             for y, aside in rows:
                 places = [far_stick(index) + aside for index in range(len(FAR_DEPTHS))]
-                shares = [self.left(thin, off, far.lit, x, y) for x in places]
-                for share, depth in zip(shares, FAR_DEPTHS, strict=True):
-                    worst = max(worst, abs(share - min(1.0, FULL_WIDTH_WITHIN / depth)))
+                shares = [self.left(real, off, far.lit, x, y) for x in places]
+                for share, x, depth in zip(shares, places, FAR_DEPTHS, strict=True):
+                    worst = max(worst, abs(share - min(1.0, real_pixels(view, x, y, depth, REAL_MM))))
                 good = good and all(later <= earlier for earlier, later in itertools.pairwise(shares))
                 good = good and all(colour_at(others, x, y) == colour_at(off, x, y) for x in places)
                 if not shown:
                     shown = [f"{share:.2f}" for share in shares]
         self.say(
-            f"  {outline.name}, kind {kind}, thinner far away, at {', '.join(f'{depth:g}' for depth in FAR_DEPTHS)} m: "
-            f"{', '.join(shown)} of the line; farthest from {FULL_WIDTH_WITHIN:g} m / depth: {worst:.2g}"
+            f"  {outline.name}, kind {kind}, {REAL_MM} mm, at {', '.join(f'{depth:g}' for depth in FAR_DEPTHS)} m: "
+            f"{', '.join(shown)}; farthest from its pixels: {worst:.2g}"
         )
-        return good and worst < FAR_TOLERANCE
+        return good and worst < REAL_TOLERANCE and self.wider(outline, kind, widths)
+
+    def wider(self, outline: Type, kind: int, widths: Widths) -> bool:
+        """Around a near box in front of a far wall, a line of real size reaches as far from the box as twice its
+        pixels there, whole, up to MOST_PIXELS, as the game's ring does with a width: farther than a pixel's line."""
+        view = narrower(self.view)
+        right = NEAR_BOX[1] - 1
+        good = True
+        for depth in NEAR_DEPTHS:
+            near = near_scene(self.generator, kind, depth)
+            show(self.gpu, near)
+            real = self.draw(widths, outline.real, view)
+            wrong = 0
+            reached = 0
+            for x in range(NEAR_BOX[1], WIDTH):
+                reach = min(max(round(real_pixels(view, x, NEAR_ROW, depth, REAL_MM)), 1), MOST_PIXELS)
+                drawn = self.drawn(real, near.lit, kind, x, NEAR_ROW)
+                wrong += drawn != (x - right <= 2 * reach)
+                reached += drawn
+            self.say(
+                f"    around a box {depth:g} m away: {reached} pixels of the line, {wrong} where they should not be"
+            )
+            good = good and wrong == 0 and reached > 2  # noqa: PLR2004: a pixel's line is two pixels wide around a box
+        return good
 
     def good(self, scenes: list[Scene]) -> bool:
         good = True
@@ -1111,7 +1232,7 @@ class Choices:
         good = self.rings(scenes) and good
         for outline in TYPES:
             for kind in outline.kinds:
-                good = self.thinner(outline, kind) and good
+                good = self.real(outline, kind) and good
         return good
 
 
@@ -1149,7 +1270,7 @@ TIMED: tuple[tuple[str, Widths, int], ...] = (
     ("one width, around things (the default)", (1, 1, 1), 0),
     ("the ink on the edge", (1, 1, 1), INK_ON_EDGE),
     ("every type on the edge", (1, 1, 1), ALL_ON_EDGE),
-    ("every type thinner far away", (1, 1, 1), ALL_THIN),
+    ("every type of real size, 10 mm", (10, 10, 10), ALL_REAL),
     ("no ink", (0, 1, 1), 0),
     ("no outlines", (0, 0, 0), 0),
     ("two widths (the white edge 2 pixels)", (1, 2, 1), 0),

@@ -368,8 +368,9 @@ void drawHeading(const std::string &text) {
     ImGui::PopStyleColor();
 }
 
-// One type of the game's outlines in a row: its name, its width, where it goes, whether it gets thinner far away. A
-// type with no width is not drawn, so it has no place. Whether the player changed one.
+// One type of the game's outlines in a row: its name, its width, where it goes, whether it has a real size. The width
+// is a share of the game's, or millimetres for a real size. A type with no width is not drawn, so it has no place; its
+// real size can still be switched. Whether the player changed one.
 bool drawOutlineRow(const Texts &texts, Text name, OutlineType &outline) {
     ImGui::PushID(static_cast<int>(name));
     ImGui::TableNextRow();
@@ -378,9 +379,11 @@ bool drawOutlineRow(const Texts &texts, Text name, OutlineType &outline) {
     ImGui::TextUnformatted(texts.of(name).c_str());
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    bool changed = ImGui::SliderInt("##width", &outline.percent, kLeastOutline, kMostOutline, "%d %%",
-                                    ImGuiSliderFlags_AlwaysClamp);
-    ImGui::BeginDisabled(outline.percent == 0);
+    bool changed = outline.realSize ? ImGui::SliderInt("##mm", &outline.millimetres, kLeastOutlineMm, kMostOutlineMm,
+                                                       "%d mm", ImGuiSliderFlags_AlwaysClamp)
+                                    : ImGui::SliderInt("##width", &outline.percent, kLeastOutline, kMostOutline,
+                                                       "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::BeginDisabled((outline.realSize ? outline.millimetres : outline.percent) == 0);
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
     constexpr std::array<std::pair<OutlinePlace, Text>, 2> kPlaces{
@@ -395,9 +398,9 @@ bool drawOutlineRow(const Texts &texts, Text name, OutlineType &outline) {
         }
         ImGui::EndCombo();
     }
-    ImGui::TableNextColumn();
-    changed = ImGui::Checkbox("##thins", &outline.thinsFar) || changed;
     ImGui::EndDisabled();
+    ImGui::TableNextColumn();
+    changed = ImGui::Checkbox("##real", &outline.realSize) || changed;
     ImGui::PopID();
     return changed;
 }
@@ -413,9 +416,9 @@ bool drawOutlines(Settings &settings, const Texts &texts) {
     ImGui::TableSetupColumn("type", ImGuiTableColumnFlags_WidthFixed, scaled(kNameWidth) - padding * 2.0f);
     ImGui::TableSetupColumn("width", ImGuiTableColumnFlags_WidthFixed, scaled(kOutlineWidth));
     ImGui::TableSetupColumn("place", ImGuiTableColumnFlags_WidthFixed, scaled(kOutlinePlaceWidth));
-    ImGui::TableSetupColumn("thins", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("real", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableNextRow();
-    constexpr std::array<Text, 3> kColumns{Text::outlineWidth, Text::outlinePlace, Text::outlineThins};
+    constexpr std::array<Text, 3> kColumns{Text::outlineWidth, Text::outlinePlace, Text::outlineReal};
     for (std::size_t i = 0; i < kColumns.size(); i++) {
         ImGui::TableSetColumnIndex(static_cast<int>(i) + 1);
         ImGui::TextColored(kFaintText, "%s", texts.of(kColumns.at(i)).c_str());

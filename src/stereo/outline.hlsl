@@ -1,6 +1,6 @@
 // outline.hlsl - the game's outline shader, outline_fs, written again from its compiled code, with the mod's ring and
 // the player's choices for each type of outline: its width, whether it goes around things or on their edge, and
-// whether it gets thinner far away. The game's pipeline takes it in the place of its own: the same inputs, constants,
+// whether it has a real size, as a line on the thing would. The game's pipeline takes it in the place of its own: the same inputs, constants,
 // textures and samplers. Its compiled code is in outline_shaders.cpp, which says how it is made;
 // tools/outline_check.py draws it beside the game's own and compares every pixel.
 //
@@ -21,7 +21,7 @@
 //
 // The three types the player sets (src/common/settings.h): the black ink (kind 4 and every other edge), the white
 // edge (kind 1) and the coloured highlights (kinds 2 and 3). With the game's width for all three, all of them around
-// things and none thinner far away, this shader draws what the game's does, but for the ring's diagonals.
+// things and none of real size, this shader draws what the game's does, but for the ring's diagonals.
 
 // How far across and up the ring's 4 diagonal places are, as a share of its 4 straight ones. The game's is 0.7071:
 // between pixels at a width of one pixel, where a stick a pixel or two wide is missed by the pixel next to it, which
@@ -50,27 +50,27 @@ cbuffer View : register(b0, space3) {
 };
 
 // The player's choices, which the mod writes where no shader of the game reads (src/stereo/outline_choices.h, which
-// has the same numbers): kChoicesMark, plus the white edge's width in pixels, plus 16 times the coloured highlights',
-// plus 256 times a bit for each choice. The black ink's width is the game's own constant, outline.x, which the game's
-// ground shaders read too, for the dark rings they draw. A width is in whole pixels; 0 is none of that type.
-// Without the mark the constants are the game's own: its one width for every type, around things.
-// tools/outline_check.py compiles this file with GAME_CHOICES, which leaves the choices out, to compare it with the
-// game's shader.
-static const float kChoicesMark = 65536.0;
+// has the same numbers): kChoicesMark, plus the white edge's width, plus 32 times the coloured highlights', plus 1024
+// times the ink's millimetres, plus 32768 times a bit for each choice. A width is in whole pixels, or in millimetres
+// for a type of real size; 0 is none of that type. The black ink's width in pixels is the game's own constant,
+// outline.x, which the game's ground shaders read too, for the dark rings they draw. Without the mark the constants
+// are the game's own: its one width for every type, around things. tools/outline_check.py compiles this file with
+// GAME_CHOICES, which leaves the choices out, to compare it with the game's shader.
+static const float kChoicesMark = 4194304.0;
 static const uint kInkOnEdge = 1;      // the ink on the pixels of the thing itself: of the nearer of two at an edge
 static const uint kWhiteOnEdge = 2;    // the white edge on the pixels of the thing the player is about to use
 static const uint kColourOnEdge = 4;   // the coloured highlights on the pixels of their things
-static const uint kInkThins = 8;       // each type's lines get thinner far away
-static const uint kWhiteThins = 16;
-static const uint kColourThins = 32;
+static const uint kInkReal = 8;        // each type's lines of real size: millimetres on the thing they belong to
+static const uint kWhiteReal = 16;
+static const uint kColourReal = 32;
 
-// A line as wide as the player chose up to this far ahead of the camera, in metres, and thinner beyond, as a line
-// drawn on the thing would be: half as wide at twice as far. The line keeps its pixels, which cannot be fewer than
-// one, and is fainter by as much as it is thinner. A choice, not measured: about where a grade stick is worked on.
-static const float kFullWidthWithin = 10.0;
+// A line of real size is drawn this many pixels wide at most, close up: the product owner's choice (2026-12-22); a
+// centimetre is some 50 pixels at 30 cm in a Valve Index. Under one pixel it is one pixel, fainter by as much as it is
+// thinner.
+static const float kMostPixels = 8.0;
 
 struct Choices {
-    float ink;      // width in pixels
+    float ink;      // width in pixels, or millimetres when of real size
     float white;
     float colour;
     bool inkDrawn;  // a type that is not drawn has no width
@@ -79,9 +79,9 @@ struct Choices {
     bool inkOnEdge;
     bool whiteOnEdge;
     bool colourOnEdge;
-    bool inkThins;
-    bool whiteThins;
-    bool colourThins;
+    bool inkReal;
+    bool whiteReal;
+    bool colourReal;
 };
 
 Choices choicesOf() {
@@ -95,24 +95,27 @@ Choices choicesOf() {
     choices.inkOnEdge = false;
     choices.whiteOnEdge = false;
     choices.colourOnEdge = false;
-    choices.inkThins = false;
-    choices.whiteThins = false;
-    choices.colourThins = false;
+    choices.inkReal = false;
+    choices.whiteReal = false;
+    choices.colourReal = false;
 #ifndef GAME_CHOICES
     if (toolRing.w >= kChoicesMark) {
         const uint bits = (uint)(toolRing.w - kChoicesMark);
-        const uint flags = bits >> 8;
-        choices.white = (float)(bits & 15);
-        choices.colour = (float)((bits >> 4) & 15);
-        choices.inkDrawn = choices.ink > 0.5;
-        choices.whiteDrawn = choices.white > 0.5;
-        choices.colourDrawn = choices.colour > 0.5;
+        const uint flags = bits >> 15;
+        choices.white = (float)(bits & 31);
+        choices.colour = (float)((bits >> 5) & 31);
         choices.inkOnEdge = (flags & kInkOnEdge) != 0;
         choices.whiteOnEdge = (flags & kWhiteOnEdge) != 0;
         choices.colourOnEdge = (flags & kColourOnEdge) != 0;
-        choices.inkThins = (flags & kInkThins) != 0;
-        choices.whiteThins = (flags & kWhiteThins) != 0;
-        choices.colourThins = (flags & kColourThins) != 0;
+        choices.inkReal = (flags & kInkReal) != 0;
+        choices.whiteReal = (flags & kWhiteReal) != 0;
+        choices.colourReal = (flags & kColourReal) != 0;
+        if (choices.inkReal) {
+            choices.ink = (float)((bits >> 10) & 31);
+        }
+        choices.inkDrawn = choices.ink > 0.5;
+        choices.whiteDrawn = choices.white > 0.5;
+        choices.colourDrawn = choices.colour > 0.5;
     }
 #endif
     return choices;
@@ -162,17 +165,42 @@ float4 inked(float3 lit, float amount) {
     return float4((dark - lit) * amount + lit, 1.0);
 }
 
-// How much of a line is left at this depth, in metres ahead of the camera, when its type gets thinner far away.
-float thinned(float amount, bool thins, float depth) {
-    if (thins) {
-        return amount * saturate(kFullWidthWithin / max(depth, 0.001));
-    }
-    return amount;
+// The way this pixel looks, in the world's axes around the camera, from the eye's own view.
+float3 rayAt(float2 ndc) {
+    const float4 point4 = mad(invViewProj1, ndc.y, invViewProj0 * ndc.x) + invViewProj3;
+    return normalize(point4.xyz / point4.w);
 }
 
-// A white or coloured line over the picture: all of it, or as much as is left of a line that gets thinner far away.
-float4 coloured(float3 lit, float3 colour, bool thins, float depth) {
-    const float amount = thinned(1.0, thins, depth);
+// How many pixels wide a line of this many millimetres is on a thing this far ahead of the camera, seen at this
+// pixel, unrounded: from the angle between this pixel's way and the next one's up, and the distance along the way.
+float realPixels(float millimetres, float2 ndc, float depth) {
+    const float3 ray = rayAt(ndc);
+    const float pixelAngle = max(lengthOf(rayAt(ndc + float2(0.0, 2.0 / post01.y)) - ray), 0.000001);
+    const float3 ahead = -float3(view0.z, view1.z, view2.z);
+    const float along = max(depth / max(dot(ray, ahead), 0.001), 0.001);
+    return millimetres * 0.001 / (along * pixelAngle);
+}
+
+// The width a type's ring and edge are looked for at, in pixels: the player's, or for a real size its pixels on a
+// thing this far ahead, whole, from one to kMostPixels.
+float widthAt(float value, bool real, float2 ndc, float depth) {
+    if (real) {
+        return clamp(round(realPixels(value, ndc, depth)), 1.0, kMostPixels);
+    }
+    return value;
+}
+
+// How much of a type's line is drawn on a thing this far ahead: all of it, or for a real size under a pixel as much
+// as it is of a pixel.
+float shareAt(float value, bool real, float2 ndc, float depth) {
+    if (real) {
+        return saturate(realPixels(value, ndc, depth));
+    }
+    return 1.0;
+}
+
+// A white or coloured line over the picture: all of it, or as much as is left of a line under a pixel.
+float4 coloured(float3 lit, float3 colour, float amount) {
     if (amount >= 1.0) {
         return float4(colour, 1.0);
     }
@@ -262,6 +290,11 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
     }
     const Choices choices = choicesOf();
 
+    // Each type's width here: for a real size, its pixels on this pixel's own thing.
+    const float inkWidth = widthAt(choices.ink, choices.inkReal, ndc, nd.w);
+    const float whiteWidth = widthAt(choices.white, choices.whiteReal, ndc, nd.w);
+    const float colourWidth = widthAt(choices.colour, choices.colourReal, ndc, nd.w);
+
     if (caveB.z > 0.5 && kind < 1.5) {
         // The types that go around things, each on a ring of its width: one ring for those of the same width, so the
         // game's 8 places when all three are; none for a type that is on the edge or not drawn. The first ring has
@@ -271,27 +304,27 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
         const bool ink = choices.inkDrawn && !choices.inkOnEdge;
         const bool white = choices.whiteDrawn && !choices.whiteOnEdge;
         const bool colour = choices.colourDrawn && !choices.colourOnEdge;
-        const bool whiteWithInk = white && choices.white == choices.ink;
-        const bool colourWithInk = colour && choices.colour == choices.ink;
+        const bool whiteWithInk = white && whiteWidth == inkWidth;
+        const bool colourWithInk = colour && colourWidth == inkWidth;
         const bool whiteAlone = white && !whiteWithInk;
-        const bool colourWithWhite = whiteAlone && colour && !colourWithInk && choices.colour == choices.white;
+        const bool colourWithWhite = whiteAlone && colour && !colourWithInk && colourWidth == whiteWidth;
         const bool colourAlone = colour && !colourWithInk && !colourWithWhite;
         float strongest = 0.0;
         float nearest = kSky;
         [loop] for (int ring = 0; ring < 3; ++ring) {
-            float width = choices.ink;
+            float width = inkWidth;
             bool walked = ink || whiteWithInk || colourWithInk;
             bool forWhite = whiteWithInk;
             bool forColour = colourWithInk;
             bool forInk = ink;
             if (ring == 1) {
-                width = choices.white;
+                width = whiteWidth;
                 walked = whiteAlone;
                 forWhite = true;
                 forColour = colourWithWhite;
                 forInk = false;
             } else if (ring == 2) {
-                width = choices.colour;
+                width = colourWidth;
                 walked = colourAlone;
                 forWhite = false;
                 forColour = true;
@@ -301,32 +334,62 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
                 lookAround(uv, nd, kind, width, forWhite, forColour, forInk, strongest, nearest);
             }
         }
+        // A type of real size is wider around a thing nearer than this pixel, as the ground beside a near stick: when
+        // the rings found nothing, one more ring at the most width finds such a thing, and one at its own width tells
+        // whether this pixel is that close to it.
+        const bool inkReaches = ink && choices.inkReal && inkWidth < kMostPixels;
+        const bool whiteReaches = white && choices.whiteReal && whiteWidth < kMostPixels;
+        const bool colourReaches = colour && choices.colourReal && colourWidth < kMostPixels;
+        [branch] if (strongest == 0.0 && (inkReaches || whiteReaches || colourReaches)) {
+            float farStrongest = 0.0;
+            float farNearest = kSky;
+            lookAround(uv, nd, kind, kMostPixels, whiteReaches, colourReaches, inkReaches, farStrongest, farNearest);
+            float value = choices.ink;
+            float own = inkWidth;
+            if (farStrongest > 1.5) {
+                value = choices.white;
+                own = whiteWidth;
+            } else if (farStrongest > 0.4) {
+                value = choices.colour;
+                own = colourWidth;
+            }
+            const float reach = widthAt(value, true, ndc, farNearest);
+            if (farStrongest > 0.0 && reach >= kMostPixels) {
+                strongest = farStrongest;
+                nearest = farNearest;
+            } else if (farStrongest > 0.0 && reach > own) {
+                lookAround(uv, nd, kind, reach, farStrongest > 1.5, farStrongest > 0.4 && farStrongest < 1.5,
+                           farStrongest < 0.4, strongest, nearest);
+            }
+        }
         if (strongest > 0.4) {
             if (strongest > 1.5) {
-                return coloured(lit, float3(1.0, 1.0, 1.0), choices.whiteThins, nearest);
+                return coloured(lit, float3(1.0, 1.0, 1.0), shareAt(choices.white, choices.whiteReal, ndc, nearest));
             }
+            const float share = shareAt(choices.colour, choices.colourReal, ndc, nearest);
             if (strongest > 0.75) {
-                return coloured(lit, toolRing.rgb, choices.colourThins, nearest);
+                return coloured(lit, toolRing.rgb, share);
             }
-            return coloured(lit, gateRing.rgb, choices.colourThins, nearest);
+            return coloured(lit, gateRing.rgb, share);
         }
         if (strongest > 0.0) {
-            return inked(lit, thinned(inkLeft(ndc, nearest), choices.inkThins, nearest));
+            return inked(lit, inkLeft(ndc, nearest) * shareAt(choices.ink, choices.inkReal, ndc, nearest));
         }
     }
 
     // The white edge and the coloured highlights on the edge of their own things, for the player who chose that.
     [branch] if (caveB.z > 0.5 && marked && kind < 3.5) {
         if (kind < 1.5) {
-            if (choices.whiteDrawn && choices.whiteOnEdge && onOwnEdge(uv, nd, choices.white, 0.5, 1.5)) {
-                return coloured(lit, float3(1.0, 1.0, 1.0), choices.whiteThins, nd.w);
+            if (choices.whiteDrawn && choices.whiteOnEdge && onOwnEdge(uv, nd, whiteWidth, 0.5, 1.5)) {
+                return coloured(lit, float3(1.0, 1.0, 1.0), shareAt(choices.white, choices.whiteReal, ndc, nd.w));
             }
         } else if (choices.colourDrawn && choices.colourOnEdge &&
-                   onOwnEdge(uv, nd, choices.colour, kind - 0.5, kind + 0.5)) {
+                   onOwnEdge(uv, nd, colourWidth, kind - 0.5, kind + 0.5)) {
+            const float share = shareAt(choices.colour, choices.colourReal, ndc, nd.w);
             if (kind < 2.5) {
-                return coloured(lit, toolRing.rgb, choices.colourThins, nd.w);
+                return coloured(lit, toolRing.rgb, share);
             }
-            return coloured(lit, gateRing.rgb, choices.colourThins, nd.w);
+            return coloured(lit, gateRing.rgb, share);
         }
     }
 
@@ -334,8 +397,8 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
         return float4(lit, 1.0);
     }
     if (kind > 3.5) {
-        [branch] if (choices.inkOnEdge && caveB.z > 0.5 && onOwnEdge(uv, nd, choices.ink, 3.5, kAnyKindAbove)) {
-            return inked(lit, thinned(inkLeft(ndc, nd.w), choices.inkThins, nd.w));
+        [branch] if (choices.inkOnEdge && caveB.z > 0.5 && onOwnEdge(uv, nd, inkWidth, 3.5, kAnyKindAbove)) {
+            return inked(lit, inkLeft(ndc, nd.w) * shareAt(choices.ink, choices.inkReal, ndc, nd.w));
         }
         return float4(lit, 1.0);
     }
@@ -345,7 +408,7 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
 
     // The 4 pixels beside this one, a width away; up to 4 widths for a thing that asks for it.
     const bool reaches = normalLength > 1.02 && normalLength < kMarked;
-    const float2 pixel = choices.ink / post01.xy;
+    const float2 pixel = inkWidth / post01.xy;
     float2 beside = pixel;
     if (reaches) {
         beside = reachOf(normalLength) * pixel;
@@ -417,7 +480,7 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
 
     const float normalEdge = saturate((turn - 0.25) * 3.0 * outline.w);
     const float edge = saturate(outline.y * max(depthEdge, normalEdge));
-    float amount = thinned(inkLeft(ndc, nd.w) * edge, choices.inkThins, nd.w);
+    float amount = inkLeft(ndc, nd.w) * edge * shareAt(choices.ink, choices.inkReal, ndc, nd.w);
     if (fade >= 0.0) {
         amount = amount * fade;
     }

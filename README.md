@@ -65,12 +65,13 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   - a **place**. *Around things* is the game's look: the line on the pixels around a thing, and for the ink on both
     sides of every edge. *On the edge* draws it on the thing itself: a distant grade stick is one dark line with nothing
     beside it, and the edges of machines and buildings are thinner.
-  - **thinner far away**: the line is whole up to 10 m from you and thinner the farther the thing is, as a line drawn on
-    it would be. A line cannot be thinner than a pixel, so it gets fainter instead: half at 20 m, a fifth at 50 m.
+  - a **real size**: the line is as wide as a line painted on the thing would be, with the width in millimetres (10 mm
+    unless you change it): wider close up, up to 8 pixels, and thinner the farther the thing is. A line cannot be
+    thinner than a pixel, so far away it gets fainter instead. 0 mm draws none of that type.
 
-  All three are as the game draws them until you change them, at 80 %. Different widths cost the graphics card a little
-  more; everything else costs what the game's own outlines do, or less. **Sharp textures at a slant** (on) keeps the
-  ground ahead sharp.
+  All three are as the game draws them until you change them, at 80 %. Different widths, and real sizes, cost the
+  graphics card a little more; everything else costs what the game's own outlines do, or less. **Sharp textures at a
+  slant** (on) keeps the ground ahead sharp.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
   **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and
