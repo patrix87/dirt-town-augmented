@@ -235,8 +235,15 @@ void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
         return;
     }
     SDL_GPUBlitInfo shown = *info;
-    view->windowBlit(shown);
+    // With the debug setting, the monitor's picture is between two marks of time.
+    const bool ofEye = view->windowBlit(shown);
+    if (ofEye) {
+        view->mark(commands, GraphicsMark::beforeWindow);
+    }
     state().sdl.SDL_BlitGPUTexture(commands, &shown);
+    if (ofEye) {
+        view->mark(commands, GraphicsMark::window);
+    }
 }
 
 // Any thread, once for each sampler the game makes: with the setting, the samplers of its textures filter at 16

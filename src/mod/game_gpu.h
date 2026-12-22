@@ -18,4 +18,9 @@ bool isPicture(const SDL_GPUTextureCreateInfo &info);
 // The Direct3D 12 resource of a texture.
 ID3D12Resource *textureResource(const SDL_GPUTexture *texture);
 
+// The Direct3D 12 command list SDL records a command buffer of this device into, from when the buffer is acquired
+// until it is submitted: only for the debug setting's marks of time, which change nothing of the list's state. nullptr
+// when the buffer is not laid out as the mod knows it.
+ID3D12GraphicsCommandList *commandList(const SDL_GPUCommandBuffer *commands, const SDL_GPUDevice *device);
+
 }  // namespace dtvr

@@ -114,8 +114,8 @@ each part is built:
      sRGB. The shaders (`src/stereo/edge_smoothing.hlsl`) take the picture's size from the texture, so no constants go
      through the game's commands. The textures are made once for a size of picture: 14 bytes a pixel, 126 MB for two
      eyes of 2848 x 3168. When anything fails the log says so once and the eyes are shown as the game drew them. With
-     `debug = on` the log's timing says that the graphics card's time has it in: its own share cannot be measured apart
-     inside the game's commands, so compare that line with the setting on and off. Whether SMAA finds the edges of the
+     `debug = on` the log's timing tells SMAA's own time on the graphics card, between two marks of time in the game's
+     commands (Timing, below). Whether SMAA finds the edges of the
      game's picture cannot be seen in the smoothed picture itself, so a third value of the setting shows it, only with
      `debug = on` (`smoothing = edges`, which is SMAA without it; the smoothing key then goes from off to SMAA to this
      view, to DLAA where it runs (item 7), and back to off): the first two passes run as always, and a fourth pixel
@@ -405,15 +405,40 @@ each part is built:
   go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.
 - **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod measures and logs what is
   there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
-  left out, and each frame's times in `DirtTownVR-frames.csv` beside the log (one row a frame, written with the log's
-  timing line every ten seconds; `tools/profile_session.py` sums them up by step). Without it none of that is done, not
-  even the measuring. With that line the log also says, for one run of the renderer for each eye, where the game's
+  left out, and each frame's times in `DirtTownVR-frames.csv` beside the log (one row a frame, a column for each part
+  of the timing, written with the log's timing lines every ten seconds; `tools/profile_session.py` sums them up by
+  step, or by the smoothing that ran). Without it none of that is done, not even the measuring: no queries, no marks,
+  no clock is read. With those lines the log also says, for one run of the renderer for each eye, where the game's
   three shadow maps lay (`src/stereo/shadow_probe.cpp`): the sun's bearing from the eye, each map's width and depth,
   the eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and whether
   the light matrices the maps were drawn with are the ones the pixels look the shadow up with.
-- **Timing:** every ten seconds the log has a line on where the time of a frame goes (`src/common/frame_times.h`): the
-  graphics card, measured with two marks on the game's queue, before its first commands of a frame and after the mod's
-  last ones (`src/xr/graphics_timer.cpp`); the processor, with the game's renderer apart from the rest; and the waits.
+- **Timing:** every ten seconds the log has three lines on where the time of a frame goes
+  (`src/common/frame_times.h`), each part with its average and what 95 of 100 frames stay under. **The graphics
+  card:** the mod puts
+  marks of time, Direct3D 12 timestamp queries, between the parts of a frame's commands (`src/xr/graphics_marks.cpp`),
+  29 in a frame: on the game's queue before the game's first commands and once the frame is handed to the headset; in
+  the game's own commands around each run of its renderer, after each of the mod's passes there (the black corners,
+  SMAA, the depth kept for DLSS), around the copy into the window and where the interface begins; and in the mod's own
+  command lists, around the interface's panel, each eye's motion pass and DLSS, and the copies into the headset's
+  images. The game records both eyes, its interface and its window into one SDL command buffer, so the marks between
+  them have to go into the Direct3D 12 command list SDL records that buffer into: it is read from SDL's private
+  structure, as the queue is, after checking that the buffer names the game's device and its renderer (`commandList`
+  in `src/mod/game_gpu.cpp`); a mark changes nothing of the list's state. Where that check fails the log says so once,
+  and only the whole frame and the mod's own lists are told. A frame's marks are read back once the graphics card has
+  passed the last one, a few frames later, and each part gets the time from the mark before it to its own, in the
+  order the graphics card passed them (`src/common/graphics_parts.h`). The time is the clock's: when another program
+  gets the graphics card in the middle of a part, such as the headset's compositor, the part is that much longer, and
+  that program's own work is in none of them. The line also tells how long a frame's first commands waited on the queue
+  before the graphics card began them, from the graphics card's clock matched with the processor's: the card was busy
+  with the frame before, or with another program. **The processor,** on the game's render thread: the waits for the
+  headset and the window; the game's renderer for both eyes and for the seat; in them, the mod's hooks on the game's
+  shader constants, draws and passes; the mod's own passes after each eye; the interface repeated for its panel;
+  DLSS's commands; the copies into the headset's images; handing the frame to the headset. The long parts are timed
+  with Windows' clock; the hooks on the game's many short calls with the processor's counter of cycles
+  (`src/mod/hook_clock.h`), as such a call takes less than a tick of that clock, and the reading's own share is taken
+  off and told as a part of its own. **What the measuring costs,** with `debug = on` only: two more command lists a
+  frame on the game's queue, 29 queries written and read back, two readings of the counter in each hooked call, and a
+  row of the table; 0.02 ms of a frame in the fake game.
 - **Settings:** `DirtTownVR.ini` beside the mod, read when the game starts. The launcher writes it, and the mod when the
   player changes a setting in the game (`src/common/settings.h`). The mod's keys are kept there by their place on the
   keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
@@ -455,13 +480,14 @@ each part is built:
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
 | `src/mod/sdl_table.h` | the game's table of SDL functions |
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |
-| `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device and textures |
+| `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
+| `src/mod/hook_clock.h`, `src/mod/hook_clock.cpp` | how long the mod's hooks on the game's many short calls take, by the processor's counter of cycles, with the debug setting |
 | `src/xr/openxr_d3d12.h` | OpenXR's headers for Direct3D 12, and owning handles for its objects |
 | `src/xr/headset.h`, `src/xr/headset.cpp` | the OpenXR session on the game's queue: connecting, following its state, ending |
 | `src/xr/headset_frame.cpp` | the headset's frames: waiting for each, where the eyes will be, showing the pictures and panels |
 | `src/xr/headset_mask.cpp` | the part of each eye's picture the lenses never show, from OpenXR's visibility mask |
 | `src/xr/swapchain.h`, `src/xr/swapchain.cpp` | the images of one picture, an eye's or a panel's, that the OpenXR runtime shows |
-| `src/xr/graphics_timer.h`, `src/xr/graphics_timer.cpp` | how long the graphics card works on a frame |
+| `src/xr/graphics_marks.h`, `src/xr/graphics_marks.cpp` | marks of time in the graphics card's work on a frame, read back as each part's time, with the debug setting |
 | `src/xr/queue_commands.h`, `src/xr/queue_commands.cpp` | commands of the mod's own on the game's Direct3D 12 queue, after the work already on it: a list, three allocators and a fence |
 | `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue, in such commands |
 | `src/ui/interface_mirror.h`, `src/ui/interface_mirror.cpp` | the game's interface as a picture of its own, and the panels for it and the cursor |
@@ -524,7 +550,8 @@ each part is built:
 | `src/common/eye_offsets.h` | how far the player has moved the view in each machine's cab (unit tested) |
 | `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
 | `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
-| `src/common/frame_times.h` | where the time of a frame goes, summed up for the log (unit tested) |
+| `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
+| `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, and each part's time from the marks (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
 | `src/common/settings.h` | what the player can choose, and the file it is kept in (unit tested) |
@@ -577,7 +604,7 @@ each part is built:
 | `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |
 | `tools/memory_watch.py` | watches the running game's memory while the player presses a key, to find what it changes (`docs/game-memory.md`) |
 | `tools/write_watch.py` | catches the game's code that writes a place in its memory, as a debugger (`docs/game-memory.md`) |
-| `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up |
+| `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up, part by part; or sums the frames up by the smoothing that ran |
 | `tools/pointer_path.py` | a spoken session that finds the pointers from the player's machine or the world to the seat and the walker |
 | `tools/aim_session.py` | a spoken session that checks aiming on foot along the player's sight, from the mod's log (`tools/test_aim_session.py`) |
 | `tools/outline_ring.py` | makes the change of `src/stereo/outline_ring.cpp` from the game's outline shader, with its checksum |

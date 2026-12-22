@@ -10,7 +10,7 @@
 #include <vector>
 #include "common/eye_view.h"
 #include "common/panel.h"
-#include "xr/graphics_timer.h"
+#include "xr/graphics_marks.h"
 #include "xr/image_copier.h"
 #include "xr/openxr_d3d12.h"
 #include "xr/swapchain.h"
@@ -40,7 +40,9 @@ class Headset {
   public:
     // Connects to the headset. False when there is none: no OpenXR runtime, no headset, or one on another graphics
     // card. Starting SteamVR can take several seconds.
-    // timed: the graphics card's time of each frame is measured, for the log (two more submissions a frame).
+    // timed: with the debug setting, each part of a frame's work on the graphics card is measured, and the processor's
+    // time to hand the frame over (src/xr/graphics_marks.h; two more submissions a frame, and four readings of the
+    // clock).
     bool start(ID3D12CommandQueue *queue, bool timed);
 
     // The size each eye should be drawn at: the runtime's, with its own resolution setting in it.
@@ -66,13 +68,23 @@ class Headset {
     // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
     void workStarts() {
         if (inFrame_) {
-            timer_.begin();
+            marks_.markNow(GraphicsMark::frameBegin);
         }
     }
 
-    // How long the graphics card worked on a frame it has finished since the last call, milliseconds.
-    std::optional<double> graphicsMs() {
-        return timer_.take();
+    // Where the marks of time in a frame's commands go, with the debug setting; without it, nowhere.
+    GraphicsMarks &marks() {
+        return marks_;
+    }
+
+    // What the render thread spent in the last endFrame(), with the debug setting; milliseconds.
+    struct EndTimes {
+        double copies = 0.0;  // the headset's images acquired, the copies recorded and sent, the images released
+        double submit = 0.0;  // the frame handed to the headset, xrEndFrame
+    };
+
+    EndTimes endTimes() const {
+        return endTimes_;
     }
 
     // How often the headset wants a frame, milliseconds; 0 before the first one.
@@ -123,7 +135,9 @@ class Headset {
     SpaceHandle head_;  // OpenXR's VIEW space: the head, metres, x right, y up, -z ahead
     ImageSize eyeSize_;
     ImageCopier copier_;
-    GraphicsTimer timer_;
+    GraphicsMarks marks_;
+    bool timed_ = false;
+    EndTimes endTimes_;
     std::array<Swapchain, 2> eyes_;
     std::array<Swapchain, kMostPanels> panels_;
     bool running_ = false;

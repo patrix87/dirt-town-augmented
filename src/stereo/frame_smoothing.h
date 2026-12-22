@@ -15,6 +15,7 @@
 #include "stereo/dlss.h"
 #include "stereo/eye_motion.h"
 #include "stereo/motion_pass.h"
+#include "xr/graphics_marks.h"
 #include "xr/queue_commands.h"
 
 namespace dtvr::stereo {
@@ -62,7 +63,9 @@ class FrameSmoothing {
     // ALL_SHADER_RESOURCE state before and after, smoothed into images of the mod, of the size shown, which
     // `smoothed` gets, in the same state. They stay as they are until the next frame's call, and are held until the
     // graphics card is done with them. False: nothing was smoothed, and the pictures are to be shown as they are.
-    bool smooth(const std::array<ID3D12Resource *, 2> &pictures, std::array<ID3D12Resource *, 2> &smoothed);
+    // marks: where the marks of time between the motion passes and DLSS go, with the debug setting.
+    bool smooth(const std::array<ID3D12Resource *, 2> &pictures, std::array<ID3D12Resource *, 2> &smoothed,
+                xr::GraphicsMarks &marks);
 
     // The eye's smoothed picture of the last frame, for the game's window, which the game draws before this frame's
     // is made. nullptr: none yet.
@@ -92,7 +95,7 @@ class FrameSmoothing {
     void describe(Uint64 before);
     void releaseTextures();
     void setMotion(Eye &eye, const DrawnEye &drawn, const PixelShift &shift) const;
-    bool record(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture);
+    bool record(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture, xr::GraphicsMarks &marks);
     void turnOff(const char *why);
 
     SDL_GPUDevice *device_ = nullptr;

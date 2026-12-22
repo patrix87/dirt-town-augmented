@@ -6,7 +6,7 @@ namespace dtvr::xr {
 
 static_assert(ImageCopier::kMostImages <= QueueCommands::kMostKept, "every image copied from is kept");
 
-HRESULT ImageCopier::copy(std::span<const ImageCopy> copies) {
+HRESULT ImageCopier::copy(std::span<const ImageCopy> copies, GraphicsMarks &marks) {
     if (copies.size() > kMostImages) {
         return E_INVALIDARG;
     }
@@ -15,6 +15,7 @@ HRESULT ImageCopier::copy(std::span<const ImageCopy> copies) {
     if (list == nullptr) {
         return result;
     }
+    marks.mark(list, GraphicsMark::copyBegin);
     for (const ImageCopy &copy : copies) {
         commands_.keep(copy.from);
         const std::array before = {
@@ -26,6 +27,9 @@ HRESULT ImageCopier::copy(std::span<const ImageCopy> copies) {
         list->ResourceBarrier(static_cast<UINT>(before.size()), before.data());
         list->CopyResource(copy.into, copy.from);
         list->ResourceBarrier(static_cast<UINT>(after.size()), after.data());
+        if (copy.then) {
+            marks.mark(list, *copy.then);
+        }
     }
     return commands_.submit();
 }

@@ -110,6 +110,11 @@ void InterfaceMirror::passStarted(SDL_GPURenderPass *gamePass, std::span<const S
     if (first && !prepare(textureInfo(windowImage_))) {
         return;
     }
+    if (first && marks_ != nullptr) {
+        // The game's interface begins here in its commands; the mod's copy of it once those are done.
+        marks_->mark(commandList(gameCommands_, device_), GraphicsMark::beforeInterface);
+        marks_->mark(commandList(commands_, device_), GraphicsMark::panelBegin);
+    }
     SDL_GPUColorTargetInfo target{};
     target.texture = picture_;
     target.load_op = first ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
@@ -139,6 +144,9 @@ SDL_GPUCommandBuffer *InterfaceMirror::copyOf(const SDL_GPUCommandBuffer *gameCo
 void InterfaceMirror::submitted(const SDL_GPUCommandBuffer *gameCommands) {
     if (commands_ == nullptr || gameCommands != gameCommands_ || !onRenderThread()) {
         return;
+    }
+    if (marks_ != nullptr) {
+        marks_->mark(commandList(commands_, device_), GraphicsMark::panel);
     }
     submitted_ = sdl_.SDL_SubmitGPUCommandBuffer(commands_);
     commands_ = nullptr;

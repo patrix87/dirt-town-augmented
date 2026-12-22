@@ -14,9 +14,11 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 #include "common/frame_times.h"
+#include "common/graphics_parts.h"
 #include "common/mod_input.h"
 #include "common/settings.h"
 #include "gamedata/player_machine.h"
+#include "mod/hook_clock.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
 #include "mod/pad_buttons.h"
@@ -113,8 +115,12 @@ class StereoView {
                    const SDL_GPUDepthStencilTargetInfo *depth);
 
     // The game copies its picture into its window, in these terms: with the headset worn, the dominant eye's picture
-    // is cut to the window's shape, instead of stretched to it.
-    void windowBlit(SDL_GPUBlitInfo &info);
+    // is cut to the window's shape, instead of stretched to it. Whether it is that copy.
+    bool windowBlit(SDL_GPUBlitInfo &info);
+
+    // With the debug setting: a mark of time in commands the game records, for the graphics card's time of each part
+    // of a frame (src/common/graphics_parts.h). Without it, nothing.
+    void mark(void *commands, GraphicsMark which);
 
     // The game releases a texture. On any thread.
     void textureReleased(const SDL_GPUTexture *texture) {
@@ -137,6 +143,7 @@ class StereoView {
 
     // The game draws now. Whether to leave it out.
     bool drawCall() {
+        const HookTime time(hookClock(), inRenderer() ? Hook::draws : Hook::outside);
         return leavesOutDrawing();
     }
 
@@ -167,6 +174,17 @@ class StereoView {
     }
 
   private:
+    // Whether the game's renderer runs now, for an eye or to tell where the seat is.
+    bool inRenderer() const {
+        return eye_ != nullptr || asking_;
+    }
+
+    // What counts the time of the mod's hooks on the game's calls, with the debug setting; nullptr without it.
+    HookClock *hookClock() {
+        return settings_.debug ? &hookClock_ : nullptr;
+    }
+
+    std::span<const std::byte> replaceConstants(std::span<const std::byte> data, bool forPixels);
     const xr::EyeViews *beginFrame();
     bool drawsPlayer() const;
     void endFrame();
@@ -180,6 +198,8 @@ class StereoView {
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
     bool drawEye(RenderFunction original, const RenderCall &call, const EyeView &view, std::size_t index);
     bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto);
+    bool keepEye(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto,
+                 const EyeCamera &eye);
     void smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index);
     void keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye);
     void switchSmoothing(double now);
@@ -193,6 +213,7 @@ class StereoView {
     double timingNow() const;
     void timed(FrameTimes::Part part, double before);
     void countTime();
+    void reportScan();
     void startFrameTable();
 
     // Whether each eye's edges are smoothed with SMAA now, or SMAA's edges shown: the setting, which a key switches
@@ -275,6 +296,7 @@ class StereoView {
     std::vector<DriverEyes> driverEyes_;  // for each kind of machine the player was in
 
     FrameTimes times_;
+    HookClock hookClock_;       // of the hooks on the game's many calls, with the debug setting
     std::ofstream frameTable_;  // each frame's times, with the debug setting
     static constexpr const char *kFrameTableFile = "DirtTownVR-frames.csv";
 
@@ -365,19 +387,20 @@ class StereoView {
     std::array<float, 2> outlinePicture_{};  // what outline_fs divides by, pixels across and up, for the log
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
-    bool asking_ = false;                // the game's renderer runs only to tell where the seat is
-    bool scenePass_ = false;             // what the game draws now goes into an image of the scene's size
-    bool viewIsFixed_ = false;           // to the seat, in the last frame
-    bool described_ = false;             // the first stereo frame is in the log
-    bool windowCropped_ = false;         // the window showed the eye in its shape, and the log says so
-    bool asked_ = false;                 // the headset, for its views
-    bool aims_ = false;                  // the game's aim on foot is hooked, for the player's sight
-    bool spots_ = false;                 // and the game's spot of the drill, for the other tools
-    bool walks_ = false;                 // the game's reading of the walk's controls is hooked, for the head's turn
-    double aimLogAt_ = 0.0;              // seconds; the next lines on the aim, with the debug setting
-    std::size_t aimFrames_ = 0;          // with the player's sight as the aim, since those lines
-    double walkLogAt_ = 0.0;             // seconds; the next line on the walk, with the debug setting
-    std::size_t walkFrames_ = 0;         // with the walk following the head, since that line
+    bool asking_ = false;         // the game's renderer runs only to tell where the seat is
+    bool scenePass_ = false;      // what the game draws now goes into an image of the scene's size
+    bool viewIsFixed_ = false;    // to the seat, in the last frame
+    bool described_ = false;      // the first stereo frame is in the log
+    bool unmarked_ = false;       // the log says that the game's commands cannot be marked, with the debug setting
+    bool windowCropped_ = false;  // the window showed the eye in its shape, and the log says so
+    bool asked_ = false;          // the headset, for its views
+    bool aims_ = false;           // the game's aim on foot is hooked, for the player's sight
+    bool spots_ = false;          // and the game's spot of the drill, for the other tools
+    bool walks_ = false;          // the game's reading of the walk's controls is hooked, for the head's turn
+    double aimLogAt_ = 0.0;       // seconds; the next lines on the aim, with the debug setting
+    std::size_t aimFrames_ = 0;   // with the player's sight as the aim, since those lines
+    double walkLogAt_ = 0.0;      // seconds; the next line on the walk, with the debug setting
+    std::size_t walkFrames_ = 0;  // with the walk following the head, since that line
     std::optional<bool> firstEyeDrawn_;  // into the mod's texture, the last time; for the log
 };
 

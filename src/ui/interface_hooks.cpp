@@ -31,35 +31,46 @@ bool SDLCALL waitAndAcquireSwapchain(SDL_GPUCommandBuffer *commands, SDL_Window 
     return result;
 }
 
+// The mirror's own work after a call of the game, counted for the debug setting's timing.
+template <class Work>
+void repeated(Work work) {
+    const HookTime time(state().mirror->clock(), Hook::panels);
+    work(*state().mirror);
+}
+
 bool SDLCALL submit(SDL_GPUCommandBuffer *commands) {
     const bool result = state().sdl.SDL_SubmitGPUCommandBuffer(commands);
-    state().mirror->submitted(commands);
+    repeated([commands](InterfaceMirror &mirror) { mirror.submitted(commands); });
     return result;
 }
 
 SDL_GPUFence *SDLCALL submitWithFence(SDL_GPUCommandBuffer *commands) {
     SDL_GPUFence *fence = state().sdl.SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
-    state().mirror->submitted(commands);
+    repeated([commands](InterfaceMirror &mirror) { mirror.submitted(commands); });
     return fence;
 }
 
 SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const SDL_GPUColorTargetInfo *targets,
                                            Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth) {
     SDL_GPURenderPass *pass = state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
-    state().mirror->passStarted(pass, std::span(targets, targets != nullptr ? count : 0), depth != nullptr);
+    repeated([&](InterfaceMirror &mirror) {
+        mirror.passStarted(pass, std::span(targets, targets != nullptr ? count : 0), depth != nullptr);
+    });
     return pass;
 }
 
 void SDLCALL endRenderPass(SDL_GPURenderPass *pass) {
-    state().mirror->passEnded(pass);
+    repeated([pass](InterfaceMirror &mirror) { mirror.passEnded(pass); });
     state().sdl.SDL_EndGPURenderPass(pass);
 }
 
 void SDLCALL pushVertexData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
     state().sdl.SDL_PushGPUVertexUniformData(commands, slot, data, length);
-    if (SDL_GPUCommandBuffer *copy = state().mirror->copyOf(commands); copy != nullptr) {
-        state().sdl.SDL_PushGPUVertexUniformData(copy, slot, data, length);
-    }
+    repeated([&](const InterfaceMirror &mirror) {
+        if (SDL_GPUCommandBuffer *copy = mirror.copyOf(commands); copy != nullptr) {
+            state().sdl.SDL_PushGPUVertexUniformData(copy, slot, data, length);
+        }
+    });
 }
 
 // The hook on a function that does something in a render pass: kFunction is its place in the table.
@@ -72,6 +83,7 @@ struct Repeated<kFunction> {
         const auto function = state().sdl.*kFunction;
         // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the table is filled before anything calls this hook
         function(pass, arguments...);
+        const HookTime time(state().mirror->clock(), Hook::panels);
         if (SDL_GPURenderPass *copy = state().mirror->copyOf(pass); copy != nullptr) {
             function(copy, arguments...);
         }

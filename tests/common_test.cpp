@@ -1,6 +1,8 @@
 // common_test.cpp - the pure helpers of src/common: log lines and SDL version numbers.
 #include "test.h"
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include "common/eye_offsets.h"
@@ -227,9 +229,9 @@ TEST(frame_times_tell_where_the_time_goes) {
     for (int i = 0; i <= kFrames; i++) {
         times.add(dtvr::FrameTimes::Part::headset, kWaiting);
         times.add(dtvr::FrameTimes::Part::drawing, 2.0);
-        times.addGraphics(i % kSlowEvery == 0 ? kSlow : kUsual);
+        times.addGraphics({.parts = {}, .whole = i % kSlowEvery == 0 ? kSlow : kUsual, .queued = 0.0});
         if (const auto report = times.endFrame(i * kPeriod, kPeriod)) {
-            line = *report;
+            line = report->whole;
         }
     }
     const auto says = [&line](std::string_view text) {
@@ -255,10 +257,107 @@ TEST(frame_times_keep_each_frame_as_a_row) {
         static_cast<void>(times.endFrame(i * kPeriod, kPeriod, kDay + i * kPeriod));
     }
     const std::string rows = times.takeRows();
-    CHECK(rows == "1700000000010,10.000,7.000,3.000,0.000,0.000,1.500,0.000\n"
-                  "1700000000020,10.000,7.000,3.000,0.000,0.000,1.500,0.000\n");
+    // The day, the frame, the processor's share, 14 parts of the processor, the graphics card's whole time and its
+    // wait, and its 18 parts.
+    const std::string zeros = ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000") +
+                              ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000\n";
+    const std::string parts = ",3.000,0.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
+    CHECK(rows == "1700000000010,10.000,7.000" + parts + zeros + "1700000000020,10.000,7.000" + parts + zeros);
     CHECK(times.takeRows().empty());
-    CHECK(dtvr::FrameTimes::kRowsHeader.starts_with("day_ms,frame_ms,processor_ms"));
+    const std::string header = dtvr::FrameTimes::rowsHeader();
+    CHECK(header.starts_with("day_ms,frame_ms,processor_ms,headset_ms,window_ms,drawing_ms,seat_ms,uniforms_ms"));
+    CHECK(header.ends_with(",gpu_headset_end_ms\n"));
+    CHECK(std::ranges::count(header, ',') == std::ranges::count(rows, ',') / 2);
+}
+
+// The log's lines on the parts: each part's average and what 95 of 100 frames stay under.
+TEST(frame_times_tell_each_part) {
+    constexpr int kFrames = 1000;
+    constexpr double kPeriod = 10.0;  // milliseconds
+    constexpr double kUniforms = 0.25;
+    constexpr double kSmoothing = 0.1;
+    constexpr double kSlowSmoothing = 1.0;
+    constexpr int kSlowEvery = 10;  // frames
+    constexpr double kDlss = 1.25;
+    constexpr dtvr::GraphicsTimes kWhole{.parts = {}, .whole = 3.0, .queued = 0.5};
+    dtvr::FrameTimes times;
+    dtvr::FrameTimes::Report lines;
+    for (int i = 0; i <= kFrames; i++) {
+        times.add(dtvr::FrameTimes::Part::uniforms, kUniforms);
+        times.add(dtvr::FrameTimes::Part::smoothing, i % kSlowEvery == 0 ? kSlowSmoothing : kSmoothing);
+        dtvr::GraphicsTimes graphics = kWhole;
+        graphics.parts.at(static_cast<std::size_t>(dtvr::GraphicsPart::dlssLeft)) = kDlss;
+        times.addGraphics(graphics);
+        if (const auto report = times.endFrame(i * kPeriod, kPeriod)) {
+            lines = *report;
+        }
+    }
+    CHECK(lines.processor.starts_with("timing, the mod on the processor, ms a frame (in the slow ones): the shader "
+                                      "constants 0.25 (0."));
+    CHECK(lines.processor.find("DLSS's commands 0.19 (1.") != std::string::npos);
+    CHECK(lines.processor.find("waiting for the headset") == std::string::npos);
+    CHECK(lines.graphics.find("DLSS for the left eye 1.25 (1.") != std::string::npos);
+    CHECK(lines.graphics.find("; waiting on the queue 0.50 (0.5") != std::string::npos);
+}
+
+// The graphics card's time of each part of a frame, from the marks of time in the frame's commands.
+TEST(graphics_times_are_between_the_marks) {
+    using dtvr::GraphicsMark;
+    using dtvr::GraphicsPart;
+
+    struct Marked {
+        GraphicsMark mark;
+        std::uint64_t tick;
+    };
+
+    constexpr double kTicksPerMs = 1000.0;
+    constexpr double kExact = 1e-9;
+    constexpr std::array kMarked{
+        Marked{GraphicsMark::frameBegin, 10'000},     Marked{GraphicsMark::beforeFirstEye, 10'500},
+        Marked{GraphicsMark::firstEye, 12'500},       Marked{GraphicsMark::beforeLastEye, 12'500},
+        Marked{GraphicsMark::lastEye, 14'000},        Marked{GraphicsMark::lastEyeSmoothed, 14'250},
+        Marked{GraphicsMark::beforeInterface, 3'000},  // in commands the game dropped: an older frame's time
+        Marked{GraphicsMark::rightDlss, 16'000},       // sent before the left eye's
+        Marked{GraphicsMark::leftDlss, 17'250},
+    };
+    constexpr Marked kEnd{GraphicsMark::frameEnd, 17'500};
+    // What each part then took, milliseconds; the others nothing.
+    constexpr double kWhole = 7.5;
+    constexpr double kBefore = 0.5;
+    constexpr double kLastEye = 1.5;
+    constexpr double kSmaa = 0.25;
+    constexpr double kRightDlss = 1.75;
+    constexpr double kLeftDlss = 1.25;
+    constexpr double kHeadsetEnd = 0.25;
+    std::array<std::uint64_t, dtvr::kGraphicsMarks> ticks{};
+    std::uint64_t set = 0;
+    const auto mark = [&](const Marked &marked) {
+        ticks.at(static_cast<std::size_t>(marked.mark)) = marked.tick;
+        set |= std::uint64_t{1} << static_cast<unsigned>(marked.mark);
+    };
+    CHECK(!dtvr::graphicsTimes(ticks, set, kTicksPerMs));  // no marks
+    std::ranges::for_each(kMarked, mark);
+    CHECK(!dtvr::graphicsTimes(ticks, set, kTicksPerMs));  // the frame's last mark is missing
+    mark(kEnd);
+    const dtvr::GraphicsTimes times = dtvr::graphicsTimes(ticks, set, kTicksPerMs).value_or(dtvr::GraphicsTimes{});
+    const auto part = [&](GraphicsPart which) {
+        return times.parts.at(static_cast<std::size_t>(which));
+    };
+    CHECK_NEAR(times.whole, kWhole, kExact);
+    CHECK_NEAR(part(GraphicsPart::gameBefore), kBefore, kExact);
+    CHECK_NEAR(part(GraphicsPart::firstEye), 2.0, kExact);
+    CHECK_NEAR(part(GraphicsPart::lastEye), kLastEye, kExact);
+    CHECK_NEAR(part(GraphicsPart::smaa), kSmaa, kExact);
+    CHECK_NEAR(part(GraphicsPart::dlssRight), kRightDlss, kExact);
+    CHECK_NEAR(part(GraphicsPart::dlssLeft), kLeftDlss, kExact);
+    CHECK_NEAR(part(GraphicsPart::headsetEnd), kHeadsetEnd, kExact);
+    CHECK_NEAR(part(GraphicsPart::gameRest), 0.0, kExact);
+    double sum = 0.0;
+    for (const double time : times.parts) {
+        sum += time;
+    }
+    CHECK_NEAR(sum, times.whole, kExact);
+    CHECK(dtvr::ofLastEye(GraphicsMark::firstEyeDepth) == GraphicsMark::lastEyeDepth);
 }
 
 TEST(view_is_moved_in_each_cab_apart) {

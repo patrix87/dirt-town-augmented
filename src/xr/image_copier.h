@@ -2,14 +2,18 @@
 #pragma once
 #include <cstddef>
 #include <span>
+#include <optional>
+#include "common/graphics_parts.h"
+#include "xr/graphics_marks.h"
 #include "xr/openxr_d3d12.h"
 #include "xr/queue_commands.h"
 
 namespace dtvr::xr {
 
 struct ImageCopy {
-    ID3D12Resource *from = nullptr;  // in the ALL_SHADER_RESOURCE state, before and after
-    ID3D12Resource *into = nullptr;  // in the RENDER_TARGET state, before and after
+    ID3D12Resource *from = nullptr;    // in the ALL_SHADER_RESOURCE state, before and after
+    ID3D12Resource *into = nullptr;    // in the RENDER_TARGET state, before and after
+    std::optional<GraphicsMark> then;  // a mark of time after this copy, with the debug setting
 };
 
 class ImageCopier {
@@ -21,7 +25,8 @@ class ImageCopier {
     }
 
     // Keeps the images copied from until the graphics card is done with them: their owner may release them at once.
-    HRESULT copy(std::span<const ImageCopy> copies);
+    // marks: where the copies' marks of time go, and one before the first copy.
+    HRESULT copy(std::span<const ImageCopy> copies, GraphicsMarks &marks);
 
     // Until the graphics card has made every copy.
     void wait() const {

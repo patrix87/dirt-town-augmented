@@ -267,8 +267,8 @@ void FrameSmoothing::setMotion(Eye &eye, const DrawnEye &drawn, const PixelShift
     }
 }
 
-bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures,
-                            std::array<ID3D12Resource *, 2> &smoothed) {
+bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures, std::array<ID3D12Resource *, 2> &smoothed,
+                            xr::GraphicsMarks &marks) {
     if (state_ != State::working || keptIn_[0] != frame_ || keptIn_[1] != frame_ || pictures[0] == nullptr ||
         pictures[1] == nullptr) {
         return false;
@@ -280,9 +280,10 @@ bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures,
         turnOff("no command list");
         return false;
     }
+    marks.mark(list, GraphicsMark::smoothingBegin);
     bool recorded = true;
     for (std::size_t index = 0; index < eyes_.size(); index++) {
-        recorded = recorded && record(list, index, pictures.at(index));
+        recorded = recorded && record(list, index, pictures.at(index), marks);
         smoothed.at(index) = textureResource(eyes_.at(index).smoothed);
     }
     commands_.keep(motionPass_.image());
@@ -321,7 +322,8 @@ void FrameSmoothing::describe(Uint64 before) {
 
 // One eye in the list: its picture and depth to where a compute shader reads them, its smoothed picture to where
 // one writes it, the motion of its pixels, DLSS, and the images back to the state SDL and the headset's copy expect.
-bool FrameSmoothing::record(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture) {
+bool FrameSmoothing::record(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture,
+                            xr::GraphicsMarks &marks) {
     constexpr D3D12_RESOURCE_STATES kResting = D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kWritten = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
@@ -337,6 +339,7 @@ bool FrameSmoothing::record(ID3D12GraphicsCommandList *list, std::size_t index, 
                               xr::transition(smoothed, kWritten, kResting)};
     list->ResourceBarrier(static_cast<UINT>(before.size()), before.data());
     motionPass_.record(list, index, eye.motion);
+    marks.mark(list, index == 0 ? GraphicsMark::leftMotion : GraphicsMark::rightMotion);
     const bool done = dlss_.smooth(list, index,
                                    {.picture = picture,
                                     .depth = depth,
@@ -348,6 +351,7 @@ bool FrameSmoothing::record(ID3D12GraphicsCommandList *list, std::size_t index, 
                                     .shift = shift_,
                                     .fresh = eye.fresh});
     list->ResourceBarrier(static_cast<UINT>(after.size()), after.data());
+    marks.mark(list, index == 0 ? GraphicsMark::leftDlss : GraphicsMark::rightDlss);
     return done;
 }
 
