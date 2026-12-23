@@ -50,6 +50,10 @@ struct HookState {
     std::mutex tagLock;
     std::vector<std::pair<const SDL_GPUShader *, stereo::OutlineTag>> taggedShaders;
 
+    // The game took its own outline shader, not the mod's (its outline_fs is not the one the mod knows, or SDL refused
+    // the mod's): then the ground's and nature's depth is never negated, which only the mod's shader makes whole.
+    std::atomic<bool> gameOutlineShader = false;
+
     // The keyboard as the game sees it while a mirror key is held with Ctrl, Alt or Shift: without that key. On the
     // thread the game reads its keyboard on.
     std::array<bool, SDL_SCANCODE_COUNT> keysSeen{};
@@ -389,6 +393,7 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
         log::info("outlines: the game's outline shader is not the one the mod knows; it is used as it is, with the "
                   "ink's width for every outline");
         state().view.outlineShaderMade(false);
+        state().gameOutlineShader.store(true);
         return state().sdl.SDL_CreateGPUShader(device, info);
     }
     const std::span<const std::uint8_t> code = stereo::outlineShader();
@@ -401,6 +406,7 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
                   "every outline",
                   state().sdl.SDL_GetError());
         state().view.outlineShaderMade(false);
+        state().gameOutlineShader.store(true);
         return state().sdl.SDL_CreateGPUShader(device, info);
     }
     state().view.outlineShaderMade(true);
@@ -463,6 +469,11 @@ SDL_GPUGraphicsPipeline *tagPipeline(SDL_GPUDevice *device, const SDL_GPUGraphic
         return state().sdl.SDL_CreateGPUGraphicsPipeline(device, &info);
     }
     if (!keepsTags(info.target_info.color_target_descriptions[stereo::kNormalsTarget].format)) {
+        return state().sdl.SDL_CreateGPUGraphicsPipeline(device, &info);
+    }
+    // The game's own outline shader would read a negated depth as it is (review of 2026-12-23). The game may make its
+    // pipelines before its outline shader: then nothing tells yet, and they are tagged.
+    if (tag == stereo::OutlineTag::nature && state().gameOutlineShader.load()) {
         return state().sdl.SDL_CreateGPUGraphicsPipeline(device, &info);
     }
     if (info.target_info.color_target_descriptions[stereo::kNormalsTarget].blend_state.enable_blend) {

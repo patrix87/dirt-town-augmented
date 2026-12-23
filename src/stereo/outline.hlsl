@@ -163,19 +163,19 @@ float4 inked(float3 lit, float amount) {
 }
 
 // The normal and depth at a place, a tagged thing's made whole again; type: of the thing there.
+// A depth below 0 is always made whole again, even in a picture whose block has not the mod's choices (a mirror's):
+// only a tagged pipeline writes one (review of 2026-12-23).
 float4 ndAt(float2 at, bool tagged, out uint type) {
     float4 place = ndTexture.Sample(ndSampler, at);
     type = kUntagged;
-    if (tagged) {
-        if (place.w < 0.0) {
-            type = kNature;
-            place.w = -place.w;
-        } else {
-            const float placeLength = lengthOf(place.xyz);
-            if (placeLength > kMachineLeast && placeLength < kMachineMost) {
-                type = kMachine;
-                place.xyz = place.xyz * kMachineScale;
-            }
+    if (place.w < 0.0) {
+        type = kNature;
+        place.w = -place.w;
+    } else if (tagged) {
+        const float placeLength = lengthOf(place.xyz);
+        if (placeLength > kMachineLeast && placeLength < kMachineMost) {
+            type = kMachine;
+            place.xyz = place.xyz * kMachineScale;
         }
     }
     return place;

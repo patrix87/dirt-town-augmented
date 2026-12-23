@@ -135,14 +135,20 @@ each part is built:
      widths by type are left out (review of 2026-12-23). In a half float image the sky's depth, 100000, is kept as
      infinity; a tagged pipeline's blend multiplies what was there by 0, which IEEE makes NaN where a tree or a machine
      is drawn over the sky; Direct3D 12's blend is expected to give 0 there, which is not verified: to look at in the
-     game, the outline of trees and machines against the sky with their own width. The mod's outline shader takes
-     a normal 0.005 to 0.06 long as a machine's and a depth below 0 as the ground's and nature's, makes it whole again,
-     so its marks are as before (the white edge of the truck about to be used), and gives it its type's width. Why not
-     a second scale for the ground and nature: anything under 0.3 long is a thing without a normal, and a machine's
-     without one, scaled, falls under 0.005, where a second scale's things would be; a depth is never below 0. With
-     every type of the black ink as wide, nothing is changed; else the pipelines are made once as the game loads, and
-     in a frame one call a scene pass and a blend where those things are drawn (not measured; the fake game has no such
-     pipelines).
+     game, the outline of trees and machines against the sky with their own width. The mod's shader makes a depth
+     below 0 whole in any picture, also one whose block has not its choices (a mirror's, if mirrors get an outline
+     pass); the ground and nature are not tagged once the game is known to use its own outline shader, which would
+     read the depth as it is, but the game may make those pipelines before that shader (review of 2026-12-23). Read
+     between two pixels (if the game's sampler for that image filters, which is not known), a tagged thing's and its
+     neighbour's would mix into neither: a stray line could show along their border; reading at whole pixels was
+     tried and gives other pixels than the game's own nearest reads for the ring's steps, so it is left. The mod's
+     outline shader takes a normal 0.005 to 0.06 long as a machine's and a depth below 0 as the ground's and nature's,
+     makes it whole again, so its marks are as before (the white edge of the truck about to be used), and gives it its
+     type's width. Why not a second scale for the ground and nature: anything under 0.3 long is a thing without a
+     normal, and a machine's without one, scaled, falls under 0.005, where a second scale's things would be; a depth is
+     never below 0. With every type of the black ink as wide, nothing is changed; else the pipelines are made once as
+     the game loads, and in a frame one call a scene pass and a blend where those things are drawn (not measured; the
+     fake game has no such pipelines).
      *Checked* by `tools/outline_check.py`, where the game is installed (the game's file is not ours to ship, so not on
      CI): it compiles `outline.hlsl` with the game's diagonals and without the player's choices, and draws it and the
      game's own shader with Direct3D 12 into float pictures, over made-up images with every kind of mark, sticks one and

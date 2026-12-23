@@ -162,8 +162,8 @@ CHOICE_FAULTS = (
     ),
     (
         "a natural thing's depth made whole",
-        "            place.w = -place.w;",
-        "            place.w = place.w;",
+        "        place.w = -place.w;",
+        "        place.w = place.w;",
     ),
     (
         "no ink against a thing whose type has none",
