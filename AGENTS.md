@@ -34,7 +34,8 @@ C++ and Python file it edits through the hook in `.claude/settings.json`.
 
 ## Build and test
 
-Windows: Visual Studio 2022 or newer (MSVC) and CMake 3.25 or newer. The unit tests also build on Linux with GCC.
+Windows: Visual Studio 2022 or newer (MSVC) and CMake 3.25 or newer (4.2 with Visual Studio 2026). The unit tests also
+build on Linux with GCC. `CONTRIBUTING.md` says how to set up a new PC.
 
 ```text
 cmake -S . -B build -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON

@@ -611,7 +611,9 @@ drive; then send the log's `menu:` lines.
 badges and a download button, the features in short, the launcher's and the menu's pictures from the tests
 (`docs/images/`, made by `tools/readme_images.py`), the reference in collapsible blocks, a new `CONTRIBUTING.md`, the
 licences in one section and the credits in one line at the end. Game screenshots to be added by the product owner
-(AGENTS.md, Documentation, says how). No change to the mod or the launcher.
+(AGENTS.md, Documentation, says how). No change to the mod or the launcher. Then `CONTRIBUTING.md`'s build
+instructions made complete for a new Windows PC (what to install, the downloads, the outputs, trying it in the game,
+Linux, what to do when something goes wrong), each checked against `CMakeLists.txt`, CI and `tools/`.
 
 ## Product Backlog
 
