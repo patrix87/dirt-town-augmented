@@ -47,7 +47,8 @@ void applyStyle(float displayScale);
 enum class LauncherAction : std::uint8_t {
     None,
     SaveSettings,
-    Start,       // the game
+    Start,       // the game, in the headset
+    StartFlat,   // the game, flat, with the mod's choices
     SaveReport,  // for somebody who can help
     OpenUpdate,  // the newer release's page
 };

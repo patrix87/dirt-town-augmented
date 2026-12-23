@@ -21,6 +21,10 @@ bool canStart(const LauncherStatus &status) {
     return status.game.has_value() && status.steamRunning && status.modPresent && status.vrRuntime.has_value();
 }
 
+bool canStartFlat(const LauncherStatus &status) {
+    return status.game.has_value() && status.steamRunning && status.modPresent;
+}
+
 std::string readyText(const LauncherStatus &status, const Texts &texts) {
     return texts.of(Text::readyToPlay, {{.name = "runtime", .value = status.vrRuntime.value_or("")}});
 }

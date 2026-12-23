@@ -120,6 +120,10 @@ TEST(game_start_names_the_mod_and_the_steam_app) {
     CHECK(start.environment.size() == 3);
     CHECK(start.environment[0].first == "SDL3_DYNAMIC_API");
     CHECK(start.environment[0].second == "mod/DirtTownVR.dll");
+    // Flat: the mod is told so, and the headset is not started.
+    const auto flat = dtvr::launcher::planStart("game", "mod/DirtTownVR.dll", true);
+    CHECK(flat.environment.size() == 4);
+    CHECK(flat.environment.back().first == "DTVR_PLAY" && flat.environment.back().second == "flat");
 }
 
 TEST(launcher_starts_only_when_everything_is_ready) {
@@ -136,6 +140,9 @@ TEST(launcher_starts_only_when_everything_is_ready) {
     noMod.modPresent = false;
     auto noRuntime = ready;
     noRuntime.vrRuntime.reset();
+    // Flat needs no VR software.
+    CHECK(dtvr::launcher::canStartFlat(ready) && dtvr::launcher::canStartFlat(noRuntime));
+    CHECK(!dtvr::launcher::canStartFlat(noGame) && !dtvr::launcher::canStartFlat(noSteam));
     for (const auto &status : {noGame, noSteam, noMod, noRuntime}) {
         CHECK(!dtvr::launcher::canStart(status));
         const auto lines = dtvr::launcher::statusLines(status, english);

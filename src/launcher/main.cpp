@@ -85,14 +85,14 @@ void chooseTexts(LauncherView &view, const std::filesystem::path &languageFolder
 }
 
 // Starts the game; false when it did not start (view.problem says why).
-bool start(LauncherView &view, const std::filesystem::path &modDll, std::optional<GameProcess> &game) {
+bool start(LauncherView &view, const std::filesystem::path &modDll, std::optional<GameProcess> &game, bool flat) {
     // The view in a cab does not follow the bucket with the mod; the one from outside does not either then. Not being
     // able to switch them off is no reason not to play.
     if (!view.status.game) {
         return false;
     }
     stopBucketFollowing(gameDataFolder());
-    const std::string why = startGame(planStart(view.status.game->folder, modDll), game);
+    const std::string why = startGame(planStart(view.status.game->folder, modDll, flat), game);
     view.problem = why.empty() ? why : view.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
     return why.empty();
 }
@@ -159,7 +159,8 @@ struct Session {
                 view.problem = saveReport(view.status, modDll, view.texts);
                 break;
             case LauncherAction::Start:
-                if (!game && start(view, modDll, game)) {
+            case LauncherAction::StartFlat:
+                if (!game && start(view, modDll, game, action == LauncherAction::StartFlat)) {
                     if (!view.settings.launcherStaysOpen) {
                         return false;
                     }

@@ -105,7 +105,8 @@ key_used_twice = {key}: auch {action}
 reset_keybinds = Tastenbelegung zurücksetzen
 
 # Buttons
-start_game = Dirt Town VR starten
+start_game = In VR spielen
+start_flat = Ohne Headset spielen
 game_running = Dirt Town läuft
 save_report = Probleme? Bericht speichern
 

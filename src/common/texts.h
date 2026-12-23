@@ -106,6 +106,7 @@ enum class Text : std::uint8_t {
     keyUsedTwice,
     resetKeybinds,
     startGame,
+    startFlat,
     gameRunning,
     saveReport,
     gameDidNotStart,
@@ -124,7 +125,7 @@ enum class Text : std::uint8_t {
     messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 108;
+constexpr std::size_t kTexts = 109;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -219,6 +220,7 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "key_used_twice",
     "reset_keybinds",
     "start_game",
+    "start_flat",
     "game_running",
     "save_report",
     "game_did_not_start",

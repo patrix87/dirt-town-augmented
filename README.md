@@ -10,11 +10,24 @@ with what changed in each, are on the [releases page](https://github.com/patrix8
 
 1. Unzip the whole mod anywhere, for example in your documents. Nothing goes into the game's folder.
 2. With Steam running, open `Dirt Town VR.exe`. It finds Dirt Town by itself and says if anything is missing.
-3. Press **Start Dirt Town**.
+3. Press **Play in VR**, or **Play flat** to play on your monitor with the mod's choices (below).
 
 If something does not work, press **Save a report** in the launcher. It writes `DirtTownVR-report.txt` beside the
 launcher, with the mod's log, your versions of Windows and the game, your graphics card and your VR software. Your user
 folder's name is left out. Read it, then add it to your bug report.
+
+**Playing flat.** **Play flat** starts the game on your monitor, without the headset, and so does taking the headset
+off while you play: the game goes on flat with what the mod adds that helps there, and putting the headset back on
+returns to VR.
+
+- The smoothing of edges: SMAA, TAA, DLAA and DLSS, at your window's size. With DLSS the game draws fewer pixels and
+  DLSS fills the window. TAA, DLAA and DLSS show each picture a frame later than the game would.
+- The game's outlines by type, as in VR.
+- First person on foot (F7) and in the cab, with the mouse and the stick looking around, up and down too; the tools
+  aim where the camera looks.
+- The mod's keys (F4, F6, F7, the eyes' and the mirrors' keys), the improved mirrors, sharp textures and the fixes
+  (the seat, the bucket).
+- VR only: head tracking, the lens mask, the panel for menus and the HUD, the messages of the keys.
 
 In the headset (the keys are those the mod starts with; the launcher's Keybinds tab changes them):
 

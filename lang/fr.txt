@@ -106,7 +106,8 @@ key_used_twice = {key} : aussi {action}
 reset_keybinds = Réinitialiser les touches
 
 # Buttons
-start_game = Lancer Dirt Town VR
+start_game = Jouer en RV
+start_flat = Jouer sans casque
 game_running = Dirt Town est ouvert
 save_report = Un problème? Enregistrer un rapport
 

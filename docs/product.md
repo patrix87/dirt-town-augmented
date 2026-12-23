@@ -318,8 +318,9 @@ game". Steps, each its own commit: [x] the mod works on the frames without the h
 mod's camera (first person on foot and in the cab, the mouse looking around, up and down too), the keys, the tools
 aiming along the camera in first person on foot, the player's figure hidden, the outline choices (they go into the
 flat picture as into an eye's); [x] smoothing flat: SMAA, TAA, DLAA and DLSS on the flat picture (the fake game runs
-flat with TAA; TAA, DLAA and DLSS show a frame later than the game would, as for the monitor in VR); [ ] the
-launcher's "Play flat"; [ ] the mirrors flat; [ ] product owner's test.
+flat with TAA; TAA, DLAA and DLSS show a frame later than the game would, as for the monitor in VR); [x] the
+launcher's "Play flat": a second button beside "Play in VR" (the first renamed from "Start Dirt Town VR"), which needs
+no VR software and starts the game with `DTVR_PLAY=flat`; [ ] the mirrors flat; [ ] product owner's test.
 
 Decisions to confirm (development team, 2026-12-23): in flat first person the mouse and the stick always tilt the
 view up and down (no head to do it); the flat field of view is the game's own; the recentering key flat brings the

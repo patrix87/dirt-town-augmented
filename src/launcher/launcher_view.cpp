@@ -539,14 +539,30 @@ bool drawLauncherOptions(LauncherView &view) {
     return changed;
 }
 
-bool drawStartButton(const LauncherView &view, float height) {
+constexpr float kFlatShare = 0.32f;  // of the row, for the button to play flat; the larger one plays in the headset
+
+// The button to start in the headset, and beside it the one to start flat, which needs no VR software. Which one the
+// player pressed.
+LauncherAction drawStartButtons(const LauncherView &view, float height) {
+    const float flatWidth = ImGui::GetContentRegionAvail().x * kFlatShare;
     ImGui::BeginDisabled(!canStart(view.status) || view.gameRunning);
     ImGui::PushStyleColor(ImGuiCol_Text, kBackground);
-    const bool pressed =
-        ImGui::Button(view.texts.of(view.gameRunning ? Text::gameRunning : Text::startGame).c_str(), {-1.0f, height});
+    const bool inHeadset = ImGui::Button(view.texts.of(view.gameRunning ? Text::gameRunning : Text::startGame).c_str(),
+                                         {-(flatWidth + ImGui::GetStyle().ItemSpacing.x), height});
     ImGui::PopStyleColor();
     ImGui::EndDisabled();
-    return pressed;
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!canStartFlat(view.status) || view.gameRunning);
+    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
+    ImGui::PushStyleColor(ImGuiCol_Text, kText);
+    const bool flat = ImGui::Button(view.texts.of(Text::startFlat).c_str(), {-1.0f, height});
+    ImGui::PopStyleColor(3);
+    ImGui::EndDisabled();
+    if (inHeadset) {
+        return LauncherAction::Start;
+    }
+    return flat ? LauncherAction::StartFlat : LauncherAction::None;
 }
 
 float smallButtonHeight() {
@@ -575,10 +591,10 @@ float bottomHeight() {
 // At the bottom of the window, over its whole width: the one to start, and under it the report.
 LauncherAction drawButtons(const LauncherView &view) {
     const float height = scaled(kButtonHeight);
-    const bool start = drawStartButton(view, height);
+    const LauncherAction start = drawStartButtons(view, height);
     const bool report = drawSmallButton(view.texts.of(Text::saveReport), -1.0f);
-    if (start) {
-        return LauncherAction::Start;
+    if (start != LauncherAction::None) {
+        return start;
     }
     return report ? LauncherAction::SaveReport : LauncherAction::None;
 }
