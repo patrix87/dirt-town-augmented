@@ -1,18 +1,21 @@
 """Tests the Windows installer as a player uses it, silently, in a scratch folder. Windows only; run by CI.
 
-  python tools/installer_test.py dist/dirt-town-vr-setup-v0.0.0.exe --layout build/installer/layout
+  python tools/installer_test.py dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout
 
 1. Installs it, without the desktop shortcut: every file of the release layout must be where the zip has it, with
    nothing else but the uninstaller, the Start menu shortcut there, and the program in Installed apps.
 2. Runs the smoke test (tools/smoke_test.py) on the installed mod.
 3. Writes what the mod and the launcher write at run time (settings, log, frame times, report, a player's
-   translation), and installs it again over them: they must be kept as they were, the program's files as new.
+   translation), and the launcher and shortcuts of the product's name before 1.0.0, Dirt Town VR, and installs it
+   again over them: what the mod and the launcher wrote must be kept as it was, the old launcher and shortcuts gone,
+   the program's files as new.
 4. Uninstalls it: the program's files, the shortcut and the entry in Installed apps must be gone, what the mod and the
    launcher wrote kept.
 5. Installs it again, over what was kept, and uninstalls it with /REMOVESETTINGS: nothing must be left.
 
 It refuses to run where the program is installed already, as that install's entry in Installed apps would be taken
-over. It leaves nothing behind: the scratch folder, the shortcut and the entry go, also when a step fails.
+over. It leaves nothing behind: the scratch folder, the shortcuts and the entry go, also when a step fails. An old
+shortcut that is there already is left alone, and not tested.
 """
 
 import argparse
@@ -40,6 +43,7 @@ RUN_TIME_FILES = {  # what the mod and the launcher write beside themselves, and
     "mod/lang/xx.txt": "play = Play\n",
     "DirtTownVR-report.txt": "a report\n",
 }
+OLD_NAME = "Dirt Town VR"  # the product's name until 1.0.0, whose launcher and shortcuts the installer removes
 
 
 def uninstall_key() -> str:
@@ -120,7 +124,21 @@ def run_time_files_kept(folder: pathlib.Path) -> bool:
     )
 
 
-def run(setup: pathlib.Path, layout: set[str], folder: pathlib.Path, key: str) -> list[str]:
+def old_shortcuts() -> list[pathlib.Path]:
+    """Where an installer of the product under its old name put its shortcuts."""
+    return [shell_folder(csidl) / f"{OLD_NAME}.lnk" for csidl in (CSIDL_PROGRAMS, CSIDL_DESKTOPDIRECTORY)]
+
+
+def write_old_files(folder: pathlib.Path) -> list[pathlib.Path]:
+    """The old launcher in the folder, and the old shortcuts where the player has none: what was written."""
+    written = [folder / f"{OLD_NAME}.exe"]
+    written += [shortcut for shortcut in old_shortcuts() if not shortcut.exists()]
+    for path in written:
+        path.write_bytes(b"an old file")
+    return written
+
+
+def run(setup: pathlib.Path, layout: set[str], folder: pathlib.Path, key: str, old: list[pathlib.Path]) -> list[str]:
     checks = Checks()
     install(setup, folder)
     values = entry(key) or {}
@@ -130,8 +148,11 @@ def run(setup: pathlib.Path, layout: set[str], folder: pathlib.Path, key: str) -
     checks.check(smoke.returncode == 0, "the smoke test on the installed mod")
 
     write_run_time_files(folder)
+    old += write_old_files(folder)
     install(setup, folder)
     checks.check(run_time_files_kept(folder), "installed over: what the mod and the launcher wrote is kept")
+    left_over = [str(path) for path in old if path.exists()]
+    checks.check(not left_over, f"installed over: the old launcher and shortcuts are gone (left: {left_over})")
     check_installed(checks, folder, layout | set(RUN_TIME_FILES), key, shortcut)
 
     uninstall(folder, key)
@@ -152,7 +173,7 @@ def main() -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):  # each line as it comes, in order with the smoke test's
         sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("setup", type=pathlib.Path, help="the installer, dirt-town-vr-setup-vX.Y.Z.exe")
+    parser.add_argument("setup", type=pathlib.Path, help="the installer, dirt-town-augmented-setup-vX.Y.Z.exe")
     parser.add_argument("--layout", type=pathlib.Path, required=True, help="the release layout it was built from")
     args = parser.parse_args()
     key = uninstall_key()
@@ -162,11 +183,14 @@ def main() -> int:
     layout = files(args.layout)
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="dtvr-installer-test-"))
     folder = scratch / "installed"
+    old: list[pathlib.Path] = []
     try:
-        failures = run(args.setup.resolve(), layout, folder, key)
+        failures = run(args.setup.resolve(), layout, folder, key, old)
     finally:
         if entry(key) is not None and folder.exists():
             uninstall(folder, key, "/REMOVESETTINGS")
+        for path in old:
+            path.unlink(missing_ok=True)
         shutil.rmtree(scratch, ignore_errors=True)
     print("installer_test: ok" if not failures else f"installer_test: {len(failures)} failure(s)")
     return 1 if failures else 0

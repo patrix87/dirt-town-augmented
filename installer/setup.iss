@@ -48,7 +48,7 @@ ShowLanguageDialog=auto
 ; NVIDIA's and AMD's libraries are most of it (120 MB): a solid LZMA2 archive is about half the zip's size.
 Compression=lzma2/max
 SolidCompression=yes
-OutputBaseFilename=dirt-town-vr-setup-v{#ProductVersion}
+OutputBaseFilename=dirt-town-augmented-setup-v{#ProductVersion}
 ; A launcher or a game with the mod still open holds its files: the installer offers to close them, and does not start
 ; the game again.
 CloseApplications=yes
@@ -68,6 +68,14 @@ de.RemoveSettings=Auch Ihre Einstellungen, Ihr Protokoll und Ihren Fehlerbericht
 [Tasks]
 ; Ticked unless the player unticks it.
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+[InstallDelete]
+; Until 1.0.0 the product was called Dirt Town VR, and so were its launcher and its shortcuts. Installed over such an
+; install (the same AppId, so the same folder), the old launcher and shortcuts go, so that one launcher is left. Where
+; they are not, nothing happens.
+Type: files; Name: "{app}\Dirt Town VR.exe"
+Type: files; Name: "{autoprograms}\Dirt Town VR.lnk"
+Type: files; Name: "{autodesktop}\Dirt Town VR.lnk"
 
 [Files]
 ; The release layout as it is, the same files where the zip has them. ignoreversion: a new version's files always

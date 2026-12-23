@@ -1,5 +1,5 @@
-# Dirt Town VR. The mod is a Windows DLL (it also runs under Proton); the unit tests build on any platform, so pure
-# code stays portable.
+# Dirt Town Augmented. The mod is a Windows DLL (it also runs under Proton); the unit tests build on any platform, so
+# pure code stays portable.
 cmake_minimum_required(VERSION 3.25)
 
 # The version is not kept in the repository: the release workflow computes it from the last release tag and passes it
@@ -7,10 +7,12 @@ cmake_minimum_required(VERSION 3.25)
 set(DTVR_VERSION "0.0.0" CACHE STRING "Release version (X.Y.Z), set by the release workflow")
 project(DirtTownVR VERSION ${DTVR_VERSION} LANGUAGES CXX)
 
-# The product's name as players see it, the one place to change it: the launcher's exe ("Dirt Town VR.exe") and window,
-# its report, the log, the name the VR software is given, and the installer. The mod's own files keep their names
-# (DirtTownVR.dll, DirtTownVR.ini, DirtTownVR.log), which a player's settings and the tools look for.
-set(DTVR_PRODUCT_NAME "Dirt Town VR")
+# The product's name as players see it, the one place to change it: the launcher's exe ("Dirt Town Augmented.exe") and
+# window, its report, the log, the name the VR software is given, and the installer. The mod's own files keep their
+# names (DirtTownVR.dll, DirtTownVR.ini, DirtTownVR.log), which a player's settings and the tools look for, and so does
+# the project (DirtTownVR above, the name of the build's solution) and the code's dtvr prefix: the product was called
+# Dirt Town VR until 1.0.0.
+set(DTVR_PRODUCT_NAME "Dirt Town Augmented")
 
 # What the launcher and the log say the version is. A local build is 0.0.0, so it says where it comes from: the last
 # release and the commits since, as "0.2.0+25, local build". Read when CMake configures.
@@ -34,7 +36,7 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
 # The same for the Windows installer (installer/setup.iss, built by tools/build_installer.py), with the version, who
 # publishes it and where it lives.
 set(DTVR_PUBLISHER "patrix87")
-set(DTVR_HOMEPAGE "https://github.com/patrix87/dirt-town-vr")
+set(DTVR_HOMEPAGE "https://github.com/patrix87/dirt-town-augmented")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_product.iss"
      CONTENT "; dtvr_product.iss - the product as the installer names it, written by CMake.\n#define ProductName \"${DTVR_PRODUCT_NAME}\"\n#define ProductVersion \"${PROJECT_VERSION}\"\n#define Publisher \"${DTVR_PUBLISHER}\"\n#define ProductUrl \"${DTVR_HOMEPAGE}\"\n")
 
@@ -510,8 +512,8 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/lang" "$<TARGET_FILE_DIR:dtvr_mod>/lang")
 endif()
 
-# The release layout, the one place it is defined: cmake --install build --config Release --prefix dist/dirt-town-vr
-# gives the folder that CI uploads and a release zips.
+# The release layout, the one place it is defined: cmake --install build --config Release --prefix
+# dist/dirt-town-augmented gives the folder that CI uploads and a release zips.
 if(WIN32)
     install(FILES "$<TARGET_FILE:dtvr_launcher>" "${SDL3_DLL}" DESTINATION .)
     install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} DESTINATION mod)

@@ -813,9 +813,10 @@ person on foot,
   tested; the registry, DXGI, the process start and the window are platform code. Its settings' tabs are a module of
   their own (`src/settings_ui`, built on Dear ImGui's core alone, without SDL), which the mod's in-game menu draws too.
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
-  (`Dirt Town VR.exe`), its window and heading, the report's first line, the log's first line and the application name
-  the VR software is given take it from the generated `dtvr_version.h`. The mod's own files keep their names whatever
-  it is (`DirtTownVR.dll`, `DirtTownVR.ini`, `DirtTownVR.log`): a player's settings and the tools look for them.
+  (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
+  name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files keep their names
+  whatever it is (`DirtTownVR.dll`, `DirtTownVR.ini`, `DirtTownVR.log`): a player's settings and the tools look for
+  them.
 - **Installer** (`installer/setup.iss`, Inno Setup 6): the release layout, the files where the zip has them, installed
   for the player alone and without administrator rights, in `%LOCALAPPDATA%\Programs\<product name>`: the mod and the
   launcher write beside themselves (`DirtTownVR.ini`, `DirtTownVR.log` and `DirtTownVR-frames.csv` in `mod`,
@@ -823,7 +824,8 @@ person on foot,
   one ticked by default, and the launcher started on the last page if the player leaves that ticked. Its `AppId` is
   fixed for good, a rename included: Windows finds the earlier install by it, so a new version goes into the same
   folder, replaces every file of the program, whatever their version numbers, and leaves the files written at run time
-  alone, as they are not the installer's. Uninstalling (Installed apps; the entry is the player's own, under
+  alone, as they are not the installer's; a launcher and shortcuts of the name before 1.0.0, Dirt Town VR, it deletes
+  (`[InstallDelete]`), where they are. Uninstalling (Installed apps; the entry is the player's own, under
   `HKEY_CURRENT_USER`) removes the installer's files and shortcuts; when the player answers Yes to its question (No by
   default), or silently with `/REMOVESETTINGS`, the whole folder too. In English, French and German, as the launcher.
   The name, version, publisher and address come from the build's generated `dtvr_product.iss`, which CMake writes;

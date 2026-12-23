@@ -46,12 +46,12 @@ jobs:
         run: python tools/smoke_test.py build/Release/mod
 
       - name: Release layout
-        run: cmake --install build --config Release --prefix dist/dirt-town-vr
+        run: cmake --install build --config Release --prefix dist/dirt-town-augmented
 
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: dirt-town-vr-${{ env.VERSION }}-${{ github.sha }}
+          name: dirt-town-augmented-${{ env.VERSION }}-${{ github.sha }}
           path: dist/
           if-no-files-found: error
 
@@ -73,15 +73,15 @@ jobs:
           "ISCC=$folder\ISCC.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Installer
-        run: python tools/build_installer.py --build build --layout dist/dirt-town-vr --iscc "$env:ISCC" --output build/setup
+        run: python tools/build_installer.py --build build --layout dist/dirt-town-augmented --iscc "$env:ISCC" --output build/setup
 
       - name: Installer test (installed, installed over and uninstalled, silently)
-        run: python tools/installer_test.py "build/setup/dirt-town-vr-setup-v$env:VERSION.exe" --layout dist/dirt-town-vr
+        run: python tools/installer_test.py "build/setup/dirt-town-augmented-setup-v$env:VERSION.exe" --layout dist/dirt-town-augmented
 
       - name: Upload the installer
         uses: actions/upload-artifact@v7
         with:
-          name: dirt-town-vr-setup-${{ env.VERSION }}-${{ github.sha }}
+          name: dirt-town-augmented-setup-${{ env.VERSION }}-${{ github.sha }}
           path: build/setup/*.exe
           if-no-files-found: error
 

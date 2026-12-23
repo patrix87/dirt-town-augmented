@@ -1,18 +1,18 @@
-# Dirt Town VR
+# Dirt Town Augmented
 
-**Play Dirt Town in your VR headset, or make it sharper and more comfortable on your monitor.**
+**Play in VR, or in first person on your monitor. Sharper picture, mirrors you can use.**
 
-[![Build](https://github.com/patrix87/dirt-town-vr/actions/workflows/build.yml/badge.svg)](https://github.com/patrix87/dirt-town-vr/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/patrix87/dirt-town-vr?include_prereleases&label=release)](https://github.com/patrix87/dirt-town-vr/releases)
-[![Downloads](https://img.shields.io/github/downloads/patrix87/dirt-town-vr/total)](https://github.com/patrix87/dirt-town-vr/releases)
-[![Licence](https://img.shields.io/github/license/patrix87/dirt-town-vr)](LICENSE)
+[![Build](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml/badge.svg)](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/patrix87/dirt-town-augmented?include_prereleases&label=release)](https://github.com/patrix87/dirt-town-augmented/releases)
+[![Downloads](https://img.shields.io/github/downloads/patrix87/dirt-town-augmented/total)](https://github.com/patrix87/dirt-town-augmented/releases)
+[![Licence](https://img.shields.io/github/license/patrix87/dirt-town-augmented)](LICENSE)
 
-[![Download the latest release](https://img.shields.io/badge/Download-latest%20release-f2b321?style=for-the-badge)](https://github.com/patrix87/dirt-town-vr/releases/latest)
+[![Download the latest release](https://img.shields.io/badge/Download-latest%20release-f2b321?style=for-the-badge)](https://github.com/patrix87/dirt-town-augmented/releases/latest)
 
 A mod for **Dirt Town** on Windows: the whole game in a PC VR headset, and on your monitor the same graphics and
 comfort without one. Install it in one step, or unzip it anywhere, and start the launcher; nothing is written into the
-game's folder. It is free, and its code is open source (MIT). What changed in each version is on the
-[releases page](https://github.com/patrix87/dirt-town-vr/releases).
+game's folder. It is free, and its code is open source (MIT). Until version 1.0 it was called Dirt Town VR. What
+changed in each version is on the [releases page](https://github.com/patrix87/dirt-town-augmented/releases).
 
 ## Features
 
@@ -63,27 +63,27 @@ game's folder. It is free, and its code is open source (MIT). What changed in ea
 
 ## Install and play
 
-The [latest release](https://github.com/patrix87/dirt-town-vr/releases/latest) has two downloads, the same mod in
-each:
+The [latest release](https://github.com/patrix87/dirt-town-augmented/releases/latest) has two downloads, the same
+mod in each:
 
-- **The installer, `dirt-town-vr-setup-vX.Y.Z.exe`**, the simplest: run it. It installs the mod for you alone, without
-  administrator rights, in `%LOCALAPPDATA%\Programs\Dirt Town VR`, with a shortcut in the Start menu and one on the
-  desktop (untick its box if you do not want it), and can start the launcher when it is done.
-- **The zip, `dirt-town-vr-vX.Y.Z.zip`**: unzip the whole of it anywhere, for example in your documents.
+- **The installer, `dirt-town-augmented-setup-vX.Y.Z.exe`**, the simplest: run it. It installs the mod for you alone,
+  without administrator rights, in `%LOCALAPPDATA%\Programs\Dirt Town Augmented`, with a shortcut in the Start menu
+  and one on the desktop (untick its box if you do not want it), and can start the launcher when it is done.
+- **The zip, `dirt-town-augmented-vX.Y.Z.zip`**: unzip the whole of it anywhere, for example in your documents.
 
 Either way, nothing goes into the game's folder. Then:
 
-1. With Steam running, open **Dirt Town VR**: its shortcut once installed, or `Dirt Town VR.exe` in the unzipped
-   folder. It finds Dirt Town by itself and says if anything is missing.
+1. With Steam running, open **Dirt Town Augmented**: its shortcut once installed, or `Dirt Town Augmented.exe` in the
+   unzipped folder. It finds Dirt Town by itself and says if anything is missing.
 2. Press **Play in VR**, or **Play on Desktop** to play on your monitor with the mod's choices. Play on Desktop needs
    no VR software.
 
 **"Windows protected your PC":** the installer and the launcher are not signed, so the first time you open one,
 Windows SmartScreen may stop it with that message. Click **More info**, then **Run anyway**. It is the same for the
-installer and for `Dirt Town VR.exe` from the zip.
+installer and for `Dirt Town Augmented.exe` from the zip.
 
 **Your settings** are kept in `DirtTownVR.ini`, in the `mod` folder beside the launcher: once installed, in
-`%LOCALAPPDATA%\Programs\Dirt Town VR\mod`. The mod's log and the bug report are written there too.
+`%LOCALAPPDATA%\Programs\Dirt Town Augmented\mod`. The mod's log and the bug report are written there too.
 
 **Updating:** when a newer version is out, the launcher says **Update available** beside its version; it opens the
 release page. Close the launcher and the game first.
@@ -94,11 +94,15 @@ release page. Close the launcher and the game first.
   launcher, are kept.
 - **From the zip to the installer:** install, then copy `DirtTownVR.ini` from the zip's `mod` folder into the installed
   one, and delete the zip's folder.
+- **From Dirt Town VR 0.4.0 or earlier:** the mod is renamed, and its launcher and the zip's folder with it, but your
+  settings file keeps its name. Install the new version (or unzip it), copy `DirtTownVR.ini` from the old folder's
+  `mod` folder into the new one, and delete the old folder with its `Dirt Town VR.exe`.
 
 **Removing:**
 
-- **Installed:** in Windows' **Settings**, **Apps**, **Installed apps**, choose **Dirt Town VR**, then **Uninstall**.
-  It asks whether to remove your settings, log and bug report too: **No** keeps them, for when you install it again.
+- **Installed:** in Windows' **Settings**, **Apps**, **Installed apps**, choose **Dirt Town Augmented**, then
+  **Uninstall**. It asks whether to remove your settings, log and bug report too: **No** keeps them, for when you
+  install it again.
 - **From the zip:** delete the mod's folder.
 
 Started from Steam, the game runs without the mod.
@@ -106,9 +110,9 @@ Started from Steam, the game runs without the mod.
 **If something does not work:** tick **Verbose Logging (for bug reports)** in the launcher, play until it happens, then
 press **Save Bug Report**. It writes `DirtTownVR-report.txt` beside the launcher, with the mod's log, your versions of
 Windows and the game, your graphics card and your VR software; your user folder's name is left out. Read it, then add
-it to your [bug report](https://github.com/patrix87/dirt-town-vr/issues). With verbose logging, `DirtTownVR.log`
-beside the mod also tells where each frame's time goes and what the mod's searches saw, and `DirtTownVR-frames.csv`
-beside it has the times of every frame.
+it to your [bug report](https://github.com/patrix87/dirt-town-augmented/issues). With verbose logging,
+`DirtTownVR.log` beside the mod also tells where each frame's time goes and what the mod's searches saw, and
+`DirtTownVR-frames.csv` beside it has the times of every frame.
 
 ## Controls
 
@@ -365,6 +369,6 @@ of everything it ships:
 
 This mod is not sponsored or endorsed by NVIDIA or AMD.
 
-<sub>Thanks to the two earlier Dirt Town VR mods this one learnt from, their ideas reimplemented here, not copied:
+<sub>Thanks to the two earlier VR mods for Dirt Town this one learnt from, their ideas reimplemented here, not copied:
 [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer and
 [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by Erik Abrahamsson (ecke101).</sub>

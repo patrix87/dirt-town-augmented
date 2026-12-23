@@ -1,5 +1,5 @@
-// main.cpp - the launcher (Dirt Town VR.exe): checks that everything is there, starts the game with the mod, and
-// saves a report when it does not work.
+// main.cpp - the launcher (Dirt Town Augmented.exe): checks that everything is there, starts the game with the mod,
+// and saves a report when it does not work.
 #include <array>
 #include <chrono>
 #include <cstdint>

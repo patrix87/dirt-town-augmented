@@ -1,8 +1,8 @@
-"""Builds the Windows installer, dirt-town-vr-setup-vX.Y.Z.exe, with Inno Setup 6 from the release layout.
+"""Builds the Windows installer, dirt-town-augmented-setup-vX.Y.Z.exe, with Inno Setup 6 from the release layout.
 
-  python tools/build_installer.py                                    from build/, into dist/
+  python tools/build_installer.py                                        from build/, into dist/
   python tools/build_installer.py --build build-alt --output dist
-  python tools/build_installer.py --layout dist/dirt-town-vr         from a layout cmake --install made already (CI)
+  python tools/build_installer.py --layout dist/dirt-town-augmented      from a layout cmake --install made already (CI)
 
 The installer's script is installer/setup.iss. It takes the release layout, what cmake --install gives (the one
 install definition, in CMakeLists.txt): without --layout it is installed afresh from the build into

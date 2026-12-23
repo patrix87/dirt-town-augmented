@@ -88,7 +88,7 @@ bool Menu::makeContext() {
     input.BackendFlags |=
         ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_HasGamepad;
     // NOLINTEND(bugprone-signed-bitwise)
-    input.BackendRendererName = "dirt-town-vr";
+    input.BackendRendererName = "dirt-town-augmented";
     ImGui::GetPlatformIO().Renderer_TextureMaxWidth = kLargestTexture;
     ImGui::GetPlatformIO().Renderer_TextureMaxHeight = kLargestTexture;
     settings_ui::addFont();

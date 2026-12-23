@@ -206,8 +206,8 @@ TEST(texts_filled_in) {
 
 TEST(newer_release_read_from_github) {
     const auto release = dtvr::launcher::parseLatestRelease(
-        R"({"url": "x", "html_url": "https://github.com/patrix87/dirt-town-vr/releases/tag/v0.3.0",)"
-        R"( "id": 1, "tag_name": "v0.3.0", "name": "Dirt Town VR v0.3.0"})");
+        R"({"url": "x", "html_url": "https://github.com/patrix87/dirt-town-augmented/releases/tag/v0.3.0",)"
+        R"( "id": 1, "tag_name": "v0.3.0", "name": "Dirt Town Augmented v0.3.0"})");
     CHECK(release.has_value() && release->version == "0.3.0");
     CHECK(release.has_value() && release->page.ends_with("/v0.3.0"));
     CHECK(!dtvr::launcher::parseLatestRelease(R"({"tag_name": "v0.3", "html_url": "https://github.com/x"})"));

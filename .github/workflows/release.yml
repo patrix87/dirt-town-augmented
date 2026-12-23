@@ -1,8 +1,8 @@
 name: Release
 
 # Continuous delivery: every pull request merged into main is an increment, and its merge is released, with the
-# installer (dirt-town-vr-setup-vX.Y.Z.exe) and the zip (dirt-town-vr-vX.Y.Z.zip), both built and tested by the build
-# workflow. The version is the last release tag plus a minor bump, or as the pull request's label says (release:major,
+# installer (dirt-town-augmented-setup-vX.Y.Z.exe) and the zip (dirt-town-augmented-vX.Y.Z.zip), both built and tested
+# by the build workflow. The version is the last release tag plus a minor bump, or as the pull request's label says (release:major,
 # release:patch, release:skip). The release notes are the pull request's title and description. See "Branches and
 # releases" in AGENTS.md.
 #
@@ -104,12 +104,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: dirt-town-vr-${{ needs.plan.outputs.version }}-${{ github.sha }}
+          name: dirt-town-augmented-${{ needs.plan.outputs.version }}-${{ github.sha }}
           path: dist
 
       - uses: actions/download-artifact@v8
         with:
-          name: dirt-town-vr-setup-${{ needs.plan.outputs.version }}-${{ github.sha }}
+          name: dirt-town-augmented-setup-${{ needs.plan.outputs.version }}-${{ github.sha }}
           path: setup
 
       - uses: actions/download-artifact@v8
@@ -117,14 +117,15 @@ jobs:
           name: release-notes
 
       - name: Package
-        run: cd dist && zip -r "../dirt-town-vr-v$VERSION.zip" dirt-town-vr
+        run: cd dist && zip -r "../dirt-town-augmented-v$VERSION.zip" dirt-town-augmented
 
       - name: Tag and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ inputs.prerelease && 'beta' || '' }}
         run: |
-          gh release create "v$VERSION" "setup/dirt-town-vr-setup-v$VERSION.exe" "dirt-town-vr-v$VERSION.zip" \
+          gh release create "v$VERSION" \
+            "setup/dirt-town-augmented-setup-v$VERSION.exe" "dirt-town-augmented-v$VERSION.zip" \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "Dirt Town VR v$VERSION${PRERELEASE:+ $PRERELEASE}" --notes-file notes.md \
+            --target "$GITHUB_SHA" --title "Dirt Town Augmented v$VERSION${PRERELEASE:+ $PRERELEASE}" --notes-file notes.md \
             ${PRERELEASE:+--prerelease}

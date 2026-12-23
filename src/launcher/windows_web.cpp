@@ -19,9 +19,9 @@ struct Closer {
 
 using Handle = std::unique_ptr<void, Closer>;
 
-constexpr const wchar_t *kAgent = L"dirt-town-vr-launcher";  // no more than that: no version, no user
-constexpr int kTimeoutMs = 5000;                             // for each step; the notice can wait for the next start
-constexpr std::size_t kMostBytes = std::size_t{1} << 20U;    // GitHub's answer is a few kilobytes
+constexpr const wchar_t *kAgent = L"dirt-town-augmented-launcher";  // no more than that: no version, no user
+constexpr int kTimeoutMs = 5000;                           // for each step; the notice can wait for the next start
+constexpr std::size_t kMostBytes = std::size_t{1} << 20U;  // GitHub's answer is a few kilobytes
 
 std::optional<std::string> readBody(void *request) {
     std::string body;

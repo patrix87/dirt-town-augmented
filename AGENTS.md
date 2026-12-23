@@ -43,23 +43,23 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with SDL's
-`SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's `nvngx_dlss.dll`
-(the same way, with the library the mod calls it through; 63 MB at the first configure) and AMD's
+Output: the launcher, `build/Release/Dirt Town Augmented.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each
+with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's
+`nvngx_dlss.dll` (the same way, with the library the mod calls it through; 63 MB at the first configure) and AMD's
 `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` (the same way, with the headers; 58 MB more).
 The launcher's window is also drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture
 for each tab (`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`), and in each translation
 (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see
 that its words fit, and so is the mod's in-game menu, each tab in each language (`menu_comfort.png`,
-`menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...); the test fails when a tab does not fit in the window
-or the menu.
-`cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the
-install rules in `CMakeLists.txt`. `python tools/build_installer.py` builds the Windows installer from that layout
-with Inno Setup 6 (`installer/setup.iss`), into `dist/dirt-town-vr-setup-v0.0.0.exe`, and
-`python tools/installer_test.py dist/dirt-town-vr-setup-v0.0.0.exe --layout build/installer/layout` installs, updates
-and uninstalls it silently in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see
-is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the
-release workflow. The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
+`menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...); the test fails when a tab does not fit in the window or
+the menu. `cmake --install build --config Release --prefix dist/dirt-town-augmented` gives the release layout, defined
+once by the install rules in `CMakeLists.txt`. `python tools/build_installer.py` builds the Windows installer from that
+layout with Inno Setup 6 (`installer/setup.iss`), into `dist/dirt-town-augmented-setup-v0.0.0.exe`, and
+`python tools/installer_test.py dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs,
+updates and uninstalls it silently in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name
+players see is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs
+from the release workflow. The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with
+warnings as errors.
 
 ## Lint and validate
 
@@ -219,7 +219,7 @@ Continuous integration and delivery:
 - **Merging is releasing**, once the product owner switches releases on (the repository variable `DTVR_RELEASES` set
   to `on`, since the first beta on 2026-12-18). `.github/workflows/release.yml` runs every check again,
   builds with the new version, tags the merge commit `vX.Y.Z` and publishes a GitHub release with the installer
-  (`dirt-town-vr-setup-vX.Y.Z.exe`) and the zip (`dirt-town-vr-vX.Y.Z.zip`).
+  (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip (`dirt-town-augmented-vX.Y.Z.zip`).
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
   `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
 - A merge pushed without a pull request is released by hand: Actions > Release > Run workflow on `main`, with the bump,

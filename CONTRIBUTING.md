@@ -1,4 +1,4 @@
-# Contributing to Dirt Town VR
+# Contributing to Dirt Town Augmented
 
 Thank you for helping. Bug reports, translations and pull requests are all welcome. This page says how to send each;
 the full rules for changing the code are in [AGENTS.md](AGENTS.md), which every change follows, whoever or whatever
@@ -10,8 +10,8 @@ writes it.
 2. Play until the problem happens, then press **Save Bug Report** in the launcher. It writes `DirtTownVR-report.txt`
    beside the launcher: the mod's log, your versions of Windows and the game, your graphics card and your VR software,
    without your user folder's name. Read it before you send it.
-3. [Open an issue](https://github.com/patrix87/dirt-town-vr/issues) with what you did, what you saw, what you expected,
-   in VR or on the desktop, and the report attached.
+3. [Open an issue](https://github.com/patrix87/dirt-town-augmented/issues) with what you did, what you saw, what you
+   expected, in VR or on the desktop, and the report attached.
 
 ## Translating
 
@@ -57,8 +57,8 @@ To try the mod in the game, Dirt Town from Steam too, and for VR a PC VR headset
 ### Get the code and set up once
 
 ```text
-git clone https://github.com/patrix87/dirt-town-vr.git
-cd dirt-town-vr
+git clone https://github.com/patrix87/dirt-town-augmented.git
+cd dirt-town-augmented
 python -m pip install -r tools/requirements-lint.txt   # the pinned lint tools, clang-format and clang-tidy included
 git config core.hooksPath tools/hooks                  # the pre-commit hook: formatting, Markdown, repository checks
 ```
@@ -69,7 +69,8 @@ checks,format,docs,python,ci`) before every commit.
 
 ### Build, test and lint
 
-In the x64 Native Tools Command Prompt, or any terminal where `cmake --version` answers, in the `dirt-town-vr` folder:
+In the x64 Native Tools Command Prompt, or any terminal where `cmake --version` answers, in the `dirt-town-augmented`
+folder:
 
 ```text
 cmake -S . -B build -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON
@@ -88,13 +89,13 @@ them again; a new build folder downloads its own.
 
 **What the build makes,** in `build/Release`:
 
-- `Dirt Town VR.exe`, the launcher, with `SDL3.dll` beside it;
+- `Dirt Town Augmented.exe`, the launcher, with `SDL3.dll` beside it;
 - `mod/DirtTownVR.dll`, the mod, with `SDL3.dll`, NVIDIA's `nvngx_dlss.dll`, AMD's `amd_fidelityfx_loader_dx12.dll` and
   `amd_fidelityfx_upscaler_dx12.dll`, and the languages in `mod/lang`.
 
-`cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout in `dist/dirt-town-vr`:
-the launcher, `mod`, `licenses`, `README.md` and `LICENSE`. It is what players get: the release workflow zips that
-folder, and builds the installer from it (below).
+`cmake --install build --config Release --prefix dist/dirt-town-augmented` gives the release layout in
+`dist/dirt-town-augmented`: the launcher, `mod`, `licenses`, `README.md` and `LICENSE`. It is what players get: the
+release workflow zips that folder, and builds the installer from it (below).
 
 **What `ctest` runs:** the unit tests; the launcher drawn into pictures, each tab in each language, in
 `build/tests/Release` (it fails when a tab does not fit in the window); and a fake game that loads the mod as Dirt Town
@@ -109,14 +110,14 @@ the same files again. From a terminal without Visual Studio's tools, it loads th
 
 ### Build the installer
 
-The Windows installer, `dirt-town-vr-setup-vX.Y.Z.exe`, is built by [Inno Setup 6](https://jrsoftware.org/isinfo.php)
-from the release layout, with the script `installer/setup.iss`. Once, install Inno Setup (for you alone, no
-administrator rights needed): `winget install --id JRSoftware.InnoSetup -e --scope user`. Then, after building the
-Release build:
+The Windows installer, `dirt-town-augmented-setup-vX.Y.Z.exe`, is built by
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) from the release layout, with the script `installer/setup.iss`. Once,
+install Inno Setup (for you alone, no administrator rights needed):
+`winget install --id JRSoftware.InnoSetup -e --scope user`. Then, after building the Release build:
 
 ```text
-python tools/build_installer.py   # dist/dirt-town-vr-setup-v0.0.0.exe, from build/
-python tools/installer_test.py dist/dirt-town-vr-setup-v0.0.0.exe --layout build/installer/layout
+python tools/build_installer.py   # dist/dirt-town-augmented-setup-v0.0.0.exe, from build/
+python tools/installer_test.py dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout
 ```
 
 - `tools/build_installer.py` installs the release layout afresh from the build (`cmake --install`, into
@@ -128,11 +129,11 @@ python tools/installer_test.py dist/dirt-town-vr-setup-v0.0.0.exe --layout build
   the zip has it, the Start menu shortcut, the entry in Installed apps; the smoke test on the installed mod), installed
   again over the settings, log and report the mod and the launcher write (they are kept), uninstalled (they are kept,
   the rest is gone), and uninstalled with `/REMOVESETTINGS` (nothing is left). It refuses to run where the mod is
-  installed already, as it would take over that install's entry in Installed apps. While it runs, a **Dirt Town VR**
-  shortcut is in your Start menu; it goes with the test's install.
+  installed already, as it would take over that install's entry in Installed apps. While it runs, a **Dirt Town
+  Augmented** shortcut is in your Start menu; it goes with the test's install.
 
-CI builds and tests the installer on every push (the `dirt-town-vr-setup-...` artifact of a run), and a release attaches
-it beside the zip. Neither is signed: Windows SmartScreen warns about both until a player clicks **Run anyway**
+CI builds and tests the installer on every push (the `dirt-town-augmented-setup-...` artifact of a run), and a release
+attaches it beside the zip. Neither is signed: Windows SmartScreen warns about both until a player clicks **Run anyway**
 ([README.md](README.md)).
 
 ### Try it in the game
@@ -143,8 +144,8 @@ With Steam running and Dirt Town installed through it:
   `C:\Program Files (x86)\Steam\steamapps\common\Dirt Town`; for another Steam library, give its folder:
   `python tools/run_game.py --game "D:/SteamLibrary/steamapps/common/Dirt Town"`. `--mod` takes another build's `mod`
   folder. The mod writes its log, `DirtTownVR.log`, beside its DLL.
-- Or open `build/Release/Dirt Town VR.exe`, the launcher, as a player does: it finds the game in Steam's libraries and
-  starts it with the mod in `build/Release/mod`.
+- Or open `build/Release/Dirt Town Augmented.exe`, the launcher, as a player does: it finds the game in Steam's
+  libraries and starts it with the mod in `build/Release/mod`.
 
 Close the game and the launcher before building again: they hold the files the build writes (below).
 
@@ -162,9 +163,9 @@ ctest --test-dir build --output-on-failure
 
 ### When something goes wrong
 
-- **`LNK1104: cannot open file`** on `DirtTownVR.dll` or `Dirt Town VR.exe`: the game or the launcher is running from
-  `build/Release` and holds the file. Close it, or build into another folder, which git ignores and which downloads its
-  own copies: `cmake -S . -B build-alt -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON`, then
+- **`LNK1104: cannot open file`** on `DirtTownVR.dll` or `Dirt Town Augmented.exe`: the game or the launcher is running
+  from `build/Release` and holds the file. Close it, or build into another folder, which git ignores and which downloads
+  its own copies: `cmake -S . -B build-alt -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON`, then
   `cmake --build build-alt --config Release --parallel`.
 - **A download fails, or a hash does not match:** the configure needs `github.com` and `raw.githubusercontent.com`.
   Check the connection (and a proxy), then configure again: a file in `build/smaa`, `build/dlss` or `build/fsr` that
