@@ -414,6 +414,16 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
     return shader;
 }
 
+// A shader the game is done with: its tag is forgotten, so that a shader made later at the same address is not taken
+// for it (review of 2026-12-23). Only installed when some type is tagged; the game releases its shaders as it loads.
+void SDLCALL releaseShader(SDL_GPUDevice *device, SDL_GPUShader *shader) {
+    {
+        const std::scoped_lock lock(state().tagLock);
+        std::erase_if(state().taggedShaders, [shader](const auto &tagged) { return tagged.first == shader; });
+    }
+    state().sdl.SDL_ReleaseGPUShader(device, shader);
+}
+
 // The tag of a pipeline's pixel shader, when the black ink on what it draws has a width of its own. Any thread.
 stereo::OutlineTag shaderTagOf(const SDL_GPUShader *shader) {
     const std::scoped_lock lock(state().tagLock);
@@ -582,6 +592,9 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_CreateGPUGraphicsPipeline = &createPipeline;
     game.SDL_CreateGPUSampler = &createSampler;
     game.SDL_CreateGPUShader = &createShader;
+    if (anyTagged()) {
+        game.SDL_ReleaseGPUShader = &releaseShader;
+    }
     game.SDL_DrawGPUPrimitives = &draw;
     game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
     game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;

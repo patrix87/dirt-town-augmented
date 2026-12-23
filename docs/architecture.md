@@ -123,7 +123,8 @@ each part is built:
      *Machines, and the ground and nature:* the outline pass cannot tell them apart, as every ordinary thing has a
      normal of length 1 in the image it reads. The mod tells them by the pixel shader they are drawn with
      (`src/stereo/outline_tags.cpp`: `part_fs` and the meshes with a machine's paint and glass; the terrain, the soil,
-     the trees, the rocks, the grass and the water), notes those shaders as the game makes them, and, when their black
+     the trees, the rocks, the grass and the water), notes those shaders as the game makes them (and forgets each as
+     the game releases it, so that a later shader at the same address is not taken for it), and, when their black
      ink has another width than everything else's, makes their pipelines mark what they draw in that image
      (`src/mod/sdl_hooks.cpp`): a machine's normal scaled by the blend constant, the depth as it is; the ground's and
      nature's depth negated (a reverse subtract of the alpha), the normal as it is. SDL sets the constant to 1 as each
