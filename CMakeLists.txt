@@ -353,6 +353,8 @@ if(WIN32)
         "${SRC}/mod/game_gpu.cpp"
         "${SRC}/mod/hook_clock.h"
         "${SRC}/mod/hook_clock.cpp"
+        "${SRC}/mod/input_hiding.h"
+        "${SRC}/mod/input_hiding.cpp"
         "${SRC}/mod/mod_texts.h"
         "${SRC}/mod/mod_texts.cpp"
         "${SRC}/gamedata/reader_hook.h"

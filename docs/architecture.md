@@ -775,20 +775,23 @@ person on foot,
   lets go (`src/common/menu_input.h`): its key presses, typed text, the mouse's motion, buttons and wheel, the gamepad's
   and joysticks' presses and axes go to the menu; key and button releases, quitting, the window's events and devices
   coming and going still reach the game; its keyboard state reads every key up, its gamepad's axes at rest and its
-  buttons up (`src/mod/sdl_hooks.cpp`). The mod's other keys wait while it is open. What the player changes the mod
-  takes at once (`applySettings`, Settings above); the file is written when it closes, if anything changed. The
-  launcher's tabs are read-only while the game it started runs, with a line saying to change them in the game, and read
-  the file again every second; its own options are written into the file as the game left it. **Cost:** closed, one
-  relaxed atomic load in each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`,
-  `SDL_GetGamepadButton`), nothing on the graphics card, and nothing is made before it first opens: then its context,
-  Windows' font read from its file and its atlas, some tens of milliseconds once; about 6 MB of graphics memory stay
-  until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and one render pass on the
-  graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and 0.035 ms of the graphics
-  card while it changes; once it has settled, four frames after the player's last input, no new frame is made: on the
-  window the last triangles are drawn again without a copy pass, and in the headset its panel is kept as it is, not
-  copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows where the player is
-  (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of each mirror, each
-  with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
+  buttons up (`src/mod/sdl_hooks.cpp`), and its other readings tell it the player does nothing: the mouse's buttons and
+  relative motion, the keyboard's modifiers, joysticks' buttons and hats, and their axes where they rest, such as a
+  pedal let go (`src/mod/input_hiding.cpp`; the log says once which of them the game reads while the menu is open, as
+  none is known to be read). The mod's other keys wait while it is open. What the player changes the mod takes at once
+  (`applySettings`, Settings above); the file is written when it closes, if anything changed. The launcher's tabs are
+  read-only while the game it started runs, with a line saying to change them in the game, and read the file again every
+  second; its own options are written into the file as the game left it. **Cost:** closed, one relaxed atomic load in
+  each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`,
+  and the other readings above, if the game makes them), nothing on the graphics card, and nothing is made before it
+  first opens: then its context, Windows' font read from its file and its atlas, some tens of milliseconds once; about 6
+  MB of graphics memory stay until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and
+  one render pass on the graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and
+  0.035 ms of the graphics card while it changes; once it has settled, four frames after the player's last input, no new
+  frame is made: on the window the last triangles are drawn again without a copy pass, and in the headset its panel is
+  kept as it is, not copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows
+  where the player is (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of
+  each mirror, each with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -826,6 +829,7 @@ person on foot,
 | `src/mod/hotkey.h`, `src/mod/hotkey.cpp` | a press of one of the mod's actions, and whether the game's window has the keyboard |
 | `src/mod/pad_buttons.h`, `src/mod/pad_buttons.cpp` | the buttons of the gamepad the game plays with, for the mod's actions |
 | `src/mod/key_press.h`, `src/mod/key_press.cpp` | pressing a key of the keyboard for the player |
+| `src/mod/input_hiding.h`, `src/mod/input_hiding.cpp` | the game's other readings of the player's input (the mouse's state and motion, the modifiers, joysticks), at rest while the menu is open |
 | `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownVR.log`: timestamped, flushed per line, any thread |
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
 | `src/mod/sdl_table.h` | the game's table of SDL functions |

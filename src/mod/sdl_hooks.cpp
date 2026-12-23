@@ -20,6 +20,7 @@
 #include "gamedata/driver_seat.h"
 #include "gamedata/mirror_view.h"
 #include "mod/game_gpu.h"
+#include "mod/input_hiding.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
 #include "stereo/image_redirect.h"
@@ -658,6 +659,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     ui::installInterfaceHooks(game, hooks.interfaceMirror);
     // Below the hooks of this file, which so see the textures the game names.
     stereo::installImageRedirect(game);
+    installInputHiding(game, [] { return state().view.menuOpen(); });
     hooks.sdl = game;
     game.SDL_PollEvent = &pollEvent;
     game.SDL_GetKeyboardState = &getKeyboardState;

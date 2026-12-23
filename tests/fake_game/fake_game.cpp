@@ -582,6 +582,11 @@ void playMenu(Game &game) {
     }
     if (game.frame == kHidden + 1) {
         game.keyHeldSeen = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_W];
+        // Read as the game might: the mod tells it the player does nothing, and says so once in its log.
+        float right = 0.0f;
+        float down = 0.0f;
+        game.keyHeldSeen = game.keyHeldSeen || SDL_GetModState() != SDL_KMOD_NONE ||
+                           SDL_GetRelativeMouseState(&right, &down) != 0 || right != 0.0f || down != 0.0f;
     }
     if (game.frame == kHidden && game.mode == Mode::vrMenu) {
         game.menuPanelShown = menuPanelIsRight();
@@ -1088,6 +1093,8 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
         // The menu run: opened, drawn over the window and closed, and the file written with the setting it changed.
         const bool menu = mode != Mode::menu ||
                           (times("menu: open") == 1 && times("menu: closed") == 1 &&
+                           times("menu: the game reads SDL_GetModState while the menu is open") == 1 &&
+                           times("menu: the game reads SDL_GetRelativeMouseState while the menu is open") == 1 &&
                            times("menu: drawn with a pipeline of the mod's own") == 1 &&
                            times("menu: it cannot be drawn") == 0 && times("menu: the game polls its events") == 0);
         return menu && times("headset: not connected; the game stays flat") > 0 &&

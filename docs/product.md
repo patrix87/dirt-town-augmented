@@ -518,7 +518,7 @@ unit tested over every line of the file; the bench the same before and after: 0.
 with off, TAA and DLAA, against 0.34, 0.39 and 0.57 before, which is noise), [x] the tabs in a module of their own,
 shared by the launcher and the mod (`src/settings_ui`; the launcher's pictures the same, byte for byte), [x] the menu on
 the desktop (below), [x] in the headset (below), [x] the gamepad and the keypad (below), [x] the current machine's
-section and no drawing while idle (below), [ ] other input hidden from the game, if the game reads any.
+section and no drawing while idle (below), [x] other input hidden from the game (below).
 
 **The menu on the desktop** (development team, 2026-12-23; not tested in the game). F3 by default (`key_menu`, a row
 of its own in the Controls tab, which made the launcher's window 990 pixels high, 960 before), free in the game as far
@@ -594,6 +594,18 @@ it closed. Five new texts in English, French and German (English words in the la
    reset button puts them back at once, and they stay back after a restart.
 2. On foot in first person: On Foot and its offset; no mirrors.
 3. Nothing looks stale: a hover, a list opened and closed, a slider dragged then held still, the pointer.
+
+**The game's other input hidden** (development team, 2026-12-23; not tested in the game). The design's step 0, to count
+which other input functions the game reads, needs the game: instead the mod hides them all while the menu is open, and
+its log says once which of them the game read then (`menu: the game reads ... while the menu is open`): the mouse's
+buttons and relative motion (`SDL_GetMouseState`, `SDL_GetRelativeMouseState`, `SDL_GetGlobalMouseState`), the
+modifiers (`SDL_GetModState`), joysticks' buttons and hats, and their axes at rest as SDL found them when the joystick
+was opened, so a pedal reads let go and a wheel straight (`SDL_GetJoystickAxis`, `SDL_GetJoystickButton`,
+`SDL_GetJoystickHat`). Checked by the fake game's menu run (the modifiers and the relative motion read while open, and
+the log). Cost closed: one atomic load in each of those calls, if the game makes any. Not hidden: events the game might
+take with `SDL_PeepEvents` or `SDL_WaitEvent` instead of `SDL_PollEvent` (none expected: the mod's mouse look relies on
+`SDL_PollEvent` already). To test: with the menu open, the mouse does not turn the camera, a wheel or pedals do not
+drive; then send the log's `menu:` lines.
 
 ## Product Backlog
 
