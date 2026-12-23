@@ -299,9 +299,16 @@ after sprint 15, in this order:
 2. **Keys of European keyboards** (Quality of life, item 7): waiting for the outside tester's list of the keys.
 3. **The monitor for streamers** (Quality of life, item 5): the dominant eye, both eyes side by side, or nothing.
 4. **The shadows reaching further in VR** (Quality, below): measured first.
-5. **FSR 4**, at the end, if it can be done in time (product owner: "I would however like to ship FSR4 in this release
-   if possible. Keep it for the end."): the same inputs as DLSS, for AMD's graphics cards; FSR 4 runs only on AMD's RX
-   9000 cards.
+5. **AMD FSR, 4 and 3.1**, at the end, if it can be done in time (product owner: "I would however like to ship FSR4 in
+   this release if possible. Keep it for the end."; and to support every graphics card, FSR 3 too: "FSR 3.1 should be
+   simple enough", 2026-12-23). Found on 2026-12-23 (AMD's FSR SDK 2.4.0, its documentation and licence): FSR 4 runs on
+   AMD's RX 9000 cards, and since the SDK's 2.3 and 2.4 also on the RX 7000 and RX 6000 cards (a smaller model); FSR 4
+   and FSR 3.1 come in one signed, MIT-licensed library (`amd_fidelityfx_upscaler_dx12.dll`, loaded through
+   `amd_fidelityfx_loader_dx12.dll`), whose API takes FSR 4 where the card has it and FSR 3.1 on every other card,
+   NVIDIA's and Intel's too. So one choice, "AMD FSR" (Native AA, Quality, Balanced, Performance, as AMD names them),
+   covers every card: FSR 3.1 is part of this item. The same inputs as DLSS (the shift, the depth, the motion), plus
+   the camera's near and far planes and field of view. FSR 3.1 can be tested on the product owner's RTX 4090; FSR 4
+   needs a Radeon card.
 
 Everything else in this backlog comes after 1.0.0 (product owner, 2026-12-23: "D. I agree with all of that").
 
@@ -398,8 +405,8 @@ that look right: kept as it is.
 
 1. **Smoothing edges, and the shimmering trees in the distance**: done in sprint 14 (Done, by sprint, and
    `docs/architecture.md`, Stereo view): SMAA, the mod's own TAA, NVIDIA's DLAA and DLSS (Ultra Quality to
-   Performance), and anisotropic filtering, all in the launcher's Graphics tab and on F4. Still open: FSR 4 for AMD's
-   RX 9000 cards (release 1.0.0, last); FSR 3.1 or the mod's own pass for other cards without DLSS (after 1.0.0); the
+   Performance), and anisotropic filtering, all in the launcher's Graphics tab and on F4. Still open: AMD FSR, FSR 4 on
+   the cards that have it and FSR 3.1 on every other card (release 1.0.0, last); the
    motion of machines that move on their own, which DLSS and TAA now take as still and which needs every moving thing
    drawn again with its last place (after 1.0.0).
 
@@ -434,6 +441,8 @@ it was, why it was left, and who decided when. An item comes back to the backlog
 - **Windows Defender and signing:** submitting the zip to Microsoft as a false positive (the outside tester saw
   `Behavior:Win32/DefenseEvasion.A!ml` on v0.1.0), and later signing the launcher and the mod. Left: "we don't care
   about this being signed, the code is open-source". (product owner, 2026-12-23)
+- **Intel XeSS:** an upscaler that runs on every graphics card, faster on Intel's Arc cards (suggested by the product
+  owner beside FSR). Left: "forget XeSS for now", AMD FSR 3.1 already covers every card. (product owner, 2026-12-23)
 - **The Dirt Town Mod Loader:** finding out whether the mod works with the game's own mod loader, as dirttown-vr-mod
   1.7 does with its patched play screen. Left: "we don't care about the game own mod loader". (product owner,
   2026-12-23)
