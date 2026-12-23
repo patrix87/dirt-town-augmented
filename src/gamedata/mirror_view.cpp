@@ -19,7 +19,7 @@ constexpr std::string_view kCabWide = "machine.cab_mirror_wide";
 // The game's function, and the player's choice: both set once, before the hook is on.
 struct MirrorHook {
     SettingReader original = nullptr;
-    int percent = kDefaultMirrorView;
+    int percent = kGameMirrorView;
 };
 
 MirrorHook &hook() {
@@ -45,7 +45,7 @@ void readSetting(void *table, const char *name, float *value) {
 }  // namespace
 
 void setMirrorView(int percent) {
-    if (percent == kDefaultMirrorView) {
+    if (percent == kGameMirrorView) {
         log::info("mirrors: as wide as the game makes them");
         return;  // no hook: the game's own costs nothing
     }

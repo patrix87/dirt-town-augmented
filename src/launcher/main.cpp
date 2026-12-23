@@ -144,14 +144,17 @@ struct Session {
                     SDL_OpenURL(view.update->page.c_str());
                 }
                 break;
-            case LauncherAction::SaveSettings:
-                view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;       // the mod may have written them since
+            case LauncherAction::SaveSettings: {
+                const dtvr::Settings written = dtvr::loadSettings(settingsFile);  // the mod may have written them since
+                view.settings.eyes = written.eyes;
+                view.settings.mirrors = written.mirrors;
                 chooseTexts(view, modDll.parent_path() / dtvr::kLanguageFolder);  // the player may have chosen another
                 view.problem = dtvr::saveSettings(settingsFile, view.settings)
                                    ? std::string()
                                    : view.texts.of(dtvr::Text::couldNotWrite,
                                                    {{.name = "file", .value = dtvr::utf8(settingsFile)}});
                 break;
+            }
             case LauncherAction::SaveReport:
                 view.problem = saveReport(view.status, modDll, view.texts);
                 break;

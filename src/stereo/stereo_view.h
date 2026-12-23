@@ -35,6 +35,8 @@
 #include "stereo/hidden_area.h"
 #include "stereo/look_around.h"
 #include "stereo/look_input.h"
+#include "stereo/mirror_pictures.h"
+#include "stereo/mirror_turn.h"
 #include "stereo/outline_choices.h"
 #include "stereo/renderer_finder.h"
 #include "stereo/resize_finder.h"
@@ -261,6 +263,10 @@ class StereoView {
     void watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view);
     void reportShadows();
     void moveEyes(double now);
+    void turnMirrorsByKeys(double now);
+    MirrorTurn mirrorTurn() const;
+    std::span<const std::byte> inMirror(std::span<const std::byte> data, std::span<const float> floats,
+                                        const std::optional<ViewMatrices> &view, bool forPixels);
     void save();
     void reportHidden(double now);
     void reportNoWalker(double now);
@@ -286,6 +292,8 @@ class StereoView {
     CabView cabView_;
     SeatView seatView_;
     EyeMover eyeMover_;
+    MirrorPictures mirrors_;
+    double mirrorsKeysAt_ = 0.0;  // the last frame's time, for the mirrors' keys; seconds
     FigureMemory seatMemory_{Role::driver};
     FigureMemory walkerMemory_{Role::walker};
     WalkView walkView_;
@@ -314,6 +322,7 @@ class StereoView {
     std::atomic<bool> outlinesQuieted_ = false;  // some pipelines write their normals scaled by the blend constant
     bool otherPicture_ = false;                  // what the game draws now is a camera's of its own, such as a mirror's
     bool otherPictureLogged_ = false;            // the log says where the game draws such a picture
+    bool mirrorsTurning_ = false;                // the player holds a key that turns the mirrors
 
     struct DriverEyes {
         std::string kind;

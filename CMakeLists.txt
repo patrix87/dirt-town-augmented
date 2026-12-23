@@ -113,6 +113,10 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/enlarging.h"
     "${SRC}/stereo/enlarging.cpp"
     "${SRC}/stereo/taa_maths.h"
+    "${SRC}/stereo/mirror_turn.h"
+    "${SRC}/stereo/mirror_turn.cpp"
+    "${SRC}/stereo/mirror_pass.h"
+    "${SRC}/stereo/mirror_pass.cpp"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
@@ -331,6 +335,8 @@ if(WIN32)
         "${SRC}/gamedata/walk_hook.cpp"
         "${SRC}/stereo/eye_mover.h"
         "${SRC}/stereo/eye_mover.cpp"
+        "${SRC}/stereo/mirror_pictures.h"
+        "${SRC}/stereo/mirror_pictures.cpp"
         "${SRC}/stereo/figure_memory.h"
         "${SRC}/stereo/figure_memory.cpp"
         "${SRC}/gamedata/driver_seat.cpp"

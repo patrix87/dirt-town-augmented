@@ -532,6 +532,7 @@ void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count
     scenePass_ = isSceneSized(targets != nullptr && count != 0 ? targets->texture : nullptr) ||
                  isSceneSized(depth != nullptr ? depth->texture : nullptr);
     otherPicture_ = false;
+    mirrors_.passStarted();
     if (targets == nullptr || count == 0 || targets->texture == nullptr) {
         return;
     }
@@ -541,9 +542,8 @@ void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count
     otherPicture_ = !scenePass_ && depth != nullptr && depth->texture != nullptr;
     if (otherPicture_ && eye_ != nullptr && !std::exchange(otherPictureLogged_, true)) {
         const SDL_GPUTextureCreateInfo &other = textureInfo(targets->texture);
-        log::info("stereo: the game draws a camera of its own into {} x {}, as for its mirrors; the objects in it are "
-                  "left as the game drew them",
-                  other.width, other.height);
+        log::info("stereo: the game draws a camera of its own into {} x {}, as for its mirrors", other.width,
+                  other.height);
     }
     countLaterPass(std::span(targets, count));
     const SDL_GPUTextureCreateInfo &info = textureInfo(targets->texture);
@@ -618,9 +618,11 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     if (eye_ == nullptr) {
         return data;
     }
-    if (settings_.debug) {
-        watchShadows(floats, forPixels, view);
+    watchShadows(floats, forPixels, view);
+    if (otherPicture_) {
+        return inMirror(data, floats, view, forPixels);
     }
+    mirrors_.sceneBlock(floats, eyeIndex_);
     if (view && !replacement_ && isViewOf(*view, eye_->camera)) {
         eyeDepth_ = depthRange(*view);
         replacement_.emplace(*view, eyeMatrices(*shadedEye_, *eyeDepth_));
@@ -657,6 +659,53 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     return replaced == 0 ? data : std::as_bytes(copy);
 }
 
+// A block of a camera of the game's own, such as a mirror's: the eye's view where the block has it, and in a mirror's
+// picture the player's turn of the mirror and a convex mirror's curve (src/stereo/mirror_turn.h). The objects stay in
+// the mirror camera's view otherwise (drawnPicture). Each block copied: a few hundred in the mirrors' passes.
+std::span<const std::byte> StereoView::inMirror(std::span<const std::byte> data, std::span<const float> floats,
+                                                const std::optional<ViewMatrices> &view, bool forPixels) {
+    if (floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
+        return data;
+    }
+    const std::span copy = std::span(replaced_).first(floats.size());
+    std::ranges::copy(floats, copy.begin());
+    std::size_t changed = 0;
+    if (replacement_) {
+        changed = forPixels ? replacement_->applyForPixels(copy, Picture::otherCamera)
+                            : replacement_->apply(copy, Picture::otherCamera);
+    }
+    changed += mirrors_.apply(copy, view, forPixels, eyeIndex_, mirrorTurn());
+    replacements_ += changed;
+    return changed == 0 ? data : std::as_bytes(copy);
+}
+
+// How far the mirrors of the machine the player drives are turned: the mod's, and the player's own on it.
+MirrorTurn StereoView::mirrorTurn() const {
+    const Vector3 own = settings_.mirrors.at(machineKey_);
+    return {.out = std::clamp(kDefaultMirrorsOut + own.x, -kMostMirrorTurn, kMostMirrorTurn),
+            .up = std::clamp(own.y, -kMostMirrorTurn, kMostMirrorTurn)};
+}
+
+// The player's turn of the mirrors in this cab, kept for the next time. Only where the player sees from the cab.
+void StereoView::turnMirrorsByKeys(double now) {
+    const double seconds = now - std::exchange(mirrorsKeysAt_, now);
+    if (!viewIsFixed_ || machineKey_.empty()) {
+        mirrorsTurning_ = false;
+        return;
+    }
+    MirrorTurn turn = mirrorTurn();
+    if (turnMirrors(turn, held_, seconds)) {
+        settings_.mirrors.set(machineKey_, {turn.out - kDefaultMirrorsOut, turn.up, 0.0});
+        mirrorsTurning_ = true;
+    } else if (std::exchange(mirrorsTurning_, false)) {
+        log::info("stereo: the mirrors are turned {:.1f} degrees out and {:.1f} up", turn.out, turn.up);
+        message_.show(texts_.of(Text::messageMirrors,
+                                {{"out", std::format("{:.0f}", turn.out)}, {"up", std::format("{:.0f}", turn.up)}}),
+                      now);
+        save();
+    }
+}
+
 // In a mirror's picture the objects stay in the mirror camera's view. The eye's correction takes the game's view of the
 // eye to the eye's own, wider or narrower and turned with the head: in a mirror's picture it would enlarge and move
 // what the glass shows, which the glass then looks up as the game drew it.
@@ -682,6 +731,9 @@ void StereoView::countBlock(std::span<const float> block, std::span<const float>
 // With the debug setting, while an eye is drawn: the game's constants that have to do with its shadows. view: the
 // block's, when it is a view block.
 void StereoView::watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view) {
+    if (!settings_.debug) {
+        return;
+    }
     ShadowWatch &watch = shadowWatch_.at(eyeIndex_);
     if (!forPixels) {
         watch.vertexBlock(block);
@@ -1020,6 +1072,7 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
         seatMemory_.leave();
     }
     moveEyes(now);
+    turnMirrorsByKeys(now);
     const std::optional<Pose> seat = inMachine ? figureNow(original, call, Role::driver, now) : std::nullopt;
     const GameCamera camera = seatView_.camera(*call.camera, seat, driverEyes(), now);
     rememberDriverEyes();

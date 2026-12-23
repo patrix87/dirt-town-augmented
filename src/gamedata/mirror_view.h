@@ -1,8 +1,8 @@
 // mirror_view.h - how much wider than flat mirrors the machines' mirrors show.
 // The game's show more than flat ones, as convex mirrors do: 3 times outside a cab, 2 in one. It draws a mirror from a
-// camera nearer the glass than the eye's reflection, so a mirror drawn from each eye, as the mod has the game do, looks
-// in the headset as a convex one does: the world in it smaller, and its far end a little behind the glass. The player
-// chooses a share of the game's widening; at the game's own the mod changes nothing.
+// camera nearer the glass than the eye's reflection; the mod then makes each mirror's picture a convex mirror's as wide
+// (src/stereo/mirror_turn.h). The player chooses a share of the game's widening; at the game's own the mod changes
+// nothing here.
 #pragma once
 
 namespace dtvr::gamedata {

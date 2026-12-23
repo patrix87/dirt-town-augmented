@@ -944,8 +944,9 @@ __declspec(noinline) void readLook(void * /*table*/, const char *name, float *va
     *value += static_cast<float>(std::string_view(name).size()) * 2.0f;
 }
 
-// Whether the mod leaves the mirrors as wide as the game makes them (38 and 46 times as wide as flat ones, here), but
-// in the flat run, which asks for half of the game's widening (writeSettings), and changes nothing else.
+// Whether the mod makes the mirrors twice as much wider than flat as the game does (38 and 46 times as wide as flat
+// ones, here), by default, but in the flat run, which asks for half of the game's widening (writeSettings), and changes
+// nothing else.
 bool mirrorsAreRight(Mode mode) {
     std::array<float, 3> values{};
     readLook(nullptr, "machine.mirror_wide", &values[0]);
@@ -955,7 +956,7 @@ bool mirrorsAreRight(Mode mode) {
     constexpr float kWide = 38.0f;  // twice the names' lengths (readLook)
     constexpr float kCabWide = 46.0f;
     constexpr float kReach = 40.0f;
-    const float share = mode == Mode::flat ? 0.5f : 1.0f;
+    const float share = mode == Mode::flat ? 0.5f : 2.0f;
     return values[0] == 1.0f + (kWide - 1.0f) * share && values[1] == 1.0f + (kCabWide - 1.0f) * share &&
            values[2] == kReach;
 }
@@ -990,7 +991,7 @@ void writeSettings(const char *logFile, Mode mode) {
     } else if (mode == Mode::edges) {
         settings = "smoothing = edges\ndebug = on\n";  // the view of the edges only shows with the debug setting
     } else if (mode == Mode::flat) {
-        settings = "mirror_view = 50\n";  // the mirrors' hook, which is off by default (mirrorsAreRight)
+        settings = "mirror_view = 50\n";  // another share of the game's widening (mirrorsAreRight)
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {

@@ -16,7 +16,7 @@ namespace dtvr::launcher {
 
 // The size of the launcher's content, in pixels at a display scale of 100 %.
 constexpr int kViewWidth = 900;
-constexpr int kViewHeight = 840;
+constexpr int kViewHeight = 960;
 
 // The options are in three tabs; the checklist, the language and the buttons are outside of them.
 enum class LauncherTab : std::uint8_t {

@@ -1,0 +1,38 @@
+// mirror_pictures.h - the machines' mirrors turned and curved in each eye: the glasses the game drew in an eye's
+// scene, and in that eye's next mirror passes the change of each mirror's picture (src/stereo/mirror_turn.h).
+// On the game's render thread, as it gives its shader constants.
+#pragma once
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <span>
+#include "stereo/game_camera.h"
+#include "stereo/mirror_pass.h"
+#include "stereo/mirror_turn.h"
+
+namespace dtvr::stereo {
+
+class MirrorPictures {
+  public:
+    // A block of this eye's picture (0 left, 1 right), not a mirror's: the glasses, when it is the glass's.
+    void sceneBlock(std::span<const float> block, std::size_t eye);
+
+    // A pass of a camera of the game's own begins.
+    void passStarted();
+
+    // A block of such a pass, for this eye, changed in place. view: its matrices, when it is a view block. How many
+    // matrices it changed.
+    std::size_t apply(std::span<float> block, const std::optional<ViewMatrices> &view, bool forPixels, std::size_t eye,
+                      const MirrorTurn &turn);
+
+  private:
+    void begin(const ViewMatrices &view, std::size_t eye, const MirrorTurn &turn);
+
+    std::array<std::optional<MirrorGlasses>, 2> glasses_{};  // in the last scene of each eye
+    std::optional<MirrorPass> pass_;                         // the mirror drawn now, when the mod changes it
+    bool sought_ = false;                                    // this pass's mirror was looked for
+    bool logged_ = false;                                    // the log says what the mod does to the mirrors
+    bool unknownLogged_ = false;                             // and that a picture was of no glass
+};
+
+}  // namespace dtvr::stereo

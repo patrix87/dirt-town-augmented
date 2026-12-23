@@ -448,19 +448,31 @@ each part is built:
   its textures, filtered with mipmaps and not comparing depth, filters at 16 times anisotropy (`createSampler` in
   `src/mod/sdl_hooks.cpp`): the ground ahead stays sharp. Set once as the game makes its samplers, nothing in a frame;
   a little of the graphics card's time where the textures are seen at a slant.
-- **Mirrors:** the game draws them for the camera it is given, so for each eye. It makes them wider than flat ones
-  (`machine.mirror_wide` 3, `machine.cab_mirror_wide` 2) by drawing them from a camera nearer the glass than the eye's
-  reflection: at a third of its distance outside a cab. From two eyes that is what a convex mirror does: the eyes'
-  cameras are nearer each other than the eyes' reflections, so the world in the glass is smaller and its far end a
-  little behind the glass (at about half the eye's distance from it outside a cab). Flat, which the mod made them
-  until sprint 15, they show little, as through binoculars (the product owner's test). The player's **Wide mirrors**
-  is a share of the game's widening, 0 % flat; at the game's own 100 % the mod has no hook, else it changes the two
-  as the game reads them (`src/gamedata/mirror_view.cpp`, a few times a game, nothing in a frame). Each mirror's picture
-  is drawn in a pass of its own, from the eye's place reflected in the glass, with a camera that has the game's
-  projection: its objects' matrices look like the view's times an object's place, so in a pass with a colour and a depth
-  image of another size than the scene's the mod leaves them as the game made them (`otherPicture_` in
-  `src/stereo/stereo_view.cpp`, `Picture` in `src/stereo/game_camera.h`); the glass then finds in the picture what the
-  game put there.
+- **Mirrors:** the game draws them for the camera it is given, so for each eye. Each mirror's picture is drawn in a
+  pass of its own before the scene, with a camera at c - k (c - E') (DirtTownVR's notes: c the glass's centre, E' the
+  eye's reflection in it, k one over `machine.mirror_wide`, 3 outside a cab, or `machine.cab_mirror_wide`, 2 in one),
+  looking out of the glass, which is the picture's window; then the glass looks each of its points up in that picture,
+  with the matrices of a block of its own (`MR`, 384 bytes: three view-projections, centres, normals and axes). The
+  game's wide mirror moves the camera towards the glass, so from two eyes the world in it is at a distance that changes
+  with the eye's, and moves a third as much as the head (product owner: "when I get closer to the mirror stuff looks
+  like it is going further"); flat, which the mod made them until sprint 15, they show little, as through binoculars.
+  The player's **Wide mirrors** is a share of the game's widening, 200 % by default: the mod changes the two settings
+  as the game reads them (`src/gamedata/mirror_view.cpp`, a few times a game; at the game's own 100 % no hook). The
+  mod then changes each mirror's picture (`src/stereo/mirror_turn.h`): its view-projection M becomes M T, for a T that
+  keeps the glass's plane, so the glass still finds its points where the game expects them. T takes the camera back to
+  the eye's reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point
+  d in front of it seen at f d / (d + f) behind it, f / (d + f) as large, f such that far things look from 1 m as
+  small as in the game's mirror), and turns it by twice the player's turn of the glass about the glass's own axes
+  (the keys Mirrors Out, In, Up and Down, Ctrl and the keys that move the eyes, 5 degrees a second, kept for each kind
+  of machine in `DirtTownVR.ini` as `mirrors <machine> = out up 0`, added to the mod's 10 degrees out). Which mirror
+  a pass draws is told by its view block: the last row of a mirror's view-projection is its glass's normal, found in
+  the eye's last scene (`src/stereo/mirror_pictures.cpp`). In the pass every block gets the change
+  (`src/stereo/mirror_pass.cpp`): the view block's matrix and its inverse, the machine parts' block with the matrix
+  alone, and single objects' matrix times their place, told by the matrix's inverse (`otherPicture_` in
+  `src/stereo/stereo_view.cpp`); the eye's own correction of such products stays out of a mirror's picture
+  (`Picture` in `src/stereo/game_camera.h`). Cost: on the processor, each block of a mirror's pass copied and looked
+  through, a few hundred small blocks a frame; on the graphics card nothing. Where no glass matches, the log says so
+  once, and the picture is the game's.
 - **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
@@ -663,6 +675,9 @@ each part is built:
 | `src/stereo/motion_pass.hlsl`, `src/stereo/motion_pass_shaders.h`, `src/stereo/motion_pass_shaders.cpp` | the compute shader of that pass, and its compiled code with the command that makes it |
 | `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run and which size it draws best from, one DLSS feature for each eye, and their evaluation in a command list |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
+| `src/stereo/mirror_turn.h`, `src/stereo/mirror_turn.cpp` | the machines' mirrors turned and curved: the glass block, which mirror a picture is of, the change of its view-projection, the keys (unit tested) |
+| `src/stereo/mirror_pass.h`, `src/stereo/mirror_pass.cpp` | a mirror's picture changed in every block of shader constants of its pass (unit tested) |
+| `src/stereo/mirror_pictures.h`, `src/stereo/mirror_pictures.cpp` | the glasses of each eye's last scene, and the change of each mirror's pass |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
 | `src/stereo/outline_tags.h`, `src/stereo/outline_tags.cpp` | which of the game's draws are machines and which the ground and nature, by their pixel shader, for no black ink on either (unit tested) |

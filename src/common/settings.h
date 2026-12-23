@@ -105,10 +105,12 @@ constexpr int kMostOutline = 100;
 
 // How much wider than a flat mirror the machines' mirrors show: percent of how much wider the game's own do, as convex
 // mirrors do (3 times outside a cab, 2 in one: its machine.mirror_wide and machine.cab_mirror_wide). 0 is flat, what
-// the mod gave until sprint 15: like looking through binoculars (product owner, 2026-12-22).
+// the mod gave until sprint 15: like looking through binoculars (product owner, 2026-12-22); and the game's own, 100,
+// is "kinda the minimum" (the same, after trying 0 to 200).
 constexpr int kLeastMirrorView = 0;
-constexpr int kDefaultMirrorView = 100;  // the game's own
-constexpr int kMostMirrorView = 200;
+constexpr int kGameMirrorView = 100;  // the game's own: then the mod leaves its widths alone
+constexpr int kDefaultMirrorView = 200;
+constexpr int kMostMirrorView = 400;
 
 // The game's setting of a mirror's width (1 is flat), for the player's percent of the game's widening.
 inline float mirrorWidth(float gameWidth, int percent) {
@@ -119,6 +121,12 @@ inline float mirrorWidth(float gameWidth, int percent) {
 
 // The farthest the player can move the view in a cab, either way, in the settings file: farther than anything in it.
 constexpr double kFarthestEyes = 5.0;  // metres
+
+// How far the mod turns the machines' mirrors outwards when the player has not turned them: the game's point too far
+// in (product owner, 2026-12-22), from the eyes in its cabs. The player's own turn is added to it, either way, up to
+// as far as the mod turns them (src/stereo/mirror_turn.h).
+constexpr double kDefaultMirrorsOut = 10.0;  // degrees of the glass
+constexpr double kFarthestMirrors = 60.0;    // degrees, in the settings file
 
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
@@ -163,6 +171,9 @@ struct Settings {
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     MachineValues eyes{"eyes ", kFarthestEyes};  // where the player has moved the view in each cab
+    // How far the player has turned the mirrors of each kind of machine from the mod's, degrees of the glass: x
+    // outwards, y up.
+    MachineValues mirrors{"mirrors ", kFarthestMirrors};
 };
 
 constexpr int kLeastResolution = 40;  // percent
@@ -387,7 +398,8 @@ inline Settings parseSettings(const std::string &text) {
         }
         const std::string_view name = settings_text::trimmed(std::string_view(line).substr(0, equals));
         const std::string_view value = settings_text::trimmed(std::string_view(line).substr(equals + 1));
-        if (settings.eyes.read(name, value) || settings_text::readOnFoot(name, value, settings)) {
+        if (settings.eyes.read(name, value) || settings.mirrors.read(name, value) ||
+            settings_text::readOnFoot(name, value, settings)) {
             continue;
         }
         if (name == settings_text::kLevelHorizon) {
@@ -453,7 +465,7 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kWalkWhereYouLook, settings.walkWhereYouLook) +
            text(settings_text::kLanguage,
                 settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
-           settings_text::modKeysText(settings.keys) + settings.eyes.text();
+           settings_text::modKeysText(settings.keys) + settings.eyes.text() + settings.mirrors.text();
 }
 
 // The defaults when there is no file yet.

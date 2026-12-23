@@ -1,0 +1,345 @@
+// mirror_test.cpp - the machines' mirrors turned and curved: their glass block, which mirror a picture is of, the
+// change of its view-projection and that change in the game's blocks. The scene is built as the game's: an eye at the
+// origin, a mirror to its left and ahead, which shows what is behind and to the left, drawn from c - k (c - E').
+#include "test.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <numbers>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+#include "common/geometry.h"
+#include "common/mod_input.h"
+#include "stereo/game_camera.h"
+#include "stereo/mirror_pass.h"
+#include "stereo/mirror_turn.h"
+
+using dtvr::Matrix4;
+using dtvr::Vector3;
+using dtvr::stereo::MirrorGlass;
+using dtvr::stereo::MirrorTurn;
+
+namespace {
+
+constexpr double kPixel = 1e-4;  // of the picture's coordinates, -1 to 1
+constexpr std::size_t kSize = 4;
+constexpr double kThird = 1.0 / 3.0;  // the game's k outside a cab: three times as wide as flat
+constexpr double kTurn = 10.0;        // degrees of the glass
+constexpr double kDegree = std::numbers::pi / 180.0;
+
+Vector3 unit(const Vector3 &vector) {
+    return vector * (1.0 / std::sqrt(dot(vector, vector)));
+}
+
+// A left mirror: ahead and to the left of the eye, turned so that it shows what is behind and a little to the left.
+MirrorGlass leftGlass() {
+    constexpr Vector3 kCentre{-0.9, 0.1, -0.4};
+    constexpr Vector3 kNormal{0.45, 0.0, 0.89};
+    return {.centre = kCentre, .normal = unit(kNormal)};
+}
+
+float &at(Matrix4 &matrix, std::size_t row, std::size_t column) {
+    return matrix.at(column * kSize + row);
+}
+
+// The game's picture of the glass for an eye at the origin: from c - k (c - E'), looking out of the glass along its
+// normal, with the glass as its window (DirtTownVR's notes): a point is where the line from the camera to it goes
+// through the glass, in halves of the glass's width and height, and w is its distance ahead.
+Matrix4 mirrorViewProjection(const MirrorGlass &glass, double k) {
+    constexpr double kHalfWidth = 0.12;  // metres
+    constexpr double kHalfHeight = 0.2;
+    constexpr double kNear = 0.05;
+    const Vector3 &n = glass.normal;
+    const Vector3 reflection = n * (2.0 * dot(glass.centre, n));
+    const Vector3 camera = glass.centre - (glass.centre - reflection) * k;
+    const double distance = dot(n, glass.centre - camera);  // to the glass's plane
+    const Vector3 above = unit(Vector3{0.0, 1.0, 0.0} - n * n.y);
+    const Vector3 right = cross(n, above);
+    const std::array<std::pair<Vector3, double>, 2> axes{{{right, kHalfWidth}, {above, kHalfHeight}}};
+    Matrix4 matrix{};
+    for (std::size_t row = 0; row < 2; row++) {
+        const auto &[axis, half] = axes.at(row);
+        const double aside = dot(axis, camera - glass.centre);
+        const Vector3 linear = (axis * distance + n * aside) * (1.0 / half);
+        at(matrix, row, 0) = static_cast<float>(linear.x);
+        at(matrix, row, 1) = static_cast<float>(linear.y);
+        at(matrix, row, 2) = static_cast<float>(linear.z);
+        at(matrix, row, 3) = static_cast<float>(-dot(linear, camera));
+    }
+    at(matrix, 2, 3) = static_cast<float>(kNear);  // reversed depth: near / distance
+    at(matrix, 3, 0) = static_cast<float>(n.x);
+    at(matrix, 3, 1) = static_cast<float>(n.y);
+    at(matrix, 3, 2) = static_cast<float>(n.z);
+    at(matrix, 3, 3) = static_cast<float>(-dot(n, camera));
+    return matrix;
+}
+
+std::array<double, kSize> times(const Matrix4 &matrix, const std::array<double, kSize> &point) {
+    std::array<double, kSize> result{};
+    for (std::size_t row = 0; row < kSize; row++) {
+        for (std::size_t k = 0; k < kSize; k++) {
+            result.at(row) += static_cast<double>(matrix.at(k * kSize + row)) * point.at(k);
+        }
+    }
+    return result;
+}
+
+std::array<double, kSize> homogeneous(const Vector3 &point) {
+    return {point.x, point.y, point.z, 1.0};
+}
+
+Vector3 place(const std::array<double, kSize> &point) {
+    return Vector3{point[0], point[1], point[2]} * (1.0 / point[3]);
+}
+
+// Where a point is in the picture.
+std::array<double, 2> pixel(const Matrix4 &viewProjection, const Vector3 &point) {
+    const std::array<double, kSize> clip = times(viewProjection, homogeneous(point));
+    return {clip[0] / clip[3], clip[1] / clip[3]};
+}
+
+// The inverse of a matrix, by elimination: as the game gives one in its view block.
+Matrix4 inverseOf(const Matrix4 &matrix) {
+    std::array<std::array<double, 2 * kSize>, kSize> rows{};
+    for (std::size_t row = 0; row < kSize; row++) {
+        for (std::size_t column = 0; column < kSize; column++) {
+            rows.at(row).at(column) = matrix.at(column * kSize + row);
+        }
+        rows.at(row).at(kSize + row) = 1.0;
+    }
+    for (std::size_t pivot = 0; pivot < kSize; pivot++) {
+        std::size_t best = pivot;
+        for (std::size_t row = pivot + 1; row < kSize; row++) {
+            best = std::fabs(rows.at(row).at(pivot)) > std::fabs(rows.at(best).at(pivot)) ? row : best;
+        }
+        std::swap(rows.at(pivot), rows.at(best));
+        const double scale = rows.at(pivot).at(pivot);
+        for (double &value : rows.at(pivot)) {
+            value /= scale;
+        }
+        for (std::size_t row = 0; row < kSize; row++) {
+            const double factor = row == pivot ? 0.0 : rows.at(row).at(pivot);
+            for (std::size_t column = 0; column < 2 * kSize; column++) {
+                rows.at(row).at(column) -= factor * rows.at(pivot).at(column);
+            }
+        }
+    }
+    Matrix4 inverse{};
+    for (std::size_t row = 0; row < kSize; row++) {
+        for (std::size_t column = 0; column < kSize; column++) {
+            inverse.at(column * kSize + row) = static_cast<float>(rows.at(row).at(kSize + column));
+        }
+    }
+    return inverse;
+}
+
+// The glass block with the glass as the first of three mirrors, the others not drawn.
+std::vector<float> glassBlock(const MirrorGlass &glass, const Matrix4 &viewProjection) {
+    constexpr std::size_t kCentresAt = 48;
+    constexpr std::size_t kNormalsAt = 60;
+    std::vector<float> block(dtvr::stereo::kGlassBlockFloats, 0.0f);
+    std::ranges::copy(viewProjection, block.begin());
+    block.at(kCentresAt) = static_cast<float>(glass.centre.x);
+    block.at(kCentresAt + 1) = static_cast<float>(glass.centre.y);
+    block.at(kCentresAt + 2) = static_cast<float>(glass.centre.z);
+    block.at(kCentresAt + 3) = 1.0f;  // drawn
+    block.at(kNormalsAt) = static_cast<float>(glass.normal.x);
+    block.at(kNormalsAt + 1) = static_cast<float>(glass.normal.y);
+    block.at(kNormalsAt + 2) = static_cast<float>(glass.normal.z);
+    return block;
+}
+
+// What the picture shows through the glass's centre: the direction from the glass to the point the change puts there,
+// far away.
+Vector3 seenThroughCentre(const MirrorGlass &glass, const dtvr::stereo::MirrorChange &change) {
+    constexpr double kFar = 50.0;  // metres beyond the glass
+    const Vector3 reflection = glass.normal * (2.0 * dot(glass.centre, glass.normal));
+    const Vector3 along = unit(glass.centre - reflection);
+    const Vector3 shown = place(times(change.inverse, homogeneous(glass.centre + along * kFar)));
+    return unit(shown - glass.centre);
+}
+
+// The change of a picture that has one.
+dtvr::stereo::MirrorChange changeOf(const Matrix4 &viewProjection, const MirrorGlass &glass, const MirrorTurn &turn) {
+    const std::optional<dtvr::stereo::MirrorChange> change = dtvr::stereo::mirrorChange(viewProjection, glass, turn);
+    CHECK(change.has_value());
+    return change.value_or(dtvr::stereo::MirrorChange{});
+}
+
+double degreesBetween(const Vector3 &lhs, const Vector3 &rhs) {
+    return std::acos(std::clamp(dot(lhs, rhs), -1.0, 1.0)) / kDegree;
+}
+
+}  // namespace
+
+TEST(the_glass_block_gives_the_mirrors_and_a_picture_is_known_by_its_glass) {
+    const MirrorGlass glass = leftGlass();
+    const Matrix4 viewProjection = mirrorViewProjection(glass, kThird);
+    const std::vector<float> block = glassBlock(glass, viewProjection);
+    const std::optional<dtvr::stereo::MirrorGlasses> read = dtvr::stereo::readGlassBlock(block);
+    CHECK(read.has_value());
+    const dtvr::stereo::MirrorGlasses glasses = read.value_or(dtvr::stereo::MirrorGlasses{});
+    CHECK(glasses.at(0).has_value() && !glasses.at(1) && !glasses.at(2));
+    CHECK_NEAR(glasses.at(0).value_or(MirrorGlass{}).centre.x, glass.centre.x, kPixel);
+    CHECK(dtvr::stereo::mirrorOf(viewProjection, glasses) == std::optional<std::size_t>(0));
+    // The eye's own view looks elsewhere; a block of another size is not the glass's; nor one whose picture does not
+    // look out of its glass.
+    const Matrix4 ahead = mirrorViewProjection({.centre = glass.centre, .normal = {0.0, 0.0, 1.0}}, 1.0);
+    CHECK(!dtvr::stereo::mirrorOf(ahead, glasses));
+    CHECK(!dtvr::stereo::readGlassBlock(std::span(block).first(block.size() - 4)));
+    std::vector<float> wrong = glassBlock(glass, ahead);
+    CHECK(!dtvr::stereo::readGlassBlock(wrong));
+}
+
+TEST(a_flat_mirror_not_turned_is_left_alone) {
+    const MirrorGlass glass = leftGlass();
+    CHECK(!dtvr::stereo::mirrorChange(mirrorViewProjection(glass, 1.0), glass, {}));
+    CHECK(dtvr::stereo::mirrorChange(mirrorViewProjection(glass, kThird), glass, {}).has_value());
+    CHECK(dtvr::stereo::mirrorChange(mirrorViewProjection(glass, 1.0), glass, {.out = kTurn}).has_value());
+    // A picture that is not this glass's, from much farther.
+    constexpr double kNotTheGlass = 3.0;
+    CHECK(!dtvr::stereo::mirrorChange(mirrorViewProjection(glass, kNotTheGlass), glass, {}));
+}
+
+// The glass looks its points up in the picture as the game drew it: they stay where they were.
+TEST(the_curved_mirror_keeps_the_glass_where_the_game_drew_it) {
+    const MirrorGlass glass = leftGlass();
+    const Matrix4 viewProjection = mirrorViewProjection(glass, kThird);
+    const dtvr::stereo::MirrorChange change = changeOf(viewProjection, glass, {});
+    const Matrix4 changed = dtvr::multiply(viewProjection, change.transform);
+    const Vector3 across = unit(cross(glass.normal, {0.0, 1.0, 0.0}));
+    constexpr double kHalfWidth = 0.12;  // metres
+    constexpr double kHalfHeight = 0.2;
+    for (const Vector3 &point : {glass.centre, glass.centre + across * kHalfWidth,
+                                 glass.centre + Vector3{0.0, kHalfHeight, 0.0} - across * kHalfWidth}) {
+        CHECK_NEAR(pixel(changed, point)[0], pixel(viewProjection, point)[0], kPixel);
+        CHECK_NEAR(pixel(changed, point)[1], pixel(viewProjection, point)[1], kPixel);
+    }
+    // And the inverse undoes it.
+    constexpr Vector3 kFar{-3.0, 0.5, 8.0};
+    const Vector3 far = glass.centre + kFar;
+    const Vector3 back = place(times(change.inverse, times(change.transform, homogeneous(far))));
+    CHECK_NEAR(back.x, far.x, 1e-3);
+    CHECK_NEAR(back.z, far.z, 1e-3);
+}
+
+// What the eye sees is a convex mirror's image, from the eye's own reflection as in a flat mirror: a point d in front
+// of the glass is seen at f d / (d + f) behind it, f / (d + f) as large, the same from every eye. f: the game's k seen
+// from 1 m, k / (1 - k) m.
+TEST(the_curved_mirror_is_a_convex_mirror_seen_from_the_eye) {
+    const MirrorGlass glass = leftGlass();
+    const Matrix4 game = mirrorViewProjection(glass, kThird);
+    const Matrix4 flat = mirrorViewProjection(glass, 1.0);
+    const dtvr::stereo::MirrorChange change = changeOf(game, glass, {});
+    const Matrix4 changed = dtvr::multiply(game, change.transform);
+    const double focal = kThird / (1.0 - kThird);
+    constexpr std::array<Vector3, 3> kOffsets{{{1.0, 0.2, 6.0}, {-2.0, -0.5, 15.0}, {0.3, 0.0, 1.5}}};  // metres
+    for (const Vector3 &offset : kOffsets) {
+        const Vector3 point = glass.centre + offset;
+        const double ahead = dot(offset, glass.normal);
+        const Vector3 image = glass.centre + offset * (focal / (ahead + focal));
+        CHECK_NEAR(pixel(changed, point)[0], pixel(flat, image)[0], kPixel);
+        CHECK_NEAR(pixel(changed, point)[1], pixel(flat, image)[1], kPixel);
+    }
+}
+
+// A turned glass reflects the line of sight to its centre as a real one turned so far would: the turn of the world is
+// twice the glass's, about the glass's axis, which turns that line less when it meets the glass at a slant.
+TEST(turning_a_mirror_out_or_up_shows_what_a_turned_glass_reflects) {
+    const MirrorGlass glass = leftGlass();
+    const Matrix4 flat = mirrorViewProjection(glass, 1.0);
+    const Vector3 sight = unit(glass.centre);
+    const auto reflect = [sight](const Vector3 &normal) {
+        return sight - normal * (2.0 * dot(sight, normal));
+    };
+    const Vector3 before = reflect(glass.normal);
+    const Vector3 upright = unit(Vector3{0.0, 1.0, 0.0} - glass.normal * glass.normal.y);
+    const Vector3 across = unit(cross(glass.normal, upright));
+    // The glass's normal turned either way about an axis of the glass.
+    const auto turned = [&glass](const Vector3 &axis, double degrees) {
+        const double angle = degrees * kDegree;
+        return glass.normal * std::cos(angle) + cross(axis, glass.normal) * std::sin(angle);
+    };
+    const auto closer = [](const Vector3 &seen, const Vector3 &one, const Vector3 &other) {
+        return dot(seen, one) > dot(seen, other) ? one : other;
+    };
+    const Vector3 out = seenThroughCentre(glass, changeOf(flat, glass, {.out = kTurn}));
+    const Vector3 outWanted = closer(out, reflect(turned(upright, kTurn)), reflect(turned(upright, -kTurn)));
+    CHECK_NEAR(degreesBetween(out, outWanted), 0.0, 0.01);
+    CHECK(out.x < before.x);  // a left mirror, turned out, shows more to the left
+    const Vector3 upward = seenThroughCentre(glass, changeOf(flat, glass, {.up = kTurn}));
+    const Vector3 upWanted = closer(upward, reflect(turned(across, kTurn)), reflect(turned(across, -kTurn)));
+    CHECK_NEAR(degreesBetween(upward, upWanted), 0.0, 0.01);
+    CHECK(upward.y > before.y);
+    const Vector3 inward = seenThroughCentre(glass, changeOf(flat, glass, {.out = -kTurn}));
+    CHECK(inward.x > before.x);
+    CHECK_NEAR(degreesBetween(inward, before), degreesBetween(out, before), 0.5);
+}
+
+TEST(the_keys_turn_the_mirrors_slowly_and_not_too_far) {
+    using dtvr::KeyAction;
+    const auto bitOf = [](KeyAction action) {
+        return static_cast<std::uint16_t>(1U << static_cast<unsigned>(action));
+    };
+    constexpr double kFrame = 0.01;  // seconds
+    MirrorTurn turn{};
+    CHECK(!dtvr::stereo::turnMirrors(turn, {}, kFrame));
+    CHECK(dtvr::stereo::turnMirrors(turn, {.bits = bitOf(KeyAction::mirrorsOut)}, kFrame));
+    constexpr double kOneFrame = 0.1;  // degrees: more than 5 a second for 0.01 s
+    CHECK(turn.out > 0.0 && turn.out < kOneFrame && turn.up == 0.0);
+    const dtvr::ActionsDown upAndIn{
+        .bits = static_cast<std::uint16_t>(bitOf(KeyAction::mirrorsUp) | bitOf(KeyAction::mirrorsIn))};
+    CHECK(dtvr::stereo::turnMirrors(turn, upAndIn, kFrame));
+    CHECK_NEAR(turn.out, 0.0, 1e-9);
+    CHECK(turn.up > 0.0);
+    constexpr int kFrames = 2000;
+    for (int i = 0; i < kFrames; i++) {
+        dtvr::stereo::turnMirrors(turn, {.bits = bitOf(KeyAction::mirrorsDown)}, 1.0);  // a long frame counts as 0.1 s
+    }
+    CHECK_NEAR(turn.up, -dtvr::stereo::kMostMirrorTurn, 1e-9);
+}
+
+// The view block, the machine parts' block with the view-projection alone and a single object's with it times its
+// place: all changed, but the pixels' view-projection, which finds the lights.
+TEST(a_mirrors_pass_gets_the_change_in_every_block) {
+    const MirrorGlass glass = leftGlass();
+    const Matrix4 game = mirrorViewProjection(glass, kThird);
+    const dtvr::stereo::ViewMatrices view{.viewProjection = game, .inverse = inverseOf(game), .view = {}};
+    const dtvr::stereo::MirrorChange change = changeOf(game, glass, {.out = kTurn});
+    const dtvr::stereo::MirrorPass pass(view, change);
+    const Matrix4 changed = dtvr::multiply(game, change.transform);
+    constexpr float kFiller = 7.0f;
+    constexpr std::size_t kInverseAt = 16;
+    std::vector<float> viewBlock(dtvr::stereo::kViewBlockFloats, kFiller);
+    std::ranges::copy(game, viewBlock.begin());
+    std::ranges::copy(view.inverse, viewBlock.begin() + kInverseAt);
+    std::vector<float> pixels = viewBlock;
+    CHECK(pass.apply(viewBlock, false) == 2);
+    CHECK(std::ranges::equal(std::span(viewBlock).first(kInverseAt), changed));
+    CHECK(viewBlock.back() == kFiller);
+    CHECK(pass.apply(pixels, true) == 1);
+    CHECK(std::ranges::equal(std::span(pixels).first(kInverseAt), game));
+    // The parts' 80 bytes.
+    constexpr std::size_t kPartsFloats = 20;
+    std::vector<float> parts(kPartsFloats, kFiller);
+    std::ranges::copy(game, parts.begin());
+    CHECK(pass.apply(parts, false) == 1 && std::ranges::equal(std::span(parts).first(kInverseAt), changed));
+    // An object's 240 bytes: its place turned and moved, then the product.
+    Matrix4 object{};
+    constexpr float kCos = 0.866f;
+    constexpr float kSin = 0.5f;
+    object = {kCos, 0.0f, -kSin, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, kSin, 0.0f, kCos, 0.0f, -1.0f, 0.0f, 2.0f, 1.0f};
+    constexpr std::size_t kSingleFloats = 60;
+    std::vector<float> single(kSingleFloats, kFiller);
+    std::ranges::copy(dtvr::multiply(game, object), single.begin());
+    std::ranges::copy(object, single.begin() + kInverseAt);
+    CHECK(pass.apply(single, false) == 1);
+    const Matrix4 wanted = dtvr::multiply(changed, object);
+    for (std::size_t i = 0; i < kInverseAt; i++) {
+        CHECK_NEAR(single.at(i), wanted.at(i), 1e-3 * (1.0 + std::fabs(wanted.at(i))));
+    }
+    CHECK(std::ranges::equal(std::span(single).subspan(kInverseAt, kInverseAt), object));
+}

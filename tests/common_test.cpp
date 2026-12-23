@@ -245,15 +245,24 @@ TEST(mirrors_are_a_share_of_the_games_widening) {
     constexpr float kOutside = 3.0f;  // the game's machine.mirror_wide
     constexpr float kCab = 2.0f;      // and machine.cab_mirror_wide
     constexpr float kHalfOfCab = 1.5f;
-    constexpr float kMostOutside = 5.0f;  // twice the game's widening
+    constexpr float kMostOutside = 9.0f;  // four times the game's widening
     CHECK(dtvr::parseSettings("").mirrorView == dtvr::kDefaultMirrorView);
-    CHECK(dtvr::mirrorWidth(kOutside, dtvr::kDefaultMirrorView) == kOutside);  // the game's own
-    CHECK(dtvr::mirrorWidth(kOutside, 0) == 1.0f);                             // flat
+    CHECK(dtvr::mirrorWidth(kOutside, dtvr::kGameMirrorView) == kOutside);  // the game's own
+    CHECK(dtvr::mirrorWidth(kOutside, 0) == 1.0f);                          // flat
     CHECK(dtvr::mirrorWidth(kCab, 50) == kHalfOfCab);
     CHECK(dtvr::mirrorWidth(kOutside, dtvr::kMostMirrorView) == kMostOutside);
     CHECK(dtvr::mirrorWidth(kOutside, 1000) == kMostOutside);       // the most
     CHECK(dtvr::mirrorWidth(0.5f, dtvr::kMostMirrorView) == 1.0f);  // never narrower than flat
     CHECK(dtvr::parseSettings("mirror_view = -3").mirrorView == 0);
+    // The player's turn of the mirrors, for each kind of machine, beside the eyes' offsets.
+    constexpr dtvr::Vector3 kTurned{5.5, -2.0, 0.0};  // degrees out and up
+    dtvr::Settings settings;
+    settings.mirrors.set("large_loader", kTurned);
+    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(settings));
+    CHECK_NEAR(read.mirrors.at("large_loader").x, kTurned.x, 1e-9);
+    CHECK_NEAR(read.mirrors.at("large_loader").y, kTurned.y, 1e-9);
+    CHECK(read.eyes.at("large_loader").x == 0.0);
+    CHECK(dtvr::parseSettings("mirrors large_loader = 90 0 0").mirrors.at("large_loader").x == 0.0);  // too far
 }
 
 TEST(damaged_settings_keep_their_defaults) {

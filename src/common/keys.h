@@ -102,14 +102,19 @@ enum class KeyAction : std::uint8_t {
     eyesRight,
     eyesUp,
     eyesDown,
+    mirrorsOut,  // the four that turn the machine's mirrors, held, in its cab
+    mirrorsIn,
+    mirrorsUp,
+    mirrorsDown,
 };
-constexpr std::size_t kKeyActions = 10;
+constexpr std::size_t kKeyActions = 14;
 
 struct KeyActionInfo {
     std::string_view setting;     // its key's name in the settings file
     std::string_view padSetting;  // its buttons'
     Text title;                   // for the player
     int defaultKey = 0;
+    std::uint8_t defaultModifiers = 0;
 };
 
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
@@ -132,6 +137,27 @@ constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
      .defaultKey = key::kPageDown},
     {.setting = "key_eyes_up", .padSetting = "pad_eyes_up", .title = Text::keyEyesUp, .defaultKey = key::kPageUp},
     {.setting = "key_eyes_down", .padSetting = "pad_eyes_down", .title = Text::keyEyesDown, .defaultKey = key::kInsert},
+    // Ctrl and the keys that move the eyes: ahead and back for out and in, up and down for up and down.
+    {.setting = "key_mirrors_out",
+     .padSetting = "pad_mirrors_out",
+     .title = Text::keyMirrorsOut,
+     .defaultKey = key::kHome,
+     .defaultModifiers = modifier::kCtrl},
+    {.setting = "key_mirrors_in",
+     .padSetting = "pad_mirrors_in",
+     .title = Text::keyMirrorsIn,
+     .defaultKey = key::kEnd,
+     .defaultModifiers = modifier::kCtrl},
+    {.setting = "key_mirrors_up",
+     .padSetting = "pad_mirrors_up",
+     .title = Text::keyMirrorsUp,
+     .defaultKey = key::kPageUp,
+     .defaultModifiers = modifier::kCtrl},
+    {.setting = "key_mirrors_down",
+     .padSetting = "pad_mirrors_down",
+     .title = Text::keyMirrorsDown,
+     .defaultKey = key::kInsert,
+     .defaultModifiers = modifier::kCtrl},
 }};
 
 constexpr const KeyActionInfo &infoOf(KeyAction action) {
@@ -145,7 +171,7 @@ struct ModKeys {
 
     constexpr ModKeys() {
         for (std::size_t i = 0; i < kKeyActions; i++) {
-            keys.at(i).key = kKeyActionInfo.at(i).defaultKey;
+            keys.at(i) = {.key = kKeyActionInfo.at(i).defaultKey, .modifiers = kKeyActionInfo.at(i).defaultModifiers};
         }
     }
 

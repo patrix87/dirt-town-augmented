@@ -70,9 +70,12 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   All three are as the game draws them until you change them, at 80 %. Different widths cost the graphics card a little
   more; everything else costs what the game's own outlines do, or less. **Sharp textures at a slant** (on) keeps the
   ground ahead sharp.
-- **The machines' mirrors** show a wide view, as real truck mirrors do: the world in them smaller, and further away
-  than it is, as in a convex mirror. **Wide mirrors** (launcher, Graphics) sets how wide: 100 % is the game's own, 0 % a
-  flat mirror, which shows little, as if through binoculars, and up to 200 %, wider still.
+- **The machines' mirrors** are convex mirrors, as real truck mirrors are: the world in them smaller, and further away
+  than it is, and they move as a real mirror does when you move your head. **Wide mirrors** (launcher, Graphics) sets
+  how wide: 100 % is as wide as the game's own, 200 % (the default) twice as much wider, up to 400 %; 0 % is a flat
+  mirror, which shows little, as if through binoculars. **Turn the mirrors** in a cab with **Ctrl+Home** (out),
+  **Ctrl+End** (in), **Ctrl+Page Up** (up) and **Ctrl+Insert** (down), held; each kind of machine keeps its own. They
+  start turned 10 degrees further out than the game has them.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
   **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and

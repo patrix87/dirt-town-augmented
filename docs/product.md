@@ -89,7 +89,8 @@ around or on the edge for each, and a width that scales with distance as an opti
 (SDL 3.4.16). Then (5) the machines' mirrors look zoomed in, and follow the head, but not quite. After testing the
 outlines (2026-12-22): keep the widths; take out the place, "thinner far away" and real size; (6) a box for no black
 outline around grade sticks; and maybe none on vehicles, or on the terrain and nature (asked, see below). Then (7)
-more realistic mirrors: they are "way too tight, like looking into binoculars".
+more realistic mirrors: they are "way too tight, like looking into binoculars"; and after trying them, (8) mirrors
+turned out by default and by keys, up and down too, seen from the headset's eye.
 
 Steps: [x] the eyes above the walker while the view tilts: the offset to the eyes is turned with the heading only, not
 the tilt (unit tested; not tested in a headset yet), [x] still while the circular menu is open: the game's action wheel
@@ -100,13 +101,14 @@ unit tested, not tested in a headset yet: with `debug = on` the log says `stereo
 tested; not tested in a headset yet), [x] the launcher's tabs: Comfort (first person and its options on foot, horizon
 lock, looking around in the cab, the hidden driver, the seat's travel, the dominant eye), Graphics (resolution, smooth
 edges, the lens mask, anisotropic filtering, the outlines) and Keybinds; the checklist, the language, "keep the launcher
-open", the detailed log and the two buttons are outside of them; the window is smaller, 900 x 840, and the test that
-draws it (each tab in English, French and German) fails when a tab would scroll, [x] the outlines by type (below;
-checked on the graphics card against the game's shader; the widths tested by the product owner, the rest taken out
-after that test), [x] no black outline around grade sticks (below; checked the same way, not tested in a headset yet),
-[x] no black outline on machines, or on the ground and nature (below; checked the same way, not tested in the game),
-[x] the mirrors (below; unit tested, not tested in a headset yet), [x] wide mirrors (below; unit tested, not tested
-in a headset yet), [ ] headset test.
+open", the detailed log and the two buttons are outside of them; the window is 900 x 960 (840 until the mirror keys),
+and the test that draws it (each tab in English, French and German) fails when a tab would scroll, [x] the outlines by
+type (below; checked on the graphics card against the game's shader; the widths tested by the product owner, the rest
+taken out after that test), [x] no black outline around grade sticks (below; checked the same way, not tested in a
+headset yet), [x] no black outline on machines, or on the ground and nature (below; checked the same way, not tested in
+the game), [x] the mirrors (below; unit tested, not tested in a headset yet), [x] wide mirrors (below; tested by the
+product owner), [x] mirrors turned and curved, with keys (below; unit tested, not tested in a headset yet), [ ] headset
+test.
 
 **The mirrors** (2026-12-22). The game draws each mirror's picture in a pass of its own before the scene, from the eye's
 place reflected in the glass, with a camera that has the game's projection (its shaders `mirror_vs` and `mirror_fs`: the
@@ -122,13 +124,33 @@ says once `stereo: the game draws a camera of its own into ...`. Nothing more a 
 **Wide mirrors** (2026-12-22). In the headset the flat mirrors were "way too tight, like looking into binoculars"
 (product owner). They were flat because the mod set the game's `machine.mirror_wide` (3) and
 `machine.cab_mirror_wide` (2) to 1 since the first beta, as the game's wide ones looked wrong with two eyes, most
-likely the objects in them moved, fixed above. The game makes a mirror wide by drawing it from nearer the glass, which
-from each eye is what a convex mirror does (`docs/architecture.md`, Mirrors). Now a slider in the Graphics tab,
-**Wide mirrors**, 0 to 200 % of the game's widening, 100 % (the game's own) by default: then no hook at all; otherwise
-the two settings are changed as the game reads them, a few times a game. To test, in a truck with mirrors, at 100 %:
-the mirrors show a wide view, smaller than the world, the same in both eyes, and move as the head moves, turns and
-leans; the log says `mirrors: as wide as the game makes them`; at 0 % they are flat as before, at 200 % wider; the
-cab, the windows and everything else as before.
+likely the objects in them moved, fixed above. A slider in the Graphics tab, **Wide mirrors**, a share of the game's
+widening. Tested (product owner, 2026-12-22): 200 % "kinda the minimum"; the projection odd, things seem to go further
+as the head comes closer, not like real mirrors; and the main issue, the mirrors point inwards too much: fixed once
+for everyone, or keys to turn them, and up and down too; and the mirror aligned with the headset, not the driver's
+head.
+
+**Mirrors turned and curved** (2026-12-22). The game's mirror is drawn from a camera nearer the glass than the eye's
+reflection: from each eye the world in it is at a distance that changes with the eye's, and moves a third as much as
+the head, which is the odd projection. The mod now changes each mirror's picture (`docs/architecture.md`, Mirrors): from
+the eye's own reflection, as a flat mirror, then squeezed towards the glass as a real convex mirror is, as wide from
+1 m as the game's, and turned about the glass's axes. Both are done once for everyone (10 degrees further out than the
+game's, the slider at 200 % by default, 0 to 400 %) and with keys: Mirrors Out, In, Up and Down, Ctrl and the keys
+that move the eyes by default, held, 5 degrees a second, kept for each kind of machine. The launcher's window is
+taller for the four keys. The maths unit tested on a mirror built as the game's; not tested in the game or a headset:
+which pass is which mirror is found by matching its view block's last row with the glasses of the last scene, as
+DirtTownVR does, from the game's shaders and DirtTownVR's notes. Cost: on the processor each block of a mirror's pass
+copied and looked through (a few hundred small blocks a frame); nothing on the graphics card.
+
+To test, in a truck with mirrors (`debug = on` not needed):
+
+1. The log says `mirrors: the picture of mirror 1 is changed: the glass ... m from the eye`, and no
+   `the game draws a picture out of no glass`.
+2. The mirrors are wide, the world in them smaller and a little behind the glass; it stays put as the head comes
+   closer or leans, as in a real mirror, the same in both eyes.
+3. They point 10 degrees further out than before; Ctrl+Home and Ctrl+End turn them out and in, Ctrl+Page Up and
+   Ctrl+Insert up and down; on letting go a message says how far, and another truck of the same kind has the same.
+4. Nothing in the mirrors flickers or is cut off; the cab, the windows and the scene as before; the frame rate holds.
 
 **The outlines by type** (built 2026-12-22, cut down after the product owner's test the same day). The launcher's
 Graphics tab has a width for each of the three types the product owner sees: the black ink (the game's kind 4 marks,
