@@ -197,7 +197,7 @@ comparison in each hook.
 **A change to the mod:** `python tools/bench.py` before and after it, with the game closed, and the two tables
 compared part by part. `--only dlaa,off --runs 1` is quicker; `--eye 2468x2740` another headset.
 
-**The game,** with the detailed log ticked in the launcher (`debug = on`). Every ten seconds the log has three lines
+**The game,** with **Verbose Logging** ticked in the launcher (`debug = on`). Every ten seconds the log has three lines
 that begin with `timing`: the frame as a whole (frames a second and what the headset wants, the graphics card, the
 processor, the waits), the mod's parts on the processor, and the graphics card's parts with its wait on the queue;
 each with the average and, in brackets, what 95 of 100 frames stay under. `DirtTownVR-frames.csv` beside the log has

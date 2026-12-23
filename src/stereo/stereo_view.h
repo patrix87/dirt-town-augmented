@@ -84,8 +84,8 @@ class StereoView {
     // The interface is shown in the headset with the scene.
     explicit StereoView(ui::InterfaceMirror &mirror) : interface_(mirror) {}
 
-    // The mod's work on the game's frames, with the headset or flat: with flat (the launcher's "Play flat"), or when
-    // the headset does not start, the game is played flat with the mod's choices. Whether it works: always.
+    // The mod's work on the game's frames, with the headset or flat: with flat (the launcher's "Play on Desktop"), or
+    // when the headset does not start, the game is played flat with the mod's choices. Whether it works: always.
     bool start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl, const Settings &settings,
                bool flat);
 

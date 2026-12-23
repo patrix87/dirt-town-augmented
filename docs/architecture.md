@@ -20,19 +20,19 @@ each part is built:
   a headset or after an error, the log says so and the game goes on, flat, with the mod's choices (below).
 - **Flat** (release 1.0.0): the mod works on the game's frames with or without the headset (`StereoView::start`
   always works on a Direct3D 12 device; `headsetStarted()` says whether the headset started). Launched flat (the
-  launcher's "Play flat" puts `DTVR_PLAY=flat` in the game's environment, `playsFlat()` in `src/mod/sdl_hooks.cpp`),
-  without a headset, or in any frame the headset gives no views (taken off), the scene's renderer runs once, from the
-  mod's camera, for the game's window (`StereoView::renderFlat`): first person on foot and in the cab with the mouse
-  and the stick looking around, up and down too, at the game's own field of view; the tools aim along that camera's
-  line of sight in first person on foot (`aimFlat`, `cameraRay` in `src/stereo/eye_camera.h`); the walk goes where the
-  camera looks, as in the game. The picture goes through the eye's path as one eye (`flatEye`: the game's camera seen
-  straight ahead, `drawPicture`, `flatPicture_`): the player's figure is hidden in first person, and the outline
-  choices go into the view block at the scale of the game's own picture, with the view itself left as the game made
-  it. The keys work flat, and their messages show on the window (below, Messages); the recentering key then brings the
-  view back ahead. The eyes' keys move the flat camera as they move the eyes, by the same offset for each kind of
-  machine and on foot (`eyes` in `DirtTownVR.ini`, `src/common/machine_values.h`): `StereoView::moveEyes` gives it to
-  the seat's and the walker's view (`SeatView`, `WalkView`), whose camera both the eyes and the flat picture are drawn
-  from, so a seat is the same in VR and flat. What stays VR only: head tracking, the
+  launcher's "Play on Desktop" puts `DTVR_PLAY=flat` in the game's environment, `playsFlat()` in
+  `src/mod/sdl_hooks.cpp`), without a headset, or in any frame the headset gives no views (taken off), the scene's
+  renderer runs once, from the mod's camera, for the game's window (`StereoView::renderFlat`): first person on foot and
+  in the cab with the mouse and the stick looking around, up and down too, at the game's own field of view; the tools
+  aim along that camera's line of sight in first person on foot (`aimFlat`, `cameraRay` in `src/stereo/eye_camera.h`);
+  the walk goes where the camera looks, as in the game. The picture goes through the eye's path as one eye (`flatEye`:
+  the game's camera seen straight ahead, `drawPicture`, `flatPicture_`): the player's figure is hidden in first person,
+  and the outline choices go into the view block at the scale of the game's own picture, with the view itself left as
+  the game made it. The keys work flat, and their messages show on the window (below, Messages); the recentering key
+  then brings the view back ahead. The eyes' keys move the flat camera as they move the eyes, by the same offset for
+  each kind of machine and on foot (`eyes` in `DirtTownVR.ini`, `src/common/machine_values.h`): `StereoView::moveEyes`
+  gives it to the seat's and the walker's view (`SeatView`, `WalkView`), whose camera both the eyes and the flat picture
+  are drawn from, so a seat is the same in VR and flat. What stays VR only: head tracking, the
   lens mask, the interface panel, the window cut to the eye's shape, the mailbox present mode. Cost flat: the game's
   own frame, the mod's camera (microseconds) and the looking through the shader constants of the picture's renderer
   call (tens of microseconds), as for an eye.
@@ -77,15 +77,16 @@ each part is built:
      eye's wide view (0.35 on a Valve Index), then to a share the player chooses in the launcher, and rounded to whole
      pixels, at least one: 1 at most headsets' resolutions; a share of 0 is no width, none of that outline
      (`src/stereo/outline_choices.cpp`). The player sets each type of outline's width (0 to 100 %, 80 % by default: the
-     outside tester's best, in DirtTownVR whose percent is ours): the **black ink** on everything else
-     (`outline_width`), on machines (`outline_machines_width`), on the ground and nature (`outline_nature_width`) and
-     around grade sticks (`outline_sticks_width`); the **white edge** of what the player is about to use
-     (`outline_white_width`) and the **coloured highlights** (`outline_colour_width`). An older settings file is read
-     whole (`olderOutlines` in `src/common/settings.h`, review of 2026-12-23): without the widths by type, its one ink
-     width is every type's; the boxes of sprint 15's earlier builds (`outline_sticks`, `outline_vehicles`,
-     `outline_nature`) set to off leave their type at 0; v0.4.0's `outline_ink = off` had no black ink at all, so
-     every type's is 0; its `edge` and `around` are gone (sprint 15: "on the edge only makes things harder to see", the
-     product owner).
+     outside tester's best, in DirtTownVR whose percent is ours): the black ink, **Outline Width** in the launcher,
+     on everything else (**General**, `outline_width`), on machines (**Vehicles**, `outline_machines_width`), on the
+     ground and nature (**Terrain & Foliage**, `outline_nature_width`) and around grade sticks (**Grade Sticks**,
+     `outline_sticks_width`); the white edge of what the player is about to use (**Interaction Highlight**,
+     `outline_white_width`) and the coloured highlights (**Colored Highlights**, `outline_colour_width`). An older
+     settings file is read whole (`olderOutlines` in `src/common/settings.h`, review of 2026-12-23): without the widths
+     by type, its one ink width is every type's; the boxes of sprint 15's earlier builds (`outline_sticks`,
+     `outline_vehicles`, `outline_nature`) set to off leave their type at 0; v0.4.0's `outline_ink = off` had no black
+     ink at all, so every type's is 0; its `edge` and `around` are gone (sprint 15: "on the edge only makes things
+     harder to see", the product owner).
      *The game's outline shader,* `outline_fs`, is one pass over the picture, with an image of normals and depth in
      which the length of a normal says what a thing is (read in its compiled code with `dxc -dumpbin`, and in `part_fs`,
      which writes it): 1 for an ordinary thing, and 1.5, 2, 2.5 or 3 for a marked thing of kind 1 to 4. A pixel that is
@@ -471,7 +472,7 @@ each part is built:
   once, and the runtime shows it from there. It is there when the game shows Windows' cursor; in play the game
   hides that one and may draw its own, which is part of the interface. Both also show without a scene, as while loading.
 - **Messages:** when a key of the mod changes something (recentering, first person, the level horizon, the smoothing,
-  a mirror turned, the head offset put back), a short message shows for two seconds (`src/ui/key_message.cpp`). Its
+  a mirror turned, the camera offset put back), a short message shows for two seconds (`src/ui/key_message.cpp`). Its
   picture is drawn on the processor with Windows' own font, white on a dark plate, only when a message changes
   (`src/ui/message_image.cpp`), and sent to the graphics card in commands of its own; the frames only show it. Its words
   are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). In the headset it is a panel
@@ -548,7 +549,7 @@ each part is built:
   a little of the graphics card's time where the textures are seen at a slant.
 - **Mirrors:** the game draws them for the camera it is given, so for each eye. All that follows, after the mirrors'
   first fix (the objects in a mirror's picture left as the game made them, which is always on), is the player's
-  **Improved mirrors** (`improved_mirrors`, on by default; product owner, 2026-12-23: for players with a weaker PC):
+  **Enhanced Mirrors** (`improved_mirrors`, on by default; product owner, 2026-12-23: for players with a weaker PC):
   off, the mod changes nothing of the game's mirrors, installs no hook on their widths, copies no block of their
   passes, reads no glass and leaves the mirror keys to the game, so it costs nothing. Each mirror's picture is drawn in
   a pass of its own before the scene, with a camera at c - k (c - E') (DirtTownVR's notes: c the glass's centre, E' the
@@ -558,17 +559,17 @@ each part is built:
   game's wide mirror moves the camera towards the glass, so from two eyes the world in it is at a distance that changes
   with the eye's, and moves a third as much as the head (product owner: "when I get closer to the mirror stuff looks
   like it is going further"); flat, which the mod made them until sprint 15, they show little, as through binoculars.
-  The player's **Wide mirrors** is a share of the game's widening, 200 % by default: the mod changes the two settings
-  as the game reads them (`src/gamedata/mirror_view.cpp`, a few times a game; at the game's own 100 % no hook). The
-  mod then changes each mirror's picture (`src/stereo/mirror_turn.h`): its view-projection M becomes M T, for a T that
-  keeps the glass's plane, so the glass still finds its points where the game expects them. T takes the camera back to
-  the eye's reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point
+  The player's **Mirror Field of View** is a share of the game's widening, 200 % by default: the mod changes the two
+  settings as the game reads them (`src/gamedata/mirror_view.cpp`, a few times a game; at the game's own 100 % no hook).
+  The mod then changes each mirror's picture (`src/stereo/mirror_turn.h`): its view-projection M becomes M T, for a T
+  that keeps the glass's plane, so the glass still finds its points where the game expects them. T takes the camera back
+  to the eye's reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point
   d in front of it seen at f d / (d + f) behind it, f / (d + f) as large, f such that far things look from 1 m as
   small as in the game's mirror), and turns it by twice the player's turn of the glass about the glass's own axes
   (exactly: the reflection in the turned glass, then back in the glass's own). Each mirror is turned on its own, with
   four keys of its own (twelve actions in `src/common/keys.h`, after the others: the arrows with Ctrl for the left
   mirror, Shift for the middle one and Alt for the right one by default, each a combo the player can change in the
-  Keybinds tab's grid; product owner, 2026-12-23: "so much more obvious and simple"), 5 degrees a second, kept for
+  Controls tab's grid; product owner, 2026-12-23: "so much more obvious and simple"), 5 degrees a second, kept for
   each kind of machine in
   `DirtTownVR.ini` as `mirrors <machine>_left = right up 0` (and `_centre`, `_right`), added to the mod's 10 degrees
   out for the side mirrors. A mirror is known by where its glass is across the machine from where the view stands
@@ -877,7 +878,7 @@ person on foot,
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
-| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title and version, the checklist in one line when ready, the options in three tabs (Comfort, Graphics, Keybinds), under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
+| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title and version, the checklist in one line when ready, the options in three tabs (Comfort, Graphics, Controls), under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
 | `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |

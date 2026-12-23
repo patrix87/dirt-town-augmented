@@ -1,4 +1,4 @@
-// key_message.h - a short message when a key of the mod changes something, such as "First person: on", for two
+// key_message.h - a short message when a key of the mod changes something, such as "First Person: On", for two
 // seconds: in the headset a small panel fixed to the head, flat the same picture on the window (window_message.h).
 // Everything runs on the game's render thread.
 #pragma once

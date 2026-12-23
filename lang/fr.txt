@@ -75,7 +75,7 @@ detailed_log = Journal détaillé pour signaler un problème
 language = Langue :
 same_as_windows = Comme le système d'exploitation
 
-# The Keybinds tab
+# The Controls tab
 tab_keybinds = Touches
 key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)
 key_horizon = Horizon fixe (activer ou désactiver)
@@ -127,7 +127,7 @@ game_did_not_start = Dirt Town n'a pas démarré : {why}
 could_not_write = Impossible d'écrire {file}
 report_saved = Rapport enregistré : {file}
 
-# Messages in the headset, when a key of the mod changes something
+# Messages in the headset, or on the game's window on the desktop, when a key of the mod changes something
 message_recentered = Vue recentrée
 message_first_person_on = Première personne : activée
 message_first_person_off = Première personne : désactivée

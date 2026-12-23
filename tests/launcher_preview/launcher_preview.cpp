@@ -1,5 +1,5 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
-// that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Keybinds
+// that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
 // tab) and launcher_not_ready.png into the current folder, and given the folder of the language files, each tab in each
 // translation (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to
 // see that it fits.

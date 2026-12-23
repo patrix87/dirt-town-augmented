@@ -74,7 +74,7 @@ detailed_log = Ausführliches Protokoll für Fehlerberichte
 language = Sprache:
 same_as_windows = Wie das Betriebssystem
 
-# The Keybinds tab
+# The Controls tab
 tab_keybinds = Tastenbelegung
 key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
 key_horizon = Horizont fixieren an/aus
@@ -126,7 +126,7 @@ game_did_not_start = Dirt Town ist nicht gestartet: {why}
 could_not_write = {file} konnte nicht geschrieben werden
 report_saved = Bericht gespeichert: {file}
 
-# Messages in the headset, when a key of the mod changes something
+# Messages in the headset, or on the game's window on the desktop, when a key of the mod changes something
 message_recentered = Neu zentriert
 message_first_person_on = Ego-Perspektive: an
 message_first_person_off = Ego-Perspektive: aus

@@ -328,9 +328,9 @@ origin (nothing to build); [x] the headset off and on mid-game: each frame takes
 no views, the VR path when it does (nothing to build beyond the flat path); [ ] product owner's test.
 
 To test flat, with the build in `build/` (`py -3.12 tools/run_game.py` starts in VR; for flat, start the launcher,
-`build/Release/Dirt Town VR.exe`, and press **Play flat**):
+`build/Release/Dirt Town VR.exe`, and press **Play on Desktop**):
 
-1. The launcher: "Play in VR" and "Play flat" side by side; "Play flat" works with SteamVR closed.
+1. The launcher: "Play in VR" and "Play on Desktop" side by side; "Play on Desktop" works with SteamVR closed.
 2. The log, `build/Release/mod/DirtTownVR.log`: `flat: the launcher asked to play flat; the headset is not started`,
    `flat: the game is played flat, with the mod's choices` and `stereo: the flat picture: ...` once.
 3. On foot: F7 to first person; the mouse turns and tilts the view; the walker's body is not in the way; the tools
@@ -382,12 +382,13 @@ masks for transparent things here and may smear them a little. The release zip g
 
 To test, on the RTX 4090 (FSR 3.1):
 
-1. In the launcher's Graphics tab, "Smooth edges" lists the four AMD FSR choices; with **AMD FSR Quality** chosen, the
-   log says `fsr: AMD FSR can run here: 3.1.6, ...`, `fsr: AMD FSR is ready` and `... with AMD FSR Quality ...` once.
+1. In the launcher's Graphics tab, "Anti-Aliasing & Upscaling" lists the four AMD FSR choices; with **AMD FSR
+   Quality** chosen, the log says `fsr: AMD FSR can run here: 3.1.6, ...`, `fsr: AMD FSR is ready` and `... with AMD
+   FSR Quality ...` once.
 2. In the headset: edges smoothed and steady while the head moves, as with DLAA; no trails behind the cab's edges when
    the head turns (the motion's sign), nor on what moves on its own beyond what DLAA shows.
 3. F4 goes after the last DLSS through Native AA, Quality, Balanced and Performance, and names each; then off.
-4. Flat ("Play flat"): the same choices work on the flat picture.
+4. Flat ("Play on Desktop"): the same choices work on the flat picture.
 5. The frame rate against DLAA and DLSS, with `debug = on` (the `timing` lines' "the smoothing over frames of the left
    eye").
 
@@ -429,8 +430,8 @@ Left, as known risks:
 
 To test because of these fixes:
 
-1. Flat with TAA, DLAA, DLSS and FSR ("Play flat"): edges smoothed and steady, no half-pixel wobble; the log says once
-   `stereo: the flat picture is shifted by less than a pixel in each frame`.
+1. Flat with TAA, DLAA, DLSS and FSR ("Play on Desktop"): edges smoothed and steady, no half-pixel wobble; the log
+   says once `stereo: the flat picture is shifted by less than a pixel in each frame`.
 2. On foot and behind a machine, Shift with the arrows runs and turns as without the mod; in a cab with mirrors,
    Ctrl/Alt/Shift with the arrows turn the mirrors and the view stays.
 3. A v0.4.0 settings file (or the current one): the black ink sliders by type show the widths the player had.
@@ -473,7 +474,7 @@ at the same place); not tested in the game. The README said the keys work in the
 person too, fixed. Cost: none. To test, flat:
 
 1. In a cab, Home, End, Delete, Page Down, Page Up and Insert move the view; on foot in first person (F7) too.
-2. Holding F5 for a second puts it back, with the message "Head offset reset" on the window.
+2. Holding F5 for a second puts it back, with the message "Camera offset reset" on the window.
 3. A place set in VR is the same flat in that kind of machine, and the other way round.
 
 **Greyed choices in the launcher.** In the Graphics tab, DLAA and the four DLSS are greyed and cannot be picked on a
@@ -487,8 +488,23 @@ DLSS needs), it would put the vendor's driver code into the launcher, and a driv
 the mod's log and skipped by F4. Three new texts, in English, French and German. Unit tested (the cards of an RTX, a
 GTX, a Radeon and Windows' software card, and the files); the cards as DXGI reads them here (an RTX 4090 and the
 Basic Render Driver). To test: on the RTX 4090 every choice can be picked; if someone has a PC without an RTX card, DLAA
-and DLSS greyed with "Needs an NVIDIA RTX graphics card, which this PC does not have" (the launcher's pictures show it
+and DLSS greyed with "Requires an NVIDIA RTX GPU." (the launcher's pictures show it
 in each language, with a DLSS choice saved).
+
+**The launcher's and the messages' wording** (product owner, 2026-12-23, approved). The English words of the launcher
+and of the mod's messages are the names players and VR users know: the tabs Comfort, Graphics and Controls; **Play on
+Desktop**; **Render Scale**, **Anti-Aliasing & Upscaling** (Off, SMAA, TAA, NVIDIA DLAA, NVIDIA DLSS Ultra Quality to
+Performance, AMD FSR Native AA to Performance), **Hidden Area Mesh**, **Spectator View**, **Enhanced Mirrors**,
+**Mirror Field of View**, **Outline Width** for General, Vehicles, Terrain & Foliage and Grade Sticks, **Interaction
+Highlight** and **Colored Highlights**; the keys **Camera Offset: Forward** and so on, **Rearview Mirror** for the
+middle one, **Cycle Anti-Aliasing**; messages such as "First Person: On" and "Anti-Aliasing: NVIDIA DLSS Quality".
+US spelling, Title Case for labels, a verb first for actions; the checklist's problems and the hints short sentences.
+A choice this PC cannot run says "Requires an NVIDIA RTX GPU." (or "Requires a hardware GPU.") instead of a suffix in
+the list. The settings file keeps its names (`smoothing`, `monitor_view`, `eyes <machine>`), so players' files read as
+before, and so do the texts' names in the language files, which follow the settings' names. French and German keep
+their words until the product owner redoes them (French next, then German). The README and these documents use the
+new names. Cost: none. To test: the launcher in English reads well and nothing is cut off (its pictures fit); the
+messages in the headset and on the desktop (F4 names each choice as the launcher's list does).
 
 ## Product Backlog
 
@@ -594,8 +610,8 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
 4. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the rider's
    seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
 5. **The monitor for streamers**: DirtTownVR offers nothing, one eye, or both eyes side by side (`docs/upstream.md`);
-   ours showed the dominant eye in the window's shape. Built (2026-12-23): **Monitor shows** in the Graphics tab, the
-   dominant eye (default), both eyes side by side, or nothing (black). Both: the other eye, as the headset gets it,
+   ours showed the dominant eye in the window's shape. Built (2026-12-23): **Spectator View** in the Graphics tab, the
+   dominant eye (default), both eyes side by side, or nothing (Off, black). Both: the other eye, as the headset gets it,
    copied into its half first, each half in its own shape; one copy more a frame (a few hundredths of a millisecond at
    1080p, not measured) and the other eye's hidden corners blackened. Nothing: the window filled from one black pixel,
    no copy of an eye. The game's menus and HUD stay on the monitor in each. Not checked by the fake game (its window
@@ -621,8 +637,8 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    then (a graphics and comfort mod for flat players as well as a VR mod) is the product owner's to decide. Later, as
    a wish from before (it was under Nice to have): a key that switches between VR and flat, with the flat game also
    shown in the headset on a virtual screen.
-9. **The flat game on the monitor while in VR** (product owner, 2026-12-23; not started): a fourth choice of **Monitor
-   shows**, "the flat game", the game as it draws it for a monitor, with its own camera and field of view, for
+9. **The flat game on the monitor while in VR** (product owner, 2026-12-23; not started): a fourth choice of **Spectator
+   View**, "the flat game", the game as it draws it for a monitor, with its own camera and field of view, for
    streamers and onlookers. It needs a third run of the game's renderer each frame, which the rule of two runs a frame
    forbids for everyone else: opt-in only, with a warning in the launcher of what it costs (about another eye's drawing
    at the window's size).
@@ -670,7 +686,7 @@ Likely the game fits its maps to the wider view the mod gives it (112 degrees up
 graphics card is to be measured. Prepared, nothing changed in the shadows: the log's `stereo: shadows` lines come in VR
 and flat alike, and now say which picture they are of and the camera the game was given for it. How to compare:
 
-1. In the launcher, tick **Detailed log for problem reports** (`debug = on`), and press **Play in VR**.
+1. In the launcher, tick **Verbose Logging (for bug reports)** (`debug = on`), and press **Play in VR**.
 2. In the game, on foot in first person (F7), stand in the sun at a spot with shadows around, such as by a building or
    trees, and look one way, still, for 15 seconds: the log writes the lines every ten seconds.
 3. Take the headset off and lay it down without moving: the game goes on flat at the same spot, at the same time of

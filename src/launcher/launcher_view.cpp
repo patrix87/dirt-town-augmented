@@ -100,7 +100,7 @@ bool drawTitle(const LauncherView &view) {
 
 // Pixels at 100 %.
 constexpr float kChoiceWidth = 130.0f;    // a key combo's or gamepad buttons' button
-constexpr float kLanguageWidth = 250.0f;  // the list of languages, "Same as Operating System" in it
+constexpr float kLanguageWidth = 250.0f;  // the list of languages, "System Default" in it
 constexpr float kNameWidth = 210.0f;      // the name of a slider or a list in a tab, to its left; the longest fits
 constexpr float kListWidth = 320.0f;      // a slider or a list in a tab; the longest choice fits in every language
 
