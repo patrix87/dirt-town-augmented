@@ -35,6 +35,10 @@ constexpr int kPageUp = 75;
 constexpr int kDelete = 76;
 constexpr int kEnd = 77;
 constexpr int kPageDown = 78;
+constexpr int kRight = 79;  // the arrows
+constexpr int kLeft = 80;
+constexpr int kDown = 81;
+constexpr int kUp = 82;
 constexpr int kLeftCtrl = 224;  // the modifiers, on each side
 constexpr int kLeftShift = 225;
 constexpr int kLeftAlt = 226;
@@ -102,10 +106,10 @@ enum class KeyAction : std::uint8_t {
     eyesRight,
     eyesUp,
     eyesDown,
-    mirrorsOut,  // the four that turn the machine's mirrors, held, in its cab
-    mirrorsIn,
-    mirrorsUp,
-    mirrorsDown,
+    mirrorLeft,  // the four that turn one of the machine's mirrors, held with Ctrl, Alt or Shift, in its cab
+    mirrorRight,
+    mirrorUp,
+    mirrorDown,
 };
 constexpr std::size_t kKeyActions = 14;
 
@@ -137,27 +141,20 @@ constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
      .defaultKey = key::kPageDown},
     {.setting = "key_eyes_up", .padSetting = "pad_eyes_up", .title = Text::keyEyesUp, .defaultKey = key::kPageUp},
     {.setting = "key_eyes_down", .padSetting = "pad_eyes_down", .title = Text::keyEyesDown, .defaultKey = key::kInsert},
-    // Ctrl and the keys that move the eyes: ahead and back for out and in, up and down for up and down.
-    {.setting = "key_mirrors_out",
-     .padSetting = "pad_mirrors_out",
-     .title = Text::keyMirrorsOut,
-     .defaultKey = key::kHome,
-     .defaultModifiers = modifier::kCtrl},
-    {.setting = "key_mirrors_in",
-     .padSetting = "pad_mirrors_in",
-     .title = Text::keyMirrorsIn,
-     .defaultKey = key::kEnd,
-     .defaultModifiers = modifier::kCtrl},
-    {.setting = "key_mirrors_up",
-     .padSetting = "pad_mirrors_up",
-     .title = Text::keyMirrorsUp,
-     .defaultKey = key::kPageUp,
-     .defaultModifiers = modifier::kCtrl},
-    {.setting = "key_mirrors_down",
-     .padSetting = "pad_mirrors_down",
-     .title = Text::keyMirrorsDown,
-     .defaultKey = key::kInsert,
-     .defaultModifiers = modifier::kCtrl},
+    // The arrows, with Ctrl, Alt or Shift for the mirror (src/stereo/mirror_turn.h): alone they look around.
+    {.setting = "key_mirror_left",
+     .padSetting = "pad_mirror_left",
+     .title = Text::keyMirrorLeft,
+     .defaultKey = key::kLeft},
+    {.setting = "key_mirror_right",
+     .padSetting = "pad_mirror_right",
+     .title = Text::keyMirrorRight,
+     .defaultKey = key::kRight},
+    {.setting = "key_mirror_up", .padSetting = "pad_mirror_up", .title = Text::keyMirrorUp, .defaultKey = key::kUp},
+    {.setting = "key_mirror_down",
+     .padSetting = "pad_mirror_down",
+     .title = Text::keyMirrorDown,
+     .defaultKey = key::kDown},
 }};
 
 constexpr const KeyActionInfo &infoOf(KeyAction action) {

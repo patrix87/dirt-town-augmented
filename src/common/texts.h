@@ -75,10 +75,11 @@ enum class Text : std::uint8_t {
     keyEyesRight,
     keyEyesUp,
     keyEyesDown,
-    keyMirrorsOut,
-    keyMirrorsIn,
-    keyMirrorsUp,
-    keyMirrorsDown,
+    keyMirrorLeft,
+    keyMirrorRight,
+    keyMirrorUp,
+    keyMirrorDown,
+    mirrorKeysNote,
     pressAKey,
     keyboard,
     gamepad,
@@ -106,7 +107,7 @@ enum class Text : std::uint8_t {
     messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 90;
+constexpr std::size_t kTexts = 91;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -170,10 +171,11 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "key_eyes_right",
     "key_eyes_up",
     "key_eyes_down",
-    "key_mirrors_out",
-    "key_mirrors_in",
-    "key_mirrors_up",
-    "key_mirrors_down",
+    "key_mirror_left",
+    "key_mirror_right",
+    "key_mirror_up",
+    "key_mirror_down",
+    "mirror_keys_note",
     "press_a_key",
     "keyboard",
     "gamepad",

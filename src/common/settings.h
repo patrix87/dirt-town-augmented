@@ -108,7 +108,7 @@ constexpr int kMostOutline = 100;
 // the mod gave until sprint 15: like looking through binoculars (product owner, 2026-12-22); and the game's own, 100,
 // is "kinda the minimum" (the same, after trying 0 to 200).
 constexpr int kLeastMirrorView = 0;
-constexpr int kGameMirrorView = 100;  // the game's own: then the mod leaves its widths alone
+constexpr int kGameMirrorView = 100;  // as wide as the game's own
 constexpr int kDefaultMirrorView = 200;
 constexpr int kMostMirrorView = 400;
 
@@ -122,11 +122,22 @@ inline float mirrorWidth(float gameWidth, int percent) {
 // The farthest the player can move the view in a cab, either way, in the settings file: farther than anything in it.
 constexpr double kFarthestEyes = 5.0;  // metres
 
-// How far the mod turns the machines' mirrors outwards when the player has not turned them: the game's point too far
-// in (product owner, 2026-12-22), from the eyes in its cabs. The player's own turn is added to it, either way, up to
-// as far as the mod turns them (src/stereo/mirror_turn.h).
+// How far the mod turns the machines' side mirrors outwards when the player has not turned them: the game's point too
+// far in (product owner, 2026-12-22), from the eyes in its cabs; the one in the middle stays. The player's own turn of
+// each mirror is added to it, either way, up to as far as the mod turns them (src/stereo/mirror_turn.h).
 constexpr double kDefaultMirrorsOut = 10.0;  // degrees of the glass
 constexpr double kFarthestMirrors = 60.0;    // degrees, in the settings file
+
+// The game draws each mirror this many times as wide as the player's choice, so that what a turned mirror shows has
+// been drawn: the game leaves out what its mirror's camera does not see (product owner, 2026-12-22: grey zones and no
+// ground behind the truck). The mod shows the player's width (src/stereo/mirror_turn.h). The cost: more of the world
+// drawn in each mirror's pass, on the graphics card.
+constexpr double kMirrorDrawnWider = 5.0;
+
+// The game's setting of a mirror's width as the mod has the game draw it.
+inline float mirrorDrawnWidth(float gameWidth, int percent) {
+    return mirrorWidth(gameWidth, percent) * static_cast<float>(kMirrorDrawnWider);
+}
 
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground

@@ -73,9 +73,10 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
 - **The machines' mirrors** are convex mirrors, as real truck mirrors are: the world in them smaller, and further away
   than it is, and they move as a real mirror does when you move your head. **Wide mirrors** (launcher, Graphics) sets
   how wide: 100 % is as wide as the game's own, 200 % (the default) twice as much wider, up to 400 %; 0 % is a flat
-  mirror, which shows little, as if through binoculars. **Turn the mirrors** in a cab with **Ctrl+Home** (out),
-  **Ctrl+End** (in), **Ctrl+Page Up** (up) and **Ctrl+Insert** (down), held; each kind of machine keeps its own. They
-  start turned 10 degrees further out than the game has them.
+  mirror, which shows little, as if through binoculars. **Turn each mirror** in a cab with the **arrow keys**, held
+  with **Ctrl** for the left mirror, **Alt** for the right one and **Shift** for the one in the middle; the view does
+  not turn meanwhile, and each kind of machine keeps its own. The side mirrors start turned 10 degrees further out than
+  the game has them. The game draws each mirror wider than it is shown, so a turned mirror shows everything it should.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
   **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and

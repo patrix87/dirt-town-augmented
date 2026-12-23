@@ -263,8 +263,8 @@ class StereoView {
     void watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view);
     void reportShadows();
     void moveEyes(double now);
-    void turnMirrorsByKeys(double now);
-    MirrorTurn mirrorTurn() const;
+    void readMirrorTurns();
+    void turnMirrorsByKeys(double now, std::uint8_t modifiers);
     std::span<const std::byte> inMirror(std::span<const std::byte> data, std::span<const float> floats,
                                         const std::optional<ViewMatrices> &view, bool forPixels);
     void save();
@@ -294,6 +294,8 @@ class StereoView {
     EyeMover eyeMover_;
     MirrorPictures mirrors_;
     double mirrorsKeysAt_ = 0.0;  // the last frame's time, for the mirrors' keys; seconds
+    MirrorTurns mirrorTurns_;     // this frame's, for the mirrors' passes
+    std::string mirrorKey_;       // a mirror's name in the settings, made without a new allocation each frame
     FigureMemory seatMemory_{Role::driver};
     FigureMemory walkerMemory_{Role::walker};
     WalkView walkView_;
@@ -322,7 +324,6 @@ class StereoView {
     std::atomic<bool> outlinesQuieted_ = false;  // some pipelines write their normals scaled by the blend constant
     bool otherPicture_ = false;                  // what the game draws now is a camera's of its own, such as a mirror's
     bool otherPictureLogged_ = false;            // the log says where the game draws such a picture
-    bool mirrorsTurning_ = false;                // the player holds a key that turns the mirrors
 
     struct DriverEyes {
         std::string kind;
@@ -436,7 +437,8 @@ class StereoView {
     std::size_t aimFrames_ = 0;   // with the player's sight as the aim, since those lines
     double walkLogAt_ = 0.0;      // seconds; the next line on the walk, with the debug setting
     std::size_t walkFrames_ = 0;  // with the walk following the head, since that line
-    std::optional<bool> firstEyeDrawn_;  // into the mod's texture, the last time; for the log
+    std::optional<MirrorPlace> mirrorsTurning_;  // the mirror the player turns with the keys
+    std::optional<bool> firstEyeDrawn_;          // into the mod's texture, the last time; for the log
 };
 
 }  // namespace dtvr::stereo

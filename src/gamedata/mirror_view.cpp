@@ -37,18 +37,15 @@ void readSetting(void *table, const char *name, float *value) {
     mirrors.original(table, name, value);
     if (name != nullptr && value != nullptr && (name == kWide || name == kCabWide)) {
         const float game = *value;
-        *value = mirrorWidth(game, mirrors.percent);
-        log::info("mirrors: {} is {:.2f} instead of {:.2f}", name, *value, game);
+        *value = mirrorDrawnWidth(game, mirrors.percent);
+        log::info("mirrors: {} is {:.2f} instead of {:.2f}, shown {:.2f}", name, *value, game,
+                  mirrorWidth(game, mirrors.percent));
     }
 }
 
 }  // namespace
 
 void setMirrorView(int percent) {
-    if (percent == kGameMirrorView) {
-        log::info("mirrors: as wide as the game makes them");
-        return;  // no hook: the game's own costs nothing
-    }
     hook().percent = percent;
     if (!replaceReader({kWide, kCabWide, "machine.mirror_reach"}, &readSetting, hook().original)) {
         log::write("the game's function that reads how its machines look was not found; the mirrors stay as the game "

@@ -261,6 +261,9 @@ bool drawKeys(LauncherView &view) {
         }
         ImGui::EndTable();
     }
+    ImGui::PushStyleColor(ImGuiCol_Text, kFaintText);
+    ImGui::TextWrapped("%s", view.texts.of(Text::mirrorKeysNote).c_str());
+    ImGui::PopStyleColor();
     drawKeyNote(view);
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Button, kButton);

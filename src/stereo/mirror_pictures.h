@@ -23,15 +23,15 @@ class MirrorPictures {
     // A block of such a pass, for this eye, changed in place. view: its matrices, when it is a view block. How many
     // matrices it changed.
     std::size_t apply(std::span<float> block, const std::optional<ViewMatrices> &view, bool forPixels, std::size_t eye,
-                      const MirrorTurn &turn);
+                      const MirrorTurns &turns);
 
   private:
-    void begin(const ViewMatrices &view, std::size_t eye, const MirrorTurn &turn);
+    void begin(const ViewMatrices &view, std::size_t eye, const MirrorTurns &turns);
 
     std::array<std::optional<MirrorGlasses>, 2> glasses_{};  // in the last scene of each eye
     std::optional<MirrorPass> pass_;                         // the mirror drawn now, when the mod changes it
     bool sought_ = false;                                    // this pass's mirror was looked for
-    bool logged_ = false;                                    // the log says what the mod does to the mirrors
+    std::array<bool, kMirrorPlaces> logged_{};               // the log says what the mod does to each mirror
     bool unknownLogged_ = false;                             // and that a picture was of no glass
 };
 

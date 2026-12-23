@@ -23,6 +23,8 @@
 #include "mod/module_paths.h"
 #include "stereo/image_redirect.h"
 #include "stereo/outline_shaders.h"
+#include "common/mod_input.h"
+#include "stereo/mirror_turn.h"
 #include "stereo/outline_tags.h"
 #include "stereo/stereo_view.h"
 #include "ui/interface_hooks.h"
@@ -46,6 +48,10 @@ struct HookState {
     // 135 shaders as it loads, on any thread.
     std::mutex quietLock;
     std::vector<std::pair<const SDL_GPUShader *, stereo::OutlineTag>> quietShaders;
+
+    // The keyboard as the game sees it while a mirror key is held with Ctrl, Alt or Shift: without that key. On the
+    // thread the game reads its keyboard on.
+    std::array<bool, SDL_SCANCODE_COUNT> keysSeen{};
 };
 
 HookState &state() {
@@ -83,8 +89,45 @@ bool isLook(const SdlTable &sdl, const SDL_MouseMotionEvent &motion) {
     return !sdl.SDL_CursorVisible() || sdl.SDL_GetWindowRelativeMouseMode(sdl.SDL_GetWindowFromID(motion.windowID));
 }
 
+// Whether the game must not see this key now: a mirror key, held with the modifier that picks a mirror (the arrows by
+// default, which also turn the game's camera). Only with the headset.
+bool hiddenKey(int scancode, const bool *keys) {
+    constexpr std::array<KeyAction, 4> kMirrorKeys{KeyAction::mirrorLeft, KeyAction::mirrorRight, KeyAction::mirrorUp,
+                                                   KeyAction::mirrorDown};
+    const HookState &hooks = state();
+    if (hooks.device == nullptr || keys == nullptr || !stereo::mirrorHeld(mod_input::modifiersDown(keys))) {
+        return false;
+    }
+    return std::ranges::any_of(
+        kMirrorKeys, [&hooks, scancode](KeyAction action) { return hooks.settings.keys.of(action).key == scancode; });
+}
+
+const bool *SDLCALL getKeyboardState(int *count) {
+    HookState &hooks = state();
+    int keys = 0;
+    const bool *real = hooks.sdl.SDL_GetKeyboardState(&keys);
+    if (count != nullptr) {
+        *count = keys;
+    }
+    if (real == nullptr || hooks.device == nullptr || !stereo::mirrorHeld(mod_input::modifiersDown(real))) {
+        return real;  // nearly always: one call more
+    }
+    const std::span<const bool> seen(real,
+                                     std::min(static_cast<std::size_t>(std::max(keys, 0)), hooks.keysSeen.size()));
+    std::ranges::copy(seen, hooks.keysSeen.begin());
+    for (std::size_t code = 0; code < seen.size(); code++) {
+        hooks.keysSeen.at(code) = seen[code] && !hiddenKey(static_cast<int>(code), real);
+    }
+    return hooks.keysSeen.data();
+}
+
 bool SDLCALL pollEvent(SDL_Event *event) {
-    const bool got = state().sdl.SDL_PollEvent(event);
+    bool got = state().sdl.SDL_PollEvent(event);
+    // A mirror key going down with its modifier is left out, and the next event is given in its place.
+    while (got && event != nullptr && event->type == SDL_EVENT_KEY_DOWN &&
+           hiddenKey(event->key.scancode, state().realSdl.SDL_GetKeyboardState(nullptr))) {
+        got = state().sdl.SDL_PollEvent(event);
+    }
     if (got && event != nullptr && event->type == SDL_EVENT_MOUSE_MOTION) {
         if (stereo::StereoView *view = activeView(); view != nullptr && isLook(state().realSdl, event->motion)) {
             view->lookInput().mouseMoved(event->motion.xrel, event->motion.yrel, event->motion.state != 0);
@@ -485,6 +528,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     stereo::installImageRedirect(game);
     hooks.sdl = game;
     game.SDL_PollEvent = &pollEvent;
+    game.SDL_GetKeyboardState = &getKeyboardState;
     game.SDL_GetGamepadAxis = &getGamepadAxis;
     game.SDL_GetGamepadButton = &getGamepadButton;
     game.SDL_CreateGPUDevice = &createDevice;

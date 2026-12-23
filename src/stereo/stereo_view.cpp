@@ -674,33 +674,64 @@ std::span<const std::byte> StereoView::inMirror(std::span<const std::byte> data,
         changed = forPixels ? replacement_->applyForPixels(copy, Picture::otherCamera)
                             : replacement_->apply(copy, Picture::otherCamera);
     }
-    changed += mirrors_.apply(copy, view, forPixels, eyeIndex_, mirrorTurn());
+    changed += mirrors_.apply(copy, view, forPixels, eyeIndex_, mirrorTurns_);
     replacements_ += changed;
     return changed == 0 ? data : std::as_bytes(copy);
 }
 
-// How far the mirrors of the machine the player drives are turned: the mod's, and the player's own on it.
-MirrorTurn StereoView::mirrorTurn() const {
-    const Vector3 own = settings_.mirrors.at(machineKey_);
-    return {.out = std::clamp(kDefaultMirrorsOut + own.x, -kMostMirrorTurn, kMostMirrorTurn),
+namespace {
+
+// Each mirror's turn in the settings file, by the machine's key and the mirror's place.
+constexpr std::array<std::string_view, kMirrorPlaces> kMirrorNames{"_left", "_centre", "_right"};
+
+// The mod's own turn of each mirror, before the player's: the side ones further out than the game has them.
+constexpr std::array<double, kMirrorPlaces> kMirrorsOutward{-kDefaultMirrorsOut, 0.0, kDefaultMirrorsOut};
+
+}  // namespace
+
+// The mirrors of the machine the player drives, and the machine's right, for this frame's mirror passes: the mod's
+// turn of each and the player's own on it. Read once a frame.
+void StereoView::readMirrorTurns() {
+    for (std::size_t place = 0; place < kMirrorPlaces; place++) {
+        mirrorKey_ = machineKey_;
+        mirrorKey_ += kMirrorNames.at(place);
+        const Vector3 own = settings_.mirrors.at(mirrorKey_);
+        mirrorTurns_.byPlace.at(place) = {
+            .right = std::clamp(kMirrorsOutward.at(place) + own.x, -kMostMirrorTurn, kMostMirrorTurn),
             .up = std::clamp(own.y, -kMostMirrorTurn, kMostMirrorTurn)};
+    }
+    // The machine's right, level: the seat's when the mod knows it, else the game's camera's.
+    const std::optional<Pose> seat = seatView_.seat();
+    const Vector3 right = rotate(seat ? seat->turn : gameCamera_.turn, {1.0, 0.0, 0.0});
+    const Vector3 level{right.x, 0.0, right.z};
+    const double length = std::sqrt(dot(level, level));
+    if (length > 0.0) {
+        mirrorTurns_.right = level * (1.0 / length);
+    }
 }
 
-// The player's turn of the mirrors in this cab, kept for the next time. Only where the player sees from the cab.
-void StereoView::turnMirrorsByKeys(double now) {
+// The player's turn of a mirror in this cab, kept for the next time: the mirror keys with Ctrl, Alt or Shift. Only
+// where the player sees from the cab.
+void StereoView::turnMirrorsByKeys(double now, std::uint8_t modifiers) {
     const double seconds = now - std::exchange(mirrorsKeysAt_, now);
-    if (!viewIsFixed_ || machineKey_.empty()) {
-        mirrorsTurning_ = false;
+    const std::optional<MirrorPlace> place = mirrorHeld(modifiers);
+    if (!viewIsFixed_ || machineKey_.empty() || !place) {
+        mirrorsTurning_.reset();
         return;
     }
-    MirrorTurn turn = mirrorTurn();
-    if (turnMirrors(turn, held_, seconds)) {
-        settings_.mirrors.set(machineKey_, {turn.out - kDefaultMirrorsOut, turn.up, 0.0});
-        mirrorsTurning_ = true;
-    } else if (std::exchange(mirrorsTurning_, false)) {
-        log::info("stereo: the mirrors are turned {:.1f} degrees out and {:.1f} up", turn.out, turn.up);
+    const auto index = static_cast<std::size_t>(*place);
+    MirrorTurn &turn = mirrorTurns_.byPlace.at(index);
+    if (turnMirror(turn, held_, seconds)) {
+        mirrorKey_ = machineKey_;
+        mirrorKey_ += kMirrorNames.at(index);
+        settings_.mirrors.set(mirrorKey_, {turn.right - kMirrorsOutward.at(index), turn.up, 0.0});
+        mirrorsTurning_ = place;
+    } else if (mirrorsTurning_ == place) {
+        mirrorsTurning_.reset();
+        log::info("stereo: the {} mirror is turned {:.1f} degrees right and {:.1f} up",
+                  kMirrorNames.at(index).substr(1), turn.right, turn.up);
         message_.show(texts_.of(Text::messageMirrors,
-                                {{"out", std::format("{:.0f}", turn.out)}, {"up", std::format("{:.0f}", turn.up)}}),
+                                {{"right", std::format("{:.0f}", turn.right)}, {"up", std::format("{:.0f}", turn.up)}}),
                       now);
         save();
     }
@@ -1072,7 +1103,6 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
         seatMemory_.leave();
     }
     moveEyes(now);
-    turnMirrorsByKeys(now);
     const std::optional<Pose> seat = inMachine ? figureNow(original, call, Role::driver, now) : std::nullopt;
     const GameCamera camera = seatView_.camera(*call.camera, seat, driverEyes(), now);
     rememberDriverEyes();
@@ -1084,8 +1114,13 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
                                 : "stereo: the view follows the game's camera");
     }
     const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
-    input_.sideButton(keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_RIGHT]);
-    input_.upDownButton(keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]);
+    // With Ctrl, Alt or Shift the arrows turn a mirror, and the view stays (the game does not see them either).
+    const std::uint8_t modifiers = mod_input::modifiersDown(keys);
+    readMirrorTurns();
+    turnMirrorsByKeys(now, modifiers);
+    const bool looks = !mirrorHeld(modifiers).has_value();
+    input_.sideButton(looks && (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_RIGHT]));
+    input_.upDownButton(looks && (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]));
     leaveInputToWheel(call);
     const GameCamera outside = outsideCamera(original, call, inMachine, now);
     return viewIsFixed_ ? cabCamera(*call.camera, camera, now) : outside;

@@ -153,6 +153,30 @@ To test, in a truck with mirrors (`debug = on` not needed):
    Ctrl+Insert up and down; on letting go a message says how far, and another truck of the same kind has the same.
 4. Nothing in the mirrors flickers or is cut off; the cab, the windows and the scene as before; the frame rate holds.
 
+**Each mirror on its own, nothing cut off** (2026-12-23). The product owner's test of the turned and curved mirrors:
+the pickup's mirror in the middle turned with the side ones, so each mirror needs keys of its own (his choice: four keys
+and three modifiers, Ctrl for the left mirror, Alt for the right one, Shift for the middle one); and grey zones in the
+mirrors when turned out, and the ground behind the truck not drawn. The cause: the game cuts off what is behind its
+glass's plane, and with the view turned a wedge of the world fell behind the unturned glass; and it draws only what its
+own, narrower, mirror camera sees. Built: the arrows (Mirror Left, Right, Up and Down in the Keybinds tab, with a note
+under them) turn the mirror the modifier held picks, and the view does not turn meanwhile (the game does not see those
+keys); each mirror is known by where it is across the machine; the side mirrors start 10 degrees further out, the
+middle one as the game has it; the turn is the reflection in the turned glass, exactly; the game's cut is moved to the
+turned glass; and the game draws each mirror 5 times as wide as shown. Unit tested (the cut on both sides of a turned
+glass, the places, the modifiers); not tested in the game. Cost: on the graphics card, more of the world drawn in each
+mirror's pass, not measured; on the processor, one more call in each keyboard read.
+
+To test, in the pickup:
+
+1. The log says, for each mirror once, `mirrors: the picture of mirror N, the left one` (or `middle`, `right`) with
+   how far to the right of the eye it is: the place right for each mirror; no `the game draws a picture out of no
+   glass` (if it does, it says where the picture looks: send the log).
+2. Ctrl with the arrows turns only the left mirror, Alt only the right one, Shift only the one in the middle; the view
+   does not turn meanwhile; the arrows alone still look around; a message says how far on letting go.
+3. Turned far out, no grey wedge and the ground behind the truck drawn.
+4. The frame rate with the mirrors in sight and away from them: with `debug = on`, the renderer's time per eye in the
+   log's `timing` lines.
+
 **The outlines by type** (built 2026-12-22, cut down after the product owner's test the same day). The launcher's
 Graphics tab has a width for each of the three types the product owner sees: the black ink (the game's kind 4 marks,
 grade sticks and the spot the tools aim at, and the dark lines along every other edge), the white edge of what the
@@ -311,6 +335,13 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    chain risk): the launcher already says when a release is out; the button would show its release notes and ask, and
    only install when the player accepts, keeping the settings.
 
+7. **Keys of European keyboards** (the outside tester, 2026-12-23): some keys cannot be bound in the launcher. Which
+   ones is asked; the launcher knows keys by a table of names, which may lack some of an ISO keyboard's.
+8. **Flat mode** (product owner, 2026-12-23): what the mod adds that helps flat too (DLAA and DLSS, the outline
+   choices, first person on foot and in the cab, the fixes) working in the flat game, from one launcher with a choice
+   to play flat, and taking the headset off goes on flat as if launched flat. How to name and present the mod then (a
+   graphics and comfort mod for flat players as well as a VR mod) is the product owner's to decide.
+
 Maybe later, in the launcher: the interface panel's size and distance (the layout is fine now).
 
 Decided: holding F5 puts the eye offset back; the controller does not, as the offset is set with the keyboard (product
@@ -428,6 +459,13 @@ turn lighter or go. The game fits its sun map, 120 m wide, ahead of the camera a
 view the mod gives its renderer puts the player at the map's edge (0.92 to 0.99 across it, against 0.01 facing the sun),
 where the game's shaders take the coarse far map. Found with the log's "stereo: shadows" lines (sprint 13); a fix would
 mean changing how the game fits its maps. The README says so.
+
+Known, not ours (product owner, 2026-12-23): distant shadows that switch between sharp and coarse as the head turns.
+The game does it without mods too, at the limit between its sharp map and its coarse far map.
+
+To look into (product owner, 2026-12-23): the shadows seem to reach further in VR than flat. Likely the game fits its
+maps to the wider view the mod gives it (112 degrees upright against 55); what it costs the graphics card is to be
+measured.
 
 Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
 One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.

@@ -1,5 +1,5 @@
-// mirror_turn.h - the machines' mirrors as the player sets them: turned out, in, up and down, and curved as a real
-// convex mirror is, for the eye that looks into them.
+// mirror_turn.h - the machines' mirrors as the player sets them: each turned left, right, up and down, and curved as a
+// real convex mirror is, for the eye that looks into them.
 //
 // The game draws each mirror's picture before the scene, with a camera of its own (DirtTownVR's notes, its
 // mirror_math.h): at c - k (c - E'), where c is the glass's centre, E' the eye's reflection in the glass and k one over
@@ -9,7 +9,10 @@
 // game expects it.
 //
 // - Turning a mirror by an angle turns what it shows by twice that, about the glass's own axis through its centre: T
-//   turns the world about that axis.
+//   turns the world as the reflection in the turned glass and back in the glass's own do. The game cuts off what is
+//   behind its glass's plane: T also maps the turned glass's plane onto it, moving no point off its line from E', so
+//   that what is behind the turned glass is cut off, and nothing in front of it. And the game draws only what its
+//   mirror's camera sees: it draws each mirror kMirrorDrawnWider times as wide as shown, which T undoes.
 // - The game's wide mirror moves its camera towards the glass: from two eyes the world in it is then at a distance
 //   that changes with the eye's, and the head's moves move it a third as much (product owner, 2026-12-22: "when I get
 //   closer to the mirror stuff looks like it is going further"). T puts the camera back at the eye's reflection (a
@@ -23,6 +26,7 @@
 #pragma once
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include "common/geometry.h"
@@ -49,11 +53,29 @@ std::optional<MirrorGlasses> readGlassBlock(std::span<const float> block);
 // view-projection is its glass's normal; the glasses are the last frame's, so a little off when the machine turns.
 std::optional<std::size_t> mirrorOf(const Matrix4 &viewProjection, const MirrorGlasses &glasses);
 
-// How far the player has turned the machine's mirrors, degrees of the glass: outwards, away from the eye's side,
-// and up.
+// How far a mirror is turned, degrees of the glass: so that it shows more to the machine's right, and up.
 struct MirrorTurn {
-    double out = 0.0;
+    double right = 0.0;
     double up = 0.0;
+};
+
+// Which of a machine's mirrors a glass is, by where it is across the machine from the eye: more than kCentreWidth to
+// the left or right, the left or right one (outside the cab); nearer, the one in the middle (inside it).
+enum class MirrorPlace : std::uint8_t {
+    left,
+    centre,
+    right,
+};
+constexpr std::size_t kMirrorPlaces = 3;
+constexpr double kCentreWidth = 0.6;  // metres: half a cab's width
+
+// right: the machine's right, level, length 1, in the world around the eye.
+MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right);
+
+// The turn of each of a machine's mirrors, by place, and the machine's right.
+struct MirrorTurns {
+    std::array<MirrorTurn, kMirrorPlaces> byPlace{};
+    Vector3 right{1.0, 0.0, 0.0};
 };
 
 // The mod's turn of the glass, either way.
@@ -67,12 +89,16 @@ struct MirrorChange {
 };
 
 // For the picture of this glass drawn with this view-projection: nothing when the picture is not of the glass, or
-// there is nothing to change (a flat mirror, not turned).
+// there is nothing to change (a flat mirror, not turned). right: the machine's right, as for placeOf.
 std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const MirrorGlass &glass,
-                                         const MirrorTurn &turn);
+                                         const MirrorTurn &turn, const Vector3 &right);
 
-// For each frame in a cab: turns the mirrors while the player holds the keys. down: the mod's actions held in this
-// frame; seconds: since the last frame. Whether it turned them.
-bool turnMirrors(MirrorTurn &turn, ActionsDown down, double seconds);
+// The mirror the player turns now: the left one with Ctrl held, the right one with Alt, the one in the middle with
+// Shift (product owner, 2026-12-23). modifiers: modifier::kCtrl and the others, as bits.
+std::optional<MirrorPlace> mirrorHeld(std::uint8_t modifiers);
+
+// For each frame in a cab: turns a mirror while the player holds the keys. down: the mod's actions held in this
+// frame; seconds: since the last frame. Whether it turned it.
+bool turnMirror(MirrorTurn &turn, ActionsDown down, double seconds);
 
 }  // namespace dtvr::stereo

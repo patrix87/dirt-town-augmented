@@ -1,5 +1,7 @@
 // mirror_pictures.cpp - which mirror the game draws in a pass, and its picture changed.
 #include "stereo/mirror_pictures.h"
+#include <array>
+#include <string_view>
 #include <utility>
 #include "mod/log.h"
 
@@ -20,16 +22,16 @@ void MirrorPictures::passStarted() {
 }
 
 std::size_t MirrorPictures::apply(std::span<float> block, const std::optional<ViewMatrices> &view, bool forPixels,
-                                  std::size_t eye, const MirrorTurn &turn) {
+                                  std::size_t eye, const MirrorTurns &turns) {
     if (view && !sought_) {
         sought_ = true;
-        begin(*view, eye, turn);
+        begin(*view, eye, turns);
     }
     return pass_ ? pass_->apply(block, forPixels) : 0;
 }
 
 // The pass's first view block: the mirror it draws, by its glass in the eye's last scene.
-void MirrorPictures::begin(const ViewMatrices &view, std::size_t eye, const MirrorTurn &turn) {
+void MirrorPictures::begin(const ViewMatrices &view, std::size_t eye, const MirrorTurns &turns) {
     if (eye >= glasses_.size()) {
         return;
     }
@@ -41,20 +43,28 @@ void MirrorPictures::begin(const ViewMatrices &view, std::size_t eye, const Mirr
     const std::optional<MirrorGlass> &found = mirror ? seen->at(*mirror) : std::optional<MirrorGlass>();
     if (!found) {
         if (!std::exchange(unknownLogged_, true)) {
-            log::info("mirrors: the game draws a picture out of no glass it drew last; left as it is");
+            constexpr std::array<std::size_t, 3> kLastRow{3, 7, 11};  // x, y and z of the way the picture looks
+            const Matrix4 &looks = view.viewProjection;
+            log::info("mirrors: the game draws a picture out of no glass it drew last, looking along {:.2f}, {:.2f}, "
+                      "{:.2f}; left as it is",
+                      looks.at(kLastRow[0]), looks.at(kLastRow[1]), looks.at(kLastRow[2]));
         }
         return;
     }
     const MirrorGlass &glass = *found;
-    const std::optional<MirrorChange> change = mirrorChange(view.viewProjection, glass, turn);
+    const MirrorPlace place = placeOf(glass, turns.right);
+    const MirrorTurn &turn = turns.byPlace.at(static_cast<std::size_t>(place));
+    const std::optional<MirrorChange> change = mirrorChange(view.viewProjection, glass, turn, turns.right);
     if (change) {
         pass_.emplace(view, *change);
     }
-    if (!std::exchange(logged_, true)) {
+    if (!std::exchange(logged_.at(static_cast<std::size_t>(place)), true)) {
+        constexpr std::array<std::string_view, kMirrorPlaces> kPlaces{"left", "middle", "right"};
         const double distance = -dot(glass.centre, glass.normal);
-        log::info("mirrors: the picture of mirror {} is {}: the glass {:.2f} m from the eye, turned {:.1f} degrees out "
-                  "and {:.1f} up",
-                  mirror.value_or(0) + 1, change ? "changed" : "left as the game drew it", distance, turn.out, turn.up);
+        log::info("mirrors: the picture of mirror {}, the {} one, {:.2f} m to the right of the eye, is {}: the glass "
+                  "{:.2f} m from the eye, turned {:.1f} degrees right and {:.1f} up",
+                  mirror.value_or(0) + 1, kPlaces.at(static_cast<std::size_t>(place)), dot(glass.centre, turns.right),
+                  change ? "changed" : "left as the game drew it", distance, turn.right, turn.up);
     }
 }
 

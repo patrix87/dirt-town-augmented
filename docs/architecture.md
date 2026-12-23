@@ -463,16 +463,30 @@ each part is built:
   the eye's reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point
   d in front of it seen at f d / (d + f) behind it, f / (d + f) as large, f such that far things look from 1 m as
   small as in the game's mirror), and turns it by twice the player's turn of the glass about the glass's own axes
-  (the keys Mirrors Out, In, Up and Down, Ctrl and the keys that move the eyes, 5 degrees a second, kept for each kind
-  of machine in `DirtTownVR.ini` as `mirrors <machine> = out up 0`, added to the mod's 10 degrees out). Which mirror
-  a pass draws is told by its view block: the last row of a mirror's view-projection is its glass's normal, found in
-  the eye's last scene (`src/stereo/mirror_pictures.cpp`). In the pass every block gets the change
+  (exactly: the reflection in the turned glass, then back in the glass's own). Each mirror is turned on its own, with
+  the keys Mirror Left, Right, Up and Down (the arrows) held with Ctrl for the left mirror, Alt for the right one and
+  Shift for the one in the middle (product owner, 2026-12-23), 5 degrees a second, kept for each kind of machine in
+  `DirtTownVR.ini` as `mirrors <machine>_left = right up 0` (and `_centre`, `_right`), added to the mod's 10 degrees
+  out for the side mirrors. A mirror is known by where its glass is across the machine from the eye (the seat's right,
+  or the game's camera's): more than 0.6 m to a side, the left or right one, else the middle one. While a modifier is
+  held, the mirror keys are hidden from the game (`SDL_GetKeyboardState` and `SDL_PollEvent` in
+  `src/mod/sdl_hooks.cpp`, with the headset only) and from the mod's looking around: the arrows also turn the game's
+  camera. Cost: one more call in each of the game's keyboard reads, and a copy of its 512 keys only while Ctrl, Alt or
+  Shift is held. The game cuts off what is behind its glass's plane: with a turned mirror that cut a wedge of the world
+  away (grey, and the ground behind the truck missing, product owner, 2026-12-23), so T also maps the turned glass's
+  plane onto the glass's: a map I + E' s with s.E' = 0, which moves no point off its line from E', so the picture
+  stays (as an oblique near plane does). And the game draws only what its own mirror's camera sees: it draws each mirror
+  5 times as wide as shown (`kMirrorDrawnWider`, `src/common/settings.h`), so what a turned mirror shows has been
+  drawn; T undoes that width, which costs nothing, but the game draws more of the world in each mirror's pass, on the
+  graphics card: not measured yet. Which mirror a pass draws is told by its view block: the last row of a mirror's
+  view-projection is its glass's normal, found in the eye's last scene (`src/stereo/mirror_pictures.cpp`). In the pass
+  every block gets the change
   (`src/stereo/mirror_pass.cpp`): the view block's matrix and its inverse, the machine parts' block with the matrix
   alone, and single objects' matrix times their place, told by the matrix's inverse (`otherPicture_` in
   `src/stereo/stereo_view.cpp`); the eye's own correction of such products stays out of a mirror's picture
   (`Picture` in `src/stereo/game_camera.h`). Cost: on the processor, each block of a mirror's pass copied and looked
-  through, a few hundred small blocks a frame; on the graphics card nothing. Where no glass matches, the log says so
-  once, and the picture is the game's.
+  through, a few hundred small blocks a frame; the turns read once a frame. Where no glass matches, the log says so
+  once, with the way the picture looks, and the picture is the game's.
 - **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
@@ -675,7 +689,7 @@ each part is built:
 | `src/stereo/motion_pass.hlsl`, `src/stereo/motion_pass_shaders.h`, `src/stereo/motion_pass_shaders.cpp` | the compute shader of that pass, and its compiled code with the command that makes it |
 | `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run and which size it draws best from, one DLSS feature for each eye, and their evaluation in a command list |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
-| `src/stereo/mirror_turn.h`, `src/stereo/mirror_turn.cpp` | the machines' mirrors turned and curved: the glass block, which mirror a picture is of, the change of its view-projection, the keys (unit tested) |
+| `src/stereo/mirror_turn.h`, `src/stereo/mirror_turn.cpp` | the machines' mirrors turned and curved: the glass block, which mirror a picture is of and its place, the change of its view-projection with the cut at the turned glass, the keys and their modifiers (unit tested) |
 | `src/stereo/mirror_pass.h`, `src/stereo/mirror_pass.cpp` | a mirror's picture changed in every block of shader constants of its pass (unit tested) |
 | `src/stereo/mirror_pictures.h`, `src/stereo/mirror_pictures.cpp` | the glasses of each eye's last scene, and the change of each mirror's pass |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
