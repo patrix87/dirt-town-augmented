@@ -6,6 +6,10 @@ order, `docs/architecture.md` how it works; this file sets the rules for changin
 ## How we work
 
 - The product owner sets the Product Goal and orders the Product Backlog in `docs/product.md`.
+- An AI agent working with the product owner orchestrates (product owner, 2026-12-23): it delegates the work on the mod
+  (code, builds, tests, the documentation of a change) to sub-agents with a complete brief, one at a time on the same
+  files, reviews what they return, and stays available to take the product owner's feedback from the headset, answer,
+  and keep the backlog true.
 - A session is a sprint: it has one sprint goal and ends with one increment that meets the Definition of Done in
   `docs/product.md`. Start, or resume after an interruption, by reading that file: its "Current sprint" section says
   the goal, the decisions and what is done. Update it with every step.
