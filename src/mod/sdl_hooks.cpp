@@ -35,9 +35,11 @@ namespace {
 
 struct HookState {
     int sdlVersion = 0;
-    Settings settings;  // as the player left them
-    SdlTable realSdl;   // without any hooks
-    SdlTable sdl;       // as it was before these hooks
+    // As the game started with them: what is set once, as it loads (the samplers, the outline tags, the mirrors'
+    // width). What the mod runs with in play is StereoView's.
+    Settings settings;
+    SdlTable realSdl;  // without any hooks
+    SdlTable sdl;      // as it was before these hooks
 
     SDL_GPUDevice *device = nullptr;  // the device the mod works on, with the headset or flat; nullptr: none
     DWORD thread = 0;                 // the one that created it, and draws
@@ -107,19 +109,21 @@ bool isLook(const SdlTable &sdl, const SDL_MouseMotionEvent &motion) {
     return !sdl.SDL_CursorVisible() || sdl.SDL_GetWindowRelativeMouseMode(sdl.SDL_GetWindowFromID(motion.windowID));
 }
 
-// Whether the game must not see a key now: the key of one of the mirrors' actions, held with its modifiers (the arrows
-// with Ctrl, Shift or Alt by default, which alone turn the game's camera). scancode: that key; none: any such key.
-// With the headset or flat, while the mirrors' keys turn mirrors (in a cab, mirrors in sight: StereoView, on the render
-// thread, tells it through an atomic). Twelve combos looked at, at each keyboard read then; else one load.
-bool mirrorKeyHeld(const bool *keys, std::optional<int> scancode) {
+// Whether the mirrors' keys turn mirrors now, so that the game must not see them: with the headset or flat, in a cab
+// with mirrors in sight (StereoView, on the render thread, tells it through an atomic). One load, nearly always.
+bool mirrorKeysTurn(const bool *keys) {
     const HookState &hooks = state();
-    if (hooks.device == nullptr || keys == nullptr || !hooks.view.mirrorKeysTurn()) {
-        return false;
-    }
+    return hooks.device != nullptr && keys != nullptr && hooks.view.mirrorKeysTurn();
+}
+
+// Whether the game must not see a key now: the key of one of the mirrors' actions, held with its modifiers (the arrows
+// with Ctrl, Shift or Alt by default, which alone turn the game's camera), as the player has them now. scancode: that
+// key; none: any such key. Twelve combos looked at.
+bool mirrorKeyHeld(const ModKeys &modKeys, const bool *keys, std::optional<int> scancode) {
     const std::uint8_t modifiers = mod_input::modifiersDown(keys);
     for (std::size_t i = kFirstMirrorAction; i < kKeyActions; i++) {
-        const KeyCombo &combo = hooks.settings.keys.keys.at(i);
-        if ((!scancode || combo.key == *scancode) && mod_input::keyDown(hooks.settings.keys, combo, keys, modifiers)) {
+        const KeyCombo &combo = modKeys.keys.at(i);
+        if ((!scancode || combo.key == *scancode) && mod_input::keyDown(modKeys, combo, keys, modifiers)) {
             return true;
         }
     }
@@ -133,22 +137,34 @@ const bool *SDLCALL getKeyboardState(int *count) {
     if (count != nullptr) {
         *count = keys;
     }
-    if (!mirrorKeyHeld(real, std::nullopt)) {
+    if (!mirrorKeysTurn(real)) {
         return real;  // nearly always
+    }
+    const ModKeys modKeys = hooks.view.modKeys();
+    if (!mirrorKeyHeld(modKeys, real, std::nullopt)) {
+        return real;
     }
     const std::span<const bool> seen(real,
                                      std::min(static_cast<std::size_t>(std::max(keys, 0)), hooks.keysSeen.size()));
     for (std::size_t code = 0; code < seen.size(); code++) {
-        hooks.keysSeen.at(code) = seen[code] && !mirrorKeyHeld(real, static_cast<int>(code));
+        hooks.keysSeen.at(code) = seen[code] && !mirrorKeyHeld(modKeys, real, static_cast<int>(code));
     }
     return hooks.keysSeen.data();
+}
+
+// A mirror's key going down with its modifiers, while the mirrors' keys turn mirrors.
+bool isMirrorKeyDown(const SDL_Event &event) {
+    if (event.type != SDL_EVENT_KEY_DOWN) {
+        return false;
+    }
+    const bool *keys = state().realSdl.SDL_GetKeyboardState(nullptr);
+    return mirrorKeysTurn(keys) && mirrorKeyHeld(state().view.modKeys(), keys, static_cast<int>(event.key.scancode));
 }
 
 bool SDLCALL pollEvent(SDL_Event *event) {
     bool got = state().sdl.SDL_PollEvent(event);
     // A mirror's key going down with its modifiers is left out, and the next event is given in its place.
-    while (got && event != nullptr && event->type == SDL_EVENT_KEY_DOWN &&
-           mirrorKeyHeld(state().realSdl.SDL_GetKeyboardState(nullptr), static_cast<int>(event->key.scancode))) {
+    while (got && event != nullptr && isMirrorKeyDown(*event)) {
         got = state().sdl.SDL_PollEvent(event);
     }
     if (got && event != nullptr && event->type == SDL_EVENT_MOUSE_MOTION) {

@@ -69,7 +69,10 @@ bool isSameTexture(const SDL_GPUTextureCreateInfo &one, const SDL_GPUTextureCrea
 
 bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl, const Settings &settings,
                        bool flat) {
+    started_ = settings;
+    wanted_ = settings;
     settings_ = settings;
+    sharedKeys_ = settings.keys;
     device_ = device;
     sdl_ = sdl;
     playerMachine_.find();
@@ -110,9 +113,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     }
     message_.start(device, sdl);
     windowMessage_.start(device, sdl);
-    aims_ = settings_.aimFromEye && gamedata::hookAim();
-    spots_ = aims_ && gamedata::hookAimSpot();
-    walks_ = settings_.walkWhereYouLook && gamedata::hookWalk();
+    hookOnFoot();
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     return true;
 }
@@ -246,6 +247,7 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
     }
     if (firstPersonKey_.pressed(held_.has(KeyAction::firstPerson))) {
         settings_.firstPerson = !settings_.firstPerson;
+        wanted_.firstPerson = settings_.firstPerson;
         log::write(settings_.firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
         message_.show(texts_.of(settings_.firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
         save();
@@ -255,6 +257,7 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
     }
     if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
         settings_.levelHorizon = !settings_.levelHorizon;
+        wanted_.levelHorizon = settings_.levelHorizon;
         log::write(settings_.levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
         message_.show(texts_.of(settings_.levelHorizon ? Text::messageHorizonOn : Text::messageHorizonOff), now);
         save();
@@ -300,38 +303,86 @@ std::optional<Resolver> resolverOf(Smoothing smoothing) {
 
 // The key for the smoothing: the next choice in the round (src/common/settings.h) that runs here: off, SMAA, the
 // mod's TAA, DLAA and every DLSS where an NVIDIA RTX card has it, every AMD FSR, and back to off. Each way of smoothing
-// is made, or found not to run, when the key first gets to it: a moment's wait, once. When the game did not start
-// with a choice that enlarges, the game's textures are a little softer with one, as its samplers were made without
-// the finer detail: the game then draws at another size from the next frame on, as when the headset is put on.
+// is made, or found not to run, when the key first gets to it: a moment's wait, once.
 void StereoView::switchSmoothing(double now) {
     const SmoothingWorks every{.taa = true, .dlss = true, .fsr = true};
     Smoothing next = settings_.smoothing;
     for (std::size_t tried = 0; tried < kSmoothingRound.size(); tried++) {
         next = nextSmoothing(next, every);
-        const std::optional<Resolver> needs = resolverOf(next);
-        if (!needs || frameSmoothing_.works(*needs)) {
+        if (chooseSmoothing(next, now, true)) {
             break;
         }
     }
-    settings_.smoothing = next;
-    if (next == Smoothing::taa) {
+    save();
+}
+
+// The smoothing from the next frame on, by the key or the in-game menu: whether it runs here. Its way of smoothing is
+// made, or found not to run, the first time it is chosen. When the game did not start with a choice that enlarges, the
+// game's textures are a little softer with one, as its samplers were made without the finer detail: the game then draws
+// at another size from the next frame on, as when the headset is put on. told: the key's message shows it.
+bool StereoView::chooseSmoothing(Smoothing choice, double now, bool told) {
+    if (const std::optional<Resolver> needs = resolverOf(choice); needs && !frameSmoothing_.works(*needs)) {
+        return false;
+    }
+    settings_.smoothing = choice;
+    wanted_.smoothing = choice;
+    const auto show = [&](const std::string &text) {
+        if (told) {
+            message_.show(text, now);
+        }
+    };
+    if (choice == Smoothing::taa) {
         log::write("stereo: edges smoothed over frames (TAA)");
-        message_.show(texts_.of(Text::messageSmoothingTaa), now);
-    } else if (isDlss(next) || isFsr(next)) {
-        log::info("stereo: edges smoothed over frames ({}){}", settings_text::smoothingText(next),
-                  enlarges(next) && textureBias_.load() == 0.0f
+        show(texts_.of(Text::messageSmoothingTaa));
+    } else if (isDlss(choice) || isFsr(choice)) {
+        log::info("stereo: edges smoothed over frames ({}){}", settings_text::smoothingText(choice),
+                  enlarges(choice) && textureBias_.load() == 0.0f
                       ? "; the textures a little softer, as the game did not start with a choice that enlarges"
                       : "");
-        message_.show(texts_.of(Text::messageSmoothingDlss, {{"mode", texts_.of(vendorName(next))}}), now);
-    } else if (next == Smoothing::off) {
+        show(texts_.of(Text::messageSmoothingDlss, {{"mode", texts_.of(vendorName(choice))}}));
+    } else if (choice == Smoothing::off) {
         log::write("stereo: edges not smoothed by the mod");
-        message_.show(texts_.of(Text::messageSmoothingOff), now);
+        show(texts_.of(Text::messageSmoothingOff));
     } else {
-        const bool smaa = next == Smoothing::smaa;
+        const bool smaa = choice == Smoothing::smaa;
         log::write(smaa ? "stereo: edges smoothed (SMAA)" : "stereo: edges smoothed over frames (DLAA)");
-        message_.show(texts_.of(smaa ? Text::messageSmoothingSmaa : Text::messageSmoothingDlaa), now);
+        show(texts_.of(smaa ? Text::messageSmoothingSmaa : Text::messageSmoothingDlaa));
     }
-    save();
+    return true;
+}
+
+// The in-game menu's settings, between frames: the running ones are the wanted ones but what a running game cannot
+// take (src/common/live_settings.h). The places of the eyes and the mirrors stay the view's own, which its keys move in
+// play. A smoothing that does not run here stays the one before. Copies the settings: only when the player changes
+// one, not in every frame.
+void StereoView::applySettings(const Settings &wanted) {
+    const Smoothing smoothing = wanted.smoothing;
+    wanted_ = wanted;
+    wanted_.eyes = settings_.eyes;
+    wanted_.mirrors = settings_.mirrors;
+    wanted_.smoothing = settings_.smoothing;
+    settings_ = runningSettings(started_, wanted_);
+    if (smoothing != settings_.smoothing) {
+        chooseSmoothing(smoothing, static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND, false);
+    }
+    padButtons_ = padButtonsUsed(settings_.keys);
+    {
+        const std::scoped_lock lock(keysLock_);
+        sharedKeys_ = settings_.keys;
+    }
+    hookOnFoot();
+}
+
+// The game's aim and walk on foot are hooked the first time their setting is on, at start or in play, and pass through
+// while it is off (aimTools, steerWalk). Each search of the game's code a few milliseconds, once.
+void StereoView::hookOnFoot() {
+    if (settings_.aimFromEye && !std::exchange(aimHookTried_, true)) {
+        aims_ = gamedata::hookAim();
+        spots_ = aims_ && gamedata::hookAimSpot();
+    }
+    if (settings_.walkWhereYouLook && !std::exchange(walkHookTried_, true)) {
+        walks_ = gamedata::hookWalk();
+    }
 }
 
 bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
@@ -342,8 +393,11 @@ bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
     return hiddenFromGame(settings_.keys, button, pad_.down(sdl_, padButtons_));
 }
 
+// The settings the player wants into the file, with the places of the eyes and the mirrors the keys moved in play.
 void StereoView::save() {
-    if (!saveSettings(modFolder() / kSettingsFile, settings_)) {
+    wanted_.eyes = settings_.eyes;
+    wanted_.mirrors = settings_.mirrors;
+    if (!saveSettings(modFolder() / kSettingsFile, wanted_)) {
         log::write("stereo: the settings could not be saved");
     }
 }
@@ -738,7 +792,8 @@ void StereoView::writeOutlines(std::span<float> copy) {
     outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_, settings_);
     copy[kOutlineWidthAt] = static_cast<float>(outlineWidths_.ink);
     if (ownOutlineShader_.load(std::memory_order_relaxed)) {
-        copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, settings_);
+        // What is tagged is what the game started with.
+        copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, started_);
     }
 }
 
@@ -1029,7 +1084,7 @@ void StereoView::aimFlat(const RenderCall &call, const GameCamera &steady) {
     if (!aims_) {
         return;
     }
-    if (!walkView_.walker()) {
+    if (!walkView_.walker() || !settings_.aimFromEye) {
         gamedata::aimAsGame();
         return;
     }
@@ -1043,7 +1098,7 @@ void StereoView::aimTools(const RenderCall &call, const GameCamera &steady, cons
     if (!aims_) {
         return;
     }
-    if (!walkView_.walker() || !origin_) {
+    if (!walkView_.walker() || !origin_ || !settings_.aimFromEye) {
         gamedata::aimAsGame();
         return;
     }
@@ -1111,7 +1166,7 @@ void StereoView::steerWalk(const RenderCall &call, const GameCamera &steady, con
         return;
     }
     std::optional<double> turn;
-    if (walkView_.walker() && origin_) {
+    if (walkView_.walker() && origin_ && settings_.walkWhereYouLook) {
         const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
         const AimRay sight = sightRay(eyeCamera(steady, *origin_, views.at(0), aspect),
                                       eyeCamera(steady, *origin_, views.at(1), aspect));

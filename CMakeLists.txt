@@ -65,6 +65,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/geometry.h"
     "${SRC}/common/graphics_parts.h"
     "${SRC}/common/log_line.h"
+    "${SRC}/common/live_settings.h"
     "${SRC}/common/panel.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"

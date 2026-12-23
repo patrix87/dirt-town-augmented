@@ -506,6 +506,20 @@ their words until the product owner redoes them (French next, then German). The 
 new names. Cost: none. To test: the launcher in English reads well and nothing is cut off (its pictures fit); the
 messages in the headset and on the desktop (F4 names each choice as the launcher's list does).
 
+**The in-game menu** (product owner, 2026-12-23: Quality of life, item 10, decided: an in-game menu of the mod's
+own). The mod's settings changed while playing, in the headset and on the desktop (launched flat or with the headset
+off), mainly to make testing fast, and for players: the launcher's own Comfort, Graphics and Controls tabs drawn by the
+mod with the same words, no second set of widgets. What a running game can take applies at once; the rest says so and
+waits for the next start. Saved to `DirtTownVR.ini` when the menu closes. While the game runs, the launcher's tabs are
+read-only, with a note to change them in the game (decided by the development team; easy to revisit). Closed, it
+costs the graphics card nothing and the processor one atomic load in each input hook, and nothing is made before it
+first opens. Steps, each its own commit: [x] the live settings, with nothing a player sees (`docs/architecture.md`,
+Settings; unit tested over every line of the file; the bench the same before and after: 0.30, 0.36 and 0.48 ms of the
+processor with off, TAA and DLAA, against 0.34, 0.39 and 0.57 before, which is noise), [ ] the tabs in a module of
+their own, shared by the launcher and the mod, [ ] the menu on the desktop, [ ] in the headset, [ ] the gamepad and
+the keypad, [ ] the current machine's section and no drawing while idle, [ ] other input hidden from the game, if the
+game reads any.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
@@ -642,9 +656,8 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    streamers and onlookers. It needs a third run of the game's renderer each frame, which the rule of two runs a frame
    forbids for everyone else: opt-in only, with a warning in the launcher of what it costs (about another eye's drawing
    at the window's size).
-10. **Changing the mod's settings while the game runs** (product owner, 2026-12-23; not started, decision pending): an
-    in-game menu of the mod's own, or a launcher that stays live and sends its changes to the running game. Today the
-    mod reads `DirtTownVR.ini` once at start, and only its keys change things in play.
+10. **Changing the mod's settings while the game runs** (product owner, 2026-12-23): an in-game menu of the mod's
+    own. Started in sprint 15 (Current sprint, "The in-game menu").
 
 Maybe later, in the launcher: the interface panel's size and distance (the layout is fine now).
 

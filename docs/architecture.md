@@ -724,7 +724,18 @@ person on foot,
   frame on the game's queue, 29 queries written and read back, two readings of the counter in each hooked call, and a
   row of the table; in the bench 0.02 ms of a frame (`docs/performance.md`).
 - **Settings:** `DirtTownVR.ini` beside the mod, read when the game starts. The launcher writes it, and the mod when the
-  player changes a setting in the game (`src/common/settings.h`). The mod's keys are kept there by their place on the
+  player changes a setting in the game (`src/common/settings.h`). The mod keeps three copies (`StereoView`, on the
+  render thread): the settings the game started with, those the player wants now, which the file gets, and those it
+  runs with, the wanted ones but what a running game cannot take (`runningSettings` in `src/common/live_settings.h`,
+  unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors and their
+  field of view, which the game takes as it loads, and the launcher's own options. The black ink on machines, or on
+  the ground and nature, gets a width of its own in play only when it had one at start, as the game tags their
+  pipelines as it loads; without, it is drawn with the ink's. `StereoView::applySettings` takes the wanted ones
+  between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the one before when the
+  new one cannot run; the aim and the walk on foot hooked the first time they are on (`hookOnFoot`), passing through
+  while off; the keys published under a lock for the keyboard's readers on other threads (`StereoView::modKeys`, read
+  by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn). Nothing of it runs in a frame:
+  only when the player changes a setting. The mod's keys are kept there by their place on the
   keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
   Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its
   place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events
@@ -859,6 +870,7 @@ person on foot,
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab (unit tested) |
 | `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
+| `src/common/live_settings.h` | which settings the running mod takes at once and which at the next start (unit tested) |
 | `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, and each part's time from the marks (unit tested) |

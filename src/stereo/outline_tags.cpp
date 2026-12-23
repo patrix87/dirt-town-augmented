@@ -49,9 +49,9 @@ OutlineTag outlineTagOf(std::string_view entry) {
 bool tags(OutlineTag tag, const Settings &settings) {
     switch (tag) {
         case OutlineTag::machine:
-            return settings.outlineMachines != settings.outlineInk;
+            return ownMachineInk(settings);
         case OutlineTag::nature:
-            return settings.outlineNature != settings.outlineInk;
+            return ownNatureInk(settings);
         case OutlineTag::none:
             return false;
     }

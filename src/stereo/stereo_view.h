@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <fstream>
 #include <cstdint>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -15,6 +16,7 @@
 #include <wrl/client.h>
 #include "common/frame_times.h"
 #include "common/graphics_parts.h"
+#include "common/live_settings.h"
 #include "common/mod_input.h"
 #include "common/settings.h"
 #include "gamedata/play_screen.h"
@@ -95,6 +97,22 @@ class StereoView {
     }
 
     void stop();
+
+    // The settings the player wants now: those the mod runs with, and those it takes at the next start
+    // (src/common/live_settings.h). What the file gets.
+    const Settings &wanted() const {
+        return wanted_;
+    }
+
+    // The player changed settings in play: what a running game can take applies from the next frame on, the rest at
+    // the next start. Between frames, on the render thread.
+    void applySettings(const Settings &wanted);
+
+    // The mod's keys as the player has them now, for the keyboard's readers. From any thread.
+    ModKeys modKeys() const {
+        const std::scoped_lock lock(keysLock_);
+        return sharedKeys_;
+    }
 
     // The player looks around: the mouse has moved, or the game has read the right stick, -1 to 1.
     // Whether the mirrors' keys turn mirrors now, so that the game must not see them. From any thread.
@@ -253,6 +271,8 @@ class StereoView {
     void smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index);
     void keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye);
     void switchSmoothing(double now);
+    bool chooseSmoothing(Smoothing choice, double now, bool told);
+    void hookOnFoot();
     void noteFirstEye(bool drawn);
     bool prepareEyeTextures(const SDL_GPUTextureCreateInfo &like);
     void releaseEyeTextures();
@@ -319,7 +339,13 @@ class StereoView {
     ResizeFinder resizeFinder_;
     std::optional<TrackingOrigin> origin_;
 
+    // The settings as the game started with them, as the player wants them now, and as the mod runs with them: the
+    // wanted ones but those a running game cannot take (src/common/live_settings.h).
+    Settings started_;
+    Settings wanted_;
     Settings settings_;
+    mutable std::mutex keysLock_;  // for sharedKeys_
+    ModKeys sharedKeys_;           // settings_.keys, for the keyboard's readers on other threads
     PadButtons pad_;
     CabView cabView_;
     SeatView seatView_;
@@ -365,6 +391,8 @@ class StereoView {
     bool flatUnreadLogged_ = false;             // the log says the flat picture cannot be smoothed
     bool flatShiftLogged_ = false;              // and that it is shifted for the smoothing over frames
     bool blackPixelFailed_ = false;             // the black pixel for the monitor could not be made
+    bool aimHookTried_ = false;                 // the aim's hook, once a game, when its setting is first on
+    bool walkHookTried_ = false;                // the walk's
 
     struct DriverEyes {
         std::string kind;
