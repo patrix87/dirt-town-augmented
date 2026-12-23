@@ -418,21 +418,23 @@ each part is built:
      pixels of the size drawn. FSR needs besides what DLSS does without: the camera's near and far plane, from how the
      depth tells distance (`describeCamera`), the angle the view spans upright, and the time since the eye's last
      picture. One FSR context for each eye, each with its own history, made at the first picture and again for another
-     size or mode. No exposure, no sharpening, no masks for transparent things (FSR 4 needs none; FSR 3.1 may smear
-     such things a little more). The textures' mip bias is NVIDIA's (item 8): AMD asks for a level finer still. In the
-     fake game (`dtvr_fake_game_fsr`, FSR 3.1.6 on an RTX 4090; skipped where FSR cannot run, as on CI's software
-     card) a striped wall that stands has 258 pixels between light and dark where DLAA has 287, and two pictures ten
-     frames apart differ by 0.24 of 255 (DLAA 0.21); once the camera moves, 176 (DLAA 169). With the shift's other sign
-     the moving wall blurred (220); the motion's other sign made little difference (186), as FSR drops a history that
-     does not fit, so the motion's sign rests on AMD's documents (from this frame's pixel to its place in the last, as
-     DLSS) and is to be watched in the headset. **Cost,** measured in the bench at 2848 x 3168 for each eye on an RTX
-     4090 (FSR 3.1.6), the graphics card's time of a whole frame, median, with SteamVR's compositor beside it: DLAA
-     3.03 ms, FSR Native AA 2.54, FSR Quality 1.74, FSR Performance 1.45; FSR itself 0.98 ms an eye with Native AA, 0.67
-     with Quality, 0.55 with Performance, where DLAA is 1.23. FSR 4 on AMD cards: AMD's own figures put it at some 3 ms
-     for both eyes on an RX 9070 XT and some 7 ms on the RX 6000 and 7000 cards; not measured, as no AMD card was at
-     hand. With any other setting it costs nothing: the DLLs are not loaded. When anything fails (the DLLs missing, no
-     FSR for the card, Windows' software graphics card, as on CI, an error of the API) the log says so once, under
-     `fsr:`, and the eyes are shown as the game drew them. Not tested in the game or a headset yet.
+     size or mode, once the frame smoothing has waited for the graphics card; a change of the far plane alone keeps
+     them, with the depth's kind they were made with, as nothing waited then (review of 2026-12-23). No exposure, no
+     sharpening, no masks for transparent things (FSR 4 needs none; FSR 3.1 may smear such things a little more). The
+     textures' mip bias is NVIDIA's (item 8): AMD asks for a level finer still. In the fake game (`dtvr_fake_game_fsr`,
+     FSR 3.1.6 on an RTX 4090; skipped where FSR cannot run, as on CI's software card) a striped wall that stands has
+     258 pixels between light and dark where DLAA has 287, and two pictures ten frames apart differ by 0.24 of 255 (DLAA
+     0.21); once the camera moves, 176 (DLAA 169). With the shift's other sign the moving wall blurred (220); the
+     motion's other sign made little difference (186), as FSR drops a history that does not fit, so the motion's sign
+     rests on AMD's documents (from this frame's pixel to its place in the last, as DLSS) and is to be watched in the
+     headset. **Cost,** measured in the bench at 2848 x 3168 for each eye on an RTX 4090 (FSR 3.1.6), the graphics
+     card's time of a whole frame, median, with SteamVR's compositor beside it: DLAA 3.03 ms, FSR Native AA 2.54, FSR
+     Quality 1.74, FSR Performance 1.45; FSR itself 0.98 ms an eye with Native AA, 0.67 with Quality, 0.55 with
+     Performance, where DLAA is 1.23. FSR 4 on AMD cards: AMD's own figures put it at some 3 ms for both eyes on an RX
+     9070 XT and some 7 ms on the RX 6000 and 7000 cards; not measured, as no AMD card was at hand. With any other
+     setting it costs nothing: the DLLs are not loaded. When anything fails (the DLLs missing, no FSR for the card,
+     Windows' software graphics card, as on CI, an error of the API) the log says so once, under `fsr:`, and the eyes
+     are shown as the game drew them. Not tested in the game or a headset yet.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by

@@ -192,8 +192,12 @@ bool Fsr::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const Upscale
     if (!device_ || eye >= contexts_.size()) {
         return false;
     }
+    // A change of mode or of size comes after the frame smoothing waited for the graphics card (its prepare), so the
+    // contexts can go. A change of the far plane alone does not, and FSR's resources could still be in use: the
+    // contexts keep the depth's kind they were made with, and the far plane is given each frame (review of
+    // 2026-12-23).
     const bool infinite = picture.farPlane <= 0.0;
-    if (picture.mode != mode_ || picture.drawn != drawn_ || picture.shown != shown_ || infinite != infinite_) {
+    if (picture.mode != mode_ || picture.drawn != drawn_ || picture.shown != shown_) {
         releaseContexts();
         mode_ = picture.mode;
         drawn_ = picture.drawn;
