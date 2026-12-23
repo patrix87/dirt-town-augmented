@@ -221,8 +221,8 @@ std::optional<std::size_t> mirrorOf(const Matrix4 &viewProjection, const MirrorG
     return best;
 }
 
-MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right) {
-    const double aside = dot(glass.centre, right);
+MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right, const Vector3 &eyeFromSeat) {
+    const double aside = dot(glass.centre + eyeFromSeat, right);
     if (aside < -kCentreWidth) {
         return MirrorPlace::left;
     }

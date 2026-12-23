@@ -455,3 +455,19 @@ TEST(the_mirror_keys_are_the_games_but_in_a_cab_with_mirrors) {
     CHECK(!dtvr::stereo::mirrorKeysTurn(true, true, false, true));  // a machine the mod does not know
     CHECK(!dtvr::stereo::mirrorKeysTurn(true, true, true, false));  // no mirror drawn
 }
+
+// A mirror's place is told from where the view stands without the head's moves: leaning towards the left mirror does
+// not make it the middle one (review of 2026-12-23).
+TEST(a_mirrors_place_is_told_from_the_seat_not_the_leaning_head) {
+    constexpr Vector3 kRight{1.0, 0.0, 0.0};
+    constexpr Vector3 kLeftMirror{-0.7, 0.1, -0.5};    // from the seat's eye place, metres
+    constexpr Vector3 kLeaned{-0.2, 0.0, 0.0};         // the head leaned 20 cm to the left
+    constexpr Vector3 kMiddleMirror{0.35, 0.2, -0.6};  // inside the cab
+    const MirrorGlass seen{.centre = kLeftMirror - kLeaned, .normal = {0.0, 0.0, 1.0}};  // from the leaned eye
+    CHECK(dtvr::stereo::placeOf(seen, kRight) == dtvr::stereo::MirrorPlace::centre);     // what it was taken for
+    CHECK(dtvr::stereo::placeOf(seen, kRight, kLeaned) == dtvr::stereo::MirrorPlace::left);
+    const MirrorGlass inside{.centre = kMiddleMirror - kLeaned, .normal = {0.0, 0.0, 1.0}};
+    CHECK(dtvr::stereo::placeOf(inside, kRight, kLeaned) == dtvr::stereo::MirrorPlace::centre);
+    const MirrorGlass right{.centre = {1.6, 0.1, -0.5}, .normal = {0.0, 0.0, 1.0}};
+    CHECK(dtvr::stereo::placeOf(right, kRight) == dtvr::stereo::MirrorPlace::right);
+}

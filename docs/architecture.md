@@ -546,8 +546,10 @@ each part is built:
   Keybinds tab's grid; product owner, 2026-12-23: "so much more obvious and simple"), 5 degrees a second, kept for
   each kind of machine in
   `DirtTownVR.ini` as `mirrors <machine>_left = right up 0` (and `_centre`, `_right`), added to the mod's 10 degrees
-  out for the side mirrors. A mirror is known by where its glass is across the machine from the eye (the seat's right,
-  or the game's camera's): more than 0.6 m to a side, the left or right one, else the middle one. While a mirror's key
+  out for the side mirrors. A mirror is known by where its glass is across the machine from where the view stands
+  without the head's moves (the seat's eye place in a cab; the seat's right, or the game's camera's): more than 0.6 m to
+  a side, the left or right one, else the middle one; so leaning does not make the left mirror the middle one (review of
+  2026-12-23). While a mirror's key
   is held with its modifiers, that key is hidden from the game (`SDL_GetKeyboardState` and `SDL_PollEvent` in
   `src/mod/sdl_hooks.cpp`) and the mod's looking around stands still: the arrows alone turn the game's camera. Only
   while the keys turn mirrors (`mirrorKeysTurn`: improved mirrors on, in a cab with the view fixed to its seat, mirrors

@@ -74,12 +74,16 @@ constexpr std::size_t kMirrorPlaces = 3;
 constexpr double kCentreWidth = 0.6;  // metres: half a cab's width
 
 // right: the machine's right, level, length 1, in the world around the eye.
-MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right);
+// eyeFromSeat: how far the eye is from where the view stands without the head's moves (the seat's eye place in a
+// cab), world metres: the glass is placed from there, so that leaning does not turn the left mirror into the middle
+// one (review of 2026-12-23).
+MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right, const Vector3 &eyeFromSeat = {});
 
 // The turn of each of a machine's mirrors, by place, and the machine's right.
 struct MirrorTurns {
     std::array<MirrorTurn, kMirrorPlaces> byPlace{};
     Vector3 right{1.0, 0.0, 0.0};
+    Vector3 eyeFromSeat{};  // for placeOf: of the eye drawn now
 };
 
 // The mod's turn of the glass, either way.

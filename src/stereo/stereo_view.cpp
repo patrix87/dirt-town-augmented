@@ -759,6 +759,7 @@ std::span<const std::byte> StereoView::inMirror(std::span<const std::byte> data,
         changed = forPixels ? replacement_->applyForPixels(copy, Picture::otherCamera)
                             : replacement_->apply(copy, Picture::otherCamera);
     }
+    mirrorTurns_.eyeFromSeat = eye_ != nullptr ? placeOf(eye_->camera) - steadyPlace_ : Vector3{};
     changed += mirrors_.apply(copy, view, forPixels, eyeIndex_, mirrorTurns_);
     replacements_ += changed;
     return changed == 0 ? data : std::as_bytes(copy);
@@ -940,6 +941,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     }
     walkView_.lookUpAndDown(settings_.lookUpOnFoot);
     const GameCamera camera = steadyCamera(original, call);
+    steadyPlace_ = placeOf(camera);
     RenderCall steady = call;
     steady.camera = &camera;
     const double before = timingNow();
@@ -976,6 +978,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
 void StereoView::renderFlat(RenderFunction original, const RenderCall &call) {
     walkView_.lookUpAndDown(true);
     const GameCamera camera = steadyCamera(original, call);
+    steadyPlace_ = placeOf(camera);
     const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
     const double before = timingNow();
     hiddenDraws_ = 0;

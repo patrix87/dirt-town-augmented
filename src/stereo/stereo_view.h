@@ -321,6 +321,7 @@ class StereoView {
     MirrorPictures mirrors_;
     double mirrorsKeysAt_ = 0.0;  // the last frame's time, for the mirrors' keys; seconds
     MirrorTurns mirrorTurns_;     // this frame's, for the mirrors' passes
+    Vector3 steadyPlace_{};       // where the view stands this frame without the head's moves, world metres
     std::string mirrorKey_;       // a mirror's name in the settings, made without a new allocation each frame
     FigureMemory seatMemory_{Role::driver};
     FigureMemory walkerMemory_{Role::walker};
