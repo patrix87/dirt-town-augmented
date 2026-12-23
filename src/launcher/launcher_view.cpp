@@ -183,7 +183,13 @@ LauncherAction drawLauncher(LauncherView &view) {
     ImGui::Begin("launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
     const bool openUpdate = drawTitle(view);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f)});
-    drawStatus(view.status, view.tabs.texts);
+    if (view.gameRunning) {
+        // In the place of the checklist, which is done with: the settings are changed in the game, with its menu.
+        drawStatusLine(true, view.tabs.texts.of(Text::settingsInGame,
+                                                {{.name = "key", .value = keyText(view.tabs, KeyAction::menu)}}));
+    } else {
+        drawStatus(view.status, view.tabs.texts);
+    }
     if (!view.problem.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, kRed);
         ImGui::TextWrapped("%s", view.problem.c_str());
@@ -196,11 +202,13 @@ LauncherAction drawLauncher(LauncherView &view) {
     const float room = ImGui::GetWindowHeight() - style.WindowPadding.y - bottomHeight() - style.ItemSpacing.y -
                        ImGui::GetCursorPosY();
     bool changed = false;
+    ImGui::BeginDisabled(view.gameRunning);  // read-only while the game runs: its menu has the settings then
     if (ImGui::BeginChild("tab", {0.0f, room})) {
         changed = drawTab(view.tabs);
         view.tabs.tabScrolls = ImGui::GetScrollMaxY() > 0.0f;
     }
     ImGui::EndChild();
+    ImGui::EndDisabled();
     ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - bottomHeight());
     changed = drawLauncherOptions(view) || changed;
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f) - style.ItemSpacing.y});

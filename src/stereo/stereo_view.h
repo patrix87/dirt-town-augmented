@@ -21,6 +21,7 @@
 #include "common/settings.h"
 #include "gamedata/play_screen.h"
 #include "gamedata/player_machine.h"
+#include "menu/menu.h"
 #include "mod/hook_clock.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
@@ -142,6 +143,20 @@ class StereoView {
     void windowAcquired(SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture *image, Uint32 width,
                         Uint32 height) {
         windowMessage_.windowAcquired(commands, window, image, width, height);
+        if (menu_.isOpen()) {
+            menu_.windowAcquired(commands, window, image, width, height);
+        }
+    }
+
+    // Whether the mod's settings menu is open: the game's input hooks hide the player's input from the game then. From
+    // any thread: one atomic load.
+    bool menuOpen() const {
+        return menu_.isOpen();
+    }
+
+    // An event the game polls while the menu is open: given to the menu. Whether the game must not see it.
+    bool menuTakes(const SDL_Event &event) {
+        return menu_.takes(event);
     }
 
     // The game is about to submit commands.
@@ -271,6 +286,9 @@ class StereoView {
     void smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index);
     void keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye);
     void switchSmoothing(double now);
+    void handleMenu(double now);
+    void openMenu();
+    void closeMenu();
     bool chooseSmoothing(Smoothing choice, double now, bool told);
     void hookOnFoot();
     void noteFirstEye(bool drawn);
@@ -332,6 +350,7 @@ class StereoView {
     xr::Headset headset_;
     ui::KeyMessage message_;
     ui::WindowMessage windowMessage_;  // the same message on the flat game's window
+    menu::Menu menu_;                  // the mod's settings in the running game
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;
     FrameSmoothing frameSmoothing_;
@@ -393,6 +412,9 @@ class StereoView {
     bool blackPixelFailed_ = false;             // the black pixel for the monitor could not be made
     bool aimHookTried_ = false;                 // the aim's hook, once a game, when its setting is first on
     bool walkHookTried_ = false;                // the walk's
+    bool menuChanged_ = false;                  // the player changed a setting since the menu opened
+    bool menuWornLogged_ = false;               // the log says the menu is not in the headset yet
+    Hotkey menuKey_;                            // here, with the flags, where it adds no padding
 
     struct DriverEyes {
         std::string kind;

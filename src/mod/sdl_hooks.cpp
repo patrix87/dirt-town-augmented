@@ -59,6 +59,9 @@ struct HookState {
     // The keyboard as the game sees it while a mirror key is held with Ctrl, Alt or Shift: without that key. On the
     // thread the game reads its keyboard on.
     std::array<bool, SDL_SCANCODE_COUNT> keysSeen{};
+    // The keyboard as the game sees it while the mod's settings menu is open: every key up.
+    const std::array<bool, SDL_SCANCODE_COUNT> keysUp{};
+    std::atomic<bool> menuThreadLogged = false;  // the log says the game polls its events on another thread
 };
 
 HookState &state() {
@@ -137,6 +140,9 @@ const bool *SDLCALL getKeyboardState(int *count) {
     if (count != nullptr) {
         *count = keys;
     }
+    if (hooks.view.menuOpen()) {
+        return hooks.keysUp.data();  // the menu has the keyboard
+    }
     if (!mirrorKeysTurn(real)) {
         return real;  // nearly always
     }
@@ -161,10 +167,28 @@ bool isMirrorKeyDown(const SDL_Event &event) {
     return mirrorKeysTurn(keys) && mirrorKeyHeld(state().view.modKeys(), keys, static_cast<int>(event.key.scancode));
 }
 
+// While the mod's settings menu is open: the player's input goes to it, and the game gets only what lets go and what
+// is not the player's (src/common/menu_input.h). Whether the game must not see this event. Closed, one atomic load.
+bool menuTakes(const SDL_Event &event) {
+    HookState &hooks = state();
+    if (!hooks.view.menuOpen()) {
+        return false;
+    }
+    stereo::StereoView *view = activeView();
+    if (view == nullptr) {
+        if (!hooks.menuThreadLogged.exchange(true)) {
+            log::write("menu: the game polls its events on another thread than it draws on: they go to the game");
+        }
+        return false;
+    }
+    return view->menuTakes(event);
+}
+
 bool SDLCALL pollEvent(SDL_Event *event) {
     bool got = state().sdl.SDL_PollEvent(event);
-    // A mirror's key going down with its modifiers is left out, and the next event is given in its place.
-    while (got && event != nullptr && isMirrorKeyDown(*event)) {
+    // A mirror's key going down with its modifiers is left out, and the next event is given in its place; so is what
+    // the menu takes.
+    while (got && event != nullptr && (menuTakes(*event) || isMirrorKeyDown(*event))) {
         got = state().sdl.SDL_PollEvent(event);
     }
     if (got && event != nullptr && event->type == SDL_EVENT_MOUSE_MOTION) {
@@ -176,7 +200,8 @@ bool SDLCALL pollEvent(SDL_Event *event) {
 }
 
 Sint16 SDLCALL getGamepadAxis(SDL_Gamepad *gamepad, SDL_GamepadAxis axis) {
-    const Sint16 value = state().sdl.SDL_GetGamepadAxis(gamepad, axis);
+    // At rest while the menu is open: it has the gamepad.
+    const Sint16 value = state().view.menuOpen() ? Sint16{0} : state().sdl.SDL_GetGamepadAxis(gamepad, axis);
     if (stereo::StereoView *view = activeView(); view != nullptr) {
         const double share = static_cast<double>(value) / SDL_JOYSTICK_AXIS_MAX;
         if (axis == SDL_GAMEPAD_AXIS_RIGHTX) {
@@ -190,8 +215,12 @@ Sint16 SDLCALL getGamepadAxis(SDL_Gamepad *gamepad, SDL_GamepadAxis axis) {
 
 bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
     bool down = state().sdl.SDL_GetGamepadButton(gamepad, button);
-    if (stereo::StereoView *view = activeView(); view != nullptr) {
+    stereo::StereoView *view = activeView();
+    if (view != nullptr) {
         down = !view->hidesButton(gamepad, button) && down;  // asked for every button: it notes the gamepad too
+    }
+    down = down && !state().view.menuOpen();  // up while the menu is open: it has the gamepad
+    if (view != nullptr) {
         if (button == SDL_GAMEPAD_BUTTON_DPAD_LEFT || button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT) {
             view->lookInput().sideButton(down);
         } else if (button == SDL_GAMEPAD_BUTTON_DPAD_UP || button == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {

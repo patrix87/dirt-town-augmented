@@ -85,12 +85,13 @@ enum class Mode : std::uint8_t {
     dlss,
     taa,
     flatTaa,  // flat, with the mod's TAA on the flat picture
-    fsr       // with AMD's FSR Native AA
+    fsr,      // with AMD's FSR Native AA
+    menu,     // flat, with the mod's settings menu opened, used and closed by keys
 };
 
 // Whether a run is without the headset: the mod works on the flat game.
 bool isFlat(Mode mode) {
-    return mode == Mode::flat || mode == Mode::flatTaa;
+    return mode == Mode::flat || mode == Mode::flatTaa || mode == Mode::menu;
 }
 
 // Whether a run has the mod smooth the eyes over frames, with NVIDIA's DLSS or its own pass: these runs have the
@@ -213,6 +214,10 @@ struct Game {
     const char *logFile = nullptr;  // the mod's
     bool readWhileParked = false;   // the seat, from memory
     bool flatIsRight = false;       // the picture has the window's shape while the headset is off
+    // In the menu run, what the game saw of a key pressed while the mod's menu was open.
+    bool keyDownSeen = false;  // its press: it must not
+    bool keyUpSeen = false;    // its release: it must, so that no key stays held in the game
+    bool keyHeldSeen = false;  // held, in the keyboard's state: it must not
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -488,7 +493,61 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     game.frame++;  // last, so the renderer returns here and not to this function's caller
 }
 
+// A key pressed or let go on the game's window, as Windows tells the window: SDL takes it into its keyboard's state
+// and its events as it does a key of the player's. virtualKey: Windows' code; scancode: the key's place (set 1), with
+// extended for the arrows.
+void sendKey(SDL_Window *window, WPARAM virtualKey, unsigned scancode, bool extended, bool down) {
+    auto *const hwnd = static_cast<HWND>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    constexpr unsigned kScancodeAt = 16;
+    constexpr unsigned kExtended = 1U << 24U;
+    constexpr unsigned kReleased = 0xC0000000U;  // it was down, and goes up
+    const unsigned place = 1U | (scancode << kScancodeAt) | (extended ? kExtended : 0U) | (down ? 0U : kReleased);
+    PostMessageW(hwnd, down ? WM_KEYDOWN : WM_KEYUP, virtualKey, static_cast<LPARAM>(place));
+}
+
+// In the menu run, each frame: the events, as the game polls them, and the keys of the test, a frame or two apart, as
+// Dear ImGui takes one press a frame. F3 opens the mod's menu; Down, to the first setting (First Person: keyboard
+// navigation starts on the first item it goes down to), and Space turn it off; W is pressed and let go while the menu
+// is open, which the game must not see go down but must see go up; F3 closes the menu, which writes the settings file.
+void playMenu(Game &game) {
+    constexpr int kOpen = 200;
+    constexpr int kKeys = 210;
+    constexpr int kHidden = 230;
+    constexpr int kClose = 240;
+
+    struct Press {
+        int frame;
+        WPARAM virtualKey;
+        unsigned scancode;
+        bool extended;
+    };
+
+    constexpr std::array<Press, 5> kPresses{{{kOpen, VK_F3, 0x3D, false},
+                                             {kKeys, VK_DOWN, 0x50, true},
+                                             {kKeys + 4, VK_SPACE, 0x39, false},
+                                             {kHidden, 'W', 0x11, false},
+                                             {kClose, VK_F3, 0x3D, false}}};
+    for (const Press &press : kPresses) {
+        if (game.frame == press.frame || game.frame == press.frame + 2) {
+            sendKey(game.window, press.virtualKey, press.scancode, press.extended, game.frame == press.frame);
+        }
+    }
+    for (SDL_Event event; SDL_PollEvent(&event);) {
+        const bool isW = (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) &&
+                         event.key.scancode == SDL_SCANCODE_W;
+        game.keyDownSeen = game.keyDownSeen || (isW && event.type == SDL_EVENT_KEY_DOWN);
+        game.keyUpSeen = game.keyUpSeen || (isW && event.type == SDL_EVENT_KEY_UP);
+    }
+    if (game.frame == kHidden + 1) {
+        game.keyHeldSeen = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_W];
+    }
+}
+
 bool drawFrame(Game &game) {
+    if (game.mode == Mode::menu) {
+        playMenu(game);
+    }
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(game.device);
     SDL_GPUTexture *window = nullptr;
     if (commands == nullptr ||
@@ -982,7 +1041,12 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
             (times("pixels are smoothed over frames with TAA") == 1 &&
              times("stereo: the flat picture is shifted by less than a pixel in each frame") == 1 &&
              times("flat: the game's picture cannot be read") == 0 && times("could not be smoothed") == 0);
-        return times("headset: not connected; the game stays flat") > 0 &&
+        // The menu run: opened, drawn over the window and closed, and the file written with the setting it changed.
+        const bool menu = mode != Mode::menu ||
+                          (times("menu: open") == 1 && times("menu: closed") == 1 &&
+                           times("menu: drawn with a pipeline of the mod's own") == 1 &&
+                           times("menu: it cannot be drawn") == 0 && times("menu: the game polls its events") == 0);
+        return menu && times("headset: not connected; the game stays flat") > 0 &&
                times("flat: the game is played flat, with the mod's choices") > 0 &&
                times("stereo: the flat picture: ") > 0 && smoothed;
     }
@@ -1042,6 +1106,20 @@ Vendor vendorOf(Mode mode) {
     return {.name = "DLSS", .ready = "dlss: NVIDIA DLSS is ready", .notThere = "dlss: not available"};
 }
 
+// In the menu run: the game saw W let go but never down while the menu was open, and the menu wrote the settings file
+// as it closed, with First Person off and the menu's key.
+bool menuWasRight(const Game &game, const char *logFile) {
+    if (game.mode != Mode::menu) {
+        return true;
+    }
+    const std::string file =
+        logText((std::filesystem::path(logFile).parent_path() / "DirtTownVR.ini").string().c_str());
+    std::printf("fake_game: with the menu open the game saw W go down %s, held %s, up %s\n",
+                game.keyDownSeen ? "yes" : "no", game.keyHeldSeen ? "yes" : "no", game.keyUpSeen ? "yes" : "no");
+    return !game.keyDownSeen && !game.keyHeldSeen && game.keyUpSeen &&
+           file.find("first_person = off\n") != std::string::npos && file.find("key_menu = F3\n") != std::string::npos;
+}
+
 // After the last frame: what the headset was shown, what the game's readers were given and what the mod logged. The
 // run's exit code.
 int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
@@ -1069,7 +1147,7 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     // With NGX's memory to search through, the seat is read later than while the camera stands (logIsRight).
     const bool readInTime = game.readWhileParked || dlssRuns;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsStill() &&
-                       bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight;
+                       bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight && menuWasRight(game, logFile);
     close(game);
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
@@ -1135,8 +1213,8 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 8> kModes{"flat", "vr",  "smooth",  "dlaa",
-                                                         "dlss", "taa", "flattaa", "fsr"};  // as Mode
+        constexpr std::array<std::string_view, 9> kModes{"flat", "vr",      "smooth", "dlaa", "dlss",
+                                                         "taa",  "flattaa", "fsr",    "menu"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

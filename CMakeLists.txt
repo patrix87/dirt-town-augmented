@@ -59,6 +59,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/aim_spot.h"
     "${SRC}/common/eye_view.h"
     "${SRC}/common/machine_values.h"
+    "${SRC}/common/menu_input.h"
     "${SRC}/common/keys.h"
     "${SRC}/common/mod_input.h"
     "${SRC}/common/frame_times.h"
@@ -324,7 +325,8 @@ if(WIN32)
         "${SRC}/settings_ui/settings_tabs.h"
         "${SRC}/settings_ui/settings_tabs.cpp"
         "${SRC}/settings_ui/key_capture.h"
-        "${SRC}/settings_ui/key_capture.cpp")
+        "${SRC}/settings_ui/key_capture.cpp"
+        "${SRC}/settings_ui/key_labels.h")
     target_link_libraries(dtvr_settings_ui PUBLIC dtvr_common imgui_core)
     dtvr_defaults(dtvr_settings_ui)
 
@@ -406,6 +408,14 @@ if(WIN32)
         "${SRC}/ui/window_message_shaders.cpp"
         "${SRC}/ui/panel_picture.h"
         "${SRC}/ui/panel_picture.cpp"
+        "${SRC}/menu/menu.h"
+        "${SRC}/menu/menu.cpp"
+        "${SRC}/menu/menu_drawing.h"
+        "${SRC}/menu/menu_drawing.cpp"
+        "${SRC}/menu/menu_input.h"
+        "${SRC}/menu/menu_input.cpp"
+        "${SRC}/menu/menu_shaders.h"
+        "${SRC}/menu/menu_shaders.cpp"
         "${SRC}/stereo/stereo_view.h"
         "${SRC}/stereo/stereo_view.cpp"
         "${SRC}/stereo/image_redirect.h"
@@ -452,7 +462,7 @@ if(WIN32)
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}"
                                "${SMAA_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
-                          openxr_loader minhook ngx ffx_api d3d12 dxgi)
+                          dtvr_settings_ui openxr_loader minhook ngx ffx_api d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} "$<TARGET_FILE_DIR:dtvr_mod>")
@@ -575,7 +585,9 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_flattaa "${DTVR_RUNTIME_flat}")
         # With the setting for AMD's FSR Native AA: FSR 3.1 on most graphics cards; skipped where it cannot run.
         set(DTVR_RUNTIME_fsr "${DTVR_RUNTIME_vr}")
-        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr)
+        # Flat, with the mod's settings menu opened, used and closed by keys sent to the game's window.
+        set(DTVR_RUNTIME_menu "${DTVR_RUNTIME_flat}")
+        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log"

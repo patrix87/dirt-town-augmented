@@ -8,6 +8,7 @@
 #include <utility>
 #include <imgui.h>
 #include "common/keys.h"
+#include "common/live_settings.h"
 #include "settings_ui/key_capture.h"
 #include "settings_ui/style.h"
 
@@ -37,9 +38,21 @@ std::string withKey(const Texts &texts, Text text, const Settings &settings, con
     return texts.of(text, {{.name = "key", .value = keyOf(settings, labels, action)}});
 }
 
+// In the running game, after a row of a setting the game takes only as it starts: a faint note that says so.
+void drawLaterNote(const SettingsView &view, StartSetting setting) {
+    if (view.started && waitsForRestart(setting, *view.started)) {
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::afterRestart).c_str());
+    }
+}
+
 // Whether the player changed one. The options of first person on foot can be chosen with it off at the start, as its
 // key turns it on in play (product owner, 2026-12-23).
-bool drawViewOptions(Settings &settings, const Texts &texts, const KeyLabels &labels) {
+bool drawViewOptions(SettingsView &view) {
+    Settings &settings = view.settings;
+    const Texts &texts = view.texts;
+    const KeyLabels &labels = view.keyLabels;
     bool changed = ImGui::Checkbox(
         withKey(texts, Text::firstPersonView, settings, labels, KeyAction::firstPerson).c_str(), &settings.firstPerson);
     changed = ImGui::Checkbox(texts.of(Text::lookUpOnFoot).c_str(), &settings.lookUpOnFoot) || changed;
@@ -51,6 +64,7 @@ bool drawViewOptions(Settings &settings, const Texts &texts, const KeyLabels &la
     changed = ImGui::Checkbox(texts.of(Text::mouseLook).c_str(), &settings.mouseLook) || changed;
     changed = ImGui::Checkbox(texts.of(Text::hideDriver).c_str(), &settings.hideDriver) || changed;
     changed = ImGui::Checkbox(texts.of(Text::seatBounces).c_str(), &settings.seatTravel) || changed;
+    drawLaterNote(view, StartSetting::seatTravel);
     return changed;
 }
 
@@ -357,7 +371,9 @@ bool drawOutlineWidth(const Texts &texts, Text name, int &percent) {
 // The game's outlines by type: the black ink along the edges of things, with a width for everything else, machines,
 // the ground and nature, and around grade sticks, under its name; the white edge of what the player is about to use;
 // the game's coloured highlights. Whether the player changed one.
-bool drawOutlines(Settings &settings, const Texts &texts) {
+bool drawOutlines(SettingsView &view) {
+    Settings &settings = view.settings;
+    const Texts &texts = view.texts;
     constexpr float kInkIndent = 16.0f;  // pixels at 100 %, of the black ink's types under its name
     drawHeading(texts.of(Text::headingOutlines));
     ImGui::AlignTextToFramePadding();
@@ -365,7 +381,9 @@ bool drawOutlines(Settings &settings, const Texts &texts) {
     ImGui::Indent(scaled(kInkIndent));
     bool changed = drawOutlineWidth(texts, Text::outlineInkOther, settings.outlineInk);
     changed = drawOutlineWidth(texts, Text::outlineInkMachines, settings.outlineMachines) || changed;
+    drawLaterNote(view, StartSetting::machineInk);
     changed = drawOutlineWidth(texts, Text::outlineInkNature, settings.outlineNature) || changed;
+    drawLaterNote(view, StartSetting::natureInk);
     changed = drawOutlineWidth(texts, Text::outlineInkSticks, settings.outlineSticks) || changed;
     ImGui::Unindent(scaled(kInkIndent));
     changed = drawOutlineWidth(texts, Text::outlineWhite, settings.outlineWhite) || changed;
@@ -392,26 +410,31 @@ bool drawGraphics(SettingsView &view) {
     Settings &settings = view.settings;
     const Texts &texts = view.texts;
     drawName(texts.of(Text::resolution));
-    bool changed = ImGui::SliderInt("##resolution", &settings.resolution, kLeastResolution, kMostResolution, "%d %%",
-                                    ImGuiSliderFlags_AlwaysClamp);
+    const bool moved = ImGui::SliderInt("##resolution", &settings.resolution, kLeastResolution, kMostResolution,
+                                        "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    // In the running game once the slider is let go: the game makes its pictures again at each size.
+    bool changed = view.started ? ImGui::IsItemDeactivatedAfterEdit() : moved;
     changed = drawSmoothing(view) || changed;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
     changed = drawMonitorView(settings, texts) || changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
+    drawLaterNote(view, StartSetting::anisotropic);
     changed = ImGui::Checkbox(texts.of(Text::improvedMirrors).c_str(), &settings.improvedMirrors) || changed;
+    drawLaterNote(view, StartSetting::improvedMirrors);
     ImGui::BeginDisabled(!settings.improvedMirrors);  // the game's own mirrors have the game's own width
     drawName(texts.of(Text::mirrorView));
     changed = ImGui::SliderInt("##mirrors", &settings.mirrorView, kLeastMirrorView, kMostMirrorView, "%d %%",
                                ImGuiSliderFlags_AlwaysClamp) ||
               changed;
     ImGui::EndDisabled();
-    changed = drawOutlines(settings, texts) || changed;
+    drawLaterNote(view, StartSetting::mirrorView);
+    changed = drawOutlines(view) || changed;
     return changed;
 }
 
 // The Comfort tab: how the player sits, looks and walks in the headset. Whether the player changed one.
 bool drawComfort(SettingsView &view) {
-    bool changed = drawViewOptions(view.settings, view.texts, view.keyLabels);
+    bool changed = drawViewOptions(view);
     changed = drawDominantEye(view.settings, view.texts) || changed;
     return changed;
 }
@@ -463,6 +486,31 @@ bool drawTab(SettingsView &view) {
             break;
     }
     return drawComfort(view);
+}
+
+std::string keyText(const SettingsView &view, KeyAction action) {
+    return keyOf(view.settings, view.keyLabels, action);
+}
+
+bool drawMenuWindow(SettingsView &view, const std::string &hint) {
+    ImGui::SetNextWindowPos({0.0f, 0.0f});
+    ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
+    ImGui::Begin("menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
+    drawTabNames(view);
+    const ImGuiStyle &style = ImGui::GetStyle();
+    const float room = ImGui::GetWindowHeight() - style.WindowPadding.y - ImGui::GetTextLineHeightWithSpacing() -
+                       style.ItemSpacing.y - ImGui::GetCursorPosY();
+    bool changed = false;
+    // The keyboard and the gamepad go from the tabs' names to the tab's settings and back.
+    if (ImGui::BeginChild("tab", {0.0f, room}, ImGuiChildFlags_NavFlattened)) {
+        changed = drawTab(view);
+        view.tabScrolls = ImGui::GetScrollMaxY() > 0.0f;
+    }
+    ImGui::EndChild();
+    ImGui::TextColored(kFaintText, "%s", hint.c_str());
+    ImGui::End();
+    return changed;
 }
 
 }  // namespace dtvr::settings_ui

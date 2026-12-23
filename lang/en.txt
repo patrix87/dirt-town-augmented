@@ -82,6 +82,7 @@ key_recenter = Recenter View (hold: reset camera offset)
 key_horizon = Toggle Horizon Lock
 key_first_person = Toggle First Person
 key_smoothing = Cycle Anti-Aliasing
+key_menu = Toggle Settings Menu
 key_eyes_ahead = Camera Offset: Forward
 key_eyes_back = Camera Offset: Back
 key_eyes_left = Camera Offset: Left
@@ -121,6 +122,9 @@ reset_keybinds = Reset to Defaults
 start_game = Play in VR
 start_flat = Play on Desktop
 game_running = Dirt Town is running
+settings_in_game = The game is running: press {key} in the game to change these settings.
+menu_hint = {key} or Esc: close. Changes apply at once and are saved when the menu closes.
+after_restart = (after restart)
 save_report = Save Bug Report
 
 # Problems: {why} and {file} are Windows' own words and a file's place

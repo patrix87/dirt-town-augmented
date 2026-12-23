@@ -113,6 +113,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     }
     message_.start(device, sdl);
     windowMessage_.start(device, sdl);
+    menu_.start(device, sdl);  // nothing is made until it first opens
     hookOnFoot();
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     return true;
@@ -174,6 +175,7 @@ PictureSize StereoView::shownSize() const {
 }
 
 void StereoView::stop() {
+    menu_.stop();
     message_.stop();
     windowMessage_.stop();
     smoothedImages_ = {};
@@ -233,6 +235,7 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
     held_ = actionsDown(settings_.keys,
                         {.keys = sdl_.SDL_GetKeyboardState(nullptr), .buttons = pad_.down(sdl_, padButtons_)});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
+    handleMenu(now);
     const bool recenterPressed = recenterKey_.pressed(held_.has(KeyAction::recenter));
     if (recenterPressed || looksAhead || (views != nullptr && !origin_)) {
         if (origin_ || views == nullptr) {  // not the first frame's, which the player did not ask for
@@ -385,6 +388,57 @@ void StereoView::hookOnFoot() {
     }
 }
 
+// The menu's key opens and closes the mod's settings menu, but while the player chooses a key in it. While it is open
+// the mod's other actions wait, and its frame is made here, between the game's frames: what the player changed applies
+// at once, and goes to the file when it closes.
+void StereoView::handleMenu(double now) {
+    if (menuKey_.pressed(held_.has(KeyAction::menu)) && !menu_.choosing()) {
+        if (menu_.isOpen()) {
+            closeMenu();
+        } else {
+            openMenu();
+        }
+    }
+    if (menu_.isOpen() && worn()) {
+        closeMenu();  // the headset put on: the menu is only drawn on the window yet
+    }
+    if (!menu_.isOpen()) {
+        return;
+    }
+    held_ = {};
+    const menu::Menu::Frame frame = menu_.frame(now);
+    if (frame.changed) {
+        const Smoothing chosen = menu_.settings().smoothing;
+        applySettings(menu_.settings());
+        if (settings_.smoothing != chosen) {
+            menu_.cannotRun(chosen);
+        }
+        menu_.show(wanted_);
+        menuChanged_ = true;
+    }
+    if (frame.closing) {
+        closeMenu();
+    }
+}
+
+void StereoView::openMenu() {
+    if (worn()) {
+        if (!std::exchange(menuWornLogged_, true)) {
+            log::write("menu: not in the headset yet: it opens on the desktop only");
+        }
+        return;
+    }
+    menuChanged_ = false;
+    menu_.open(wanted_, started_, texts_);
+}
+
+void StereoView::closeMenu() {
+    menu_.close();
+    if (std::exchange(menuChanged_, false)) {
+        save();
+    }
+}
+
 bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
     pad_.seen(sdl_, gamepad);
     if (button < 0 || button >= pad::kButtons || (padButtons_ & (1U << static_cast<unsigned>(button))) == 0) {
@@ -436,8 +490,12 @@ void StereoView::moveEyes(double now) {
 // too, as the commands that draw it are submitted: nothing when no message shows, one small pass for two seconds when
 // one does.
 void StereoView::submitting(SDL_GPUCommandBuffer *commands) {
-    if (windowMessage_.drawsWindow(commands) && !worn()) {
-        windowMessage_.draw(commands, message_.picture(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND));
+    if (commands != nullptr && commands == windowCommands_ && !worn()) {
+        menu_.drawOnWindow(commands);  // first, so that a key's message is over it
+        if (windowMessage_.drawsWindow(commands)) {
+            windowMessage_.draw(commands,
+                                message_.picture(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND));
+        }
     }
     headset_.workStarts();
 }
@@ -1419,7 +1477,7 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
         readMirrorTurns();
         turnMirrorsByKeys(now);
     }
-    const bool looks = !mirrorKeys;
+    const bool looks = !mirrorKeys && !menu_.isOpen();  // the menu's arrows do not turn the view
     input_.sideButton(looks && (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_RIGHT]));
     input_.upDownButton(looks && (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]));
     leaveInputToWheel(call);

@@ -80,6 +80,7 @@ key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
 key_horizon = Horizont fixieren an/aus
 key_first_person = Ego-Perspektive an/aus
 key_smoothing = Kantenglättung an/aus
+key_menu = Toggle Settings Menu
 key_eyes_ahead = Kopf nach vorne versetzen
 key_eyes_back = Kopf nach hinten versetzen
 key_eyes_left = Kopf nach links versetzen
@@ -119,6 +120,9 @@ reset_keybinds = Tastenbelegung zurücksetzen
 start_game = In VR spielen
 start_flat = Ohne Headset spielen
 game_running = Dirt Town läuft
+settings_in_game = The game is running: press {key} in the game to change these settings.
+menu_hint = {key} or Esc: close. Changes apply at once and are saved when the menu closes.
+after_restart = (after restart)
 save_report = Probleme? Bericht speichern
 
 # Problems: {why} and {file} are Windows' own words and a file's place

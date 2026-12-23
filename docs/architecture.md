@@ -747,6 +747,32 @@ person on foot,
   gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave some, and tells the game a combo's
   second button is up while its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo
   with the most modifiers or a held button wins, so a plain key still works with Shift held to run.
+- **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
+  opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`.
+  The mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy
+  of Dear ImGui of its own, which never touches the game's. It has no platform backend: the game's events reach it
+  through the mod's hook on `SDL_PollEvent` (`MenuInput`), and nothing of SDL's state is changed (no cursor, no
+  relative mode): while the game holds the mouse the menu draws a pointer of its own, which the mouse's motion moves;
+  while the game shows Windows' cursor, that points in the menu. Its renderer is the mod's own (`MenuDrawing`, with
+  `menu.hlsl` compiled to DXIL), through SDL's functions, as Dear ImGui's SDL_GPU backend calls SDL's exports, which
+  the mod never links: the textures Dear ImGui asks for (`ImGuiBackendFlags_RendererHasTextures`: its letters' atlas,
+  made as it draws new sizes), the vertices and indices through one transfer buffer SDL cycles, grown by doubling,
+  and one render pass with Dear ImGui's scissors. Flat it is drawn straight onto the game's window image, after the
+  game's interface and before a key's message, centred, 0.9 of the window's height (`windowMenuPlace` in
+  `src/ui/panel_layout.cpp`), its layout (900 x 800, `kMenuWidth` and `kMenuHeight`) scaled to it with its letters
+  drawn at their size. While it is open the game gets none of the player's input but what lets go
+  (`src/common/menu_input.h`): its key presses, typed text, the mouse's motion, buttons and wheel, the gamepad's and
+  joysticks' presses and axes go to the menu; key and button releases, quitting, the window's events and devices
+  coming and going still reach the game; its keyboard state reads every key up, its gamepad's axes at rest and its
+  buttons up (`src/mod/sdl_hooks.cpp`). The mod's other keys wait while it is open. What the player changes the mod
+  takes at once (`applySettings`, Settings above); the file is written when it closes, if anything changed. Not in the
+  headset yet: it closes when the headset is worn. The launcher's tabs are read-only while the game it started runs,
+  with a line saying to change them in the game, and read the file again every second; its own options are written
+  into the file as the game left it. **Cost:** closed, one relaxed atomic load in each of the game's input hooks
+  (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`), nothing on the graphics
+  card, and nothing is made before it first opens: then its context, Windows' font read from its file and its atlas,
+  some tens of milliseconds once; about 6 MB of graphics memory stay until the game ends. Open, a Dear ImGui frame on
+  the render thread and one copy pass and one render pass on the graphics card (`docs/performance.md`).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -873,6 +899,7 @@ person on foot,
 | `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab (unit tested) |
 | `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
 | `src/common/live_settings.h` | which settings the running mod takes at once and which at the next start (unit tested) |
+| `src/common/menu_input.h` | what the game still gets of the player's input while the menu is open, and the menu's pointer (unit tested) |
 | `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, and each part's time from the marks (unit tested) |
@@ -893,8 +920,13 @@ person on foot,
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
 | `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's window: title and version, the checklist in one line when ready, the settings' tabs, under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
-| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in three tabs, Comfort, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu |
+| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in three tabs, Comfort, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: in the game, "(after restart)" after what the game takes only as it starts |
+| `src/menu/menu.h`, `src/menu/menu.cpp` | the in-game menu: its Dear ImGui context, made when it first opens, its frames, where it is drawn |
+| `src/menu/menu_input.h`, `src/menu/menu_input.cpp` | the game's SDL events into the menu's Dear ImGui context: keys by where they are, the mouse and its pointer, the wheel, typed text |
+| `src/menu/menu_drawing.h`, `src/menu/menu_drawing.cpp` | the menu's renderer: Dear ImGui's textures and triangles drawn through SDL's own functions, in a copy pass and a render pass |
+| `src/menu/menu.hlsl`, `src/menu/menu_shaders.h`, `src/menu/menu_shaders.cpp` | the shaders that draw the menu, and their compiled DXIL code |
 | `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the font, the colours, and the small widgets both draw (a link, a heading) |
+| `src/settings_ui/key_labels.h` | what is printed on the keys of the player's layout, from SDL's keymap, for the launcher and the menu |
 | `src/settings_ui/key_capture.h`, `src/settings_ui/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
 | `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |

@@ -22,8 +22,13 @@ constexpr ImVec4 kYellowPressed{0.82f, 0.58f, 0.07f, 1.0f};
 constexpr ImVec4 kGreen{0.45f, 0.75f, 0.35f, 1.0f};
 constexpr ImVec4 kRed{0.90f, 0.40f, 0.30f, 1.0f};
 
-// Sets the font and the colours, once, for this display scale (1 = 100 %). Reads Windows' interface font from its
-// file, or takes Dear ImGui's own.
+// The sizes and the colours for this display scale (1 = 100 %), from Dear ImGui's own: again when the scale changes.
+void setLook(float displayScale);
+
+// Windows' interface font, read from its file, or Dear ImGui's own: once.
+void addFont();
+
+// Both, once.
 void applyStyle(float displayScale);
 
 // A size at the display scale.

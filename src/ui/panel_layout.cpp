@@ -25,6 +25,9 @@ constexpr double kMessageWidth = 0.3;
 constexpr double kWindowMessageHeight = 1.0 / 15.0;  // of the window's height
 constexpr double kWindowMessageMiddle = 0.75;        // from the top, of the window's height
 constexpr double kWindowMessageWidest = 0.9;         // of the window's width
+// The menu over the middle of the window, with a margin around it in which the game is still seen: 900 x 960 pixels
+// of its layout fit 1080 at 0.9 of the height, as the launcher's window does at 100 %.
+constexpr double kWindowMenuShare = 0.9;  // of the window's height, and at most of its width
 
 }  // namespace
 
@@ -63,6 +66,19 @@ WindowRect windowMessagePlace(double windowWidth, double windowHeight, double as
     return {.x = std::round((windowWidth - width) * 0.5),
             .y = std::clamp(std::round(windowHeight * kWindowMessageMiddle - height * 0.5), 0.0,
                             std::max(windowHeight - height, 0.0)),
+            .width = width,
+            .height = height};
+}
+
+WindowRect windowMenuPlace(double windowWidth, double windowHeight, double aspect) {
+    double height = std::floor(windowHeight * kWindowMenuShare);
+    double width = std::floor(height * aspect);
+    if (width > windowWidth * kWindowMenuShare) {
+        width = std::floor(windowWidth * kWindowMenuShare);
+        height = std::floor(width / aspect);
+    }
+    return {.x = std::round((windowWidth - width) * 0.5),
+            .y = std::round((windowHeight - height) * 0.5),
             .width = width,
             .height = height};
 }

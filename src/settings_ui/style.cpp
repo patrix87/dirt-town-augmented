@@ -38,8 +38,9 @@ void drawHeading(const std::string &text) {
     ImGui::PopStyleColor();
 }
 
-void applyStyle(float displayScale) {
+void setLook(float displayScale) {
     ImGuiStyle &style = ImGui::GetStyle();
+    style = ImGuiStyle();  // Dear ImGui's own sizes, which ScaleAllSizes then scales
     style.WindowPadding = {kPadding, kPadding};
     style.FrameRounding = kRounding;
     style.FramePadding = {kFramePadding, kFramePaddingHigh};  // larger boxes and buttons
@@ -62,7 +63,9 @@ void applyStyle(float displayScale) {
     style.Colors[ImGuiCol_ButtonActive] = kYellowPressed;
     style.Colors[ImGuiCol_Separator] = kRaised;
     style.Colors[ImGuiCol_Border] = kRaised;
+}
 
+void addFont() {
     const ImFontAtlas *fonts = ImGui::GetIO().Fonts;
     std::error_code ignored;
     if (std::filesystem::exists(kWindowsFont, ignored)) {
@@ -71,6 +74,11 @@ void applyStyle(float displayScale) {
     if (fonts->Fonts.empty()) {
         ImGui::GetIO().Fonts->AddFontDefaultVector();
     }
+}
+
+void applyStyle(float displayScale) {
+    setLook(displayScale);
+    addFont();
 }
 
 }  // namespace dtvr::settings_ui

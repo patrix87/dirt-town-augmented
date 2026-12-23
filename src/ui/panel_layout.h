@@ -29,4 +29,8 @@ struct WindowRect {
 // player's view as in the headset. aspect: width over height of its picture.
 WindowRect windowMessagePlace(double windowWidth, double windowHeight, double aspect);
 
+// The mod's settings menu on the flat game's window, of so many pixels across and down: in the middle, as high as it
+// fits with a margin, never wider than the window with one. aspect: width over height of its layout.
+WindowRect windowMenuPlace(double windowWidth, double windowHeight, double aspect);
+
 }  // namespace dtvr::ui

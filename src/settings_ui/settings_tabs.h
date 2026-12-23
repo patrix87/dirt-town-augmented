@@ -36,7 +36,23 @@ struct SettingsView {
     Texts texts;                             // in the player's language
     SettingsTab tab = SettingsTab::comfort;  // the one shown
     bool tabScrolls = false;                 // it does not fit in its room, as drawn last: for the tests
+    // Drawn by the mod in a game started with these settings: a row the game takes only as it starts says so, and the
+    // resolution is taken once its slider is let go. Nothing in the launcher.
+    std::optional<Settings> started;
 };
+
+// The size of the mod's in-game menu, in pixels of its layout: the launcher's width, and the tallest tab with the tabs'
+// names over it and a line of help under it.
+constexpr int kMenuWidth = 900;
+constexpr int kMenuHeight = 800;
+
+// The mod's in-game menu: the tabs' names and the tab shown in a window over the whole display, the tab scrolling only
+// if it does not fit, and the hint under them. Whether the player changed a setting.
+bool drawMenuWindow(SettingsView &view, const std::string &hint);
+
+// An action's key combo as the player knows it: the modifiers, and the key with what is printed on it on the player's
+// keyboard where that is known, else its name in the settings file.
+std::string keyText(const SettingsView &view, KeyAction action);
 
 // The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it.
 void drawTabNames(SettingsView &view);

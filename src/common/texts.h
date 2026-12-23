@@ -82,6 +82,7 @@ enum class Text : std::uint8_t {
     keyHorizon,
     keyFirstPerson,
     keySmoothing,
+    keyMenu,
     keyEyesAhead,
     keyEyesBack,
     keyEyesLeft,
@@ -119,6 +120,9 @@ enum class Text : std::uint8_t {
     startGame,
     startFlat,
     gameRunning,
+    settingsInGame,
+    menuHint,
+    afterRestart,
     saveReport,
     gameDidNotStart,
     couldNotWrite,
@@ -136,7 +140,7 @@ enum class Text : std::uint8_t {
     messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 120;
+constexpr std::size_t kTexts = 124;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -207,6 +211,7 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "key_horizon",
     "key_first_person",
     "key_smoothing",
+    "key_menu",
     "key_eyes_ahead",
     "key_eyes_back",
     "key_eyes_left",
@@ -244,6 +249,9 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "start_game",
     "start_flat",
     "game_running",
+    "settings_in_game",
+    "menu_hint",
+    "after_restart",
     "save_report",
     "game_did_not_start",
     "could_not_write",

@@ -42,6 +42,7 @@ The keys the mod starts with. The launcher's Controls tab changes each of them, 
 | **F6** | Horizon Lock: the view leans with the cab, or keeps the horizon level. |
 | **F7** | First or third person, on foot. |
 | **F4** | Cycle anti-aliasing, to compare: off, SMAA, TAA, NVIDIA DLAA, each NVIDIA DLSS, each AMD FSR, off; what your graphics card cannot run is skipped. |
+| **F3** | The settings menu, in the game: open or close it (below). |
 | **Home**, **End** | Camera offset: move the view forward, back. |
 | **Delete**, **Page Down** | Camera offset: move the view to the left, to the right. |
 | **Page Up**, **Insert** | Camera offset: move the view up, down. |
@@ -196,6 +197,15 @@ The launcher has its settings in three tabs:
 Under the tabs, always there: the language, Windows' own by default (**System Default**); **Keep Launcher Open**,
 whether the launcher stays open while you play, and comes back when the game closes; **Verbose Logging (for bug
 reports)**.
+
+**In the game,** F3 opens the same three tabs over the game, on the desktop, to change the settings while you play;
+F3 again or Escape closes it. Point with the mouse (the menu draws its own pointer while the game holds the mouse) or
+go through it with the arrows, Space and Enter. What you change applies at once, but what the game can only take as
+it starts, which says "(after restart)": Seat Motion, Anisotropic Filtering, Enhanced Mirrors and their Mirror Field
+of View, and a width of its own for Vehicles or Terrain & Foliage when they had none when the game started. The
+settings are saved when the menu closes. While it is open the game does not see your keys, mouse or gamepad, but
+keys let go. Not in VR yet: with the headset on, it does not open. While the game runs, the launcher's tabs are
+read-only and say to change them in the game.
 
 The launcher is in English, French and German: it follows Windows' language, or the one chosen under **Language**.
 To translate it, copy `mod/lang/en.txt` to a file named after your language, such as `mod/lang/it.txt`, and change the

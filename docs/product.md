@@ -516,9 +516,38 @@ the graphics card nothing and the processor one atomic load in each input hook, 
 opens. Steps, each its own commit: [x] the live settings, with nothing a player sees (`docs/architecture.md`, Settings;
 unit tested over every line of the file; the bench the same before and after: 0.30, 0.36 and 0.48 ms of the processor
 with off, TAA and DLAA, against 0.34, 0.39 and 0.57 before, which is noise), [x] the tabs in a module of their own,
-shared by the launcher and the mod (`src/settings_ui`; the launcher's pictures the same, byte for byte), [ ] the menu on
-the desktop, [ ] in the headset, [ ] the gamepad and the keypad, [ ] the current machine's section and no drawing while
-idle, [ ] other input hidden from the game, if the game reads any.
+shared by the launcher and the mod (`src/settings_ui`; the launcher's pictures the same, byte for byte), [x] the menu on
+the desktop (below), [ ] in the headset, [ ] the gamepad and the keypad, [ ] the current machine's section and no
+drawing while idle, [ ] other input hidden from the game, if the game reads any.
+
+**The menu on the desktop** (development team, 2026-12-23; not tested in the game). F3 by default (`key_menu`, a row
+of its own in the Controls tab, which made the launcher's window 990 pixels high, 960 before), free in the game as far
+as the code and the documents tell: the game uses F1, F8, F9, F12 and Shift+Tab. The launcher's tabs over the middle of
+the window; the mod's other keys wait while it is open; Escape or F3 closes it; what a running game cannot take says
+"(after restart)". Departed from the design (`local/menu_design.md`): the menu is drawn straight onto the window's
+image at its place, not into a picture of its own copied over it (one pass instead of two, sharper); the mirrors' field
+of view waits for a restart, not the next map (whether the game reads it again then is not known); the launcher's note
+takes the checklist's line, which is done with while the game runs, so the window keeps its size; the texts with
+`{key}` are filled in each frame while the menu is open, not kept. Checked by the fake game (a run of its own: opened,
+First Person turned off with Down and Space, W not seen going down nor held but seen going up, closed, the file
+written), unit tested (what the game keeps, the pointer, the place), and the launcher's pictures and the menu's in each
+language fit. New texts in English, French and German (English words in the last two for now): `key_menu`,
+`settings_in_game`, `menu_hint`, `after_restart`. To test, on the desktop (Play on Desktop, and with the headset off):
+
+1. F3 opens the menu over the middle of the window, readable; F3 or Escape closes it. Does the game use F3 for
+   anything (the menu would open with it)?
+2. The mouse: with the game holding the mouse (playing), the menu's own pointer moves with the mouse; in a game menu,
+   Windows' cursor points in it. Clicks, the wheel over a list, a slider dragged.
+3. The keyboard: the arrows, Space and Enter go through the settings; a key chosen for an action in the Controls tab,
+   F3 too, Escape cancels the choice and does not close the menu.
+4. Nothing reaches the game while it is open (no walking, turning, honking, no game menu on Escape) and nothing stays
+   held after it closes; the gamepad neither.
+5. Each setting's effect at once: First Person, Horizon Lock, Free Look, Hide Driver, Vertical Look, Head-Based Aiming
+   and Movement, Dominant Eye, Render Scale (when the slider is let go), Anti-Aliasing (a choice that cannot run goes
+   back, greyed), Hidden Area Mesh, Spectator View, the outlines; the "(after restart)" ones after a restart.
+6. The file has the changes after closing (`DirtTownVR.ini`); the launcher kept open shows them, read-only, with
+   its line about F3; its language and options still change.
+7. The frame rate with the menu closed is as before; open, a little lower at most.
 
 ## Product Backlog
 

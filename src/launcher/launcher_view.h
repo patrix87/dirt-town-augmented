@@ -14,7 +14,7 @@ namespace dtvr::launcher {
 
 // The size of the launcher's content, in pixels at a display scale of 100 %.
 constexpr int kViewWidth = 900;
-constexpr int kViewHeight = 960;
+constexpr int kViewHeight = 990;
 
 struct LauncherView {
     LauncherStatus status;

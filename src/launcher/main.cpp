@@ -21,6 +21,7 @@
 #include "launcher/game_start.h"
 #include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
+#include "settings_ui/key_labels.h"
 #include "launcher/launcher_window.h"
 #include "launcher/release_check.h"
 #include "launcher/report.h"
@@ -141,6 +142,10 @@ struct Session {
         if (SDL_GetTicks() - checked >= kStatusEveryMs) {
             view.status = currentStatus(modDll);
             checked = SDL_GetTicks();
+            if (game) {
+                view.tabs.settings =
+                    dtvr::loadSettings(settingsFile);  // as the game's menu leaves them, read-only here
+            }
         }
         if (latest && latest->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             const std::optional<Release> release = latest->get();
@@ -170,7 +175,14 @@ struct Session {
                 }
                 break;
             case LauncherAction::SaveSettings: {
-                const dtvr::Settings written = dtvr::loadSettings(settingsFile);  // the mod may have written them since
+                dtvr::Settings written = dtvr::loadSettings(settingsFile);  // the mod may have written them since
+                if (view.gameRunning) {
+                    // Only the launcher's own options: the game's menu has the rest.
+                    written.language = view.tabs.settings.language;
+                    written.launcherStaysOpen = view.tabs.settings.launcherStaysOpen;
+                    written.debug = view.tabs.settings.debug;
+                    view.tabs.settings = written;
+                }
                 view.tabs.settings.eyes = written.eyes;
                 view.tabs.settings.mirrors = written.mirrors;
                 chooseTexts(view, modDll.parent_path() / dtvr::kLanguageFolder);  // the player may have chosen another
@@ -200,27 +212,15 @@ struct Session {
     }
 };
 
-// Shows the window until the player closes it or the game has started; with the option, it waits while the game runs
-// and comes back when it closes.
-// What is printed on the keys of the player's keyboard that move between layouts: letters and signs, and the
-// extra key of ISO keyboards. SDL tells it from the layout Windows has now; a key it names as the mod does, or not
-// at all, keeps the mod's name.
+// What is printed on the keys of the player's keyboard, from SDL's keymap.
 dtvr::settings_ui::KeyLabels keyLabels() {
-    // SDL's scancodes: the letters, the signs, the ISO key. Not the digits: AZERTY's type signs without Shift.
-    constexpr std::array<std::pair<int, int>, 3> kRanges{{{4, 29}, {45, 56}, {100, 100}}};
-    dtvr::settings_ui::KeyLabels labels;
-    for (const auto &[first, last] : kRanges) {
-        for (int code = first; code <= last; code++) {
-            const SDL_Keycode key = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(code), SDL_KMOD_NONE, false);
-            const char *name = SDL_GetKeyName(key);
-            if (name != nullptr && name[0] != '\0' && name != dtvr::keyName(code)) {
-                labels.emplace(code, name);
-            }
-        }
-    }
-    return labels;
+    return dtvr::settings_ui::keyLabels([](int code) {
+        return SDL_GetKeyName(SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(code), SDL_KMOD_NONE, false));
+    });
 }
 
+// Shows the window until the player closes it or the game has started; with the option, it waits while the game runs
+// and comes back when it closes.
 void run(LauncherWindow &window, const std::filesystem::path &modDll) {
     const std::filesystem::path settingsFile = modDll.parent_path() / dtvr::kSettingsFile;
     Session session{.modDll = modDll,

@@ -1,18 +1,22 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
 // that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
-// tab) and launcher_not_ready.png into the current folder, and given the folder of the language files, each tab in each
-// translation (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to
-// see that it fits.
+// tab, with the game running: read-only) and launcher_not_ready.png into the current folder, and given the folder of
+// the language files, each tab in each translation (launcher_ready_fr.png, launcher_graphics_fr.png,
+// launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it fits; and the mod's in-game menu, each of its tabs
+// at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png, and menu_comfort_fr.png...).
+#include <array>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui.h>
 #include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
+#include "settings_ui/settings_tabs.h"
 #include "settings_ui/style.h"
 
 namespace {
@@ -36,10 +40,12 @@ struct RendererCloser {
     }
 };
 
-// Draws the view into the file; without a file, only draws it. Not when the tab shown does not fit in the window.
-bool savePreview(LauncherView view, const char *file) {
-    const int width = dtvr::launcher::kViewWidth * kScale;
-    const int height = dtvr::launcher::kViewHeight * kScale;
+// Draws a picture of so many pixels at 100 % into the file, with draw in each frame; without a file, only draws it.
+// Whether it could. draw: whether the tab shown fits.
+template <class Draw>
+bool saveDrawing(int layoutWidth, int layoutHeight, const char *file, Draw draw) {
+    const int width = layoutWidth * kScale;
+    const int height = layoutHeight * kScale;
     const std::unique_ptr<SDL_Surface, SurfaceCloser> surface(SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32));
     const std::unique_ptr<SDL_Renderer, RendererCloser> renderer(surface ? SDL_CreateSoftwareRenderer(surface.get())
                                                                          : nullptr);
@@ -53,20 +59,52 @@ bool savePreview(LauncherView view, const char *file) {
     input.DeltaTime = kFrameTime;
     dtvr::settings_ui::applyStyle(static_cast<float>(kScale));
     ImGui_ImplSDLRenderer3_Init(renderer.get());
+    bool fits = true;
     for (int i = 0; i < kFrames; i++) {
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui::NewFrame();
-        dtvr::launcher::drawLauncher(view);
+        fits = draw();
         ImGui::Render();
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer.get());
         SDL_RenderPresent(renderer.get());
     }
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui::DestroyContext();
-    if (view.tabs.tabScrolls) {
+    if (!fits) {
         return SDL_SetError("a tab does not fit in the window and scrolls (%s)", file != nullptr ? file : "not ready");
     }
     return file == nullptr || SDL_SavePNG(surface.get(), file);
+}
+
+// Draws the view into the file; without a file, only draws it. Not when the tab shown does not fit in the window.
+bool savePreview(LauncherView view, const char *file) {
+    return saveDrawing(dtvr::launcher::kViewWidth, dtvr::launcher::kViewHeight, file, [&view] {
+        dtvr::launcher::drawLauncher(view);
+        return !view.tabs.tabScrolls;
+    });
+}
+
+// The mod's in-game menu on these tabs, in a game started with the same settings, each tab into a file named after it
+// and the language's code (none for English). Not when a tab does not fit in the menu.
+bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
+    constexpr std::array<std::pair<SettingsTab, const char *>, 3> kTabs{
+        {{SettingsTab::comfort, "comfort"}, {SettingsTab::graphics, "graphics"}, {SettingsTab::keybinds, "keys"}}};
+    tabs.started = tabs.settings;
+    tabs.choosingKey.reset();
+    const std::string hint = tabs.texts.of(dtvr::Text::menuHint, {{.name = "key", .value = "F3"}});
+    for (const auto &[tab, name] : kTabs) {
+        tabs.tab = tab;
+        const std::string file = std::string("menu_") + name + (code.empty() ? "" : "_" + code) + ".png";
+        const bool saved =
+            saveDrawing(dtvr::settings_ui::kMenuWidth, dtvr::settings_ui::kMenuHeight, file.c_str(), [&tabs, &hint] {
+                dtvr::settings_ui::drawMenuWindow(tabs, hint);
+                return !tabs.tabScrolls;
+            });
+        if (!saved) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Each tab, the last with a key used twice and again with a gamepad button being chosen, in the language of the file
@@ -90,7 +128,7 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
     LauncherView choosing = clash;
     choosing.tabs.choosingKey = dtvr::KeyAction::eyesDown;
     choosing.tabs.choosingPad = true;
-    return savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
+    return saveMenus(graphics.tabs, code) && savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
            savePreview(graphics, ("launcher_graphics_" + code + ".png").c_str()) &&
            savePreview(clash, ("launcher_keys_" + code + ".png").c_str()) &&
            savePreview(choosing, ("launcher_choosing_" + code + ".png").c_str());
@@ -107,7 +145,8 @@ dtvr::settings_ui::SettingsView comfortTab() {
             .upscalers = {},
             .texts = dtvr::launcher::englishTexts(),
             .tab = SettingsTab::comfort,
-            .tabScrolls = false};
+            .tabScrolls = false,
+            .started = {}};
 }
 
 // languageFolder: the language files to draw too, or empty for English only.
@@ -149,7 +188,8 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
     graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
-        !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png")) {
+        !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png") ||
+        !saveMenus(graphics.tabs, "")) {
         return false;
     }
     if (languageFolder.empty()) {

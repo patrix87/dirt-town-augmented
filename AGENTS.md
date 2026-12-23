@@ -49,7 +49,9 @@ Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Rele
 The launcher's window is also drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture
 for each tab (`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`), and in each translation
 (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see
-that its words fit; the test fails when a tab does not fit in the window.
+that its words fit, and so is the mod's in-game menu, each tab in each language (`menu_comfort.png`,
+`menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...); the test fails when a tab does not fit in the window
+or the menu.
 `cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the
 install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
 code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
@@ -84,8 +86,10 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
 headset, with it and the mod's smoothing of edges, with it and the mod's own smoothing over frames (TAA), with it and
-NVIDIA's DLAA, with it and NVIDIA's DLSS, with it and AMD's FSR Native AA, and flat with the mod's TAA on the flat
-picture. The runs with the fake
+NVIDIA's DLAA, with it and NVIDIA's DLSS, with it and AMD's FSR Native AA, flat with the mod's TAA on the flat
+picture, and flat with the mod's settings menu opened by its key, a setting changed with the keyboard, a key pressed
+that the game must not see go down but must see go up, and closed, which writes the settings file (keys sent to the
+game's window as Windows sends them). The runs with the fake
 headset write what the left eye saw to
 `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
 `fake_game_dlss.png` and `fake_game_fsr.png` (and
