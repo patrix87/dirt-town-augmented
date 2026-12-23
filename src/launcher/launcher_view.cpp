@@ -428,6 +428,10 @@ bool drawGraphics(LauncherView &view) {
     changed = drawSmoothing(view) || changed;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
+    drawName(texts.of(Text::mirrorView));
+    changed = ImGui::SliderInt("##mirrors", &settings.mirrorView, kLeastMirrorView, kMostMirrorView, "%d %%",
+                               ImGuiSliderFlags_AlwaysClamp) ||
+              changed;
     changed = drawOutlines(settings, texts) || changed;
     return changed;
 }

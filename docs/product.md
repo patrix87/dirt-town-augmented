@@ -88,7 +88,8 @@ about to use, the coloured highlights): a width for each from 0 (none, as the 0 
 around or on the edge for each, and a width that scales with distance as an option. The outside tester checks the pedals
 (SDL 3.4.16). Then (5) the machines' mirrors look zoomed in, and follow the head, but not quite. After testing the
 outlines (2026-12-22): keep the widths; take out the place, "thinner far away" and real size; (6) a box for no black
-outline around grade sticks; and maybe none on vehicles, or on the terrain and nature (asked, see below).
+outline around grade sticks; and maybe none on vehicles, or on the terrain and nature (asked, see below). Then (7)
+more realistic mirrors: they are "way too tight, like looking into binoculars".
 
 Steps: [x] the eyes above the walker while the view tilts: the offset to the eyes is turned with the heading only, not
 the tilt (unit tested; not tested in a headset yet), [x] still while the circular menu is open: the game's action wheel
@@ -104,7 +105,8 @@ draws it (each tab in English, French and German) fails when a tab would scroll,
 checked on the graphics card against the game's shader; the widths tested by the product owner, the rest taken out
 after that test), [x] no black outline around grade sticks (below; checked the same way, not tested in a headset yet),
 [x] no black outline on machines, or on the ground and nature (below; checked the same way, not tested in the game),
-[x] the mirrors (below; unit tested, not tested in a headset yet), [ ] headset test.
+[x] the mirrors (below; unit tested, not tested in a headset yet), [x] wide mirrors (below; unit tested, not tested
+in a headset yet), [ ] headset test.
 
 **The mirrors** (2026-12-22). The game draws each mirror's picture in a pass of its own before the scene, from the eye's
 place reflected in the glass, with a camera that has the game's projection (its shaders `mirror_vs` and `mirror_fs`: the
@@ -115,10 +117,18 @@ wider than the eye's and moves it with the head's turn and lean, while the glass
 the product owner saw, as far as the game's shaders and the mod's code tell (to be confirmed in the headset). Now,
 in a pass with a colour image and a depth image of another size than the scene's, the objects stay as the game drew
 them (DirtTownVR found the mirror passes so: square, before the scene); the eye's own view is still put in. The log
-says once `stereo: the game draws a camera of its own into ...`. Nothing more a frame (one comparison a pass). The
-mirrors stay flat (`machine.mirror_wide` 1). To test, in a truck with mirrors: the picture in each is the size the
-world would be in a flat mirror, the same in both eyes, and moves as a real mirror's does when the head moves, turns
-and leans; the cab, the windows and everything else as before.
+says once `stereo: the game draws a camera of its own into ...`. Nothing more a frame (one comparison a pass).
+
+**Wide mirrors** (2026-12-22). In the headset the flat mirrors were "way too tight, like looking into binoculars"
+(product owner). They were flat because the mod set the game's `machine.mirror_wide` (3) and
+`machine.cab_mirror_wide` (2) to 1 since the first beta, as the game's wide ones looked wrong with two eyes, most
+likely the objects in them moved, fixed above. The game makes a mirror wide by drawing it from nearer the glass, which
+from each eye is what a convex mirror does (`docs/architecture.md`, Mirrors). Now a slider in the Graphics tab,
+**Wide mirrors**, 0 to 200 % of the game's widening, 100 % (the game's own) by default: then no hook at all; otherwise
+the two settings are changed as the game reads them, a few times a game. To test, in a truck with mirrors, at 100 %:
+the mirrors show a wide view, smaller than the world, the same in both eyes, and move as the head moves, turns and
+leans; the log says `mirrors: as wide as the game makes them`; at 0 % they are flat as before, at 200 % wider; the
+cab, the windows and everything else as before.
 
 **The outlines by type** (built 2026-12-22, cut down after the product owner's test the same day). The launcher's
 Graphics tab has a width for each of the three types the product owner sees: the black ink (the game's kind 4 marks,

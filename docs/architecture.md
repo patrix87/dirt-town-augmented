@@ -448,14 +448,19 @@ each part is built:
   its textures, filtered with mipmaps and not comparing depth, filters at 16 times anisotropy (`createSampler` in
   `src/mod/sdl_hooks.cpp`): the ground ahead stays sharp. Set once as the game makes its samplers, nothing in a frame;
   a little of the graphics card's time where the textures are seen at a slant.
-- **Mirrors:** the game draws them for the camera it is given, so for each eye. It makes them wider than flat ones,
-which
-  is wrong up close with two eyes: the mod changes `machine.mirror_wide` and `machine.cab_mirror_wide` to 1 as the game
-  reads them (`src/gamedata/flat_mirrors.cpp`). Each mirror's picture is drawn in a pass of its own, from the eye's
-  place reflected in the glass, with a camera that has the game's projection: its objects' matrices look like the
-  view's times an object's place, so in a pass with a colour and a depth image of another size than the scene's the
-  mod leaves them as the game made them (`otherPicture_` in `src/stereo/stereo_view.cpp`, `Picture` in
-  `src/stereo/game_camera.h`); the glass then finds in the picture what the game put there.
+- **Mirrors:** the game draws them for the camera it is given, so for each eye. It makes them wider than flat ones
+  (`machine.mirror_wide` 3, `machine.cab_mirror_wide` 2) by drawing them from a camera nearer the glass than the eye's
+  reflection: at a third of its distance outside a cab. From two eyes that is what a convex mirror does: the eyes'
+  cameras are nearer each other than the eyes' reflections, so the world in the glass is smaller and its far end a
+  little behind the glass (at about half the eye's distance from it outside a cab). Flat, which the mod made them
+  until sprint 15, they show little, as through binoculars (the product owner's test). The player's **Wide mirrors**
+  is a share of the game's widening, 0 % flat; at the game's own 100 % the mod has no hook, else it changes the two
+  as the game reads them (`src/gamedata/mirror_view.cpp`, a few times a game, nothing in a frame). Each mirror's picture
+  is drawn in a pass of its own, from the eye's place reflected in the glass, with a camera that has the game's
+  projection: its objects' matrices look like the view's times an object's place, so in a pass with a colour and a depth
+  image of another size than the scene's the mod leaves them as the game made them (`otherPicture_` in
+  `src/stereo/stereo_view.cpp`, `Picture` in `src/stereo/game_camera.h`); the glass then finds in the picture what the
+  game put there.
 - **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
@@ -675,7 +680,7 @@ which
 | `src/stereo/look_around.h`, `src/stereo/look_around.cpp` | looking around in a cab with the mouse, the gamepad or the arrow keys (unit tested) |
 | `src/gamedata/reader_hook.h`, `src/gamedata/reader_hook.cpp` | a hook on the function the game reads some of its settings with |
 | `src/gamedata/bucket_follow.h`, `src/gamedata/bucket_follow.cpp` | a cab camera that does not follow the bucket |
-| `src/gamedata/flat_mirrors.h`, `src/gamedata/flat_mirrors.cpp` | mirrors that show as much as a flat mirror does |
+| `src/gamedata/mirror_view.h`, `src/gamedata/mirror_view.cpp` | how much wider than flat mirrors the machines' mirrors show |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | keeping the driver's seat still |
 | `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
 | `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, the function that sets the aim on foot, the one for the drill's spot, the one that reads the walk's controls and the play screen's action wheel, found in the game's code (unit tested) |

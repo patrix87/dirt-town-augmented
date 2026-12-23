@@ -70,6 +70,9 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   All three are as the game draws them until you change them, at 80 %. Different widths cost the graphics card a little
   more; everything else costs what the game's own outlines do, or less. **Sharp textures at a slant** (on) keeps the
   ground ahead sharp.
+- **The machines' mirrors** show a wide view, as real truck mirrors do: the world in them smaller, and further away
+  than it is, as in a convex mirror. **Wide mirrors** (launcher, Graphics) sets how wide: 100 % is the game's own, 0 % a
+  flat mirror, which shows little, as if through binoculars, and up to 200 %, wider still.
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
   **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and
@@ -115,7 +118,8 @@ The launcher has its settings in three tabs:
   and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing; your dominant
   eye, which the monitor shows (the right one by default).
 - **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA or DLSS; whether what the lenses hide is drawn;
-  sharp textures at a slant; the game's outlines by type: the black ink, the white edge, the coloured highlights.
+  sharp textures at a slant; how wide the mirrors show; the game's outlines by type: the black ink, the white edge, the
+  coloured highlights.
 - **Keybinds:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one
   and press another (the game does not see the second while the first is held); Backspace takes them away. Actions have

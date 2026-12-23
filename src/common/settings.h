@@ -103,6 +103,20 @@ constexpr int kLeastOutline = 0;     // none of that type
 constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
 constexpr int kMostOutline = 100;
 
+// How much wider than a flat mirror the machines' mirrors show: percent of how much wider the game's own do, as convex
+// mirrors do (3 times outside a cab, 2 in one: its machine.mirror_wide and machine.cab_mirror_wide). 0 is flat, what
+// the mod gave until sprint 15: like looking through binoculars (product owner, 2026-12-22).
+constexpr int kLeastMirrorView = 0;
+constexpr int kDefaultMirrorView = 100;  // the game's own
+constexpr int kMostMirrorView = 200;
+
+// The game's setting of a mirror's width (1 is flat), for the player's percent of the game's widening.
+inline float mirrorWidth(float gameWidth, int percent) {
+    constexpr float kWhole = 100.0f;
+    const float share = static_cast<float>(std::clamp(percent, kLeastMirrorView, kMostMirrorView)) / kWhole;
+    return std::max(1.0f + (gameWidth - 1.0f) * share, 1.0f);
+}
+
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
     bool seatTravel = false;    // the driver's seat bounces, as in the game
@@ -142,6 +156,7 @@ struct Settings {
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
+    int mirrorView = kDefaultMirrorView;  // percent of the game's widening of its mirrors
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     EyeOffsets eyes{};       // where the player has moved the view in each cab
@@ -176,6 +191,7 @@ constexpr std::string_view kOutlineNature = "outline_nature";
 // Until sprint 15 the ink could be "off", which is its width of 0 (v0.4.0 also had "around" and "edge", gone).
 constexpr std::string_view kOldOutlineInk = "outline_ink";
 constexpr std::string_view kAnisotropic = "anisotropic";
+constexpr std::string_view kMirrorView = "mirror_view";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 constexpr std::string_view kEdges = "edges";
@@ -333,6 +349,8 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         return true;
     } else if (name == kAnisotropic) {
         readSwitch(value, settings.anisotropic);
+    } else if (name == kMirrorView) {
+        readNumber(value, kLeastMirrorView, kMostMirrorView, settings.mirrorView);
     } else {
         return false;
     }
@@ -424,6 +442,7 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kOutlineVehicles, settings.outlineVehicles) +
            line(settings_text::kOutlineNature, settings.outlineNature) +
            line(settings_text::kAnisotropic, settings.anisotropic) +
+           text(settings_text::kMirrorView, std::to_string(settings.mirrorView)) +
            text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +

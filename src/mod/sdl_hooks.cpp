@@ -17,7 +17,7 @@
 #include "common/settings.h"
 #include "gamedata/bucket_follow.h"
 #include "gamedata/driver_seat.h"
-#include "gamedata/flat_mirrors.h"
+#include "gamedata/mirror_view.h"
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
@@ -474,7 +474,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
               hooks.settings.levelHorizon ? "on" : "off", hooks.settings.seatTravel ? "on" : "off",
               hooks.settings.resolution, settings_text::smoothingText(hooks.settings.smoothing));
     gamedata::leaveBucketAlone();
-    gamedata::flattenMirrors();
+    gamedata::setMirrorView(hooks.settings.mirrorView);
     if (!hooks.settings.seatTravel) {
         gamedata::holdDriverSeat();
     }

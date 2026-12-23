@@ -197,6 +197,8 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.outlineSticks = false;
     changed.outlineNature = false;
     changed.anisotropic = false;
+    constexpr int kMirrors = 150;
+    changed.mirrorView = kMirrors;
     changed.aimFromEye = true;
     changed.walkWhereYouLook = true;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
@@ -205,7 +207,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(!read.lensMask && read.aimFromEye);
-    CHECK(!read.anisotropic);
+    CHECK(!read.anisotropic && read.mirrorView == kMirrors);
     CHECK(read.outlineInk == kOutline && read.outlineWhite == 0 && read.outlineColour == dtvr::kMostOutline);
     CHECK(!read.outlineSticks && read.outlineVehicles && !read.outlineNature);
     // Every type as the game draws it, at the width that keeps thin sticks whole, and the ink around grade sticks.
@@ -237,6 +239,21 @@ TEST(resolution_is_a_share_of_the_pixels) {
     CHECK(dtvr::sideAt(1, kSide) == dtvr::sideAt(dtvr::kLeastResolution, kSide));
     CHECK(dtvr::parseSettings("resolution = 1000").resolution == dtvr::kMostResolution);
     CHECK(dtvr::parseSettings("resolution = 80 %").resolution == 100);  // not a number
+}
+
+TEST(mirrors_are_a_share_of_the_games_widening) {
+    constexpr float kOutside = 3.0f;  // the game's machine.mirror_wide
+    constexpr float kCab = 2.0f;      // and machine.cab_mirror_wide
+    constexpr float kHalfOfCab = 1.5f;
+    constexpr float kMostOutside = 5.0f;  // twice the game's widening
+    CHECK(dtvr::parseSettings("").mirrorView == dtvr::kDefaultMirrorView);
+    CHECK(dtvr::mirrorWidth(kOutside, dtvr::kDefaultMirrorView) == kOutside);  // the game's own
+    CHECK(dtvr::mirrorWidth(kOutside, 0) == 1.0f);                             // flat
+    CHECK(dtvr::mirrorWidth(kCab, 50) == kHalfOfCab);
+    CHECK(dtvr::mirrorWidth(kOutside, dtvr::kMostMirrorView) == kMostOutside);
+    CHECK(dtvr::mirrorWidth(kOutside, 1000) == kMostOutside);       // the most
+    CHECK(dtvr::mirrorWidth(0.5f, dtvr::kMostMirrorView) == 1.0f);  // never narrower than flat
+    CHECK(dtvr::parseSettings("mirror_view = -3").mirrorView == 0);
 }
 
 TEST(damaged_settings_keep_their_defaults) {
