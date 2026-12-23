@@ -40,8 +40,7 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   again (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands
   still for two or three seconds, while NVIDIA's software starts. After DLAA, F4 goes through every DLSS, Ultra Quality,
   Quality, Balanced and Performance, and the message names each; started with DLSS from the launcher, the textures are
-  set up for it. With the detailed log on, the press after SMAA shows what SMAA found instead: a dark picture with every
-  jagged edge drawn in bright colours.
+  set up for it.
 - Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
   in the launcher's language.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the

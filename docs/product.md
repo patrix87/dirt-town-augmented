@@ -401,8 +401,8 @@ would
       a still edge but not the crawling of edges and the flicker of things thinner than a pixel (outlines one pixel
       wide, wires, leaves) while the head moves, which is most of what is seen in a headset; (b) the game's real picture
       gives SMAA little to find or too much (a noisy picture), which no test without the game can tell; (c) a fault that
-      only shows in the game. To tell them apart there is now a view of what SMAA found, with `debug = on` (the headset
-      test list above says how). Nothing in SMAA was changed: its Ultra preset (edges of half the contrast, searches
+      only shows in the game. To tell them apart there was a view of what SMAA found, with `debug = on` (removed on
+      2026-12-23, no longer needed). Nothing in SMAA was changed: its Ultra preset (edges of half the contrast, searches
       twice as long) would cost more, an estimated 0.1 to 0.3 ms for both eyes on that card, and is only worth it once
       the view shows which edges are missed. What can steady the shimmering, with the cost of each for both eyes on the
       product owner's card (estimates, but where said): the game's FXAA together with SMAA (FXAA first; one line of
@@ -698,7 +698,8 @@ Headset test, for the product owner (2026-12-21), with `py -3.12 tools/run_game.
 2. **Messages in the headset:** F5 ("Recentered"), F6 (horizon lock on, off), F7 (first person on, off), and F5 held
    a second in a cab (head offset reset): readable, below the middle of the view, following the head, gone after two
    seconds, in the launcher's language.
-3. **Smoothing edges** (again, after the first test found the picture sharper and the edges shimmering as before): with
+3. **Smoothing edges** (again, after the first test found the picture sharper and the edges shimmering as before; the
+   view of the edges used here was removed on 2026-12-23): with
    `debug = on`, press F4 until the headset says "SMAA: edges found" (off, SMAA, edges, DLAA, off), standing still in
    front of a machine against the sky. The picture is dark; every jagged edge must be a thin bright line, cyan, magenta
    or white, in both eyes and on the monitor: SMAA finds the edges and mixes them. Red or green alone is normal on lines

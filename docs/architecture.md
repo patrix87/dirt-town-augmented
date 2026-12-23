@@ -177,16 +177,9 @@ each part is built:
      through the game's commands. The textures are made once for a size of picture: 14 bytes a pixel, 126 MB for two
      eyes of 2848 x 3168. When anything fails the log says so once and the eyes are shown as the game drew them. With
      `debug = on` the log's timing tells SMAA's own time on the graphics card, between two marks of time in the game's
-     commands (Timing, below). Whether SMAA finds the edges of the
-     game's picture cannot be seen in the smoothed picture itself, so a third value of the setting shows it, only with
-     `debug = on` (`smoothing = edges`, which is SMAA without it; the smoothing key then goes from off to SMAA to this
-     view, to TAA (item 9), to DLAA where it runs (item 7), and back to off): the first two passes run as always, and a
-     fourth pixel shader, `edgesViewMain`, takes the place of the third, so it is three passes too. Its pipeline is made
-     when the view is first asked for. Each eye, and the monitor, then has the picture at a quarter of its brightness
-     and over it, in full colours, every pixel with a step: red for a step to the pixel on the left, green for one to
-     the pixel above, and blue with them (magenta, cyan, white) where the second pass gave the pixel a weight, so where
-     the third would mix it. Red or green alone is a step along a straight row or column of pixels, which needs no
-     mixing. The game's FXAA is left out as with SMAA, so the view shows what SMAA works on.
+     commands (Timing, below). The smoothing key goes from off to SMAA, to TAA (item 9), to DLAA where it runs (item
+     7), and back to off. Until sprint 15 a view of the edges SMAA found was a third value, with `debug = on`; it is
+     gone (product owner, 2026-12-23: no longer needed), and `smoothing = edges` in an older file is read as SMAA.
   7. *Smoothing over frames:* a third choice of the same setting (`smoothing = dlaa`), off by default, on NVIDIA RTX
      graphics cards only: NVIDIA's DLSS at the picture's own size, which NVIDIA calls DLAA. SMAA cannot steady what
      crawls and flickers while the head moves (outlines a pixel wide, most on vehicles; `docs/product.md`, Quality, item
@@ -776,7 +769,7 @@ each part is built:
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with the edges the smoothing found shown, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), and in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card); `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), and in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card); `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, and the wall of the DLAA and DLSS runs, drawn through the game's view; and their compiled code |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown; its eyes can have a real headset's size, by hand |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |

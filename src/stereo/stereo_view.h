@@ -235,11 +235,9 @@ class StereoView {
     void reportScan();
     void startFrameTable();
 
-    // Whether each eye's edges are smoothed with SMAA now, or SMAA's edges shown: the setting, which a key switches
-    // in play, and SMAA working.
+    // Whether each eye's edges are smoothed with SMAA now: the setting, which a key switches in play, and SMAA working.
     bool smooths() const {
-        return (settings_.smoothing == Smoothing::smaa || settings_.smoothing == Smoothing::edges) &&
-               smoothing_.works();
+        return settings_.smoothing == Smoothing::smaa && smoothing_.works();
     }
 
     // Whether each eye is smoothed over frames now, with the mod's TAA, DLAA or DLSS: the setting, and the mod's

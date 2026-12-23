@@ -326,9 +326,8 @@ void drawName(const std::string &name) {
 
 // How the mod smooths the edges in each eye: not at all, with SMAA, with its own smoothing over frames (TAA), with
 // NVIDIA's DLAA, or with NVIDIA's DLSS, which has the game draw fewer pixels; the mod only runs the last two on an
-// NVIDIA RTX graphics card. A list to choose from, as eight choices are more than a row holds. The view of SMAA's
-// edges, which only the settings file or the key in play chooses, shows as SMAA, and stays until another is chosen.
-// Whether the player chose another.
+// NVIDIA RTX graphics card. A list to choose from, as eight choices are more than a row holds. Whether the player
+// chose another.
 bool drawSmoothing(LauncherView &view) {
     Smoothing &smoothing = view.settings.smoothing;
     const Texts &texts = view.texts;
@@ -341,10 +340,9 @@ bool drawSmoothing(LauncherView &view) {
          {Smoothing::dlssQuality, Text::smoothDlssQuality},
          {Smoothing::dlssBalanced, Text::smoothDlssBalanced},
          {Smoothing::dlssPerformance, Text::smoothDlssPerformance}}};
-    const Smoothing shown = smoothing == Smoothing::edges ? Smoothing::smaa : smoothing;
     Text name = Text::smoothOff;
     for (const auto &[choice, text] : kChoices) {
-        name = choice == shown ? text : name;
+        name = choice == smoothing ? text : name;
     }
     drawName(texts.of(Text::smoothEdges));
     if (!ImGui::BeginCombo("##smoothing", texts.of(name).c_str())) {
@@ -352,7 +350,7 @@ bool drawSmoothing(LauncherView &view) {
     }
     bool changed = false;
     for (const auto &[choice, text] : kChoices) {
-        if (ImGui::Selectable(texts.of(text).c_str(), choice == shown) && choice != shown) {
+        if (ImGui::Selectable(texts.of(text).c_str(), choice == smoothing) && choice != smoothing) {
             smoothing = choice;
             changed = true;
         }

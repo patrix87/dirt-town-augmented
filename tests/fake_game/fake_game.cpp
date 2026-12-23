@@ -4,12 +4,11 @@
 // the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
-// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|edges|dlaa|dlss|taa <the mod's log>
+// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
 //           edge of the ground must be softer, the faint edge in the ground as it was
-//   edges   the same with the setting that shows what the smoothing found: the picture dimmed, the edges marked
 //   dlaa    the same with the setting for NVIDIA's DLAA, and a striped wall that stands in the world, 6 m ahead: the
 //           wall's edges must be soft and steady while the game's camera stands, and the stripes still clear once it
 //           moves away. Where DLSS cannot run, the eyes must be as in the vr run, and the run counts as skipped
@@ -80,7 +79,6 @@ enum class Mode : std::uint8_t {
     flat,
     vr,
     smooth,
-    edges,
     dlaa,
     dlss,
     taa
@@ -549,33 +547,17 @@ void close(const Game &game) {
     SDL_Quit();
 }
 
-// A colour at a quarter of its brightness, as the graphics card rounds it to bytes; alpha as it is.
-std::uint32_t dimmedColour(std::uint32_t colour) {
-    constexpr std::uint32_t kByte = 0xFF;
-    constexpr std::uint32_t kBits = 8;
-    constexpr std::uint32_t kAlphaShift = 24;
-    std::uint32_t dimmed = colour & (kByte << kAlphaShift);
-    for (std::uint32_t shift = 0; shift < kAlphaShift; shift += kBits) {
-        dimmed |= ((((colour >> shift) & kByte) + 2) / 4) << shift;
-    }
-    return dimmed;
-}
-
 // What the fake headset was shown; it is loaded by the mod's OpenXR loader, in this process. The top left corner of
 // each picture is hidden by its lenses: the mod keeps the game's yellow out of it, and what it was cleared to is left,
 // but for the right eye, the dominant one, which the monitor shows: black there.
-// blue: how much of it the game's picture had, of 255. In the edges run the mod shows the edges it found, over the
-// picture at a quarter of its brightness. In the dlaa run only that the headset was shown its pictures: the wall is
-// in the middle, and where DLSS runs a change of the picture takes some frames; the pictures are looked at at the end.
+// blue: how much of it the game's picture had, of 255. In the dlaa run only that the headset was shown its pictures:
+// the wall is in the middle, and where DLSS runs a change of the picture takes some frames; the pictures are looked at
+// at the end.
 bool eyesAreRight(Uint8 blue, Mode mode) {
-    const bool dimmed = mode == Mode::edges;
     constexpr std::uint32_t kBlueShift = 16;
     constexpr std::uint32_t kRed = 0xFF0000FF;  // as bytes: red, green, blue, opaque
     constexpr std::uint32_t kBlack = 0xFF000000;
     const std::uint32_t tint = std::uint32_t{blue} << kBlueShift;
-    const auto shown = [dimmed](std::uint32_t colour) {
-        return dimmed ? dimmedColour(colour) : colour;
-    };
     HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
     const auto pictures =
         reinterpret_cast<decltype(&fakeHeadsetPictures)>(GetProcAddress(headset, "fakeHeadsetPictures"));
@@ -594,8 +576,8 @@ bool eyesAreRight(Uint8 blue, Mode mode) {
     }
     std::printf("fake_game: %d pictures, left %08x, right %08x in the hidden corner, %08x and %08x in the middle\n",
                 pictures(), pixel(0), pixel(1), middle(0), middle(1));
-    return overFrames(mode) || (pixel(0) == shown(kRed | tint) && pixel(1) == kBlack && middle(0) == shown(kYellow) &&
-                                middle(1) == shown(kYellow));
+    return overFrames(mode) ||
+           (pixel(0) == (kRed | tint) && pixel(1) == kBlack && middle(0) == kYellow && middle(1) == kYellow);
 }
 
 // The picture an eye was last shown, row by row from the top. Empty: none, or not of the fake headset's size.
@@ -631,22 +613,6 @@ bool isMixOf(std::uint32_t pixel, std::uint32_t one, std::uint32_t other) {
         }
     }
     return pixel != one && pixel != other;
-}
-
-// A pixel the mod's view of the edges has marked: each colour full or none, and not black.
-bool isMark(std::uint32_t pixel) {
-    constexpr std::uint32_t kFull = 0xFF;
-    constexpr std::uint32_t kColours = 0x00FFFFFF;
-    const auto fullOrNone = [pixel](std::uint32_t which) {
-        return part(pixel, which) == 0 || part(pixel, which) == kFull;
-    };
-    return (pixel & kColours) != 0 && fullOrNone(0) && fullOrNone(1) && fullOrNone(2);
-}
-
-// A marked step to the pixel above that the smoothing would mix: green and blue.
-bool isMixedStepAbove(std::uint32_t pixel) {
-    constexpr std::uint32_t kFull = 0xFF;
-    return part(pixel, 1) == kFull && part(pixel, 2) == kFull;
 }
 
 // The hidden corner's edge, the thin line and the edge of the ground are stairs of hard steps as the game draws them.
@@ -702,37 +668,10 @@ bool pictureIsRight(const std::vector<std::uint32_t> &picture, bool smoothed) {
            atFaint == 0 && others == atCorner + atLine + atGround;
 }
 
-// With the setting that shows what the smoothing found: every pixel is the scene's at a quarter of its brightness or
-// a mark; the hidden corner's edge, the line and the edge of the ground are marked, and that edge, which steps to the
-// pixel above, as one the smoothing would mix; the faint edge in the ground is not.
-bool edgesAreShown(const std::vector<std::uint32_t> &picture) {
-    if (picture.empty()) {
-        return false;
-    }
-    constexpr std::uint32_t kMostDimmed = 64;  // a quarter of 255
-    const int atCorner = countPixels(picture, 0, kCornerRows, isMark);
-    const int atLine = countPixels(picture, kLineTop, kLineBottom, isMark);
-    const int atGround = countPixels(picture, kGroundTop, kGroundBottom, isMixedStepAbove);
-    const int atFaint = countPixels(picture, kFaintTop, kEyeHeight, isMark);
-    const int others = countPixels(picture, 0, kEyeHeight, [](std::uint32_t pixel) {
-        return !isMark(pixel) &&
-               (part(pixel, 0) > kMostDimmed || part(pixel, 1) > kMostDimmed || part(pixel, 2) > kMostDimmed);
-    });
-    std::printf("fake_game: %d pixels marked at the hidden corner, %d at the line, %d as mixed at the ground, %d at "
-                "its faint edge; %d neither marked nor dimmed\n",
-                atCorner, atLine, atGround, atFaint, others);
-    constexpr int kLeastAtLine = 150;   // the line's 100 pixels and the 100 below it step to the pixel above
-    constexpr int kLeastAtGround = 80;  // of the edge's 100 pixels
-    return atCorner > 0 && atLine >= kLeastAtLine && atGround >= kLeastAtGround && atFaint == 0 && others == 0;
-}
-
 // Both eyes' last pictures, for what the run tests.
 bool picturesAreRight(Mode mode) {
     const std::vector<std::uint32_t> left = shownPicture(0);
     const std::vector<std::uint32_t> right = shownPicture(1);
-    if (mode == Mode::edges) {
-        return edgesAreShown(left) && edgesAreShown(right);
-    }
     return pictureIsRight(left, mode == Mode::smooth) && pictureIsRight(right, mode == Mode::smooth);
 }
 
@@ -989,8 +928,6 @@ void writeSettings(const char *logFile, Mode mode) {
             GetEnvironmentVariableA("DTVR_FAKE_DLSS", byHand.data(), static_cast<DWORD>(byHand.size()));
         const bool given = length != 0 && length < byHand.size();
         settings = std::string("smoothing = dlss_") + (given ? byHand.data() : "quality") + "\n";
-    } else if (mode == Mode::edges) {
-        settings = "smoothing = edges\ndebug = on\n";  // the view of the edges only shows with the debug setting
     } else if (mode == Mode::flat) {
         settings = "mirror_view = 50\n";  // another share of the game's widening (mirrorsAreRight)
     }
@@ -1018,7 +955,7 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     if (mode == Mode::flat) {
         return times("headset: not connected; the game stays flat") > 0;
     }
-    const bool smoothed = mode == Mode::smooth || mode == Mode::edges;
+    const bool smoothed = mode == Mode::smooth;
     // Where DLSS runs, NGX has hundreds of megabytes in this process, and the mod's search for the seat through all
     // of its memory, 4 MB a frame, takes some 90 frames instead of a few: it may not be done when the game puts
     // something new before the driver, after which the seat is found a second time. (The real game's seat is in its
@@ -1146,8 +1083,7 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 7> kModes{"flat", "vr",   "smooth", "edges",
-                                                         "dlaa", "dlss", "taa"};  // as Mode
+        constexpr std::array<std::string_view, 6> kModes{"flat", "vr", "smooth", "dlaa", "dlss", "taa"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

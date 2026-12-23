@@ -82,10 +82,10 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 ## Testing limits: say what was not tested
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
-headset, with it and the mod's smoothing of edges, with it and the view of the edges the smoothing found, with it and
-the mod's own smoothing over frames (TAA), with it and NVIDIA's DLAA, and with it and NVIDIA's DLSS. The runs with the
-fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`,
-`fake_game_edges.png`, `fake_game_taa.png`, `fake_game_dlaa.png` and `fake_game_dlss.png` (and
+headset, with it and the mod's smoothing of edges, with it and the mod's own smoothing over frames (TAA), with it and
+NVIDIA's DLAA, and with it and NVIDIA's DLSS. The runs with the fake headset write what the left eye saw to
+`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png` and
+`fake_game_dlss.png` (and
 `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png` and `fake_game_dlss_parked.png`, before the camera moves, and
 `fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX
 graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the TAA run

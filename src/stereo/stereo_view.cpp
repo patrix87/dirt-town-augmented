@@ -258,12 +258,12 @@ Text dlssName(Smoothing smoothing) {
 // from the next frame on, as when the headset is put on.
 void StereoView::switchSmoothing(double now) {
     const Smoothing before = settings_.smoothing;
-    const bool taaIsNext = nextSmoothing(before, settings_.debug, true, false) == Smoothing::taa;
+    const bool taaIsNext = nextSmoothing(before, true, false) == Smoothing::taa;
     const bool taaRuns = taaIsNext && frameSmoothing_.works(Resolver::taa);
-    const bool dlaaIsNext = nextSmoothing(before, settings_.debug, taaRuns, true) == Smoothing::dlaa;
+    const bool dlaaIsNext = nextSmoothing(before, taaRuns, true) == Smoothing::dlaa;
     const bool dlssRuns =
         (dlaaIsNext || before == Smoothing::dlaa || isDlss(before)) && frameSmoothing_.works(Resolver::dlss);
-    settings_.smoothing = nextSmoothing(before, settings_.debug, taaRuns, dlssRuns);
+    settings_.smoothing = nextSmoothing(before, taaRuns, dlssRuns);
     if (settings_.smoothing == Smoothing::taa) {
         log::write("stereo: edges smoothed over frames (TAA)");
         message_.show(texts_.of(Text::messageSmoothingTaa), now);
@@ -273,10 +273,6 @@ void StereoView::switchSmoothing(double now) {
                   textureBias_.load() == 0.0f ? "; the textures a little softer, as the game started without DLSS"
                                               : "");
         message_.show(texts_.of(Text::messageSmoothingDlss, {{"mode", texts_.of(dlssName(settings_.smoothing))}}), now);
-    } else if (settings_.smoothing == Smoothing::edges) {
-        // Only with the debug setting, so in English as the log is.
-        log::write("stereo: the edges SMAA finds are shown, in the place of the smoothed picture");
-        message_.show("SMAA: edges found", now);
     } else if (settings_.smoothing == Smoothing::off) {
         log::write("stereo: edges not smoothed by the mod");
         message_.show(texts_.of(Text::messageSmoothingOff), now);
@@ -1357,8 +1353,8 @@ void StereoView::keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index
     }
 }
 
-// With the smoothing setting, once an eye's picture is kept: the picture again with its edges smoothed, or with the
-// edges SMAA found shown over it, in a texture of the mod (src/stereo/edge_smoothing.cpp), which the headset then
+// With the smoothing setting, once an eye's picture is kept: the picture again with its edges smoothed, in a texture of
+// the mod (src/stereo/edge_smoothing.cpp), which the headset then
 // takes in the place of where keepImage() left the eye, and which the game's window shows for the dominant eye. When
 // that fails, the eye is shown as it was kept.
 void StereoView::smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index) {
@@ -1367,8 +1363,7 @@ void StereoView::smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index) {
     }
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const bool inGameImage = index == last && (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
-    SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, inGameImage ? target_ : eyeTextures_.at(index), index,
-                                                       settings_.smoothing == Smoothing::edges && settings_.debug);
+    SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, inGameImage ? target_ : eyeTextures_.at(index), index);
     smoothedImages_.at(index) = smoothed != nullptr ? textureResource(smoothed) : nullptr;
     if (index == last) {
         smoothedWindow_ = smoothed;

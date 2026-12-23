@@ -31,10 +31,6 @@ constexpr bool kDebugBuild = true;
 enum class Smoothing : std::uint8_t {
     off,   // as the game draws them, with its own FXAA from its Medium graphics settings
     smaa,  // SMAA 1x in each eye, in the place of the game's FXAA: three more passes over each picture
-    // The same, but each eye shows what SMAA found in the place of what it makes of it: the picture dimmed, with the
-    // edges and the pixels it would mix in colours. To see in the headset whether the smoothing finds the edges:
-    // only with the debug setting, and SMAA without it.
-    edges,
     // The mod's own smoothing over frames (TAA) in each eye, in the place of the game's FXAA: each picture is mixed
     // with the ones before it, which steadies edges that crawl and flicker while the head moves, as SMAA cannot. One
     // more pass over each picture, on every graphics card.
@@ -64,19 +60,15 @@ constexpr bool isDlss(Smoothing smoothing) {
 
 // The smoothing the key for it switches to: from off to SMAA, to the mod's TAA where it works, to DLAA and then every
 // DLSS, from the sharpest (Ultra Quality) to the fastest (Performance), where the graphics card has it, and back to
-// off; with the debug setting, the view of SMAA's edges comes after SMAA (product owner, 2026-12-22: F4 went to one
-// DLSS).
-constexpr Smoothing nextSmoothing(Smoothing now, bool debug, bool taaWorks, bool dlaaWorks) {
+// off (product owner, 2026-12-22: F4 went to one DLSS).
+constexpr Smoothing nextSmoothing(Smoothing now, bool taaWorks, bool dlaaWorks) {
     if (now == Smoothing::off) {
         return Smoothing::smaa;
     }
-    if (now == Smoothing::smaa && debug) {
-        return Smoothing::edges;
-    }
-    if ((now == Smoothing::smaa || now == Smoothing::edges) && taaWorks) {
+    if (now == Smoothing::smaa && taaWorks) {
         return Smoothing::taa;
     }
-    if (now == Smoothing::smaa || now == Smoothing::edges || now == Smoothing::taa) {
+    if (now == Smoothing::smaa || now == Smoothing::taa) {
         return dlaaWorks ? Smoothing::dlaa : Smoothing::off;
     }
     if (!dlaaWorks) {
@@ -219,7 +211,8 @@ constexpr std::string_view kAnisotropic = "anisotropic";
 constexpr std::string_view kMirrorView = "mirror_view";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
-constexpr std::string_view kEdges = "edges";
+// Until sprint 15 also the view of the edges SMAA found, with the debug setting; now read as SMAA.
+constexpr std::string_view kOldEdges = "edges";
 constexpr std::string_view kTaa = "taa";
 constexpr std::string_view kDlaa = "dlaa";
 constexpr std::string_view kDlssUltra = "dlss_ultra";
@@ -281,11 +274,11 @@ inline std::string modKeysText(const ModKeys &keys) {
     return text;
 }
 
-// Each way of smoothing, by its name in the settings file.
+// Each way of smoothing, by its name in the settings file; the first name of each is the one written.
 constexpr std::array<std::pair<std::string_view, Smoothing>, 9> kSmoothings{
     {{kOff, Smoothing::off},
      {kSmaa, Smoothing::smaa},
-     {kEdges, Smoothing::edges},
+     {kOldEdges, Smoothing::smaa},
      {kTaa, Smoothing::taa},
      {kDlaa, Smoothing::dlaa},
      {kDlssUltra, Smoothing::dlssUltra},
