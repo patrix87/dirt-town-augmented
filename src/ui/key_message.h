@@ -1,4 +1,4 @@
-// headset_message.h - a short message in the headset when a key of the mod changes something, such as "First person:
+// key_message.h - a short message in the headset when a key of the mod changes something, such as "First person:
 // on": a small panel fixed to the head for two seconds. Everything runs on the game's render thread.
 #pragma once
 #include <string>
@@ -8,7 +8,7 @@
 
 namespace dtvr::ui {
 
-class HeadsetMessage {
+class KeyMessage {
   public:
     // With SDL's own functions, without any hooks.
     void start(SDL_GPUDevice *device, const SdlTable &sdl);

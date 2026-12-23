@@ -48,7 +48,7 @@
 #include "stereo/steady_camera.h"
 #include "stereo/walk_view.h"
 #include "common/texts.h"
-#include "ui/headset_message.h"
+#include "ui/key_message.h"
 #include "ui/interface_mirror.h"
 #include "xr/headset.h"
 
@@ -305,7 +305,7 @@ class StereoView {
     SdlTable sdl_;
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
-    ui::HeadsetMessage message_;
+    ui::KeyMessage message_;
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;
     FrameSmoothing frameSmoothing_;

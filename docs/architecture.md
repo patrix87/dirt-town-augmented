@@ -468,7 +468,7 @@ each part is built:
   hides that one and may draw its own, which is part of the interface. Both also show without a scene, as while loading.
 - **Messages in the headset:** when a key of the mod changes something (recentering, first person, the level horizon,
   the head offset put back), a short message shows for two seconds, fixed to the head, 1 m ahead and 0.21 m below the
-  middle of the view, in front of the interface's panel (`src/ui/headset_message.cpp`). Its picture is drawn on the
+  middle of the view, in front of the interface's panel (`src/ui/key_message.cpp`). Its picture is drawn on the
   processor with Windows' own font, white on a dark plate, only when a message changes (`src/ui/message_image.cpp`), and
   sent to the graphics card in commands of its own; the frames only show it, and the headset copies it once. Its words
   are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). 0.45 m wide: 0.8 m was far too
@@ -770,7 +770,7 @@ person on foot,
 | `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room (unit tested) |
 | `src/ui/message_image.h`, `src/ui/message_image.cpp` | a message's picture, drawn with Windows' font: white letters on a dark plate |
 | `src/stereo/foot_look.h`, `src/stereo/foot_look.cpp` | the player's own tilt of the view on foot, from the mouse and the stick at the game's speed (unit tested) |
-| `src/ui/headset_message.h`, `src/ui/headset_message.cpp` | a message in the headset for two seconds when a key of the mod changes something |
+| `src/ui/key_message.h`, `src/ui/key_message.cpp` | a message in the headset for two seconds when a key of the mod changes something |
 | `src/ui/panel_picture.h`, `src/ui/panel_picture.cpp` | a picture of the mod's own sent to the graphics card for a panel |
 | `src/mod/mod_texts.h`, `src/mod/mod_texts.cpp` | the words of the mod's messages, from the launcher's language files in the player's language |
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |

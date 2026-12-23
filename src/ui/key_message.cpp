@@ -1,5 +1,5 @@
-// headset_message.cpp - the message's picture on the graphics card, and its panel.
-#include "ui/headset_message.h"
+// key_message.cpp - the message's picture on the graphics card, and its panel.
+#include "ui/key_message.h"
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -17,12 +17,12 @@ constexpr double kShownFor = 2.0;  // seconds: read at a glance, gone before it 
 
 }  // namespace
 
-void HeadsetMessage::start(SDL_GPUDevice *device, const SdlTable &sdl) {
+void KeyMessage::start(SDL_GPUDevice *device, const SdlTable &sdl) {
     device_ = device;
     sdl_ = sdl;
 }
 
-void HeadsetMessage::stop() {
+void KeyMessage::stop() {
     if (device_ != nullptr && picture_ != nullptr) {
         sdl_.SDL_ReleaseGPUTexture(device_, picture_);
     }
@@ -31,7 +31,7 @@ void HeadsetMessage::stop() {
     until_ = 0.0;
 }
 
-void HeadsetMessage::show(std::string_view text, double now) {
+void KeyMessage::show(std::string_view text, double now) {
     if (device_ == nullptr || failed_) {
         return;
     }
@@ -44,12 +44,12 @@ void HeadsetMessage::show(std::string_view text, double now) {
     fresh_ = true;
 }
 
-bool HeadsetMessage::upload(std::string_view text) {
+bool KeyMessage::upload(std::string_view text) {
     const std::optional<std::vector<std::uint8_t>> pixels = messageImage(text);
     return pixels && sendPicture(sdl_, device_, picture_, *pixels, kMessageWidth, kMessageHeight);
 }
 
-xr::PanelImage HeadsetMessage::panel(double now) {
+xr::PanelImage KeyMessage::panel(double now) {
     if (picture_ == nullptr || now >= until_) {
         return {};
     }
