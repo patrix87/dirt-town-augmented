@@ -1,4 +1,4 @@
-// key_message.cpp - the message's picture on the graphics card, and its panel.
+// key_message.cpp - the message's picture on the graphics card, and its panel in the headset.
 #include "ui/key_message.h"
 #include <algorithm>
 #include <optional>

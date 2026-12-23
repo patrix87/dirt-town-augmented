@@ -1,4 +1,5 @@
-// panel_layout.h - where the game's interface and the mouse cursor are in the player's room.
+// panel_layout.h - where the game's interface and the mouse cursor are in the player's room, and where a message is in
+// the headset and on the flat game's window.
 #pragma once
 #include "common/eye_view.h"
 #include "common/panel.h"
@@ -15,5 +16,17 @@ Panel cursorPanel(const Panel &interfacePanel, double fromLeft, double fromTop);
 // A message, fixed to the head, in the head's space (x right, y up, -z ahead): below the middle of the view, where it
 // is read without hiding what the player looks at. aspect: width over height of its picture.
 Panel messagePanel(double aspect);
+
+// A part of a window, in its pixels from its top left corner, whole.
+struct WindowRect {
+    double x = 0.0;
+    double y = 0.0;
+    double width = 0.0;
+    double height = 0.0;
+};
+
+// A message on the flat game's window, of so many pixels across and down: in the lower middle, about as large in the
+// player's view as in the headset. aspect: width over height of its picture.
+WindowRect windowMessagePlace(double windowWidth, double windowHeight, double aspect);
 
 }  // namespace dtvr::ui

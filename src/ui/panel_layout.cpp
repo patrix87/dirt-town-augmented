@@ -1,5 +1,7 @@
 // panel_layout.cpp - the sizes and distances of the panels, in metres.
 #include "ui/panel_layout.h"
+#include <algorithm>
+#include <cmath>
 #include "ui/cursor_image.h"
 
 namespace dtvr::ui {
@@ -16,6 +18,13 @@ constexpr double kCursorAhead = 0.005;  // of the interface, towards the player
 constexpr double kMessageDistance = 1.0;
 constexpr double kMessageBelow = 0.21;
 constexpr double kMessageWidth = 0.3;
+// On the window, as in the headset: 17 degrees of a monitor some 55 degrees wide is 30 % of a window 16 by 9 across, a
+// fifteenth of its height for a picture 8 times as wide as high, its letters 36 pixels high at 1080. Its middle three
+// quarters of the way down, below what the player looks at and above the game's bar of tools. Never wider than most
+// of a narrow window.
+constexpr double kWindowMessageHeight = 1.0 / 15.0;  // of the window's height
+constexpr double kWindowMessageMiddle = 0.75;        // from the top, of the window's height
+constexpr double kWindowMessageWidest = 0.9;         // of the window's width
 
 }  // namespace
 
@@ -42,6 +51,20 @@ Panel messagePanel(double aspect) {
             .orientation = {},
             .width = kMessageWidth,
             .height = kMessageWidth / aspect};
+}
+
+WindowRect windowMessagePlace(double windowWidth, double windowHeight, double aspect) {
+    double height = std::round(windowHeight * kWindowMessageHeight);
+    double width = std::round(height * aspect);
+    if (width > windowWidth * kWindowMessageWidest) {
+        width = std::floor(windowWidth * kWindowMessageWidest);
+        height = std::round(width / aspect);
+    }
+    return {.x = std::round((windowWidth - width) * 0.5),
+            .y = std::clamp(std::round(windowHeight * kWindowMessageMiddle - height * 0.5), 0.0,
+                            std::max(windowHeight - height, 0.0)),
+            .width = width,
+            .height = height};
 }
 
 }  // namespace dtvr::ui

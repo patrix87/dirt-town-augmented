@@ -1,5 +1,6 @@
-// key_message.h - a short message in the headset when a key of the mod changes something, such as "First person:
-// on": a small panel fixed to the head for two seconds. Everything runs on the game's render thread.
+// key_message.h - a short message when a key of the mod changes something, such as "First person: on", for two
+// seconds: in the headset a small panel fixed to the head, flat the same picture on the window (window_message.h).
+// Everything runs on the game's render thread.
 #pragma once
 #include <string>
 #include <string_view>
@@ -20,6 +21,11 @@ class KeyMessage {
 
     // This frame's panel; one without an image when no message is shown. now: seconds.
     xr::PanelImage panel(double now);
+
+    // This frame's picture, for the flat game's window; nullptr when no message is shown. now: seconds.
+    SDL_GPUTexture *picture(double now) const {
+        return now < until_ ? picture_ : nullptr;
+    }
 
   private:
     bool upload(std::string_view text);

@@ -62,8 +62,6 @@ others).
   the right stick if you like, as fast as the game's own settings say. The launcher has a setting to switch that off.
   The driver is hidden, and the seat does not bounce, unless you choose so.
 - **The game's menus and HUD** hang in front of you as a large panel, with a large mouse cursor.
-- **A short message** below the middle of your view, for two seconds, says what each of the mod's keys did, such as
-  "First person: on", in the launcher's language.
 - **The lens mask:** the corners of the picture that your headset's lenses never show are not drawn, where your VR
   software tells them: less work for the graphics card. On the monitor those corners are black; if you show your
   monitor to others, you can switch it off in the launcher's Graphics tab.
@@ -77,6 +75,9 @@ others).
 
 ## In VR and flat
 
+- **A short message** for two seconds says what each of the mod's keys did, such as "First person: on", in the
+  launcher's language: in VR below the middle of your view, flat in the lower middle of the window, over the game's
+  menus and HUD.
 - **First person on foot** (F7) and **in the cab**. In first person, getting into a machine takes you to its cab view:
   the mod sets the game's view for you, whatever key changes it. Only if a game update stops that, the log says so and
   the mod presses the game's key instead: if you gave that key another letter, set it as `view_key` in

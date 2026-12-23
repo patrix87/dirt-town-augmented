@@ -109,6 +109,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
         prepareEnlarging();
     }
     message_.start(device, sdl);
+    windowMessage_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
     spots_ = aims_ && gamedata::hookAimSpot();
     walks_ = settings_.walkWhereYouLook && gamedata::hookWalk();
@@ -173,6 +174,7 @@ PictureSize StereoView::shownSize() const {
 
 void StereoView::stop() {
     message_.stop();
+    windowMessage_.stop();
     smoothedImages_ = {};
     smoothedWindow_ = nullptr;
     otherWindow_ = nullptr;
@@ -374,6 +376,16 @@ void StereoView::moveEyes(double now) {
     } else {
         seatView_.setOffset(offset);
     }
+}
+
+// Flat, launched so or with the headset off, a key's message goes over all the game drew into its window, its interface
+// too, as the commands that draw it are submitted: nothing when no message shows, one small pass for two seconds when
+// one does.
+void StereoView::submitting(SDL_GPUCommandBuffer *commands) {
+    if (windowMessage_.drawsWindow(commands) && !worn()) {
+        windowMessage_.draw(commands, message_.picture(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND));
+    }
+    headset_.workStarts();
 }
 
 void StereoView::submitted(SDL_GPUCommandBuffer *commands) {

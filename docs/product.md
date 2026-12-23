@@ -431,6 +431,23 @@ To test because of these fixes:
 5. The log line `outlines: the image of normals and depth has the format ...` (29 is SDL's 16-bit float RGBA); the
    ground and nature with their own width: their outlines, also against the sky, as on other things.
 
+**Flat: the messages, the head offset, the greyed choices, the shadows** (product owner, 2026-12-23, after reading
+the day's work; built while he was away, not tested in the game). Steps, each its own commit: [x] the keys' messages
+on the flat window (below); [ ] the head offset flat; [ ] DLAA and DLSS greyed out in the launcher where they cannot
+run; [ ] the shadows' log flat, for comparing with VR; [ ] the decisions of the day in the backlog.
+
+**Messages flat.** The message a key of the mod shows for two seconds in the headset now shows flat too, launched flat
+or with the headset off: the same picture, in the lower middle of the window, a fifteenth of its height (72 pixels at
+1080p, its letters 36), over the game's menus and HUD (`docs/architecture.md`, Messages). Unit tested: its place in
+windows of three shapes. Not tested in the game (the fake game cannot press a key). Cost: nothing while no message
+shows; for its two seconds one small pass on the window, a few microseconds of the graphics card. To test, flat:
+
+1. F7, F6, F4 and F5 each show their message in the lower middle of the window for two seconds, readable, its plate
+   half transparent with rounded corners, over the HUD and over a menu; with the headset on, none on the monitor.
+2. The log says once `window: the mod's messages are drawn on the window, format ...`, and no `window: no messages on
+   the window`.
+3. Take the headset off in a VR game: the messages show on the window; put it back on: in the headset again.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no

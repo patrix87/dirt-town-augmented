@@ -49,6 +49,7 @@
 #include "stereo/walk_view.h"
 #include "common/texts.h"
 #include "ui/key_message.h"
+#include "ui/window_message.h"
 #include "ui/interface_mirror.h"
 #include "xr/headset.h"
 
@@ -119,10 +120,14 @@ class StereoView {
         }
     }
 
-    // The game is about to submit commands.
-    void submitting() {
-        headset_.workStarts();
+    // The game got the image of its window, of so many pixels, to be drawn by these commands; image nullptr: none.
+    void windowAcquired(SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture *image, Uint32 width,
+                        Uint32 height) {
+        windowMessage_.windowAcquired(commands, window, image, width, height);
     }
+
+    // The game is about to submit commands.
+    void submitting(SDL_GPUCommandBuffer *commands);
 
     // The game has submitted a command buffer.
     void submitted(SDL_GPUCommandBuffer *commands);
@@ -306,6 +311,7 @@ class StereoView {
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
     ui::KeyMessage message_;
+    ui::WindowMessage windowMessage_;  // the same message on the flat game's window
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;
     FrameSmoothing frameSmoothing_;

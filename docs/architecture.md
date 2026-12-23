@@ -28,7 +28,8 @@ each part is built:
   camera looks, as in the game. The picture goes through the eye's path as one eye (`flatEye`: the game's camera seen
   straight ahead, `drawPicture`, `flatPicture_`): the player's figure is hidden in first person, and the outline
   choices go into the view block at the scale of the game's own picture, with the view itself left as the game made
-  it. The keys work flat; the recentering key then brings the view back ahead. What stays VR only: head tracking, the
+  it. The keys work flat, and their messages show on the window (below, Messages); the recentering key then brings the
+  view back ahead. What stays VR only: head tracking, the
   lens mask, the interface panel, the window cut to the eye's shape, the mailbox present mode. Cost flat: the game's
   own frame, the mod's camera (microseconds) and the looking through the shader constants of the picture's renderer
   call (tens of microseconds), as for an eye.
@@ -466,13 +467,20 @@ each part is built:
   just in front, at the mouse's place in the window; its picture never changes, so it goes to the headset's images
   once, and the runtime shows it from there. It is there when the game shows Windows' cursor; in play the game
   hides that one and may draw its own, which is part of the interface. Both also show without a scene, as while loading.
-- **Messages in the headset:** when a key of the mod changes something (recentering, first person, the level horizon,
-  the head offset put back), a short message shows for two seconds, fixed to the head, 1 m ahead and 0.21 m below the
-  middle of the view, in front of the interface's panel (`src/ui/key_message.cpp`). Its picture is drawn on the
-  processor with Windows' own font, white on a dark plate, only when a message changes (`src/ui/message_image.cpp`), and
-  sent to the graphics card in commands of its own; the frames only show it, and the headset copies it once. Its words
-  are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). 0.45 m wide: 0.8 m was far too
-  big in the product owner's test.
+- **Messages:** when a key of the mod changes something (recentering, first person, the level horizon, the smoothing,
+  a mirror turned, the head offset put back), a short message shows for two seconds (`src/ui/key_message.cpp`). Its
+  picture is drawn on the processor with Windows' own font, white on a dark plate, only when a message changes
+  (`src/ui/message_image.cpp`), and sent to the graphics card in commands of its own; the frames only show it. Its words
+  are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). In the headset it is a panel
+  fixed to the head, 1 m ahead and 0.21 m below the middle of the view, in front of the interface's panel, which the
+  headset copies once; 0.3 m wide: 0.8 m was far too big in the product owner's test. Flat, launched so or with the
+  headset off, the same picture goes on the window, over everything the game drew, its interface too
+  (`src/ui/window_message.cpp`): as the game submits the commands that draw its window (`StereoView::submitting`), one
+  render pass of the mod's own on the window's image, its viewport the message's place, a fifteenth of the window's
+  height and in shape, its middle three quarters of the way down (`windowMessagePlace` in `src/ui/panel_layout.cpp`),
+  one triangle with the picture mixed by its alpha (`src/ui/window_message.hlsl`); the pipeline is made at the first
+  message, for the window's format. Cost: nothing while no message shows (a comparison as the game submits); for its
+  two seconds, one pass over some 40 000 pixels at 1080p, a few microseconds of the graphics card.
 - **The panels** keep their place in the list the headset gets (the interface, the cursor, a message), as it keeps
   one picture for each; a panel can be fixed to the head (OpenXR's view space).
   The mod's own pictures go to the graphics card once, when they change (`src/ui/panel_picture.cpp`).
@@ -767,10 +775,12 @@ person on foot,
 | `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue, in such commands |
 | `src/ui/interface_mirror.h`, `src/ui/interface_mirror.cpp` | the game's interface as a picture of its own, and the panels for it and the cursor |
 | `src/ui/interface_hooks.h`, `src/ui/interface_hooks.cpp` | the SDL functions the game draws its interface with, repeated for that picture |
-| `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room (unit tested) |
+| `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room, and a message in the headset and on the flat window (unit tested) |
 | `src/ui/message_image.h`, `src/ui/message_image.cpp` | a message's picture, drawn with Windows' font: white letters on a dark plate |
 | `src/stereo/foot_look.h`, `src/stereo/foot_look.cpp` | the player's own tilt of the view on foot, from the mouse and the stick at the game's speed (unit tested) |
-| `src/ui/key_message.h`, `src/ui/key_message.cpp` | a message in the headset for two seconds when a key of the mod changes something |
+| `src/ui/key_message.h`, `src/ui/key_message.cpp` | a message for two seconds when a key of the mod changes something: its picture, and its panel in the headset |
+| `src/ui/window_message.h`, `src/ui/window_message.cpp` | that message on the flat game's window, over the game's interface |
+| `src/ui/window_message.hlsl`, `src/ui/window_message_shaders.h`, `src/ui/window_message_shaders.cpp` | the two shaders that draw it, and their compiled code with the commands that make it |
 | `src/ui/panel_picture.h`, `src/ui/panel_picture.cpp` | a picture of the mod's own sent to the graphics card for a panel |
 | `src/mod/mod_texts.h`, `src/mod/mod_texts.cpp` | the words of the mod's messages, from the launcher's language files in the player's language |
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |

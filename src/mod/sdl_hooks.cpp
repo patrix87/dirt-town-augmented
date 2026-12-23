@@ -244,7 +244,7 @@ bool SDLCALL claimWindow(SDL_GPUDevice *device, SDL_Window *window) {
     return true;
 }
 
-// Gets the game its next window image: tells the view before, and how long it took.
+// Gets the game its next window image: tells the view before, how long it took and what it got.
 template <class Function>
 bool windowImage(Function get, SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture **texture,
                  Uint32 *width, Uint32 *height) {
@@ -254,8 +254,17 @@ bool windowImage(Function get, SDL_GPUCommandBuffer *commands, SDL_Window *windo
     }
     view->windowRequested(commands);
     const Uint64 before = state().realSdl.SDL_GetTicksNS();
-    const bool result = get(commands, window, texture, width, height);
+    Uint32 imageWidth = 0;
+    Uint32 imageHeight = 0;
+    const bool result = get(commands, window, texture, &imageWidth, &imageHeight);
     view->windowWaited(static_cast<double>(state().realSdl.SDL_GetTicksNS() - before) / SDL_NS_PER_MS);
+    view->windowAcquired(commands, window, result && texture != nullptr ? *texture : nullptr, imageWidth, imageHeight);
+    if (width != nullptr) {
+        *width = imageWidth;
+    }
+    if (height != nullptr) {
+        *height = imageHeight;
+    }
     return result;
 }
 
@@ -272,7 +281,7 @@ bool SDLCALL waitAndAcquireSwapchain(SDL_GPUCommandBuffer *commands, SDL_Window 
 bool SDLCALL submit(SDL_GPUCommandBuffer *commands) {
     stereo::StereoView *view = activeView();
     if (view != nullptr) {
-        view->submitting();
+        view->submitting(commands);
     }
     const bool result = state().sdl.SDL_SubmitGPUCommandBuffer(commands);
     if (view != nullptr) {
@@ -284,7 +293,7 @@ bool SDLCALL submit(SDL_GPUCommandBuffer *commands) {
 SDL_GPUFence *SDLCALL submitWithFence(SDL_GPUCommandBuffer *commands) {
     stereo::StereoView *view = activeView();
     if (view != nullptr) {
-        view->submitting();
+        view->submitting(commands);
     }
     SDL_GPUFence *fence = state().sdl.SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
     if (view != nullptr) {
