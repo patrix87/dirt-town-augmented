@@ -35,7 +35,7 @@ item 6).
 ### Out
 
 Music player, the demo, the OpenVR backend, performance overlay, image dump, the flat edition (Laffer's separate
-no-VR launcher for SimHub players).
+no-VR launcher for SimHub players; the mod's own flat mode, from the same launcher, is in release 1.0.0).
 
 ## How we work
 
