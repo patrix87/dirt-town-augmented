@@ -381,6 +381,7 @@ if(WIN32)
         "${SRC}/stereo/motion_pass.cpp"
         "${SRC}/stereo/motion_pass_shaders.h"
         "${SRC}/stereo/motion_pass_shaders.cpp"
+        "${SRC}/stereo/upscale_picture.h"
         "${SRC}/stereo/dlss.h"
         "${SRC}/stereo/dlss.cpp"
         "${SRC}/stereo/taa.h"

@@ -631,23 +631,23 @@ person on foot,
   marks of time, Direct3D 12 timestamp queries, between the parts of a frame's commands (`src/xr/graphics_marks.cpp`),
   29 in a frame: on the game's queue before the game's first commands and once the frame is handed to the headset; in
   the game's own commands around each run of its renderer, after each of the mod's passes there (the black corners,
-  SMAA, the depth kept for DLSS), around the copy into the window and where the interface begins; and in the mod's own
-  command lists, around the interface's panel, each eye's motion pass and DLSS, and the copies into the headset's
-  images. The game records both eyes, its interface and its window into one SDL command buffer, so the marks between
-  them have to go into the Direct3D 12 command list SDL records that buffer into: it is read from SDL's private
-  structure, as the queue is, after checking that the buffer names the game's device and its renderer (`commandList`
-  in `src/mod/game_gpu.cpp`); a mark changes nothing of the list's state. Where that check fails the log says so once,
-  and only the whole frame and the mod's own lists are told. A frame's marks are read back once the graphics card has
-  passed the last one, a few frames later, and each part gets the time from the mark before it to its own, in the
-  order the graphics card passed them (`src/common/graphics_parts.h`). The time is the clock's: when another program
-  gets the graphics card in the middle of a part, such as the headset's compositor, the part is that much longer, and
-  that program's own work is in none of them. The line also tells how long a frame's first commands waited on the queue
-  before the graphics card began them, from the graphics card's clock matched with the processor's: the card was busy
-  with the frame before, or with another program. **The processor,** on the game's render thread: the waits for the
-  headset and the window; the game's renderer for both eyes and for the seat; in them, the mod's hooks on the game's
-  shader constants, draws and passes; the mod's own passes after each eye; the interface repeated for its panel;
-  DLSS's commands; the copies into the headset's images; handing the frame to the headset. The long parts are timed
-  with Windows' clock; the hooks on the game's many short calls with the processor's counter of cycles
+  SMAA, the depth kept for the smoothing over frames), around the copy into the window and where the interface begins;
+  and in the mod's own command lists, around the interface's panel, each eye's motion pass and DLSS, and the copies into
+  the headset's images. The game records both eyes, its interface and its window into one SDL command buffer, so the
+  marks between them have to go into the Direct3D 12 command list SDL records that buffer into: it is read from SDL's
+  private structure, as the queue is, after checking that the buffer names the game's device and its renderer
+  (`commandList` in `src/mod/game_gpu.cpp`); a mark changes nothing of the list's state. Where that check fails the log
+  says so once, and only the whole frame and the mod's own lists are told. A frame's marks are read back once the
+  graphics card has passed the last one, a few frames later, and each part gets the time from the mark before it to its
+  own, in the order the graphics card passed them (`src/common/graphics_parts.h`). The time is the clock's: when another
+  program gets the graphics card in the middle of a part, such as the headset's compositor, the part is that much
+  longer, and that program's own work is in none of them. The line also tells how long a frame's first commands waited
+  on the queue before the graphics card began them, from the graphics card's clock matched with the processor's: the
+  card was busy with the frame before, or with another program. **The processor,** on the game's render thread: the
+  waits for the headset and the window; the game's renderer for both eyes and for the seat; in them, the mod's hooks on
+  the game's shader constants, draws and passes; the mod's own passes after each eye; the interface repeated for its
+  panel; DLSS's commands; the copies into the headset's images; handing the frame to the headset. The long parts are
+  timed with Windows' clock; the hooks on the game's many short calls with the processor's counter of cycles
   (`src/mod/hook_clock.h`), as such a call takes less than a tick of that clock, and the reading's own share is taken
   off and told as a part of its own. **What the measuring costs,** with `debug = on` only: two more command lists a
   frame on the game's queue, 29 queries written and read back, two readings of the counter in each hooked call, and a
@@ -736,6 +736,7 @@ person on foot,
 | `src/stereo/enlarging.h`, `src/stereo/enlarging.cpp` | what drawing fewer pixels for DLSS to enlarge needs worked out: the size the game draws at, from the one DLSS names; how many shifts of the picture there are; the mip bias of the game's texture samplers (unit tested) |
 | `src/stereo/motion_pass.h`, `src/stereo/motion_pass.cpp` | the image of each pixel's motion since the frame before, from the eye's depth and its two cameras: a Direct3D 12 compute pipeline |
 | `src/stereo/motion_pass.hlsl`, `src/stereo/motion_pass_shaders.h`, `src/stereo/motion_pass_shaders.cpp` | the compute shader of that pass, and its compiled code with the command that makes it |
+| `src/stereo/upscale_picture.h` | what a vendor's smoothing over frames (DLSS, FSR) is given of one eye: the picture, its depth, the motion of its pixels, the mode, the sizes and the frame's shift |
 | `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run and which size it draws best from, one DLSS feature for each eye, and their evaluation in a command list |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
 | `src/stereo/mirror_turn.h`, `src/stereo/mirror_turn.cpp` | the machines' mirrors turned and curved: the glass block, which mirror a picture is of and its place, the change of its view-projection with the cut at the turned glass, the keys of each mirror (unit tested) |

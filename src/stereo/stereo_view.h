@@ -268,13 +268,12 @@ class StereoView {
     // setting.
     bool smoothsOverFrames() {
         const Smoothing chosen = settings_.smoothing;
-        return (chosen == Smoothing::taa || chosen == Smoothing::dlaa || isDlss(chosen)) &&
-               frameSmoothing_.works(frameMode().resolver);
+        return overFrames(chosen) && frameSmoothing_.works(frameMode().resolver);
     }
 
     FrameMode frameMode() const;
     PictureSize shownSize() const;
-    void prepareDlss();
+    void prepareEnlarging();
 
     double playerTilt(float gameYaw, double now);
     void findDrawList();

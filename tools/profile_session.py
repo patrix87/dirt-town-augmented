@@ -132,7 +132,7 @@ def summary(name: str, frames: list[dict[str, float]], usual: float) -> str:
 
 def smoothing_of(frame: dict[str, float]) -> str:
     """Which smoothing ran in the frame whose times came back from the graphics card with this one."""
-    if frame.get("gpu_dlss_left_ms", 0.0) > 0.0:
+    if frame.get("gpu_smoothing_left_ms", 0.0) > 0.0:
         return "dlss"  # DLAA too: it is DLSS at the picture's own size
     return "smaa" if frame.get("gpu_smaa_ms", 0.0) > 0.0 else "off"
 

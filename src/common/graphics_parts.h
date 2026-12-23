@@ -23,7 +23,7 @@ enum class GraphicsMark : std::uint8_t {
     firstEyeBlack,     // never set: only the eye the monitor shows gets black corners
     firstEyeCopied,    // out of the game's image, where it was not drawn into the mod's
     firstEyeSmoothed,  // SMAA's three passes
-    firstEyeDepth,     // the depth image copied for DLSS
+    firstEyeDepth,     // the depth image copied for the smoothing over frames
     beforeLastEye,
     lastEye,
     lastEyeBlack,  // the lens mask's black corners, for the monitor
@@ -37,9 +37,9 @@ enum class GraphicsMark : std::uint8_t {
     panel,
     smoothingBegin,  // the mod's command list with both eyes' motion pass and DLSS, or the mod's TAA (no motion pass)
     leftMotion,
-    leftDlss,
+    leftSmoothed,
     rightMotion,
-    rightDlss,
+    rightSmoothed,
     copyBegin,  // the mod's command list with the copies into the headset's images
     eyesCopied,
     panelsCopied,
@@ -63,14 +63,14 @@ enum class GraphicsPart : std::uint8_t {
     lensBlack,      // the lens mask's black corners in the dominant eye
     eyeCopy,        // the eye drawn first copied out of the game's image
     smaa,           // SMAA, both eyes
-    depthCopy,      // the depth images kept for DLSS, both eyes
+    depthCopy,      // the depth images kept for the smoothing over frames, both eyes
     monitor,        // the dominant eye's picture into the game's window
     gameRest,       // the game's other commands after the eyes
     gameInterface,  // the game's interface onto its window, and the window shown
     panel,          // the interface drawn again for its panel in the headset
     motion,         // the motion passes, both eyes
-    dlssLeft,       // DLSS or DLAA, the left eye
-    dlssRight,      // and the right eye
+    smoothedLeft,   // the smoothing over frames (TAA, DLAA, DLSS), the left eye
+    smoothedRight,  // and the right eye
     headsetEyes,    // the eyes copied into the headset's images
     headsetPanels,  // the panels copied into the headset's images
     headsetEnd,     // what the headset's software puts on the queue when it is given the frame
@@ -91,14 +91,14 @@ inline constexpr std::array<GraphicsPartName, kGraphicsParts> kGraphicsPartNames
     {"gpu_lens_black", "the lens mask's black corners"},
     {"gpu_eye_copy", "the copy of the eye drawn first"},
     {"gpu_smaa", "SMAA"},
-    {"gpu_depth_copy", "the depth kept for DLSS"},
+    {"gpu_depth_copy", "the depth kept for the smoothing over frames"},
     {"gpu_monitor", "the monitor's picture"},
     {"gpu_game_rest", "the game's other commands"},
     {"gpu_game_interface", "the game's interface and window"},
     {"gpu_panel", "the interface's panel"},
     {"gpu_motion", "the motion passes"},
-    {"gpu_dlss_left", "DLSS for the left eye"},
-    {"gpu_dlss_right", "DLSS for the right eye"},
+    {"gpu_smoothing_left", "the smoothing over frames of the left eye"},
+    {"gpu_smoothing_right", "the smoothing over frames of the right eye"},
     {"gpu_headset_eyes", "the eyes into the headset's images"},
     {"gpu_headset_panels", "the panels into the headset's images"},
     {"gpu_headset_end", "the headset's own on the queue"},
@@ -112,7 +112,7 @@ inline constexpr std::array<GraphicsPart, kGraphicsMarks> kPartEnded{
     GraphicsPart::gameBefore, GraphicsPart::lastEye,       GraphicsPart::lensBlack,     GraphicsPart::eyeCopy,
     GraphicsPart::smaa,       GraphicsPart::depthCopy,     GraphicsPart::gameRest,      GraphicsPart::monitor,
     GraphicsPart::gameRest,   GraphicsPart::gameInterface, GraphicsPart::panel,         GraphicsPart::gameRest,
-    GraphicsPart::motion,     GraphicsPart::dlssLeft,      GraphicsPart::motion,        GraphicsPart::dlssRight,
+    GraphicsPart::motion,     GraphicsPart::smoothedLeft,  GraphicsPart::motion,        GraphicsPart::smoothedRight,
     GraphicsPart::gameRest,   GraphicsPart::headsetEyes,   GraphicsPart::headsetPanels, GraphicsPart::headsetEnd,
 };
 

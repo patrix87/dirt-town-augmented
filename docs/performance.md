@@ -41,7 +41,7 @@ will be nearer to it. "Bench" is the median of the bench below, for both eyes to
 | SMAA | `gpu_smaa` | the game's commands; three passes an eye | edges: the picture read, 2 bytes a pixel written; weights: the edges read, 4 bytes written, with up to some 40 reads at an edge pixel; blend: the picture and the weights read, the picture written: 217 MB an eye | 0.43 ms | 0.202 |
 | Depth kept for DLSS | `gpu_depth_copy` | the game's commands; one copy an eye, of the size drawn | 36 MB read, 36 MB written, an eye | 0.14 ms | 0.068 |
 | Motion pass | `gpu_motion` | the mod's list; one compute dispatch an eye, of the size drawn | a pixel: its depth read, two matrices applied, two 16-bit floats written; 72 MB an eye | 0.14 ms | 0.131 |
-| DLAA or DLSS | `gpu_dlss_left`, `gpu_dlss_right` | the mod's list; one evaluation an eye | NVIDIA's network, by the pixels shown, not by those drawn | cannot be worked out | 2.32 (DLAA), 2.28 (Quality), 2.27 (Balanced), 2.91 (Performance) |
+| DLAA or DLSS | `gpu_smoothing_left`, `gpu_smoothing_right` | the mod's list; one evaluation an eye | NVIDIA's network, by the pixels shown, not by those drawn | cannot be worked out | 2.32 (DLAA), 2.28 (Quality), 2.27 (Balanced), 2.91 (Performance) |
 | The monitor's picture | `gpu_monitor` | the game's commands; one blit | the part of the dominant eye in the window's shape read (18 MB), the window written (33 MB) | 0.05 ms | 0.028, 0.046 with DLAA's picture |
 | The interface's panel | `gpu_panel` | the mod's SDL commands; once, when the game draws its interface | the panel's picture cleared (33 MB written) and the game's interface drawn again | 0.03 ms and the interface | 0.031 |
 | The eyes into the headset's images | `gpu_headset_eyes` | the mod's list; two copies | 36 MB read, 36 MB written, an eye, of the size shown | 0.14 ms | 0.088 |
@@ -124,8 +124,8 @@ after the stroke, what 95 of 100 frames stay under, each the median of three run
 | `gpu_game_before_ms`, `gpu_game_rest_ms` | 0.009 / 0.067 | 0.009 / 0.011 | 0.016 / 0.019 | 0.016 / 0.019 | 0.016 / 0.019 | 0.016 / 0.018 |
 | `gpu_panel_ms` | 0.031 / 0.032 | 0.031 / 0.031 | 0.031 / 0.032 | 0.031 / 0.032 | 0.031 / 0.032 | 0.031 / 0.032 |
 | `gpu_motion_ms` | 0 | 0 | 0.131 / 0.134 | 0.079 / 0.081 | 0.060 / 0.062 | 0.045 / 0.047 |
-| `gpu_dlss_left_ms` | 0 | 0 | 1.164 / 1.442 | 1.142 / 1.505 | 1.138 / 1.655 | 1.462 / 1.738 |
-| `gpu_dlss_right_ms` | 0 | 0 | 1.156 / 1.426 | 1.134 / 1.502 | 1.128 / 1.662 | 1.446 / 1.729 |
+| `gpu_smoothing_left_ms` | 0 | 0 | 1.164 / 1.442 | 1.142 / 1.505 | 1.138 / 1.655 | 1.462 / 1.738 |
+| `gpu_smoothing_right_ms` | 0 | 0 | 1.156 / 1.426 | 1.134 / 1.502 | 1.128 / 1.662 | 1.446 / 1.729 |
 | `gpu_headset_eyes_ms` | 0.088 / 0.089 | 0.089 / 0.091 | 0.084 / 0.086 | 0.086 / 0.087 | 0.086 / 0.087 | 0.077 / 0.078 |
 | `gpu_headset_panels_ms` | 0.031 / 0.032 | 0.032 / 0.033 | 0.037 / 0.038 | 0.037 / 0.038 | 0.037 / 0.038 | 0.037 / 0.038 |
 | `gpu_headset_end_ms` | 0.003 / 0.004 | 0.003 / 0.004 | 0.003 / 0.004 | 0.003 / 0.004 | 0.003 / 0.004 | 0.003 / 0.004 |
@@ -224,7 +224,8 @@ That session's timing had one number for the whole frame; the timing now has the
 with DLAA, off and DLSS in the same place:
 
 - Frames a second against what the headset wants: whether frames are late at all, and in which setting.
-- `gpu_dlss_left_ms` and `gpu_dlss_right_ms` against 0.87 ms: longer means the graphics card was given to another
+- `gpu_smoothing_left_ms` and `gpu_smoothing_right_ms` against 0.87 ms: longer means the graphics card was given to
+another
   program in the middle of them, the compositor most likely, which SteamVR's frame timing then shows too.
 - `queue_ms`: how long the frame waited for the graphics card before it began.
 - `gpu_eye_first_ms` and `gpu_eye_last_ms` with DLAA and with off: the game draws the same pixels, so they should be

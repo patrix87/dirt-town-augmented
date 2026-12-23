@@ -55,16 +55,16 @@ void NVSDK_CONV logLine(const char *message, NVSDK_NGX_Logging_Level /*level*/, 
     log::info("ngx: {}", line);
 }
 
-NVSDK_NGX_PerfQuality_Value qualityOf(DlssMode mode) {
+NVSDK_NGX_PerfQuality_Value qualityOf(UpscaleMode mode) {
     switch (mode) {
-        case DlssMode::quality:
-        case DlssMode::ultra:  // its size is the mod's own, inside what Quality takes
+        case UpscaleMode::quality:
+        case UpscaleMode::ultra:  // its size is the mod's own, inside what Quality takes
             return NVSDK_NGX_PerfQuality_Value_MaxQuality;
-        case DlssMode::balanced:
+        case UpscaleMode::balanced:
             return NVSDK_NGX_PerfQuality_Value_Balanced;
-        case DlssMode::performance:
+        case UpscaleMode::performance:
             return NVSDK_NGX_PerfQuality_Value_MaxPerf;
-        case DlssMode::dlaa:
+        case UpscaleMode::native:
             break;
     }
     return NVSDK_NGX_PerfQuality_Value_DLAA;
@@ -145,7 +145,7 @@ bool Dlss::isAvailable() {
 
 // As NGX_DLSS_GET_OPTIMAL_SETTINGS of NGX's helpers does: the function NGX gives for it, asked with the size shown
 // and the mode.
-std::optional<PictureSize> Dlss::bestSize(DlssMode mode, const PictureSize &shown) const {
+std::optional<PictureSize> Dlss::bestSize(UpscaleMode mode, const PictureSize &shown) const {
     void *callback = nullptr;
     if (capabilities_ == nullptr) {
         return std::nullopt;
@@ -154,7 +154,7 @@ std::optional<PictureSize> Dlss::bestSize(DlssMode mode, const PictureSize &show
     if (callback == nullptr) {
         return std::nullopt;
     }
-    if (mode == DlssMode::ultra) {
+    if (mode == UpscaleMode::ultra) {
         // NVIDIA's Ultra Quality, 0.77 of each side, which drivers often do not name a size for: DLSS takes any size
         // between Quality's and the one shown.
         constexpr double kUltra = 0.77;
@@ -176,7 +176,7 @@ std::optional<PictureSize> Dlss::bestSize(DlssMode mode, const PictureSize &show
     return best;
 }
 
-bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPicture &picture) {
+bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const UpscalePicture &picture) {
     if (!started_ || parameters_ == nullptr) {
         return false;
     }
@@ -214,7 +214,7 @@ bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPi
 // DLSS for one eye's pictures of this size, enlarged or not (DLAA). The picture is the game's finished one, 8 bits a
 // colour in sRGB values, which DLSS takes as it is when it is not told of a high range; the depth is reversed; the
 // motion is of the size drawn and has no shift in it.
-bool Dlss::create(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPicture &picture) {
+bool Dlss::create(ID3D12GraphicsCommandList *list, std::size_t eye, const UpscalePicture &picture) {
     NVSDK_NGX_DLSS_Create_Params wanted{};
     wanted.Feature = {.InWidth = picture.drawn.width,
                       .InHeight = picture.drawn.height,

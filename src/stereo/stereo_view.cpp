@@ -105,7 +105,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
         frameSmoothing_.works(Resolver::dlss);
     }
     if (headsetStarted_) {
-        prepareDlss();
+        prepareEnlarging();
     }
     message_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
@@ -118,8 +118,8 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
 // Once, at start, when DLSS is the player's choice: the size the game will draw each eye at, and with it how much
 // finer the game's textures are to be read, which its samplers are given as the game makes them
 // (src/mod/sdl_hooks.cpp). So DLSS is only a choice the game starts with.
-void StereoView::prepareDlss() {
-    if (!isDlss(settings_.smoothing)) {
+void StereoView::prepareEnlarging() {
+    if (!enlarges(settings_.smoothing)) {
         return;
     }
     const PictureSize shown = shownSize();
@@ -141,15 +141,15 @@ FrameMode StereoView::frameMode() const {
         case Smoothing::taa:
             return {.resolver = Resolver::taa};
         case Smoothing::dlssQuality:
-            return {.resolver = Resolver::dlss, .dlss = DlssMode::quality};
+            return {.resolver = Resolver::dlss, .upscale = UpscaleMode::quality};
         case Smoothing::dlssBalanced:
-            return {.resolver = Resolver::dlss, .dlss = DlssMode::balanced};
+            return {.resolver = Resolver::dlss, .upscale = UpscaleMode::balanced};
         case Smoothing::dlssPerformance:
-            return {.resolver = Resolver::dlss, .dlss = DlssMode::performance};
+            return {.resolver = Resolver::dlss, .upscale = UpscaleMode::performance};
         case Smoothing::dlssUltra:
-            return {.resolver = Resolver::dlss, .dlss = DlssMode::ultra};
+            return {.resolver = Resolver::dlss, .upscale = UpscaleMode::ultra};
         default:
-            return {.resolver = Resolver::dlss, .dlss = DlssMode::dlaa};
+            return {.resolver = Resolver::dlss, .upscale = UpscaleMode::native};
     }
 }
 
@@ -873,7 +873,7 @@ SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
     // With DLSS the game draws fewer pixels, which DLSS enlarges to the size shown once the eyes are drawn.
     const PictureSize shown = shownSize();
     const PictureSize drawn =
-        isDlss(settings_.smoothing) && smoothsOverFrames() ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
+        enlarges(settings_.smoothing) && smoothsOverFrames() ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
     return {.width = drawn.width, .height = drawn.height, .scale = 1.0f};
 }
 
@@ -1538,7 +1538,7 @@ PictureSize StereoView::flatShown() const {
 SceneSize StereoView::flatSceneSize(const SceneSize &wanted) {
     const PictureSize shown{.width = wanted.width, .height = wanted.height};
     flatShown_ = shown;
-    if (!isDlss(settings_.smoothing) || !smoothsOverFrames()) {
+    if (!enlarges(settings_.smoothing) || !smoothsOverFrames()) {
         return wanted;
     }
     const PictureSize drawn = frameSmoothing_.drawnSize(frameMode(), shown);

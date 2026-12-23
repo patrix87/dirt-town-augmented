@@ -65,6 +65,16 @@ constexpr bool isDlss(Smoothing smoothing) {
            smoothing == Smoothing::dlssPerformance || smoothing == Smoothing::dlssUltra;
 }
 
+// Whether the game draws fewer pixels with this choice, which a vendor's smoothing over frames enlarges.
+constexpr bool enlarges(Smoothing smoothing) {
+    return isDlss(smoothing);
+}
+
+// Whether this choice smooths each picture over frames: the mod's TAA, or a vendor's library.
+constexpr bool overFrames(Smoothing smoothing) {
+    return smoothing == Smoothing::taa || smoothing == Smoothing::dlaa || enlarges(smoothing);
+}
+
 // The smoothing the key for it switches to: from off to SMAA, to the mod's TAA where it works, to DLAA and then every
 // DLSS, from the sharpest (Ultra Quality) to the fastest (Performance), where the graphics card has it, and back to
 // off (product owner, 2026-12-22: F4 went to one DLSS).

@@ -39,7 +39,7 @@ enum class Resolver : std::uint8_t {
 // How a frame's eyes are smoothed.
 struct FrameMode {
     Resolver resolver = Resolver::dlss;
-    DlssMode dlss = DlssMode::dlaa;  // with DLSS
+    UpscaleMode upscale = UpscaleMode::native;  // with DLSS
 
     friend bool operator==(const FrameMode &, const FrameMode &) = default;
 };
@@ -124,8 +124,8 @@ class FrameSmoothing {
     void describe(Uint64 before);
     void releaseTextures();
     void setMotion(Eye &eye, const DrawnEye &drawn, const PixelShift &shift) const;
-    bool recordDlss(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture,
-                    xr::GraphicsMarks &marks);
+    bool recordUpscale(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture,
+                       xr::GraphicsMarks &marks);
     bool recordTaa(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture, xr::GraphicsMarks &marks);
     bool record(std::size_t first, std::size_t count, const std::array<ID3D12Resource *, 2> &pictures,
                 std::array<ID3D12Resource *, 2> &smoothed, xr::GraphicsMarks &marks);

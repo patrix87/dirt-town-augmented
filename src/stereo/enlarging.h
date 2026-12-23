@@ -7,6 +7,16 @@
 
 namespace dtvr::stereo {
 
+// How much smaller than it is shown the game draws a picture that is smoothed over frames and enlarged, as NVIDIA
+// and AMD name it.
+enum class UpscaleMode : std::uint8_t {
+    native,       // not at all: only smoothed (NVIDIA's DLAA, AMD's Native AA)
+    quality,      // two thirds of each side
+    balanced,     // 58 % of each side (NVIDIA), 59 % (AMD)
+    performance,  // half of each side
+    ultra,        // 0.77 of each side, NVIDIA's Ultra Quality, of the mod's own size
+};
+
 // The size of a picture, pixels.
 struct PictureSize {
     std::uint32_t width = 0;

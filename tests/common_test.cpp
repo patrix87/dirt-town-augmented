@@ -374,7 +374,7 @@ TEST(frame_times_tell_each_part) {
         times.add(dtvr::FrameTimes::Part::uniforms, kUniforms);
         times.add(dtvr::FrameTimes::Part::smoothing, i % kSlowEvery == 0 ? kSlowSmoothing : kSmoothing);
         dtvr::GraphicsTimes graphics = kWhole;
-        graphics.parts.at(static_cast<std::size_t>(dtvr::GraphicsPart::dlssLeft)) = kDlss;
+        graphics.parts.at(static_cast<std::size_t>(dtvr::GraphicsPart::smoothedLeft)) = kDlss;
         times.addGraphics(graphics);
         if (const auto report = times.endFrame(i * kPeriod, kPeriod)) {
             lines = *report;
@@ -384,7 +384,7 @@ TEST(frame_times_tell_each_part) {
                                       "constants 0.25 (0."));
     CHECK(lines.processor.find("DLSS's commands 0.19 (1.") != std::string::npos);
     CHECK(lines.processor.find("waiting for the headset") == std::string::npos);
-    CHECK(lines.graphics.find("DLSS for the left eye 1.25 (1.") != std::string::npos);
+    CHECK(lines.graphics.find("the smoothing over frames of the left eye 1.25 (1.") != std::string::npos);
     CHECK(lines.graphics.find("; waiting on the queue 0.50 (0.5") != std::string::npos);
 }
 
@@ -405,8 +405,8 @@ TEST(graphics_times_are_between_the_marks) {
         Marked{GraphicsMark::firstEye, 12'500},       Marked{GraphicsMark::beforeLastEye, 12'500},
         Marked{GraphicsMark::lastEye, 14'000},        Marked{GraphicsMark::lastEyeSmoothed, 14'250},
         Marked{GraphicsMark::beforeInterface, 3'000},  // in commands the game dropped: an older frame's time
-        Marked{GraphicsMark::rightDlss, 16'000},       // sent before the left eye's
-        Marked{GraphicsMark::leftDlss, 17'250},
+        Marked{GraphicsMark::rightSmoothed, 16'000},   // sent before the left eye's
+        Marked{GraphicsMark::leftSmoothed, 17'250},
     };
     constexpr Marked kEnd{GraphicsMark::frameEnd, 17'500};
     // What each part then took, milliseconds; the others nothing.
@@ -436,8 +436,8 @@ TEST(graphics_times_are_between_the_marks) {
     CHECK_NEAR(part(GraphicsPart::firstEye), 2.0, kExact);
     CHECK_NEAR(part(GraphicsPart::lastEye), kLastEye, kExact);
     CHECK_NEAR(part(GraphicsPart::smaa), kSmaa, kExact);
-    CHECK_NEAR(part(GraphicsPart::dlssRight), kRightDlss, kExact);
-    CHECK_NEAR(part(GraphicsPart::dlssLeft), kLeftDlss, kExact);
+    CHECK_NEAR(part(GraphicsPart::smoothedRight), kRightDlss, kExact);
+    CHECK_NEAR(part(GraphicsPart::smoothedLeft), kLeftDlss, kExact);
     CHECK_NEAR(part(GraphicsPart::headsetEnd), kHeadsetEnd, kExact);
     CHECK_NEAR(part(GraphicsPart::gameRest), 0.0, kExact);
     double sum = 0.0;

@@ -52,7 +52,7 @@ std::size_t indexOf(Resolver resolver) {
 }
 
 // NVIDIA's name of a mode.
-const char *nameOf(DlssMode mode) {
+const char *nameOf(UpscaleMode mode) {
     constexpr std::array<const char *, 5> kNames{"DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance",
                                                  "DLSS Ultra Quality"};
     return kNames.at(static_cast<std::size_t>(mode));
@@ -195,10 +195,10 @@ PictureSize FrameSmoothing::drawnSize(const FrameMode &mode, const PictureSize &
     shown_ = shown;
     drawn_ = shown;
     sized_ = true;
-    if (mode.resolver == Resolver::taa || mode.dlss == DlssMode::dlaa || !runs()) {
+    if (mode.resolver == Resolver::taa || mode.upscale == UpscaleMode::native || !runs()) {
         return drawn_;
     }
-    const std::optional<PictureSize> best = dlss_.bestSize(mode.dlss, shown);
+    const std::optional<PictureSize> best = dlss_.bestSize(mode.upscale, shown);
     const std::optional<PictureSize> drawn = best ? stereo::drawnSize(*best, shown) : std::nullopt;
     if (!drawn) {
         turnOff("DLSS names no smaller size to draw the eyes at");
@@ -207,7 +207,7 @@ PictureSize FrameSmoothing::drawnSize(const FrameMode &mode, const PictureSize &
     drawn_ = *drawn;
     log::info("dlss: for {}, the game draws each eye at {} x {} pixels, which DLSS enlarges to {} x {}; DLSS's own "
               "best is {} x {}",
-              nameOf(mode.dlss), drawn_.width, drawn_.height, shown.width, shown.height, best->width, best->height);
+              nameOf(mode.upscale), drawn_.width, drawn_.height, shown.width, shown.height, best->width, best->height);
     return drawn_;
 }
 
@@ -299,7 +299,7 @@ bool FrameSmoothing::keep(SDL_GPUCommandBuffer *commands, std::size_t index, SDL
     // The mod's own pass and DLAA smooth a picture of any size; a mode that enlarges, one of the size it has the game
     // draw at.
     const PictureSize size{.width = picture.width, .height = picture.height};
-    const bool enlarges = mode_.resolver == Resolver::dlss && mode_.dlss != DlssMode::dlaa;
+    const bool enlarges = mode_.resolver == Resolver::dlss && mode_.upscale != UpscaleMode::native;
     if (depthInfo.width != picture.width || depthInfo.height != picture.height || (enlarges && size != drawn_)) {
         missed();  // as in the frames of a change of the scene's size
         return false;
@@ -386,7 +386,7 @@ bool FrameSmoothing::record(std::size_t first, std::size_t count, const std::arr
     bool recorded = true;
     for (std::size_t index = first; index < first + count && index < eyes_.size(); index++) {
         recorded = recorded && (own ? recordTaa(list, index, pictures.at(index), marks)
-                                    : recordDlss(list, index, pictures.at(index), marks));
+                                    : recordUpscale(list, index, pictures.at(index), marks));
         smoothed.at(index) = textureResource(eyes_.at(index).smoothed.at(turn()));
     }
     if (!own) {
@@ -425,21 +425,21 @@ void FrameSmoothing::describe(Uint64 before) {
         std::format("DLSS was made for them in {:.0f} ms and holds {:.0f} MB of the graphics card's memory",
                     static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs,
                     static_cast<double>(dlss_.memory()) / kBytesPerMb);
-    if (mode_.dlss == DlssMode::dlaa) {
+    if (mode_.upscale == UpscaleMode::native) {
         log::info("dlss: each eye's {} x {} pixels are smoothed over frames with DLAA; {}", pictureInfo_.width,
                   pictureInfo_.height, made);
     } else {
         log::info("dlss: each eye's {} x {} pixels are enlarged to {} x {} and smoothed over frames with {}, with "
                   "{} shifts of the picture; {}",
-                  pictureInfo_.width, pictureInfo_.height, shownSize_.width, shownSize_.height, nameOf(mode_.dlss),
+                  pictureInfo_.width, pictureInfo_.height, shownSize_.width, shownSize_.height, nameOf(mode_.upscale),
                   shiftCount(drawn_, shownSize_), made);
     }
 }
 
 // One eye in the list: its picture and depth to where a compute shader reads them, its smoothed picture to where
 // one writes it, the motion of its pixels, DLSS, and the images back to the state SDL and the headset's copy expect.
-bool FrameSmoothing::recordDlss(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture,
-                                xr::GraphicsMarks &marks) {
+bool FrameSmoothing::recordUpscale(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture,
+                                   xr::GraphicsMarks &marks) {
     constexpr D3D12_RESOURCE_STATES kResting = D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kWritten = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
@@ -461,13 +461,13 @@ bool FrameSmoothing::recordDlss(ID3D12GraphicsCommandList *list, std::size_t ind
                                     .depth = depth,
                                     .motion = motionPass_.image(),
                                     .smoothed = smoothed,
-                                    .mode = mode_.dlss,
+                                    .mode = mode_.upscale,
                                     .drawn = {.width = pictureInfo_.width, .height = pictureInfo_.height},
                                     .shown = shownSize_,
                                     .shift = shift_,
                                     .fresh = eye.fresh});
     list->ResourceBarrier(static_cast<UINT>(after.size()), after.data());
-    marks.mark(list, index == 0 ? GraphicsMark::leftDlss : GraphicsMark::rightDlss);
+    marks.mark(list, index == 0 ? GraphicsMark::leftSmoothed : GraphicsMark::rightSmoothed);
     return done;
 }
 
@@ -509,7 +509,7 @@ bool FrameSmoothing::recordTaa(ID3D12GraphicsCommandList *list, std::size_t inde
                  .width = pictureInfo_.width,
                  .height = pictureInfo_.height},
                 constants);
-    marks.mark(list, index == 0 ? GraphicsMark::leftDlss : GraphicsMark::rightDlss);
+    marks.mark(list, index == 0 ? GraphicsMark::leftSmoothed : GraphicsMark::rightSmoothed);
     return true;
 }
 
