@@ -32,7 +32,7 @@ from typing import NoReturn
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LINT_BUILD = ROOT / "build-lint"
-LLVM_DIRS = [pathlib.Path(r"C:\Program Files\LLVM\bin")]
+LLVM_DIRS = [r"C:\Program Files\LLVM\bin"]  # an LLVM installed on its own, for clang-format and clang-tidy
 CPP_SUFFIXES = {".cpp", ".h"}
 sys.path.insert(0, str(ROOT / "tools"))
 import check_repo  # noqa: E402  (tools/ is not a package)
@@ -69,24 +69,12 @@ def fatal(msg: str) -> NoReturn:
 
 
 def tool(name: str) -> str:
+    """A command-line tool of tools/requirements-lint.txt: on PATH, else in the Python scripts folders (pip --user puts
+    them in one that is often not on PATH), else, for clang-format and clang-tidy, in LLVM's own folder."""
     found = shutil.which(name)
     if found:
         return found
-    for folder in LLVM_DIRS:
-        candidate = folder / f"{name}.exe"
-        if candidate.exists():
-            return str(candidate)
-    fatal(f"lint: {name} not found: python -m pip install -r tools/requirements-lint.txt")
-
-
-def script(name: str) -> str:
-    """A command-line tool installed by pip: on PATH, or in the Python scripts folders (pip --user puts it in one that
-    is often not on PATH)."""
-    found = shutil.which(name)
-    if found:
-        return found
-    for scheme in (None, f"{os.name}_user"):
-        folder = sysconfig.get_path("scripts", scheme) if scheme else sysconfig.get_path("scripts")
+    for folder in (sysconfig.get_path("scripts"), sysconfig.get_path("scripts", f"{os.name}_user"), *LLVM_DIRS):
         found = shutil.which(name, path=folder)
         if found:
             return found
@@ -176,7 +164,7 @@ def run_docs():
 
 def run_workflows():
     print("== actionlint")
-    result = subprocess.run([script("actionlint"), "-oneline"], cwd=ROOT, capture_output=True, text=True)
+    result = subprocess.run([tool("actionlint"), "-oneline"], cwd=ROOT, capture_output=True, text=True)
     for line in (result.stdout + result.stderr).splitlines():
         problem(line)
     print("workflows ok" if result.returncode == 0 else "  (see https://github.com/rhysd/actionlint)")

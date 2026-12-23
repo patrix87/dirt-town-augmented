@@ -145,9 +145,10 @@ ctest --test-dir build --output-on-failure
   issue, and never change the hash to get past it.
 - **`CMake 3.25 or higher is required`**, or a configure that cannot find Visual Studio 2026: the CMake that runs is too
   old. Update it, or uninstall it so that Visual Studio's own runs in the x64 Native Tools Command Prompt.
-- **`lint: clang-format not found`** (or clang-tidy) after the pip install: the lint looks for them on the PATH, and pip
-  put them in a `Scripts` folder that is not on it (pip's warning names it). Add that folder to the PATH, or install
-  Python again with **Add python.exe to PATH** ticked.
+- **`lint: clang-format not found`** (or clang-tidy, or actionlint): the lint looks for its tools on the PATH, in the
+  `Scripts` folders of the Python it runs with (pip's own and the one `pip install --user` uses) and in
+  `C:\Program Files\LLVM\bin`. Install them with the same Python that runs the lint:
+  `python -m pip install -r tools/requirements-lint.txt`.
 - **`lint: configuring build-lint failed`**: the output above it is CMake's. Most often Ninja is missing: add **C++
   CMake tools for Windows** in the Visual Studio Installer.
 - **The fake headset's runs fail in a terminal run as administrator:** there the OpenXR loader ignores the fake headset

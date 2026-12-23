@@ -547,9 +547,12 @@ if(DTVR_BUILD_TESTS)
         add_test(NAME dtvr_launcher_preview COMMAND dtvr_launcher_preview "${CMAKE_SOURCE_DIR}/lang"
                  WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
 
-        # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime, once with a
-        # fake headset, once with it and smoothed edges, once with it and the mod's own smoothing over frames (TAA),
-        # once with it and NVIDIA's DLAA, once with it and NVIDIA's DLSS. None needs a headset nor starts SteamVR.
+        # A stand-in for the game that loads the mod as the game does: once without an OpenXR runtime (flat), once
+        # with a fake headset (vr), once with it and smoothed edges (smooth), once with it and the mod's own smoothing
+        # over frames (taa), once with it and NVIDIA's DLAA (dlaa), once with it and NVIDIA's DLSS (dlss), once flat
+        # with the mod's TAA (flattaa), once with the fake headset and AMD's FSR Native AA (fsr), once flat with the
+        # mod's settings menu opened, used and closed (menu), and once the same with the fake headset (vrmenu). None
+        # needs a headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")

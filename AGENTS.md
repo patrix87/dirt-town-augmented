@@ -88,20 +88,17 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
 headset, with it and the mod's smoothing of edges, with it and the mod's own smoothing over frames (TAA), with it and
-NVIDIA's DLAA, with it and NVIDIA's DLSS, with it and AMD's FSR Native AA, flat with the mod's TAA on the flat
-picture, and flat with the mod's settings menu opened by its key, a setting changed with the keyboard, a key pressed
-that the game must not see go down but must see go up, and closed, which writes the settings file (keys sent to the
-game's window as Windows sends them), and the same with the fake headset, the menu on a panel of its own. The runs
-with the fake
-headset write what the left eye saw to
-`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
-`fake_game_dlss.png` and `fake_game_fsr.png` (and
+NVIDIA's DLAA, with it and NVIDIA's DLSS, with it and AMD's FSR Native AA, flat with the mod's TAA on the flat picture,
+and flat with the mod's settings menu opened by its key, a setting changed with the keyboard, a key pressed that the
+game must not see go down but must see go up, and closed, which writes the settings file (keys sent to the game's window
+as Windows sends them), and the same with the fake headset, the menu on a panel of its own. The runs with the fake
+headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`,
+`fake_game_taa.png`, `fake_game_dlaa.png`, `fake_game_dlss.png`, `fake_game_fsr.png` and `fake_game_vrmenu.png` (and
 `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`,
-before the camera moves, and
-`fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX
-graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the FSR run
-runs FSR 3.1 on most graphics cards and is skipped the same way where it cannot (CI's software card); the TAA run runs
-everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
+before the camera moves, and `fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS
+runs need an NVIDIA RTX graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count
+as skipped; the FSR run runs FSR 3.1 on most graphics cards and is skipped the same way where it cannot (CI's software
+card); the TAA run runs everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
 `build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
 headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
 which writes the time of each part of each frame, on the processor and on the graphics card, to

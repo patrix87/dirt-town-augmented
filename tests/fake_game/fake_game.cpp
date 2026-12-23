@@ -17,11 +17,11 @@
 //           texture samplers must read their textures finer. Skipped where DLSS cannot run, as the dlaa run
 //   taa     the same as the dlaa run with the setting for the mod's own smoothing over frames, which must run on every
 //           graphics card: never skipped for the want of one
+//   flattaa flat, with the setting for the mod's own smoothing over frames on the flat picture
 //   fsr     the same as the dlaa run with the setting for AMD's FSR Native AA, which runs on most graphics cards (FSR
 //           3.1, or 4 on an AMD card that has it): skipped where it cannot, as on CI's software graphics card
 //   menu    flat, with the mod's settings menu opened by F3, a setting changed with the keyboard, a key pressed that
-//   the
-//           game must not see go down but must see go up, and closed, which must write the settings file
+//           the game must not see go down but must see go up, and closed, which must write the settings file
 //   vrmenu  the same with the fake headset: the menu must be on a panel of its own, and the game's cursor not shown
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
 // look at.
