@@ -743,8 +743,16 @@ person on foot,
   (`src/launcher/game_options.cpp`): the view in a cab does not follow it with the mod, and the one from outside then
   should not either. It names the active OpenXR runtime, found where the
   mod's OpenXR loader looks for it, and saves a report for support on request: one text file beside the launcher with
-  the versions, the checklist, the VR software and the mod's log, without the player's user folder. Its logic is
-  portable and unit tested; the registry, the process start and the window are platform code.
+  the versions, the checklist, the VR software and the mod's log, without the player's user folder. In the Graphics
+  tab it greys the choices of smoothing this PC cannot run, with why in a tooltip, and under the list when the saved
+  one is such (the file is left as it is: the mod then shows the game as drawn, and its log says why): DLAA and DLSS
+  without an NVIDIA graphics card named RTX, AMD FSR without a card that draws games, either without its files beside
+  the mod (`upscalerSupport` in `src/common/upscalers.h`). The cards come from DXGI, part of Windows, on a thread of
+  their own at start, before which nothing is greyed (`graphicsAdapters` in `src/launcher/windows_system.cpp`, tens of
+  milliseconds): no device is made and neither vendor's library is loaded in the launcher, as NVIDIA's takes two to
+  three seconds to start and loads 59 MB, for a rare answer the name gives too (only an RTX card has the tensor cores
+  DLSS needs); a driver too old for DLSS is told by the mod's log, and F4 skips it. Its logic is portable and unit
+  tested; the registry, DXGI, the process start and the window are platform code.
 - **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
   `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
   text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
@@ -855,6 +863,7 @@ person on foot,
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
 | `src/common/settings.h` | what the player can choose, and the file it is kept in (unit tested) |
+| `src/common/upscalers.h` | NVIDIA's and AMD's files beside the mod, and whether a PC's graphics cards can run DLSS and FSR, for the launcher (unit tested) |
 | `src/common/text_file.h` | reading a whole text file |
 | `src/common/texts.h` | every text the player reads, by name; a language file's words read over them, words in braces filled in, the language chosen (unit tested) |
 | `src/common/utf8.h` | file paths to and from UTF-8 text |
@@ -862,7 +871,7 @@ person on foot,
 | `src/launcher/steam_library.h`, `src/launcher/steam_library.cpp` | finding a game in Steam's libraries |
 | `src/launcher/game_start.h`, `src/launcher/game_start.cpp` | how the game is started with the mod: executable, folder, environment |
 | `src/launcher/windows_steam.h`, `src/launcher/windows_steam.cpp` | Windows: Steam's registry keys, starting the game's process |
-| `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version and language, the graphics cards |
+| `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version and language, the graphics cards, by name and through DXGI with their makers |
 | `src/launcher/vr_runtime.h`, `src/launcher/vr_runtime.cpp` | the name of the VR software, from its OpenXR manifest (unit tested) |
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
@@ -886,6 +895,7 @@ person on foot,
 | `tests/gamedata_test.cpp` | the unit tests of the search for the game's setting readers |
 | `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
 | `tests/windows/caller_frame_test.cpp` | finding a caller's stack frame from three calls below it |
+| `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
 | `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |

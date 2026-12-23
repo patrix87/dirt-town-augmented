@@ -7,6 +7,8 @@
 #include <memory>
 #include <type_traits>
 #include <windows.h>
+#include <dxgi.h>
+#include <wrl/client.h>
 #include "common/utf8.h"
 
 namespace dtvr::launcher {
@@ -89,6 +91,25 @@ std::vector<std::string> graphicsCards() {
         }
     }
     return cards;
+}
+
+std::vector<GraphicsAdapter> graphicsAdapters() {
+    std::vector<GraphicsAdapter> adapters;
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+        return adapters;
+    }
+    Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+    for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; i++) {
+        DXGI_ADAPTER_DESC1 description{};
+        if (SUCCEEDED(adapter->GetDesc1(&description))) {
+            adapters.push_back({.vendor = description.VendorId,
+                                .name = utf8(std::filesystem::path(std::wstring(description.Description))),
+                                .software = (description.Flags & static_cast<UINT>(DXGI_ADAPTER_FLAG_SOFTWARE)) != 0U});
+        }
+        adapter.Reset();
+    }
+    return adapters;
 }
 
 std::filesystem::path gameDataFolder() {

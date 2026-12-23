@@ -8,6 +8,7 @@
 #include <dxgi1_4.h>
 #include <nvsdk_ngx.h>
 #include <nvsdk_ngx_helpers_d3d.h>
+#include "common/upscalers.h"
 #include "mod/log.h"
 
 namespace dtvr::stereo {
@@ -16,7 +17,6 @@ namespace {
 // What NGX knows the mod by: any GUID of the mod's own, as it has no application ID from NVIDIA.
 constexpr const char *kProjectId = "6f2c1d5e-8a47-4b39-9c1e-d0a7b35f2e84";
 constexpr const char *kEngineVersion = "1.0";
-constexpr UINT kNvidia = 0x10DE;  // PCI vendor ID
 
 // Whether a result of NGX is a failure: the kind is in its upper bits (NVSDK_NGX_FAILED, without its comparison of
 // a signed with an unsigned number).
@@ -42,7 +42,7 @@ bool isNvidia(ID3D12Device *device) {
     DXGI_ADAPTER_DESC1 description{};
     return SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) &&
            SUCCEEDED(factory->EnumAdapterByLuid(device->GetAdapterLuid(), IID_PPV_ARGS(&adapter))) &&
-           SUCCEEDED(adapter->GetDesc1(&description)) && description.VendorId == kNvidia;
+           SUCCEEDED(adapter->GetDesc1(&description)) && description.VendorId == kNvidiaVendor;
 }
 
 // NGX's own log lines, which it only writes when the player has switched its logging on in Windows' registry
@@ -78,8 +78,8 @@ bool Dlss::start(ID3D12Device *device, const std::filesystem::path &folder) {
         return false;
     }
     std::error_code ignored;
-    if (!std::filesystem::exists(folder / "nvngx_dlss.dll", ignored)) {
-        log::info("dlss: not available: nvngx_dlss.dll is not in {}", folder.string());
+    if (!std::filesystem::exists(folder / kDlssFile, ignored)) {
+        log::info("dlss: not available: {} is not in {}", kDlssFile, folder.string());
         return false;
     }
     std::wstring path = folder.wstring();

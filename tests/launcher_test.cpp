@@ -2,6 +2,7 @@
 #include "test.h"
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -10,6 +11,7 @@
 #include <vector>
 #include "common/mod_input.h"
 #include "common/text_file.h"
+#include "common/upscalers.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
@@ -263,4 +265,41 @@ TEST(bucket_cameras_off_in_each_accounts_options) {
           std::optional<std::string>("follow_bucket = false\n"));
     CHECK(dtvr::readText(data.path() / "2" / "other.toml") == std::optional<std::string>("follow_bucket = true\n"));
     CHECK(dtvr::launcher::stopBucketFollowing(data.path() / "none"));
+}
+
+TEST(upscalers_are_greyed_only_where_they_cannot_run) {
+    using dtvr::GraphicsAdapter;
+    using dtvr::Smoothing;
+    using dtvr::Text;
+    constexpr std::uint32_t kAmd = 0x1002;
+    constexpr std::uint32_t kIntel = 0x8086;
+    const GraphicsAdapter warp{
+        .vendor = dtvr::kMicrosoftVendor, .name = "Microsoft Basic Render Driver", .software = true};
+    const GraphicsAdapter rtx{.vendor = dtvr::kNvidiaVendor, .name = "NVIDIA GeForce RTX 4090", .software = false};
+    const GraphicsAdapter gtx{.vendor = dtvr::kNvidiaVendor, .name = "NVIDIA GeForce GTX 1660", .software = false};
+    const GraphicsAdapter radeon{.vendor = kAmd, .name = "AMD Radeon RX 7900 XT", .software = false};
+    const GraphicsAdapter intel{.vendor = kIntel, .name = "Intel(R) UHD Graphics 770", .software = false};
+    // An RTX card beside the processor's own: everything runs.
+    const std::vector<GraphicsAdapter> gaming{intel, rtx, warp};
+    const dtvr::UpscalerSupport all = dtvr::upscalerSupport(gaming, true, true);
+    CHECK(!all.dlss && !all.fsr);
+    // AMD's and an older NVIDIA card: no DLSS, FSR still.
+    for (const GraphicsAdapter &card : {radeon, gtx}) {
+        const dtvr::UpscalerSupport noRtx = dtvr::upscalerSupport(std::vector{card, warp}, true, true);
+        CHECK(noRtx.dlss == Text::smoothNeedsRtx && !noRtx.fsr);
+    }
+    // Only Windows' software card: neither.
+    const dtvr::UpscalerSupport none = dtvr::upscalerSupport(std::vector{warp}, true, true);
+    CHECK(none.dlss == Text::smoothNeedsRtx && none.fsr == Text::smoothNeedsCard);
+    // The files missing beside the mod.
+    const dtvr::UpscalerSupport noFiles = dtvr::upscalerSupport(gaming, false, false);
+    CHECK(noFiles.dlss == Text::smoothFilesMissing && noFiles.fsr == Text::smoothFilesMissing);
+    // Which choices that greys: DLAA and the DLSS ones with DLSS, the FSR ones with FSR; nothing before it is known.
+    const dtvr::UpscalerSupport noDlss = dtvr::upscalerSupport(std::vector{radeon}, true, true);
+    CHECK(dtvr::whyNotHere(Smoothing::dlaa, noDlss) == Text::smoothNeedsRtx);
+    CHECK(dtvr::whyNotHere(Smoothing::dlssUltra, noDlss) == Text::smoothNeedsRtx);
+    CHECK(!dtvr::whyNotHere(Smoothing::fsrNative, noDlss));
+    CHECK(!dtvr::whyNotHere(Smoothing::taa, none) && !dtvr::whyNotHere(Smoothing::smaa, none));
+    CHECK(dtvr::whyNotHere(Smoothing::fsrQuality, none) == Text::smoothNeedsCard);
+    CHECK(!dtvr::whyNotHere(Smoothing::dlaa, std::nullopt));
 }

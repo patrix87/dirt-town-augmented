@@ -433,8 +433,8 @@ To test because of these fixes:
 
 **Flat: the messages, the head offset, the greyed choices, the shadows** (product owner, 2026-12-23, after reading
 the day's work; built while he was away, not tested in the game). Steps, each its own commit: [x] the keys' messages
-on the flat window (below); [x] the head offset flat (below); [ ] DLAA and DLSS greyed out in the launcher where they cannot
-run; [ ] the shadows' log flat, for comparing with VR; [ ] the decisions of the day in the backlog.
+on the flat window (below); [x] the head offset flat (below); [x] DLAA and DLSS greyed out in the launcher where they cannot
+run (below); [ ] the shadows' log flat, for comparing with VR; [ ] the decisions of the day in the backlog.
 
 **Messages flat.** The message a key of the mod shows for two seconds in the headset now shows flat too, launched flat
 or with the headset off: the same picture, in the lower middle of the window, a fifteenth of its height (72 pixels at
@@ -458,6 +458,20 @@ person too, fixed. Cost: none. To test, flat:
 1. In a cab, Home, End, Delete, Page Down, Page Up and Insert move the view; on foot in first person (F7) too.
 2. Holding F5 for a second puts it back, with the message "Head offset reset" on the window.
 3. A place set in VR is the same flat in that kind of machine, and the other way round.
+
+**Greyed choices in the launcher.** In the Graphics tab, DLAA and the four DLSS are greyed and cannot be picked on a
+PC without an NVIDIA graphics card named RTX; the AMD FSR ones only on a PC with no graphics card for games (Windows'
+software one only); either also when its files are missing beside the mod. Pointing at a greyed one says why; a saved
+choice this PC cannot run shows greyed, with why in red under the list, and stays in the file until the player picks
+another. Decided (development team): the launcher reads the cards through DXGI, part of Windows, on a thread of its
+own at start (tens of milliseconds; nothing is greyed before), and does not start NVIDIA's or AMD's library: NVIDIA's
+takes two to three seconds and 59 MB for an answer the card's name gives too (only RTX cards have the tensor cores
+DLSS needs), it would put the vendor's driver code into the launcher, and a driver too old for DLSS is still told by
+the mod's log and skipped by F4. Three new texts, in English, French and German. Unit tested (the cards of an RTX, a
+GTX, a Radeon and Windows' software card, and the files); the cards as DXGI reads them here (an RTX 4090 and the
+Basic Render Driver). To test: on the RTX 4090 every choice can be picked; if someone has a PC without an RTX card, DLAA
+and DLSS greyed with "Needs an NVIDIA RTX graphics card, which this PC does not have" (the launcher's pictures show it
+in each language, with a DLSS choice saved).
 
 ## Product Backlog
 

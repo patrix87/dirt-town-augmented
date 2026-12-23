@@ -111,6 +111,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                              .keyPressed = {},
                              .keyLabels = {},
                              .update = {},
+                             .upscalers = {},
                              .texts = dtvr::launcher::englishTexts(),
                              .languages = {{.code = "en", .name = "English"}},
                              .tab = LauncherTab::comfort};
@@ -125,6 +126,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                 .keyPressed = {},
                                 .keyLabels = {},
                                 .update = {},
+                                .upscalers = {},
                                 .texts = dtvr::launcher::englishTexts(),
                                 .languages = {},
                                 .tab = LauncherTab::comfort};
@@ -144,6 +146,8 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     graphics.settings.outlineColour = 0;
     graphics.settings.outlineSticks = 0;
     graphics.settings.outlineMachines = dtvr::kLeastOutline;
+    // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
+    graphics.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
         !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png")) {
         return false;

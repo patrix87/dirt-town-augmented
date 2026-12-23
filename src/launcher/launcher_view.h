@@ -8,6 +8,7 @@
 #include <vector>
 #include "common/settings.h"
 #include "common/texts.h"
+#include "common/upscalers.h"
 #include "launcher/language_files.h"
 #include "launcher/pad_capture.h"
 #include "launcher/launcher_status.h"
@@ -39,9 +40,12 @@ struct LauncherView {
     std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for
     bool choosingPad = false;              // gamepad buttons
     PadCapture padCapture;
-    std::optional<KeyCombo> keyPressed;      // in this frame, by where the key is, with the modifiers held
-    KeyLabels keyLabels;                     // empty: the names of the settings file
-    std::optional<Release> update;           // a newer release, when one is out
+    std::optional<KeyCombo> keyPressed;  // in this frame, by where the key is, with the modifiers held
+    KeyLabels keyLabels;                 // empty: the names of the settings file
+    std::optional<Release> update;       // a newer release, when one is out
+    // Why DLAA and DLSS, and AMD FSR, cannot run on this PC; nothing until the launcher knows, when every choice can be
+    // picked.
+    std::optional<UpscalerSupport> upscalers;
     Texts texts;                             // in the player's language
     std::vector<LanguageFile> languages;     // to choose from
     LauncherTab tab = LauncherTab::comfort;  // the one shown

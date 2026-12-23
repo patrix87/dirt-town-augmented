@@ -15,6 +15,7 @@
 #include "common/settings.h"
 #include "common/text_file.h"
 #include "common/texts.h"
+#include "common/upscalers.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
@@ -109,16 +110,32 @@ std::future<std::optional<Release>> askLatestRelease() {
     });
 }
 
+// Which of NVIDIA's and AMD's smoothing this PC can run, from its graphics cards and the mod's files, asked at start
+// out of the window's way: DXGI loads the cards' drivers' parts, tens of milliseconds the first time. No device is
+// made, and none of their libraries is loaded: NVIDIA's takes two to three seconds to start, and the mod tells the rest
+// in its log.
+std::future<dtvr::UpscalerSupport> askUpscalers(const std::filesystem::path &modFolder) {
+    return std::async(std::launch::async, [dlss = modFolder / dtvr::kDlssFile,
+                                           loader = modFolder / dtvr::kFsrLoaderFile,
+                                           upscaler = modFolder / dtvr::kFsrUpscalerFile] {
+        std::error_code ignored;
+        const bool dlssFiles = std::filesystem::exists(dlss, ignored);
+        const bool fsrFiles = std::filesystem::exists(loader, ignored) && std::filesystem::exists(upscaler, ignored);
+        return dtvr::upscalerSupport(graphicsAdapters(), dlssFiles, fsrFiles);
+    });
+}
+
 // What the launcher holds while its window is open.
 struct Session {
     std::filesystem::path modDll;
     std::filesystem::path settingsFile;
     LauncherView view;
     std::optional<std::future<std::optional<Release>>> latest;
+    std::optional<std::future<dtvr::UpscalerSupport>> upscalers;
     std::optional<GameProcess> game;
     Uint64 checked = 0;
 
-    // Once a frame: the checklist, the answer about the latest release, the game's end.
+    // Once a frame: the checklist, the answers about the latest release and the graphics cards, the game's end.
     void update(LauncherWindow &window) {
         if (SDL_GetTicks() - checked >= kStatusEveryMs) {
             view.status = currentStatus(modDll);
@@ -130,6 +147,10 @@ struct Session {
             if (release && isNewer(release->version, view.version)) {
                 view.update = release;
             }
+        }
+        if (upscalers && upscalers->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            view.upscalers = upscalers->get();
+            upscalers.reset();
         }
         if (game && !game->running()) {
             game.reset();
@@ -214,9 +235,11 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                              .keyPressed = {},
                              .keyLabels = {},
                              .update = {},
+                             .upscalers = {},
                              .texts = {},
                              .languages = {}},
                     .latest = askLatestRelease(),
+                    .upscalers = askUpscalers(modDll.parent_path()),
                     .game = {},
                     .checked = SDL_GetTicks()};
     chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);

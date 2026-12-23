@@ -4,6 +4,7 @@
 #include <cfloat>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <imgui.h>
@@ -377,10 +378,6 @@ void drawName(const std::string &name) {
     ImGui::SetNextItemWidth(scaled(kListWidth));
 }
 
-// How the mod smooths the edges in each eye: not at all, with SMAA, with its own smoothing over frames (TAA), with
-// NVIDIA's DLAA, or with NVIDIA's DLSS, which has the game draw fewer pixels; the mod only runs the last two on an
-// NVIDIA RTX graphics card. A list to choose from, as eight choices are more than a row holds. Whether the player
-// chose another.
 // What the monitor shows while the headset is worn. Whether the player changed it.
 bool drawMonitorView(Settings &settings, const Texts &texts) {
     constexpr std::array<std::pair<MonitorView, Text>, 3> kChoices{{{MonitorView::eye, Text::monitorEye},
@@ -406,8 +403,32 @@ bool drawMonitorView(Settings &settings, const Texts &texts) {
     return changed;
 }
 
+// The choices of the smoothing list, those this PC cannot run greyed, with why in a tooltip. Whether the player chose
+// another.
+bool drawSmoothingChoices(LauncherView &view, std::span<const std::pair<Smoothing, Text>> choices) {
+    bool changed = false;
+    for (const auto &[choice, text] : choices) {
+        const std::optional<Text> why = whyNotHere(choice, view.upscalers);
+        const ImGuiSelectableFlags flags = why ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None;
+        if (ImGui::Selectable(view.texts.of(text).c_str(), choice == view.settings.smoothing, flags) &&
+            choice != view.settings.smoothing) {
+            view.settings.smoothing = choice;
+            changed = true;
+        }
+        if (why && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", view.texts.of(*why).c_str());
+        }
+    }
+    return changed;
+}
+
+// How the mod smooths the edges: not at all, with SMAA, with its own smoothing over frames (TAA), with NVIDIA's DLAA
+// or DLSS, on an NVIDIA RTX graphics card only, or with AMD's FSR, on any card. A list to choose from, as twelve
+// choices are more than a row holds. Whether the player chose another.
+// A choice this PC cannot run, as an older settings file or another PC's may have, is shown greyed with why under it,
+// and stays the player's until they choose another: the mod then shows the game as it draws it, and says why in its
+// log.
 bool drawSmoothing(LauncherView &view) {
-    Smoothing &smoothing = view.settings.smoothing;
     const Texts &texts = view.texts;
     constexpr std::array<std::pair<Smoothing, Text>, 12> kChoices{
         {{Smoothing::off, Text::smoothOff},
@@ -424,20 +445,27 @@ bool drawSmoothing(LauncherView &view) {
          {Smoothing::fsrPerformance, Text::smoothFsrPerformance}}};
     Text name = Text::smoothOff;
     for (const auto &[choice, text] : kChoices) {
-        name = choice == smoothing ? text : name;
+        name = choice == view.settings.smoothing ? text : name;
     }
+    const std::optional<Text> cannot = whyNotHere(view.settings.smoothing, view.upscalers);
     drawName(texts.of(Text::smoothEdges));
-    if (!ImGui::BeginCombo("##smoothing", texts.of(name).c_str())) {
-        return false;
+    if (cannot) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kFaintText);
     }
-    bool changed = false;
-    for (const auto &[choice, text] : kChoices) {
-        if (ImGui::Selectable(texts.of(text).c_str(), choice == smoothing) && choice != smoothing) {
-            smoothing = choice;
-            changed = true;
-        }
+    const bool open = ImGui::BeginCombo("##smoothing", texts.of(name).c_str());
+    if (cannot) {
+        ImGui::PopStyleColor();
     }
-    ImGui::EndCombo();
+    const bool changed = open && drawSmoothingChoices(view, kChoices);
+    if (open) {
+        ImGui::EndCombo();
+    }
+    if (cannot && !changed) {
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + scaled(kNameWidth));
+        ImGui::PushStyleColor(ImGuiCol_Text, kRed);
+        ImGui::TextWrapped("%s", texts.of(*cannot).c_str());
+        ImGui::PopStyleColor();
+    }
     return changed;
 }
 

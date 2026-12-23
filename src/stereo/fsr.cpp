@@ -12,13 +12,11 @@
 #include <api/include/dx12/ffx_api_dx12.h>
 #include <api/include/ffx_api.h>
 #include <upscalers/include/ffx_upscale.h>
+#include "common/upscalers.h"
 #include "mod/log.h"
 
 namespace dtvr::stereo {
 namespace {
-
-constexpr const wchar_t *kLoader = L"amd_fidelityfx_loader_dx12.dll";
-constexpr const wchar_t *kUpscaler = L"amd_fidelityfx_upscaler_dx12.dll";
 
 // AMD's warnings and errors about the calls, into the mod's log: a few, as one may come each frame. Any thread.
 void logMessage(std::uint32_t /*type*/, const wchar_t *message) {
@@ -60,7 +58,6 @@ FfxApiResource resourceOf(ID3D12Resource *texture, std::uint32_t state) {
 // Whether the game draws on Windows' software graphics card (WARP), as on a computer without one, such as CI's: FSR
 // would not be of use there.
 bool isSoftware(ID3D12Device *device) {
-    constexpr UINT kMicrosoft = 0x1414;  // PCI vendor ID of Windows' software graphics card
     Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
     DXGI_ADAPTER_DESC1 description{};
@@ -68,7 +65,7 @@ bool isSoftware(ID3D12Device *device) {
            SUCCEEDED(factory->EnumAdapterByLuid(device->GetAdapterLuid(), IID_PPV_ARGS(&adapter))) &&
            SUCCEEDED(adapter->GetDesc1(&description)) &&
            ((description.Flags & static_cast<UINT>(DXGI_ADAPTER_FLAG_SOFTWARE)) != 0U ||
-            description.VendorId == kMicrosoft);
+            description.VendorId == kMicrosoftVendor);
 }
 
 template <class Function>
@@ -109,13 +106,14 @@ bool Fsr::start(ID3D12Device *device, const std::filesystem::path &folder) {
         return false;
     }
     std::error_code ignored;
-    if (!std::filesystem::exists(folder / kLoader, ignored) || !std::filesystem::exists(folder / kUpscaler, ignored)) {
+    if (!std::filesystem::exists(folder / kFsrLoaderFile, ignored) ||
+        !std::filesystem::exists(folder / kFsrUpscalerFile, ignored)) {
         log::info("fsr: not available: AMD's DLLs are not in {}", folder.string());
         return false;
     }
     // The upscaler first: the loader then takes the one already loaded, and no other of the same name.
-    upscaler_ = LoadLibraryExW((folder / kUpscaler).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-    loader_ = LoadLibraryExW((folder / kLoader).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    upscaler_ = LoadLibraryExW((folder / kFsrUpscalerFile).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    loader_ = LoadLibraryExW((folder / kFsrLoaderFile).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (upscaler_ == nullptr || loader_ == nullptr) {
         log::info("fsr: not available: AMD's DLLs did not load (error {})", GetLastError());
         stop();

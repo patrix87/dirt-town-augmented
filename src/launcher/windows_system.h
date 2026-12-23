@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "common/upscalers.h"
 
 namespace dtvr::launcher {
 
@@ -17,6 +18,11 @@ std::vector<std::string> vrLayers();
 std::string windowsVersion();
 
 std::vector<std::string> graphicsCards();
+
+// The graphics cards DirectX can draw with, with their makers and whether they are Windows' software one: for which of
+// the vendors' smoothing can run (common/upscalers.h). Empty when DXGI cannot tell. Tens of milliseconds at most: no
+// device is made.
+std::vector<GraphicsAdapter> graphicsAdapters();
 
 // Where the game keeps its saves and options, %APPDATA%\Dirt Town; empty when Windows does not say.
 std::filesystem::path gameDataFolder();

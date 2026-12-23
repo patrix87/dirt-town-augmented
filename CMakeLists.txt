@@ -71,6 +71,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/text_file.h"
     "${SRC}/common/texts.h"
     "${SRC}/common/walk_way.h"
+    "${SRC}/common/upscalers.h"
     "${SRC}/common/utf8.h")
 target_include_directories(dtvr_common INTERFACE "${SRC}")
 
@@ -171,7 +172,7 @@ if(WIN32)
         "${SRC}/launcher/windows_system.cpp"
         "${SRC}/launcher/windows_web.h"
         "${SRC}/launcher/windows_web.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp)
+    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp dxgi)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 target_include_directories(dtvr_launcher_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
@@ -502,6 +503,7 @@ if(DTVR_BUILD_TESTS)
     if(WIN32)
         target_sources(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests/windows/hook_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/caller_frame_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/adapters_test.cpp"
                        "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp")
         target_link_libraries(dtvr_tests PRIVATE minhook)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")

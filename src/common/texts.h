@@ -70,6 +70,9 @@ enum class Text : std::uint8_t {
     smoothFsrQuality,
     smoothFsrBalanced,
     smoothFsrPerformance,
+    smoothNeedsRtx,  // why a choice cannot run on this PC
+    smoothNeedsCard,
+    smoothFilesMissing,
     keepOpen,
     detailedLog,
     language,
@@ -133,7 +136,7 @@ enum class Text : std::uint8_t {
     messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 117;
+constexpr std::size_t kTexts = 120;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -192,6 +195,9 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "smooth_fsr_quality",
     "smooth_fsr_balanced",
     "smooth_fsr_performance",
+    "smooth_needs_rtx",
+    "smooth_needs_card",
+    "smooth_files_missing",
     "keep_open",
     "detailed_log",
     "language",

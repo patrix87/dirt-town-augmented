@@ -95,7 +95,9 @@ others).
 - **The action wheel:** while the game's action wheel is open, the view stands still: the mouse and the stick pick on
   the wheel, as in the game.
 - **Smoother edges** (launcher, Graphics, **Smooth edges**; off by default): SMAA, TAA, DLAA, DLSS or AMD FSR, each in
-  the place of the game's own FXAA, which blurs more. F4 switches between them in play, to compare (below).
+  the place of the game's own FXAA, which blurs more. F4 switches between them in play, to compare (below). What your
+  PC cannot run is greyed in the list, with why when you point at it: DLAA and DLSS without an NVIDIA RTX graphics
+  card.
 - **The game's outlines by type** (launcher, Graphics).
 - **Improved mirrors**: convex truck mirrors that you can turn (below).
 - **Sharp textures at a slant** (anisotropic filtering, on by default) keeps the ground ahead sharp.

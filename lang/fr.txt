@@ -65,6 +65,9 @@ smooth_fsr_native = AMD FSR AA natif
 smooth_fsr_quality = AMD FSR Qualité
 smooth_fsr_balanced = AMD FSR Équilibré
 smooth_fsr_performance = AMD FSR Performance
+smooth_needs_rtx = Nécessite une carte graphique NVIDIA RTX, que ce PC n'a pas
+smooth_needs_card = Nécessite une carte graphique pour les jeux, que ce PC n'a pas
+smooth_files_missing = Ses fichiers manquent : décompressez de nouveau tout le mod
 
 # Under the tabs: the launcher's own options
 keep_open = Garder le lanceur ouvert
