@@ -191,10 +191,12 @@ test: in the pickup, each mirror shows its own picture, turned with its own keys
 **Twelve mirror keys** (product owner, 2026-12-23: the mirror keys "pre-mapped as 12 separate entries: that is so much
 more obvious and simple"). Each mirror has four actions of its own, left, right, up and down, the arrows with Ctrl for
 the left mirror, Shift for the middle one and Alt for the right one, each a key combo the player can change like any
-other, in a grid under Mirrors in the Keybinds tab (a row for each mirror, a column for each way). The four shared
-keys and the modifier that picked the mirror are gone; their names in an older settings file are left out. Gamepad
-buttons for the twelve are not in the grid, to fit the window, and can be set in `DirtTownVR.ini`. Unit tested; not
-tested in the game. Cost: none in a frame beyond reading twelve more actions (bits).
+other, in a grid under Mirrors in the Keybinds tab (a row for each mirror, a column for each way). The four shared keys
+and the modifier that picked the mirror are gone; their names in an older settings file are left out. Gamepad buttons
+for the twelve are not in the grid, to fit the window, and can be set in `DirtTownVR.ini`. Unit tested; not tested in
+the game. Cost: none in a frame beyond reading twelve more actions (bits). Kept (product owner, 2026-12-23): the arrows
+with Ctrl, Shift or Alt by default; Home, End, Page Down and Delete with them were proposed instead and rejected, as
+they are the keys that move the eyes.
 
 **Improved mirrors, a choice** (product owner, 2026-12-23: "leave a checkbox to use improved mirrors (GPU Heavy
 warning) this way people can enjoy the game with less lag if they have a bad computer. The game also gives an option
@@ -342,37 +344,41 @@ To test flat, with the build in `build/` (`py -3.12 tools/run_game.py` starts in
    above, then back in VR; nothing breaks in the switch (DLSS changes the size it draws at).
 9. VR as before.
 
-Decisions to confirm (development team, 2026-12-23): in flat first person the mouse and the stick always tilt the
-view up and down (no head to do it); the flat field of view is the game's own; the recentering key flat brings the
-view back ahead; "Play flat" a second button beside Play (below); flat smoothing over frames (TAA, DLAA, DLSS) shown
-a frame late, as it is made after the game's commands (a known cost: one frame more between the mouse and the screen,
-7 to 17 ms; SMAA has none); with DLSS flat the game's textures are not made finer (only at a start with the headset).
+Decided (product owner, 2026-12-23): in flat first person the mouse and the stick always tilt the view up and down, as
+in a first-person shooter (no head to do it); "Play flat" a second button beside Play; flat smoothing over frames (TAA,
+DLAA, DLSS and AMD FSR) shown a frame late, as it is made after the game's commands (accepted: one frame more between
+the mouse and the screen, 7 to 17 ms; SMAA has none); the head offset moves the flat camera too (below, "The head offset
+flat"). Still to confirm (development team, 2026-12-23): the flat field of view is the game's own; the recentering key
+flat brings the view back ahead; with DLSS flat the game's textures are not made finer (only at a start with the
+headset).
 
 **AMD FSR, 4 and 3.1** (release 1.0.0, last; built while the product owner was away, 2026-12-23; not tested in the game
-or a headset): four more choices of "Smooth edges", **AMD FSR Native AA**, **Quality**, **Balanced** and
-**Performance** (`smoothing = fsr_native`, `fsr_quality`, `fsr_balanced`, `fsr_performance`), on every graphics card:
-AMD's one library runs FSR 4 on an AMD Radeon RX 6000 or newer and FSR 3.1 on any other, and the log names which
-(`fsr: AMD FSR can run here: ...` and `... with AMD FSR Native AA; AMD FSR (3.1.6) was made for them ...`). Built the
-twin of DLSS (`docs/architecture.md`, Stereo view, item 10): the same picture, depth, motion and shift, plus the
-camera's near and far planes, field of view and frame time; AMD's SDK 2.4.0 downloaded and checked by its hashes, its
-two DLLs (58 MB) beside the mod, its MIT licence in the release. Steps: [x] a refactor first, the names DLSS and FSR
-share made neutral; [x] FSR, in VR and flat, with F4 through every FSR after the last DLSS, the launcher's list, the
-fake game's run (`dtvr_fake_game_fsr`, FSR 3.1.6 on the RTX 4090: the wall as smooth and steady as with DLAA) and the
-bench; [ ] product owner's test; [ ] a tester with an AMD card for FSR 4. Measured on the RTX 4090 (FSR 3.1.6, both
-eyes of 2848 x 3168): Native AA 1.97 ms against DLAA's 2.47, Quality 1.34, Performance 1.11 (`docs/performance.md`).
+or a headset): four more choices of "Smooth edges", **AMD FSR Native AA**, **Quality**, **Balanced** and **Performance**
+(`smoothing = fsr_native`, `fsr_quality`, `fsr_balanced`, `fsr_performance`), on every graphics card: AMD's one library
+runs FSR 4 on an AMD Radeon RX 6000 or newer and FSR 3.1 on any other, and the log names which (`fsr: AMD FSR can run
+here: ...` and `... with AMD FSR Native AA; AMD FSR (3.1.6) was made for them ...`). Built the twin of DLSS
+(`docs/architecture.md`, Stereo view, item 10): the same picture, depth, motion and shift, plus the camera's near and
+far planes, field of view and frame time; AMD's SDK 2.4.0 downloaded and checked by its hashes, its two DLLs (58 MB)
+beside the mod, its MIT licence in the release. Steps: [x] a refactor first, the names DLSS and FSR share made neutral;
+[x] FSR, in VR and flat, with F4 through every FSR after the last DLSS, the launcher's list, the fake game's run
+(`dtvr_fake_game_fsr`, FSR 3.1.6 on the RTX 4090: the wall as smooth and steady as with DLAA) and the bench; [ ] product
+owner's test; [ ] a tester with an AMD card for FSR 4, after the release (product owner, 2026-12-23). Measured on the
+RTX 4090 (FSR 3.1.6, both eyes of 2848 x 3168): Native AA 1.97 ms against DLAA's 2.47, Quality 1.34, Performance 1.11
+(`docs/performance.md`).
 
-Decisions to confirm (development team, 2026-12-23): one family of choices named as AMD asks ("AMD FSR Native AA",
-no version numbers), FSR 4 or 3.1 picked by AMD's library, not by the player; F4 goes through every FSR after the last
-DLSS (off, SMAA, TAA, DLAA, the DLSS, the FSR, off); no exposure (the picture is the finished one, its colours as
-shown), no sharpening; the textures' mip bias NVIDIA's (AMD asks for one level finer still); the shift with DLSS's
-signs (the other sign blurred the moving wall in the fake game); the motion with DLSS's (AMD's documented convention;
-the fake game cannot tell it, FSR drops what does not fit).
+Decided (product owner, 2026-12-23): one family of choices named as AMD asks ("AMD FSR Native AA", no version numbers),
+FSR 4 or 3.1 picked by AMD's library, not by the player; FSR 4 tested on a new AMD card after the release. Still to
+confirm (development team, 2026-12-23): F4 goes through every FSR after the last DLSS (off, SMAA, TAA, DLAA, the DLSS,
+the FSR, off); no exposure (the picture is the finished one, its colours as shown), no sharpening; the textures' mip
+bias NVIDIA's (AMD asks for one level finer still); the shift with DLSS's signs (the other sign blurred the moving wall
+in the fake game); the motion with DLSS's (AMD's documented convention; the fake game cannot tell it, FSR drops what
+does not fit).
 
-Risks: FSR 4 was not tried on an AMD card: its picture on the game's 8-bit, tone-mapped picture, its cost in VR
-(AMD's figures: some 3 ms for both eyes on an RX 9070 XT, some 7 ms on RX 6000 and 7000 cards) and Windows 10 (FSR 4
-wants Shader Model 6.6; without it AMD's library should take FSR 3.1) are unknown; a tester with an RX 9000 card should
-try it before the release says FSR 4 works. FSR 3.1 has no masks for transparent things here and may smear them a
-little. The release zip grows by some 33 MB.
+Risks: FSR 4 was not tried on an AMD card: its picture on the game's 8-bit, tone-mapped picture, its cost in VR (AMD's
+figures: some 3 ms for both eyes on an RX 9070 XT, some 7 ms on RX 6000 and 7000 cards) and Windows 10 (FSR 4 wants
+Shader Model 6.6; without it AMD's library should take FSR 3.1) are unknown; it is to be tested on a new AMD card after
+the release (product owner, 2026-12-23), and until then the README says FSR 4 is not yet tested by us. FSR 3.1 has no
+masks for transparent things here and may smear them a little. The release zip grows by some 33 MB.
 
 To test, on the RTX 4090 (FSR 3.1):
 
@@ -416,7 +422,8 @@ Left, as known risks:
   Direct3D 12 is expected to do): to look at, trees and machines against the sky with a width of their own.
 - Flat with DLSS or FSR, the game's textures are not made finer (they are only at a start with the headset).
 - `aim_from_eye` and `walk_where_you_look` are on by default now, but a v0.4.0 file wrote them off, so an upgraded
-  player keeps them off (the launcher's boxes turn them on).
+  player keeps them off (the launcher's boxes turn them on). Decided (product owner, 2026-12-23): no migration of
+  older settings files, he does not care; what is built already for the outlines' older lines stays.
 - The launcher's key labels are made at its start: a change of keyboard layout while it is open shows the old ones.
 - CI downloads AMD's FSR files, 57.7 MB, at each fresh configure, without a cache.
 
@@ -434,8 +441,17 @@ To test because of these fixes:
 **Flat: the messages, the head offset, the greyed choices, the shadows** (product owner, 2026-12-23, after reading the
 day's work; built while he was away, not tested in the game). Steps, each its own commit: [x] the keys' messages on the
 flat window (below); [x] the head offset flat (below); [x] DLAA and DLSS greyed out in the launcher where they cannot
-run (below); [x] the shadows' log flat, for comparing with VR (Quality, the shadows that reach further); [ ] the
-decisions of the day in the backlog.
+run (below); [x] the shadows' log flat, for comparing with VR (Quality, the shadows that reach further); [x] the
+decisions of the day in the backlog (below).
+
+**The product owner's decisions of 2026-12-23**, each written where it was open: flat first person always looks up and
+down with the mouse, as a first-person shooter does (yes); "Play flat" a second button (yes); TAA, DLAA, DLSS and FSR a
+frame late flat (accepted); the default mirror keys, Ctrl, Shift or Alt with the arrows (kept: Home, End, Page Down
+and Delete were rejected, as they move the eyes); the head offset flat (below); DLAA and DLSS greyed where they cannot
+run (below); one "AMD FSR" family without version numbers (yes); older settings files of v0.4.0 not migrated (he does
+not care); the shadows to be checked (below); FSR 4 tested on a new AMD card after the release. New in the backlog,
+not started (Quality of life, items 9 and 10): the flat game on the monitor while in VR, a third run of the renderer,
+opt-in with a warning; and changing the mod's settings while the game runs, decision pending.
 
 **Messages flat.** The message a key of the mod shows for two seconds in the headset now shows flat too, launched flat
 or with the headset off: the same picture, in the lower middle of the window, a fifteenth of its height (72 pixels at
@@ -496,10 +512,11 @@ after sprint 15, in this order:
 2. **Keys of European keyboards** (Quality of life, item 7): built without the tester's list (below); to test.
 3. **The monitor for streamers** (Quality of life, item 5): the dominant eye, both eyes side by side, or nothing.
    Built (below); to test.
-4. **The shadows reaching further in VR** (Quality, below): measured first.
-5. **AMD FSR, 4 and 3.1**, at the end, if it can be done in time; built (above), to test (product owner: "I would
-however like to ship FSR4 in
-   this release if possible. Keep it for the end."; and to support every graphics card, FSR 3 too: "FSR 3.1 should be
+4. **The shadows reaching further in VR** (Quality, below): measured first. The product owner wants them checked
+   (2026-12-23); the log is ready for his comparison in VR and flat at one spot (Quality, below).
+5. **AMD FSR, 4 and 3.1**, at the end, if it can be done in time; built (above), to test; FSR 4 on a new AMD card
+   after the release (product owner, 2026-12-23). (Product owner: "I would however like to ship FSR4 in this release if
+   possible. Keep it for the end."; and to support every graphics card, FSR 3 too: "FSR 3.1 should be
    simple enough", 2026-12-23). Found on 2026-12-23 (AMD's FSR SDK 2.4.0, its documentation and licence): FSR 4 runs on
    AMD's RX 9000 cards, and since the SDK's 2.3 and 2.4 also on the RX 7000 and RX 6000 cards (a smaller model); FSR 4
    and FSR 3.1 come in one signed, MIT-licensed library (`amd_fidelityfx_upscaler_dx12.dll`, loaded through
@@ -507,7 +524,8 @@ however like to ship FSR4 in
    NVIDIA's and Intel's too. So one choice, "AMD FSR" (Native AA, Quality, Balanced, Performance, as AMD names them),
    covers every card: FSR 3.1 is part of this item. The same inputs as DLSS (the shift, the depth, the motion), plus
    the camera's near and far planes and field of view. FSR 3.1 can be tested on the product owner's RTX 4090; FSR 4
-   needs a Radeon card.
+   needs a Radeon card. On a PC without an NVIDIA RTX card the launcher greys DLAA and DLSS (decided by the product
+   owner, 2026-12-23; built in sprint 15).
 
 Everything else in this backlog comes after 1.0.0 (product owner, 2026-12-23: "D. I agree with all of that").
 
@@ -603,6 +621,14 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    then (a graphics and comfort mod for flat players as well as a VR mod) is the product owner's to decide. Later, as
    a wish from before (it was under Nice to have): a key that switches between VR and flat, with the flat game also
    shown in the headset on a virtual screen.
+9. **The flat game on the monitor while in VR** (product owner, 2026-12-23; not started): a fourth choice of **Monitor
+   shows**, "the flat game", the game as it draws it for a monitor, with its own camera and field of view, for
+   streamers and onlookers. It needs a third run of the game's renderer each frame, which the rule of two runs a frame
+   forbids for everyone else: opt-in only, with a warning in the launcher of what it costs (about another eye's drawing
+   at the window's size).
+10. **Changing the mod's settings while the game runs** (product owner, 2026-12-23; not started, decision pending): an
+    in-game menu of the mod's own, or a launcher that stays live and sends its changes to the running game. Today the
+    mod reads `DirtTownVR.ini` once at start, and only its keys change things in play.
 
 Maybe later, in the launcher: the interface panel's size and distance (the layout is fine now).
 
@@ -639,10 +665,10 @@ mean changing how the game fits its maps. The README says so.
 Known, not ours (product owner, 2026-12-23): distant shadows that switch between sharp and coarse as the head turns.
 The game does it without mods too, at the limit between its sharp map and its coarse far map.
 
-To look into (product owner, 2026-12-23): the shadows seem to reach further in VR than flat. Likely the game fits its
-maps to the wider view the mod gives it (112 degrees upright against 55); what it costs the graphics card is to be
-measured. Prepared, nothing changed in the shadows: the log's `stereo: shadows` lines come in VR and flat alike, and
-now say which picture they are of and the camera the game was given for it. How to compare:
+To look into, to be checked before 1.0.0 (product owner, 2026-12-23): the shadows seem to reach further in VR than flat.
+Likely the game fits its maps to the wider view the mod gives it (112 degrees upright against 55); what it costs the
+graphics card is to be measured. Prepared, nothing changed in the shadows: the log's `stereo: shadows` lines come in VR
+and flat alike, and now say which picture they are of and the camera the game was given for it. How to compare:
 
 1. In the launcher, tick **Detailed log for problem reports** (`debug = on`), and press **Play in VR**.
 2. In the game, on foot in first person (F7), stand in the sun at a spot with shadows around, such as by a building or
