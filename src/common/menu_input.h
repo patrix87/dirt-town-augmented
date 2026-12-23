@@ -2,6 +2,8 @@
 // the menu draws. Pure code, for the mod and the tests.
 #pragma once
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace dtvr::menu_input {
@@ -46,6 +48,30 @@ constexpr bool gameKeeps(Input input) {
             break;
     }
     return false;
+}
+
+// What a key of the keypad does in the menu, as in DirtTownVR's menu: 8, 2, 4 and 6 go up, down, left and right, 5
+// acts, 7 and 9 show the tab before and after. The keypad's other keys are what they are.
+enum class Step : std::uint8_t {
+    none,
+    up,
+    down,
+    left,
+    right,
+    act,
+    previousTab,
+    nextTab,
+};
+
+// By SDL's scancode of the key, its place on the keyboard: the keypad's digits are 89 (1) to 97 (9).
+constexpr Step keypadStep(int scancode) {
+    constexpr int kKeypad1 = 89;
+    // The keypad's 1 to 9, in their order.
+    constexpr std::array<Step, 9> kSteps{Step::none,  Step::down,        Step::none, Step::left,   Step::act,
+                                         Step::right, Step::previousTab, Step::up,   Step::nextTab};
+    const int digit = scancode - kKeypad1;
+    return digit >= 0 && digit < static_cast<int>(kSteps.size()) ? kSteps.at(static_cast<std::size_t>(digit))
+                                                                 : Step::none;
 }
 
 // Where the player points in the menu's picture, pixels from its top left corner.

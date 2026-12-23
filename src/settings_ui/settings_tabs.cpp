@@ -158,7 +158,7 @@ bool drawKeyRow(SettingsView &view, KeyAction action) {
                    !padClash(view.settings, texts, action).empty())) {
         view.choosingKey = choosingPad ? std::nullopt : std::optional(action);
         view.choosingPad = true;
-        view.padCapture = {};
+        view.padCapture = PadCapture(padButtonsDown());
     }
     return chosen && choose(view, action);
 }

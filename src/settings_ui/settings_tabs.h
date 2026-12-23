@@ -23,6 +23,12 @@ enum class SettingsTab : std::uint8_t {
 // signs, which move between layouts. Keys without one are shown by their name in the settings file.
 using KeyLabels = std::map<int, std::string>;
 
+// The tab so many steps after this one, round: -1 the one before, 1 the one after.
+constexpr SettingsTab tabAfter(SettingsTab tab, int steps) {
+    constexpr int kTabs = 3;
+    return static_cast<SettingsTab>(((static_cast<int>(tab) + steps) % kTabs + kTabs) % kTabs);
+}
+
 struct SettingsView {
     Settings settings;                     // the player changes them here
     std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for

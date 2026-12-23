@@ -409,7 +409,8 @@ void StereoView::handleMenu(const xr::EyeViews *views, double now) {
     if (views != nullptr && !menuPlace_) {
         menuPlace_ = originAt(views->at(0), views->at(1));
     }
-    const menu::Menu::Frame frame = menu_.frame(now, worn());
+    constexpr std::uint32_t kEveryButton = (1U << static_cast<unsigned>(pad::kButtons)) - 1U;
+    const menu::Menu::Frame frame = menu_.frame(now, worn(), pad_.down(sdl_, kEveryButton));
     if (frame.changed) {
         const Smoothing chosen = menu_.settings().smoothing;
         applySettings(menu_.settings());

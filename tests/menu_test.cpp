@@ -3,6 +3,7 @@
 #include "test.h"
 #include <cmath>
 #include "common/menu_input.h"
+#include "settings_ui/settings_tabs.h"
 #include "ui/panel_layout.h"
 
 namespace {
@@ -68,4 +69,27 @@ TEST(menu_in_the_headset_hangs_ahead_of_where_the_player_looked) {
     const dtvr::Vector3 facing = dtvr::rotate(menu.orientation, dtvr::kForward);
     CHECK_NEAR(facing.x, -1.0, 1e-9);       // facing the way the player looked
     CHECK_NEAR(facing.y, 0.0, kTolerance);  // upright
+}
+
+TEST(menu_keypad_goes_through_the_settings_and_the_tabs) {
+    using dtvr::menu_input::Step;
+    constexpr int kKeypad1 = 89;  // SDL's scancodes
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1 + 7) == Step::up);
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1 + 1) == Step::down);
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1 + 3) == Step::left);
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1 + 5) == Step::right);
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1 + 4) == Step::act);
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1 + 6) == Step::previousTab);
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1 + 8) == Step::nextTab);
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1) == Step::none);  // 1, and the keys that are not the keypad's
+    CHECK(dtvr::menu_input::keypadStep(kKeypad1 + 9) == Step::none);
+    CHECK(dtvr::menu_input::keypadStep(4) == Step::none);
+}
+
+TEST(menu_tabs_go_round) {
+    using dtvr::settings_ui::SettingsTab;
+    CHECK(dtvr::settings_ui::tabAfter(SettingsTab::comfort, 1) == SettingsTab::graphics);
+    CHECK(dtvr::settings_ui::tabAfter(SettingsTab::keybinds, 1) == SettingsTab::comfort);
+    CHECK(dtvr::settings_ui::tabAfter(SettingsTab::comfort, -1) == SettingsTab::keybinds);
+    CHECK(dtvr::settings_ui::tabAfter(SettingsTab::graphics, -2) == SettingsTab::keybinds);
 }

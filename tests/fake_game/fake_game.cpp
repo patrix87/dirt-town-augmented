@@ -542,8 +542,9 @@ void sendKey(SDL_Window *window, WPARAM virtualKey, unsigned scancode, bool exte
 
 // In the menu run, each frame: the events, as the game polls them, and the keys of the test, a frame or two apart, as
 // Dear ImGui takes one press a frame. F3 opens the mod's menu; Down, to the first setting (First Person: keyboard
-// navigation starts on the first item it goes down to), and Space turn it off; W is pressed and let go while the menu
-// is open, which the game must not see go down but must see go up; F3 closes the menu, which writes the settings file.
+// navigation starts on the first item it goes down to), and Space turn it off (in the vrmenu run the keypad's 2 and 5);
+// W is pressed and let go while the menu is open, which the game must not see go down but must see go up; F3 closes the
+// menu, which writes the settings file.
 void playMenu(Game &game) {
     constexpr int kOpen = 200;
     constexpr int kKeys = 210;
@@ -557,11 +558,15 @@ void playMenu(Game &game) {
         bool extended;
     };
 
-    constexpr std::array<Press, 5> kPresses{{{kOpen, VK_F3, 0x3D, false},
-                                             {kKeys, VK_DOWN, 0x50, true},
-                                             {kKeys + 4, VK_SPACE, 0x39, false},
-                                             {kHidden, 'W', 0x11, false},
-                                             {kClose, VK_F3, 0x3D, false}}};
+    // The vrmenu run goes down and acts with the keypad's 2 and 5 (its place without the extended flag), the menu run
+    // with the arrow and Space.
+    const bool keypad = game.mode == Mode::vrMenu;
+    const std::array<Press, 5> kPresses{
+        {{kOpen, VK_F3, 0x3D, false},
+         {kKeys, static_cast<WPARAM>(keypad ? VK_NUMPAD2 : VK_DOWN), 0x50, !keypad},
+         {kKeys + 4, static_cast<WPARAM>(keypad ? VK_NUMPAD5 : VK_SPACE), keypad ? 0x4CU : 0x39U, false},
+         {kHidden, 'W', 0x11, false},
+         {kClose, VK_F3, 0x3D, false}}};
     // By hand, for measuring (DTVR_FAKE_MENU_OPEN): the menu stays open to the end.
     const bool staysOpen = game.frame == kClose && !byHand("DTVR_FAKE_MENU_OPEN").empty();
     for (const Press &press : kPresses) {

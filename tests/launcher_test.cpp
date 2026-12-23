@@ -303,3 +303,13 @@ TEST(upscalers_are_greyed_only_where_they_cannot_run) {
     CHECK(dtvr::whyNotHere(Smoothing::fsrQuality, none) == Text::smoothNeedsCard);
     CHECK(!dtvr::whyNotHere(Smoothing::dlaa, std::nullopt));
 }
+
+TEST(pad_combo_waits_for_the_button_that_started_choosing_to_be_let_go) {
+    constexpr std::uint32_t kButtonA = dtvr::mod_input::bit(dtvr::pad::kButtonA);
+    constexpr std::uint32_t kButtonY = dtvr::mod_input::bit(dtvr::pad::kButtonY);
+    dtvr::PadCapture capture(kButtonA);  // A pressed the button to choose, in the mod's menu
+    CHECK(!capture.update(kButtonA));
+    CHECK(!capture.update(0));  // let go: not a combo
+    CHECK(!capture.update(kButtonY));
+    CHECK((capture.update(0) == dtvr::PadCombo{.button = dtvr::pad::kButtonY}));
+}

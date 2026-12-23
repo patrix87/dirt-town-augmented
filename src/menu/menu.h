@@ -61,7 +61,8 @@ class Menu {
     };
 
     // inHeadset: the headset is worn, and the menu is drawn into its own picture for a panel; else on the window.
-    Frame frame(double now, bool inHeadset);
+    // padDown: the buttons of the game's gamepad that are down now, a bit for each of SDL's numbers.
+    Frame frame(double now, bool inHeadset, std::uint32_t padDown);
 
     // What the player wants now.
     const Settings &settings() const {
@@ -92,6 +93,7 @@ class Menu {
     bool makeContext();
     PointerArea pointerArea() const;
     void fitTo(double width, double height);
+    void navigate(std::uint32_t padDown);
     void noteHint();
 
     SDL_GPUDevice *device_ = nullptr;
@@ -107,7 +109,8 @@ class Menu {
     float scale_ = 0.0f;      // of the layout, as last set
     double width_ = 0.0;      // of the menu, pixels
     double height_ = 0.0;
-    bool inHeadset_ = false;             // this frame's menu is for the headset
+    bool inHeadset_ = false;     // this frame's menu is for the headset
+    bool popupWasOpen_ = false;  // a list was open at the end of the last frame: Escape or B closes it, not the menu
     SDL_GPUTexture *picture_ = nullptr;  // the headset's, made the first time it is drawn there
     bool pictureDrawn_ = false;          // in this frame
 

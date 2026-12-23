@@ -517,8 +517,8 @@ opens. Steps, each its own commit: [x] the live settings, with nothing a player 
 unit tested over every line of the file; the bench the same before and after: 0.30, 0.36 and 0.48 ms of the processor
 with off, TAA and DLAA, against 0.34, 0.39 and 0.57 before, which is noise), [x] the tabs in a module of their own,
 shared by the launcher and the mod (`src/settings_ui`; the launcher's pictures the same, byte for byte), [x] the menu on
-the desktop (below), [x] in the headset (below), [ ] the gamepad and the keypad, [ ] the current machine's section and
-no drawing while idle, [ ] other input hidden from the game, if the game reads any.
+the desktop (below), [x] in the headset (below), [x] the gamepad and the keypad (below), [ ] the current machine's
+section and no drawing while idle, [ ] other input hidden from the game, if the game reads any.
 
 **The menu on the desktop** (development team, 2026-12-23; not tested in the game). F3 by default (`key_menu`, a row
 of its own in the Controls tab, which made the launcher's window 990 pixels high, 960 before), free in the game as far
@@ -566,6 +566,21 @@ tab, no input): 0.04 ms more of the processor and 0.035 ms of the graphics card 
 4. Taking the headset off shows it on the window; putting it back on shows it in the headset.
 5. Live settings in the headset: Render Scale, Anti-Aliasing (DLAA, DLSS, FSR; the hitch when one is first chosen),
    Hidden Area Mesh, Spectator View, Dominant Eye (also the monitor), the outlines.
+
+**The gamepad and the keypad in the menu** (development team, 2026-12-23; not tested in the game). Dear ImGui's
+keyboard and gamepad navigation: the D-pad and A, LB and RB for the tabs, B to close; the keypad as in DirtTownVR's
+menu: 8, 2, 4, 6 to move, 5 to act, 7 and 9 for the tabs. Escape or B closes an open list first. While an action's key
+or buttons are chosen, the navigation is off, so each key or button is only that; the gamepad's buttons for an action
+are chosen with the gamepad, the A that started the choice counting once let go. The gamepad is the one the game reads,
+as for the mod's own buttons: found when the game first reads one of its buttons. Checked by the fake game (the vrmenu
+run with the keypad's 2 and 5), unit tested (the keypad's steps, the tabs round, the capture after A). Not checked: a
+gamepad (the fake game has none). To test:
+
+1. With a gamepad: the D-pad goes through the settings, A toggles and opens a list, B closes the list then the menu,
+   LB and RB change the tab; a slider moves with the D-pad's left and right.
+2. Give Toggle Settings Menu gamepad buttons (View+Menu, say) in the menu itself: press its gamepad box with A, then
+   the buttons; the menu then opens and closes with them.
+3. The keypad, with Num Lock on and off: 8, 2, 4, 6, 5, 7, 9.
 
 ## Product Backlog
 

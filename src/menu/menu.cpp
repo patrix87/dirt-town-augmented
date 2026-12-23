@@ -80,9 +80,11 @@ bool Menu::makeContext() {
     input.IniFilename = nullptr;
     input.LogFilename = nullptr;
     // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
-    input.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
-    // NOLINTNEXTLINE(bugprone-signed-bitwise): the same
-    input.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
+    input.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+    // NOLINTBEGIN(bugprone-signed-bitwise): Dear ImGui defines its flags as int
+    input.BackendFlags |=
+        ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_HasGamepad;
+    // NOLINTEND(bugprone-signed-bitwise)
     input.BackendRendererName = "dirt-town-vr";
     ImGui::GetPlatformIO().Renderer_TextureMaxWidth = kLargestTexture;
     ImGui::GetPlatformIO().Renderer_TextureMaxHeight = kLargestTexture;
@@ -195,7 +197,26 @@ void Menu::fitTo(double width, double height) {
     height_ = height;
 }
 
-Menu::Frame Menu::frame(double now, bool inHeadset) {
+// The keyboard and the gamepad go through the settings, but while the player chooses a key or buttons for an action:
+// then each is that key or button, and does nothing else.
+void Menu::navigate(std::uint32_t padDown) {
+    ImGuiIO &input = ImGui::GetIO();
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
+    constexpr ImGuiConfigFlags kNavigation = ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    if (choosing()) {
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): the same
+        input.ConfigFlags &= ~kNavigation;
+    } else {
+        // NOLINTNEXTLINE(bugprone-signed-bitwise): the same
+        input.ConfigFlags |= kNavigation;
+    }
+    input_.feedPad(padDown);
+    if (const int steps = input_.takeTabSteps(); steps != 0 && !choosing()) {
+        view_.tab = settings_ui::tabAfter(view_.tab, steps);
+    }
+}
+
+Menu::Frame Menu::frame(double now, bool inHeadset, std::uint32_t padDown) {
     pictureDrawn_ = false;
     if (!isOpen() || !context_ || (!inHeadset && (windowWidth_ == 0 || windowHeight_ == 0))) {
         return {};  // the window's size is known from the frame after it opens
@@ -215,10 +236,13 @@ Menu::Frame Menu::frame(double now, bool inHeadset) {
         static_cast<float>(lastFrame_ > 0.0 ? std::max(now - lastFrame_, kShortestFrame) : kShortestFrame);
     input.MouseDrawCursor = !pointerArea().cursorShown;
     lastFrame_ = now;
+    navigate(padDown);
+    const bool back = input_.takeBack();
     ImGui::NewFrame();
     const bool wasChoosing = choosing();
     const bool changed = settings_ui::drawMenuWindow(view_, hint_);
-    const bool closing = !wasChoosing && settings_ui::escapePressed();
+    const bool closing = !wasChoosing && !popupWasOpen_ && (settings_ui::escapePressed() || back);
+    popupWasOpen_ = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
     ImGui::Render();
     view_.keyPressed.reset();
     if (changed) {

@@ -11,6 +11,12 @@ namespace dtvr {
 
 class PadCapture {
   public:
+    // held: the buttons down as the player starts choosing, such as the gamepad's A that started it in the mod's menu:
+    // they count once they are let go and pressed again.
+    explicit PadCapture(std::uint32_t held) : before_(held) {}
+
+    PadCapture() = default;
+
     // Every frame while the player chooses, with the buttons down (a bit for each of SDL's numbers): the combo once
     // they are all up again after one was pressed.
     std::optional<PadCombo> update(std::uint32_t down) {

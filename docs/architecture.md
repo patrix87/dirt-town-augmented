@@ -748,38 +748,43 @@ person on foot,
   second button is up while its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo
   with the most modifiers or a held button wins, so a plain key still works with Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
-  opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`.
-  The mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy
-  of Dear ImGui of its own, which never touches the game's. It has no platform backend: the game's events reach it
-  through the mod's hook on `SDL_PollEvent` (`MenuInput`), and nothing of SDL's state is changed (no cursor, no
-  relative mode): while the game holds the mouse the menu draws a pointer of its own, which the mouse's motion moves;
-  while the game shows Windows' cursor, that points in the menu. Its renderer is the mod's own (`MenuDrawing`, with
-  `menu.hlsl` compiled to DXIL), through SDL's functions, as Dear ImGui's SDL_GPU backend calls SDL's exports, which
-  the mod never links: the textures Dear ImGui asks for (`ImGuiBackendFlags_RendererHasTextures`: its letters' atlas,
-  made as it draws new sizes), the vertices and indices through one transfer buffer SDL cycles, grown by doubling,
-  and one render pass with Dear ImGui's scissors. Flat it is drawn straight onto the game's window image, after the
-  game's interface and before a key's message, centred, 0.9 of the window's height (`windowMenuPlace` in
-  `src/ui/panel_layout.cpp`), its layout (900 x 800, `kMenuWidth` and `kMenuHeight`) scaled to it with its letters
-  drawn at their size. In the headset it is drawn into a picture of its own (1125 x 1000 pixels, the layout 1.25 times
-  as large, `R8G8B8A8_UNORM`, cleared to transparent, its colours premultiplied by the pipeline's blend), in the game's
-  window commands before they go, and shown on a fourth panel (`xr::Headset::kMostPanels`), between the interface's
-  cursor and a key's message: fixed in the room where the player looked as it first showed there, 1 m ahead turned
-  with the heading only, 0.1 m below the eyes, 1 m wide (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the
-  game's cursor panel is not shown while it is open. Taking the headset off moves it to the window, and back. While it
-  is open the game gets none of the player's input but what lets go
-  (`src/common/menu_input.h`): its key presses, typed text, the mouse's motion, buttons and wheel, the gamepad's and
-  joysticks' presses and axes go to the menu; key and button releases, quitting, the window's events and devices
+  opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The
+  mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy of Dear
+  ImGui of its own, which never touches the game's. It has no platform backend: the game's events reach it through the
+  mod's hook on `SDL_PollEvent` (`MenuInput`), and nothing of SDL's state is changed (no cursor, no relative mode):
+  while the game holds the mouse the menu draws a pointer of its own, which the mouse's motion moves; while the game
+  shows Windows' cursor, that points in the menu. The keyboard and the gamepad go through it with Dear ImGui's
+  navigation, the keypad's 8, 2, 4, 6 and 5 as the arrows and Space (`keypadStep` in `src/common/menu_input.h`, as
+  DirtTownVR's menu), its 7 and 9 and the gamepad's LB and RB to the tabs, B to close; the gamepad the game reads is
+  read each frame while the menu is open, through SDL's own functions (`PadButtons::down`), and its buttons fed to Dear
+  ImGui as they change. Escape or B closes a list first, then the menu. While the player chooses an action's key or
+  buttons, the navigation is off, so that each key or button is only that, and the button that started the choice counts
+  once let go (`PadCapture`). Its renderer is the mod's own (`MenuDrawing`, with `menu.hlsl` compiled to DXIL), through
+  SDL's functions, as Dear ImGui's SDL_GPU backend calls SDL's exports, which the mod never links: the textures Dear
+  ImGui asks for (`ImGuiBackendFlags_RendererHasTextures`: its letters' atlas, made as it draws new sizes), the vertices
+  and indices through one transfer buffer SDL cycles, grown by doubling, and one render pass with Dear ImGui's scissors.
+  Flat it is drawn straight onto the game's window image, after the game's interface and before a key's message,
+  centred, 0.9 of the window's height (`windowMenuPlace` in `src/ui/panel_layout.cpp`), its layout (900 x 800,
+  `kMenuWidth` and `kMenuHeight`) scaled to it with its letters drawn at their size. In the headset it is drawn into a
+  picture of its own (1125 x 1000 pixels, the layout 1.25 times as large, `R8G8B8A8_UNORM`, cleared to transparent, its
+  colours premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a fourth
+  panel (`xr::Headset::kMostPanels`), between the interface's cursor and a key's message: fixed in the room where the
+  player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
+  (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the game's cursor panel is not shown while it is open. Taking
+  the headset off moves it to the window, and back. While it is open the game gets none of the player's input but what
+  lets go (`src/common/menu_input.h`): its key presses, typed text, the mouse's motion, buttons and wheel, the gamepad's
+  and joysticks' presses and axes go to the menu; key and button releases, quitting, the window's events and devices
   coming and going still reach the game; its keyboard state reads every key up, its gamepad's axes at rest and its
   buttons up (`src/mod/sdl_hooks.cpp`). The mod's other keys wait while it is open. What the player changes the mod
   takes at once (`applySettings`, Settings above); the file is written when it closes, if anything changed. The
-  launcher's tabs are read-only while the game it started runs,
-  with a line saying to change them in the game, and read the file again every second; its own options are written
-  into the file as the game left it. **Cost:** closed, one relaxed atomic load in each of the game's input hooks
-  (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`), nothing on the graphics
-  card, and nothing is made before it first opens: then its context, Windows' font read from its file and its atlas,
-  some tens of milliseconds once; about 6 MB of graphics memory stay until the game ends. Open, a Dear ImGui frame on
-  the render thread and one copy pass and one render pass on the graphics card, and in the headset its panel's copy:
-  in the bench 0.04 ms of the processor and 0.035 ms of the graphics card (`docs/performance.md`).
+  launcher's tabs are read-only while the game it started runs, with a line saying to change them in the game, and read
+  the file again every second; its own options are written into the file as the game left it. **Cost:** closed, one
+  relaxed atomic load in each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`,
+  `SDL_GetGamepadButton`), nothing on the graphics card, and nothing is made before it first opens: then its context,
+  Windows' font read from its file and its atlas, some tens of milliseconds once; about 6 MB of graphics memory stay
+  until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and one render pass on the
+  graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and 0.035 ms of the graphics
+  card (`docs/performance.md`).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).

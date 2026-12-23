@@ -44,6 +44,15 @@ std::uint32_t padButtonsDown() {
     return down;
 }
 
+ImGuiKey padKey(int button) {
+    for (const ButtonPair &pair : kButtons) {
+        if (pair.button == button) {
+            return pair.imgui;
+        }
+    }
+    return ImGuiKey_None;
+}
+
 bool clearPressed() {
     return ImGui::IsKeyPressed(ImGuiKey_Backspace, false) || ImGui::IsKeyPressed(ImGuiKey_Delete, false);
 }

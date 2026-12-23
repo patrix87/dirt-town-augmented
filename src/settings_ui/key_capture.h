@@ -5,12 +5,16 @@
 #pragma once
 #include <cstdint>
 #include <optional>
+#include <imgui.h>
 #include "common/keys.h"
 
 namespace dtvr::settings_ui {
 
 // The gamepad's buttons the mod knows that are down, a bit for each of SDL's numbers.
 std::uint32_t padButtonsDown();
+
+// Dear ImGui's key for a gamepad button the mod knows, by SDL's number; ImGuiKey_None for any other.
+ImGuiKey padKey(int button);
 
 // Whether Escape was pressed in this frame: nothing is chosen then.
 bool escapePressed();

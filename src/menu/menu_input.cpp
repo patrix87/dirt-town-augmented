@@ -1,6 +1,8 @@
 // menu_input.cpp - from SDL's events to Dear ImGui's: the keys by where they are, the mouse, the wheel, typed text.
 #include "menu/menu_input.h"
 #include <array>
+#include <bit>
+#include "settings_ui/key_capture.h"
 #include <imgui.h>
 
 namespace dtvr::menu {
@@ -79,21 +81,6 @@ std::uint8_t modifiersOf(SDL_Keymod held) {
     return static_cast<std::uint8_t>(bits);
 }
 
-void feedKey(const SDL_KeyboardEvent &key, std::optional<KeyCombo> &keyPressed) {
-    ImGuiIO &input = ImGui::GetIO();
-    input.AddKeyEvent(ImGuiMod_Ctrl, (key.mod & SDL_KMOD_CTRL) != 0);
-    input.AddKeyEvent(ImGuiMod_Shift, (key.mod & SDL_KMOD_SHIFT) != 0);
-    input.AddKeyEvent(ImGuiMod_Alt, (key.mod & SDL_KMOD_ALT) != 0);
-    if (const ImGuiKey imguiKey = keyOf(key.scancode); imguiKey != ImGuiKey_None) {
-        input.AddKeyEvent(imguiKey, key.down);
-    }
-    if (key.down && !key.repeat) {
-        if (const std::optional<KeyCombo> combo = chosenKey(static_cast<int>(key.scancode), modifiersOf(key.mod))) {
-            keyPressed = combo;
-        }
-    }
-}
-
 // SDL's left, middle and right buttons as Dear ImGui numbers them.
 int buttonOf(Uint8 button) {
     switch (button) {
@@ -105,6 +92,24 @@ int buttonOf(Uint8 button) {
             return ImGuiMouseButton_Middle;
         default:
             return -1;
+    }
+}
+
+// Dear ImGui's key for a step of the keypad.
+ImGuiKey keyOf(menu_input::Step step) {
+    switch (step) {
+        case menu_input::Step::up:
+            return ImGuiKey_UpArrow;
+        case menu_input::Step::down:
+            return ImGuiKey_DownArrow;
+        case menu_input::Step::left:
+            return ImGuiKey_LeftArrow;
+        case menu_input::Step::right:
+            return ImGuiKey_RightArrow;
+        case menu_input::Step::act:
+            return ImGuiKey_Space;
+        default:
+            return ImGuiKey_None;
     }
 }
 
@@ -145,6 +150,43 @@ Input inputOf(const SDL_Event &event) {
         default:
             return Input::other;
     }
+}
+
+// A key, by where it is: the keypad's 8, 2, 4, 6 and 5 as the arrows and Space, its 7 and 9 to the tabs before and
+// after; a key pressed is also the one chosen for an action, when the player chooses one.
+void MenuInput::feedKey(const SDL_KeyboardEvent &key, std::optional<KeyCombo> &keyPressed) {
+    ImGuiIO &input = ImGui::GetIO();
+    input.AddKeyEvent(ImGuiMod_Ctrl, (key.mod & SDL_KMOD_CTRL) != 0);
+    input.AddKeyEvent(ImGuiMod_Shift, (key.mod & SDL_KMOD_SHIFT) != 0);
+    input.AddKeyEvent(ImGuiMod_Alt, (key.mod & SDL_KMOD_ALT) != 0);
+    const menu_input::Step step = menu_input::keypadStep(static_cast<int>(key.scancode));
+    const ImGuiKey imguiKey = step != menu_input::Step::none ? keyOf(step) : keyOf(key.scancode);
+    if (imguiKey != ImGuiKey_None) {
+        input.AddKeyEvent(imguiKey, key.down);
+    }
+    if (key.down && !key.repeat) {
+        tabSteps_ += step == menu_input::Step::previousTab ? -1 : (step == menu_input::Step::nextTab ? 1 : 0);
+        if (const std::optional<KeyCombo> combo = chosenKey(static_cast<int>(key.scancode), modifiersOf(key.mod))) {
+            keyPressed = combo;
+        }
+    }
+}
+
+void MenuInput::feedPad(std::uint32_t down) {
+    const std::uint32_t changed = down ^ padDown_;
+    const std::uint32_t pressed = down & ~padDown_;
+    padDown_ = down;
+    for (std::uint32_t left = changed; left != 0; left &= left - 1) {
+        const int button = std::countr_zero(left);
+        if (const ImGuiKey key = settings_ui::padKey(button); key != ImGuiKey_None) {
+            ImGui::GetIO().AddKeyEvent(key, (down & (1U << static_cast<unsigned>(button))) != 0);
+        }
+    }
+    const auto wasPressed = [pressed](int button) {
+        return (pressed & (1U << static_cast<unsigned>(button))) != 0;
+    };
+    tabSteps_ += (wasPressed(pad::kRB) ? 1 : 0) - (wasPressed(pad::kLB) ? 1 : 0);
+    back_ = back_ || wasPressed(pad::kButtonB);
 }
 
 void MenuInput::feed(const SDL_Event &event, const PointerArea &area, std::optional<KeyCombo> &keyPressed) {
