@@ -41,14 +41,15 @@ The keys the mod starts with. The launcher's Keybinds tab changes each of them, 
 | **F6** | Horizon lock: the view leans with the cab, or keeps the horizon level. |
 | **F7** | First or third person, on foot. |
 | **F4** | The next way of smoothing edges, to compare: off, SMAA, TAA, DLAA, each DLSS, each AMD FSR, off; what your graphics card cannot run is skipped. |
-| **Home**, **End** | Move your eyes in the cab ahead, back. |
-| **Delete**, **Page Down** | Move your eyes in the cab to the left, to the right. |
-| **Page Up**, **Insert** | Move your eyes in the cab up, down. |
+| **Home**, **End** | Move your eyes ahead, back. |
+| **Delete**, **Page Down** | Move your eyes to the left, to the right. |
+| **Page Up**, **Insert** | Move your eyes up, down. |
 | **Ctrl+Left**, **Ctrl+Right**, **Ctrl+Up**, **Ctrl+Down** | Turn the left mirror left, right, up, down. |
 | **Shift+Left**, **Shift+Right**, **Shift+Up**, **Shift+Down** | Turn the middle mirror left, right, up, down. |
 | **Alt+Left**, **Alt+Right**, **Alt+Up**, **Alt+Down** | Turn the right mirror left, right, up, down. |
 
-The eyes' keys work in the cab only, and each kind of machine keeps its own place. The mirror keys work with
+The eyes' keys work in the cab and on foot in first person, in VR and flat: each kind of machine keeps its own place,
+and on foot one of its own, the same in VR and flat. The mirror keys work with
 **Improved mirrors** on; the view does not turn while they are held, and each kind of machine keeps its own mirrors. The
 arrows alone still look around, as in the game. In the cab, the left stick's button looks ahead again, as in the game.
 Gamepad buttons for the mirror keys are set in `DirtTownVR.ini`, beside the mod (`pad_left_mirror_left` and the

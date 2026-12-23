@@ -433,7 +433,7 @@ To test because of these fixes:
 
 **Flat: the messages, the head offset, the greyed choices, the shadows** (product owner, 2026-12-23, after reading
 the day's work; built while he was away, not tested in the game). Steps, each its own commit: [x] the keys' messages
-on the flat window (below); [ ] the head offset flat; [ ] DLAA and DLSS greyed out in the launcher where they cannot
+on the flat window (below); [x] the head offset flat (below); [ ] DLAA and DLSS greyed out in the launcher where they cannot
 run; [ ] the shadows' log flat, for comparing with VR; [ ] the decisions of the day in the backlog.
 
 **Messages flat.** The message a key of the mod shows for two seconds in the headset now shows flat too, launched flat
@@ -447,6 +447,17 @@ shows; for its two seconds one small pass on the window, a few microseconds of t
 2. The log says once `window: the mod's messages are drawn on the window, format ...`, and no `window: no messages on
    the window`.
 3. Take the headset off in a VR game: the messages show on the window; put it back on: in the headset again.
+
+**The head offset flat.** Found already there: the eyes' keys and holding F5 work in every frame, flat too, and the
+offset goes into the seat's and the walker's camera, which both the eyes and the flat picture are drawn from; the
+`eyes` line of each machine and of `walker` is the one setting for both. The only message is the one for the offset
+put back, which now shows flat too. Unit tested (the walker's camera with an offset, drawn flat and as a headset's eye,
+at the same place); not tested in the game. The README said the keys work in the cab only: they work on foot in first
+person too, fixed. Cost: none. To test, flat:
+
+1. In a cab, Home, End, Delete, Page Down, Page Up and Insert move the view; on foot in first person (F7) too.
+2. Holding F5 for a second puts it back, with the message "Head offset reset" on the window.
+3. A place set in VR is the same flat in that kind of machine, and the other way round.
 
 ## Product Backlog
 

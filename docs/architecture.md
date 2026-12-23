@@ -29,7 +29,10 @@ each part is built:
   straight ahead, `drawPicture`, `flatPicture_`): the player's figure is hidden in first person, and the outline
   choices go into the view block at the scale of the game's own picture, with the view itself left as the game made
   it. The keys work flat, and their messages show on the window (below, Messages); the recentering key then brings the
-  view back ahead. What stays VR only: head tracking, the
+  view back ahead. The eyes' keys move the flat camera as they move the eyes, by the same offset for each kind of
+  machine and on foot (`eyes` in `DirtTownVR.ini`, `src/common/machine_values.h`): `StereoView::moveEyes` gives it to
+  the seat's and the walker's view (`SeatView`, `WalkView`), whose camera both the eyes and the flat picture are drawn
+  from, so a seat is the same in VR and flat. What stays VR only: head tracking, the
   lens mask, the interface panel, the window cut to the eye's shape, the mailbox present mode. Cost flat: the game's
   own frame, the mod's camera (microseconds) and the looking through the shader constants of the picture's renderer
   call (tens of microseconds), as for an eye.
