@@ -784,7 +784,11 @@ person on foot,
   Windows' font read from its file and its atlas, some tens of milliseconds once; about 6 MB of graphics memory stay
   until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and one render pass on the
   graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and 0.035 ms of the graphics
-  card (`docs/performance.md`).
+  card while it changes; once it has settled, four frames after the player's last input, no new frame is made: on the
+  window the last triangles are drawn again without a copy pass, and in the headset its panel is kept as it is, not
+  copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows where the player is
+  (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of each mirror, each
+  with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).

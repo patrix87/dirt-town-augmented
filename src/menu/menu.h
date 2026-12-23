@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <imgui.h>
 #include "common/settings.h"
@@ -43,6 +44,17 @@ class Menu {
     // The settings as the mod took them, which the menu shows from now on: a smoothing that cannot run is the one
     // before it.
     void show(const Settings &taken);
+
+    // Where the player is now, which the Comfort tab shows: nothing outside play.
+    void showPlace(const std::optional<settings_ui::CurrentPlace> &place);
+
+    // What the player asked to put back in this frame, at the place shown: the camera offset, the mirrors' turns.
+    struct Resets {
+        bool offset = false;
+        bool mirrors = false;
+    };
+
+    Resets takeResets();
 
     // A smoothing that did not start here: greyed from now on, with why.
     void cannotRun(Smoothing smoothing);
@@ -82,6 +94,11 @@ class Menu {
         return pictureDrawn_ ? picture_ : nullptr;
     }
 
+    // Whether that picture is the one the headset was shown last: nothing new was drawn.
+    bool unchanged() const {
+        return !fresh_;
+    }
+
     // Its width over its height.
     static constexpr double kAspect = static_cast<double>(settings_ui::kMenuWidth) / settings_ui::kMenuHeight;
 
@@ -94,6 +111,12 @@ class Menu {
     PointerArea pointerArea() const;
     void fitTo(double width, double height);
     void navigate(std::uint32_t padDown);
+
+    // Something new for the menu to show: its frames are made again until it settles.
+    void wake() {
+        idleFrames_ = 0;
+    }
+
     void noteHint();
 
     SDL_GPUDevice *device_ = nullptr;
@@ -113,6 +136,8 @@ class Menu {
     bool popupWasOpen_ = false;  // a list was open at the end of the last frame: Escape or B closes it, not the menu
     SDL_GPUTexture *picture_ = nullptr;  // the headset's, made the first time it is drawn there
     bool pictureDrawn_ = false;          // in this frame
+    int idleFrames_ = 0;  // made since the player last did something: a few, and then none until the next thing
+    bool fresh_ = false;  // this frame's draw data is new
 
     // This frame's window.
     SDL_GPUCommandBuffer *windowCommands_ = nullptr;

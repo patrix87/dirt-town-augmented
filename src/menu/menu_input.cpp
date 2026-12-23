@@ -172,7 +172,7 @@ void MenuInput::feedKey(const SDL_KeyboardEvent &key, std::optional<KeyCombo> &k
     }
 }
 
-void MenuInput::feedPad(std::uint32_t down) {
+bool MenuInput::feedPad(std::uint32_t down) {
     const std::uint32_t changed = down ^ padDown_;
     const std::uint32_t pressed = down & ~padDown_;
     padDown_ = down;
@@ -187,6 +187,7 @@ void MenuInput::feedPad(std::uint32_t down) {
     };
     tabSteps_ += (wasPressed(pad::kRB) ? 1 : 0) - (wasPressed(pad::kLB) ? 1 : 0);
     back_ = back_ || wasPressed(pad::kButtonB);
+    return changed != 0;
 }
 
 void MenuInput::feed(const SDL_Event &event, const PointerArea &area, std::optional<KeyCombo> &keyPressed) {

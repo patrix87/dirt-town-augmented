@@ -204,10 +204,11 @@ Escape closes it. Point with the mouse (the menu draws its own pointer while the
 with the arrows, Space and Enter, or with the keypad (8, 2, 4, 6 to move, 5 to act, 7 and 9 for the tabs), or with the
 gamepad (the D-pad, A to act, LB and RB for the tabs, B to close). To open it from the gamepad, give **Toggle Settings
 Menu** buttons in the Controls tab, such as View+Menu; in the menu, the gamepad's buttons for an action are chosen with
-the gamepad itself. What you change applies at once, but what the game can only take as
-it starts, which says "(after restart)": Seat Motion, Anisotropic Filtering, Enhanced Mirrors and their Mirror Field
-of View, and a width of its own for Vehicles or Terrain & Foliage when they had none when the game started. The
-settings are saved when the menu closes. While it is open the game does not see your keys, mouse or gamepad, but
+the gamepad itself. In a cab, or on foot in first person, the Comfort tab also shows the camera offset there and the
+mirrors' turns, with **Reset Camera Offset** and **Reset Mirrors**. What you change applies at once, but what the game
+can only take as it starts, which says "(after restart)": Seat Motion, Anisotropic Filtering, Enhanced Mirrors and their
+Mirror Field of View, and a width of its own for Vehicles or Terrain & Foliage when they had none when the game started.
+The settings are saved when the menu closes. While it is open the game does not see your keys, mouse or gamepad, but
 keys let go, and in VR the game's cursor is hidden. While the game runs, the launcher's tabs are read-only and say to
 change them in the game.
 

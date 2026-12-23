@@ -37,8 +37,8 @@ class MenuInput {
     void feed(const SDL_Event &event, const PointerArea &area, std::optional<KeyCombo> &keyPressed);
 
     // The gamepad's buttons the mod knows that are down now (a bit for each of SDL's numbers), into the current Dear
-    // ImGui context as they change: the D-pad goes through the settings, A acts.
-    void feedPad(std::uint32_t down);
+    // ImGui context as they change: the D-pad goes through the settings, A acts. Whether one changed.
+    bool feedPad(std::uint32_t down);
 
     // The tabs the player asked to go on by since the last time, by the keypad's 7 and 9 and the gamepad's LB and RB:
     // -1 the one before.

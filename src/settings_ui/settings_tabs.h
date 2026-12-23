@@ -1,10 +1,12 @@
 // settings_tabs.h - the mod's settings in three tabs, Comfort, Graphics and Controls: what the launcher's window shows
 // between its checklist and its buttons. Needs a current Dear ImGui context; knows nothing of what it is drawn in.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
+#include "common/geometry.h"
 #include "common/keys.h"
 #include "common/pad_capture.h"
 #include "common/settings.h"
@@ -29,6 +31,18 @@ constexpr SettingsTab tabAfter(SettingsTab tab, int steps) {
     return static_cast<SettingsTab>(((static_cast<int>(tab) + steps) % kTabs + kTabs) % kTabs);
 }
 
+// In the mod's menu, where the player is now: the camera offset and the mirrors' own turns of this kind of machine, or
+// on foot; and whether the player asked to put them back.
+struct CurrentPlace {
+    std::string machine;  // the kind of machine, as the settings file names it; empty: on foot
+    Vector3 offset;       // the camera offset, metres: x right, y up, -z ahead
+    std::array<Vector3, 3>
+        mirrors{};             // the player's own turn of the left, middle and right mirror, degrees: x out, y up
+    bool hasMirrors = false;   // in a machine, with the enhanced mirrors
+    bool resetOffset = false;  // pressed in this frame
+    bool resetMirrors = false;
+};
+
 struct SettingsView {
     Settings settings;                     // the player changes them here
     std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for
@@ -45,6 +59,7 @@ struct SettingsView {
     // Drawn by the mod in a game started with these settings: a row the game takes only as it starts says so, and the
     // resolution is taken once its slider is let go. Nothing in the launcher.
     std::optional<Settings> started;
+    std::optional<CurrentPlace> place;  // in the mod's menu, in play: the Comfort tab shows it
 };
 
 // The size of the mod's in-game menu, in pixels of its layout: the launcher's width, and the tallest tab with the tabs'

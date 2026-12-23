@@ -123,6 +123,11 @@ enum class Text : std::uint8_t {
     settingsInGame,
     menuHint,
     afterRestart,
+    headingCurrent,
+    onFoot,
+    offsetNow,
+    resetOffset,
+    resetMirrors,
     saveReport,
     gameDidNotStart,
     couldNotWrite,
@@ -140,7 +145,7 @@ enum class Text : std::uint8_t {
     messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 124;
+constexpr std::size_t kTexts = 129;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -252,6 +257,11 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "settings_in_game",
     "menu_hint",
     "after_restart",
+    "heading_current",
+    "on_foot",
+    "offset_now",
+    "reset_offset",
+    "reset_mirrors",
     "save_report",
     "game_did_not_start",
     "could_not_write",

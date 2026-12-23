@@ -30,11 +30,13 @@ class MenuDrawing {
     void stop();
 
     // Draws the current context's draw data, made by ImGui::Render, in these commands: its textures' changes and its
-    // triangles in a copy pass, then one render pass into the target. Whether it was drawn; on a failure it logs once,
-    // and draws nothing from then on.
-    bool draw(SDL_GPUCommandBuffer *commands, ImDrawData &data, const MenuTarget &target);
+    // triangles in a copy pass, then one render pass into the target. fresh: new draw data; else the triangles sent
+    // last are drawn again, without a copy pass. Whether it was drawn; on a failure it logs once, and draws nothing
+    // from then on.
+    bool draw(SDL_GPUCommandBuffer *commands, ImDrawData &data, const MenuTarget &target, bool fresh);
 
   private:
+    bool send(SDL_GPUCommandBuffer *commands, ImDrawData &data);
     bool updateTexture(SDL_GPUCopyPass *pass, ImTextureData &texture);
     bool upload(SDL_GPUCopyPass *pass, const ImDrawData &data);
     bool fit(SDL_GPUBuffer *&buffer, std::uint32_t &size, std::uint32_t wanted, SDL_GPUBufferUsageFlags usage);

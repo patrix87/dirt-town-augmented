@@ -91,6 +91,15 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
         {{SettingsTab::comfort, "comfort"}, {SettingsTab::graphics, "graphics"}, {SettingsTab::keybinds, "keys"}}};
     tabs.started = tabs.settings;
     tabs.choosingKey.reset();
+    // In a cab with mirrors, the offset and the mirrors moved: the longest the Comfort tab gets.
+    constexpr dtvr::Vector3 kOffset{0.05, -0.1, -0.25};
+    constexpr dtvr::Vector3 kTurned{-12.0, 4.0, 0.0};
+    tabs.place = dtvr::settings_ui::CurrentPlace{.machine = "excavator_small",
+                                                 .offset = kOffset,
+                                                 .mirrors = {kTurned, kTurned, kTurned},
+                                                 .hasMirrors = true,
+                                                 .resetOffset = false,
+                                                 .resetMirrors = false};
     const std::string hint = tabs.texts.of(dtvr::Text::menuHint, {{.name = "key", .value = "F3"}});
     for (const auto &[tab, name] : kTabs) {
         tabs.tab = tab;
@@ -146,7 +155,8 @@ dtvr::settings_ui::SettingsView comfortTab() {
             .texts = dtvr::launcher::englishTexts(),
             .tab = SettingsTab::comfort,
             .tabScrolls = false,
-            .started = {}};
+            .started = {},
+            .place = {}};
 }
 
 // languageFolder: the language files to draw too, or empty for English only.

@@ -25,6 +25,9 @@ constexpr float kScaleStep = 0.01f;  // a change of the layout's scale smaller t
 // (src/ui/panel_layout.cpp), the letters some 1.05 degrees high, as easy to read as the interface's. To tune in the
 // headset.
 constexpr double kHeadsetScale = 1.25;
+// Frames of the menu made after the player's last input, for Dear ImGui to settle (a press, its release, the hover
+// after it); then none until the next input: the last picture is drawn again on the window, and kept in the headset.
+constexpr int kSettleFrames = 4;
 
 // The files of NVIDIA's DLSS and of AMD's FSR beside the mod: a choice without them is greyed, with why.
 UpscalerSupport filesBesideTheMod() {
@@ -114,6 +117,7 @@ bool Menu::open(const Settings &wanted, const Settings &started, const Texts &te
     noteHint();
     scale_ = 0.0f;  // the look set again for the size of this frame
     lastFrame_ = 0.0;
+    wake();
     open_.store(true, std::memory_order_relaxed);
     log::write("menu: open");
     return true;
@@ -126,11 +130,35 @@ void Menu::close() {
 }
 
 void Menu::show(const Settings &taken) {
+    wake();
     view_.settings = taken;
     noteHint();
 }
 
+void Menu::showPlace(const std::optional<settings_ui::CurrentPlace> &place) {
+    const auto same = [](const settings_ui::CurrentPlace &one, const settings_ui::CurrentPlace &other) {
+        const auto sameVector = [](const Vector3 &left, const Vector3 &right) {
+            return left.x == right.x && left.y == right.y && left.z == right.z;
+        };
+        return one.machine == other.machine && one.hasMirrors == other.hasMirrors &&
+               sameVector(one.offset, other.offset) && std::ranges::equal(one.mirrors, other.mirrors, sameVector);
+    };
+    if (place.has_value() != view_.place.has_value() || (place && !same(*place, *view_.place))) {
+        view_.place = place;
+        wake();
+    }
+}
+
+Menu::Resets Menu::takeResets() {
+    if (!view_.place) {
+        return {};
+    }
+    return {.offset = std::exchange(view_.place->resetOffset, false),
+            .mirrors = std::exchange(view_.place->resetMirrors, false)};
+}
+
 void Menu::cannotRun(Smoothing smoothing) {
+    wake();
     UpscalerSupport support = view_.upscalers.value_or(UpscalerSupport{});
     if (smoothing == Smoothing::dlaa || isDlss(smoothing)) {
         support.dlss = support.dlss.value_or(Text::smoothNeedsRtx);
@@ -153,6 +181,7 @@ bool Menu::takes(const SDL_Event &event) {
     }
     ImGui::SetCurrentContext(context_.get());
     input_.feed(event, pointerArea(), view_.keyPressed);
+    wake();
     return !menu_input::gameKeeps(input);
 }
 
@@ -192,6 +221,7 @@ void Menu::fitTo(double width, double height) {
     }
     if (width != width_ || height != height_) {
         input_.center(width, height);
+        wake();
     }
     width_ = width;
     height_ = height;
@@ -210,7 +240,9 @@ void Menu::navigate(std::uint32_t padDown) {
         // NOLINTNEXTLINE(bugprone-signed-bitwise): the same
         input.ConfigFlags |= kNavigation;
     }
-    input_.feedPad(padDown);
+    if (input_.feedPad(padDown)) {
+        wake();
+    }
     if (const int steps = input_.takeTabSteps(); steps != 0 && !choosing()) {
         view_.tab = settings_ui::tabAfter(view_.tab, steps);
     }
@@ -218,6 +250,7 @@ void Menu::navigate(std::uint32_t padDown) {
 
 Menu::Frame Menu::frame(double now, bool inHeadset, std::uint32_t padDown) {
     pictureDrawn_ = false;
+    fresh_ = false;
     if (!isOpen() || !context_ || (!inHeadset && (windowWidth_ == 0 || windowHeight_ == 0))) {
         return {};  // the window's size is known from the frame after it opens
     }
@@ -230,13 +263,18 @@ Menu::Frame Menu::frame(double now, bool inHeadset, std::uint32_t padDown) {
         const ui::WindowRect place = ui::windowMenuPlace(windowWidth_, windowHeight_, kAspect);
         fitTo(std::max(place.width, 1.0), std::max(place.height, 1.0));
     }
+    navigate(padDown);
+    if (idleFrames_ >= kSettleFrames) {
+        return {};  // nothing new: the last frame's picture stands
+    }
+    idleFrames_++;
+    fresh_ = true;
     ImGuiIO &input = ImGui::GetIO();
     input.DisplaySize = {static_cast<float>(width_), static_cast<float>(height_)};
     input.DeltaTime =
         static_cast<float>(lastFrame_ > 0.0 ? std::max(now - lastFrame_, kShortestFrame) : kShortestFrame);
     input.MouseDrawCursor = !pointerArea().cursorShown;
     lastFrame_ = now;
-    navigate(padDown);
     const bool back = input_.takeBack();
     ImGui::NewFrame();
     const bool wasChoosing = choosing();
@@ -269,7 +307,8 @@ void Menu::drawOnWindow(SDL_GPUCommandBuffer *commands) {
                    .y = static_cast<float>(place.y),
                    .width = static_cast<float>(place.width),
                    .height = static_cast<float>(place.height),
-                   .clear = false});
+                   .clear = false},
+                  fresh_);
 }
 
 void Menu::drawPicture(SDL_GPUCommandBuffer *commands) {
@@ -279,6 +318,10 @@ void Menu::drawPicture(SDL_GPUCommandBuffer *commands) {
     ImGui::SetCurrentContext(context_.get());
     ImDrawData *const data = ImGui::GetDrawData();
     if (data == nullptr) {
+        return;
+    }
+    if (!fresh_ && picture_ != nullptr) {
+        pictureDrawn_ = true;  // kept as it is: the headset shows the one it has
         return;
     }
     const auto width = static_cast<Uint32>(width_);
@@ -309,7 +352,8 @@ void Menu::drawPicture(SDL_GPUCommandBuffer *commands) {
                                    .y = 0.0f,
                                    .width = static_cast<float>(width),
                                    .height = static_cast<float>(height),
-                                   .clear = true});
+                                   .clear = true},
+                                  true);
 }
 
 }  // namespace dtvr::menu

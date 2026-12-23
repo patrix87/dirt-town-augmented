@@ -517,8 +517,8 @@ opens. Steps, each its own commit: [x] the live settings, with nothing a player 
 unit tested over every line of the file; the bench the same before and after: 0.30, 0.36 and 0.48 ms of the processor
 with off, TAA and DLAA, against 0.34, 0.39 and 0.57 before, which is noise), [x] the tabs in a module of their own,
 shared by the launcher and the mod (`src/settings_ui`; the launcher's pictures the same, byte for byte), [x] the menu on
-the desktop (below), [x] in the headset (below), [x] the gamepad and the keypad (below), [ ] the current machine's
-section and no drawing while idle, [ ] other input hidden from the game, if the game reads any.
+the desktop (below), [x] in the headset (below), [x] the gamepad and the keypad (below), [x] the current machine's
+section and no drawing while idle (below), [ ] other input hidden from the game, if the game reads any.
 
 **The menu on the desktop** (development team, 2026-12-23; not tested in the game). F3 by default (`key_menu`, a row
 of its own in the Controls tab, which made the launcher's window 990 pixels high, 960 before), free in the game as far
@@ -581,6 +581,19 @@ gamepad (the fake game has none). To test:
 2. Give Toggle Settings Menu gamepad buttons (View+Menu, say) in the menu itself: press its gamepad box with A, then
    the buttons; the menu then opens and closes with them.
 3. The keypad, with Num Lock on and off: 8, 2, 4, 6, 5, 7, 9.
+
+**Where the player is, and no drawing while idle** (development team, 2026-12-23; not tested in the game). In play
+the menu's Comfort tab shows the kind of machine (as the settings file names it) or On Foot, the camera offset there,
+and with the enhanced mirrors the player's own turn of each mirror, with **Reset Camera Offset** and **Reset Mirrors**
+(written when the menu closes). Four frames after the player's last input the menu makes no new frame: on the window
+its last triangles are drawn again without a copy pass; in the headset its panel is kept, not copied. Bench with it
+open and settled (`menu_open`): 0.295 ms of the processor and 0.299 of the graphics card, against 0.293 and 0.295 with
+it closed. Five new texts in English, French and German (English words in the last two). To test:
+
+1. In a cab: the machine's name, the offset as the keys move it (close and open the menu), the mirrors' turns; each
+   reset button puts them back at once, and they stay back after a restart.
+2. On foot in first person: On Foot and its offset; no mirrors.
+3. Nothing looks stale: a hover, a list opened and closed, a slider dragged then held still, the pointer.
 
 ## Product Backlog
 

@@ -91,11 +91,27 @@ void MenuDrawing::stop() {
     device_ = nullptr;
 }
 
-bool MenuDrawing::draw(SDL_GPUCommandBuffer *commands, ImDrawData &data, const MenuTarget &target) {
+bool MenuDrawing::draw(SDL_GPUCommandBuffer *commands, ImDrawData &data, const MenuTarget &target, bool fresh) {
     if (device_ == nullptr || off_ || target.image == nullptr || target.width < 1.0f || target.height < 1.0f ||
-        !prepare(target.format)) {
+        !prepare(target.format) || (fresh && !send(commands, data))) {
         return false;
     }
+    SDL_GPUColorTargetInfo info{};
+    info.texture = target.image;
+    info.load_op = target.clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
+    info.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *const pass = sdl_.SDL_BeginGPURenderPass(commands, &info, 1, nullptr);
+    if (pass == nullptr) {
+        turnOff("no render pass");
+        return false;
+    }
+    render(commands, pass, data, target);
+    sdl_.SDL_EndGPURenderPass(pass);
+    return true;
+}
+
+// The textures' changes and the triangles, in a copy pass. Whether they were sent.
+bool MenuDrawing::send(SDL_GPUCommandBuffer *commands, ImDrawData &data) {
     SDL_GPUCopyPass *const copy = sdl_.SDL_BeginGPUCopyPass(commands);
     if (copy == nullptr) {
         turnOff("no copy pass");
@@ -111,20 +127,8 @@ bool MenuDrawing::draw(SDL_GPUCommandBuffer *commands, ImDrawData &data, const M
     sdl_.SDL_EndGPUCopyPass(copy);
     if (!uploaded) {
         turnOff("its textures or triangles could not be sent to the graphics card");
-        return false;
     }
-    SDL_GPUColorTargetInfo info{};
-    info.texture = target.image;
-    info.load_op = target.clear ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_LOAD;
-    info.store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPURenderPass *const pass = sdl_.SDL_BeginGPURenderPass(commands, &info, 1, nullptr);
-    if (pass == nullptr) {
-        turnOff("no render pass");
-        return false;
-    }
-    render(commands, pass, data, target);
-    sdl_.SDL_EndGPURenderPass(pass);
-    return true;
+    return uploaded;
 }
 
 // A texture Dear ImGui made or changed, such as its atlas when it adds letters: made, filled or given back. Rare: the

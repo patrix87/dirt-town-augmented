@@ -289,6 +289,8 @@ class StereoView {
     void handleMenu(const xr::EyeViews *views, double now);
     void openMenu(const xr::EyeViews *views);
     void closeMenu();
+    std::optional<settings_ui::CurrentPlace> currentPlace() const;
+    void resetPlace(const menu::Menu::Resets &resets);
     bool chooseSmoothing(Smoothing choice, double now, bool told);
     void hookOnFoot();
     void noteFirstEye(bool drawn);

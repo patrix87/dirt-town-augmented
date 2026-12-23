@@ -124,6 +124,11 @@ game_running = Dirt Town est ouvert
 settings_in_game = The game is running: press {key} in the game to change these settings.
 menu_hint = {key} or Esc: close. Changes apply at once and are saved when the menu closes.
 after_restart = (after restart)
+heading_current = Now: {name}
+on_foot = On Foot
+offset_now = Camera Offset: {right} m right, {up} m up, {ahead} m ahead
+reset_offset = Reset Camera Offset
+reset_mirrors = Reset Mirrors
 save_report = Un problème? Enregistrer un rapport
 
 # Problems: {why} and {file} are Windows' own words and a file's place

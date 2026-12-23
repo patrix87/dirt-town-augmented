@@ -410,7 +410,9 @@ void StereoView::handleMenu(const xr::EyeViews *views, double now) {
         menuPlace_ = originAt(views->at(0), views->at(1));
     }
     constexpr std::uint32_t kEveryButton = (1U << static_cast<unsigned>(pad::kButtons)) - 1U;
+    menu_.showPlace(currentPlace());
     const menu::Menu::Frame frame = menu_.frame(now, worn(), pad_.down(sdl_, kEveryButton));
+    resetPlace(menu_.takeResets());
     if (frame.changed) {
         const Smoothing chosen = menu_.settings().smoothing;
         applySettings(menu_.settings());
@@ -522,7 +524,7 @@ void StereoView::endFrame() {
         panels.at(kMenuPanel - 1) = {};
         panels.at(kMenuPanel) = {.image = textureResource(menu),
                                  .panel = ui::menuPanel(*menuPlace_, menu::Menu::kAspect),
-                                 .unchanged = false,
+                                 .unchanged = menu_.unchanged(),
                                  .onHead = false};
     }
     panels.at(kMenuPanel + 1) = message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
@@ -930,6 +932,41 @@ void StereoView::readMirrorTurns() {
     const double length = std::sqrt(dot(level, level));
     if (length > 0.0) {
         mirrorTurns_.right = level * (1.0 / length);
+    }
+}
+
+// Where the player is now, for the menu: on foot in first person, or in a machine's cab, with its camera offset and,
+// with the enhanced mirrors, the player's own turn of each of its mirrors; nothing elsewhere.
+std::optional<settings_ui::CurrentPlace> StereoView::currentPlace() const {
+    const bool onFoot = walkView_.walker().has_value();
+    if (!onFoot && !seated_ && !seatView_.eyes()) {
+        return std::nullopt;
+    }
+    settings_ui::CurrentPlace place;
+    place.machine = onFoot ? std::string() : machineKey_;
+    place.offset = settings_.eyes.at(onFoot ? gamedata::kWalkerName : std::string_view(machineKey_));
+    place.hasMirrors = !onFoot && settings_.improvedMirrors && !machineKey_.empty();
+    for (std::size_t i = 0; place.hasMirrors && i < kMirrorPlaces; i++) {
+        place.mirrors.at(i) = settings_.mirrors.at(machineKey_ + std::string(kMirrorNames.at(i)));
+    }
+    return place;
+}
+
+// The menu's buttons that put back the camera offset or the mirrors' turns where the player is: from the next frame
+// on, as the keys' own reset does; written to the file when the menu closes.
+void StereoView::resetPlace(const menu::Menu::Resets &resets) {
+    const bool onFoot = walkView_.walker().has_value();
+    if (resets.offset) {
+        settings_.eyes.set(onFoot ? gamedata::kWalkerName : std::string_view(machineKey_), {});
+        log::write("stereo: the view's offset is put back, from the menu");
+        menuChanged_ = true;
+    }
+    if (resets.mirrors && !onFoot && !machineKey_.empty()) {
+        for (const std::string_view name : kMirrorNames) {
+            settings_.mirrors.set(machineKey_ + std::string(name), {});
+        }
+        log::write("stereo: the mirrors' turns are put back, from the menu");
+        menuChanged_ = true;
     }
 }
 

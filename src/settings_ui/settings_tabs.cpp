@@ -1,6 +1,8 @@
 // settings_tabs.cpp - the Comfort, Graphics and Controls tabs, drawn with Dear ImGui.
 #include "settings_ui/settings_tabs.h"
 #include <array>
+#include <cstddef>
+#include <format>
 #include <optional>
 #include <span>
 #include <string>
@@ -433,9 +435,51 @@ bool drawGraphics(SettingsView &view) {
 }
 
 // The Comfort tab: how the player sits, looks and walks in the headset. Whether the player changed one.
+// A plain button, lighter than the boxes, as wide as its words. Whether it was pressed.
+bool drawPlainButton(const std::string &label) {
+    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
+    ImGui::PushStyleColor(ImGuiCol_Text, kText);
+    const bool pressed = ImGui::Button(label.c_str());
+    ImGui::PopStyleColor(3);
+    return pressed;
+}
+
+// In the mod's menu, where the player is now: the camera offset there and the mirrors' turns, each with a button that
+// puts them back. Nothing changes in the settings here: the mod does it, from the place's flags.
+void drawPlace(CurrentPlace &place, const Texts &texts) {
+    drawHeading(texts.of(Text::headingCurrent,
+                         {{.name = "name", .value = place.machine.empty() ? texts.of(Text::onFoot) : place.machine}}));
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(
+        texts
+            .of(Text::offsetNow, {{.name = "right", .value = std::format("{:.2f}", place.offset.x)},
+                                  {.name = "up", .value = std::format("{:.2f}", place.offset.y)},
+                                  {.name = "ahead", .value = std::format("{:.2f}", -place.offset.z)}})
+            .c_str());
+    ImGui::SameLine();
+    place.resetOffset = drawPlainButton(texts.of(Text::resetOffset));
+    if (!place.hasMirrors) {
+        return;
+    }
+    constexpr std::array<Text, 3> kMirrors{Text::leftMirror, Text::middleMirror, Text::rightMirror};
+    for (std::size_t i = 0; i < kMirrors.size(); i++) {
+        ImGui::TextUnformatted(
+            texts
+                .of(Text::messageMirrors, {{.name = "mirror", .value = texts.of(kMirrors.at(i))},
+                                           {.name = "right", .value = std::format("{:.0f}", place.mirrors.at(i).x)},
+                                           {.name = "up", .value = std::format("{:.0f}", place.mirrors.at(i).y)}})
+                .c_str());
+    }
+    place.resetMirrors = drawPlainButton(texts.of(Text::resetMirrors));
+}
+
 bool drawComfort(SettingsView &view) {
     bool changed = drawViewOptions(view);
     changed = drawDominantEye(view.settings, view.texts) || changed;
+    if (view.place) {
+        drawPlace(*view.place, view.texts);
+    }
     return changed;
 }
 
