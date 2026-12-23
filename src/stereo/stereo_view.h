@@ -218,6 +218,11 @@ class StereoView {
     void handleKeys(const xr::EyeViews *views);
     void writeOutlines(std::span<float> copy);
     void startReplacement(const std::optional<ViewMatrices> &view);
+    bool keepFlat(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye);
+    void smoothFlat();
+    bool flatWindowBlit(SDL_GPUBlitInfo &info) const;
+    SceneSize flatSceneSize(const SceneSize &wanted);
+    PictureSize flatShown() const;
     void renderFlat(RenderFunction original, const RenderCall &call);
     void aimFlat(const RenderCall &call, const GameCamera &steady);
     bool drawPicture(RenderFunction original, const RenderCall &call, const EyeCamera &eye, std::size_t index);
@@ -339,6 +344,8 @@ class StereoView {
     bool otherPictureLogged_ = false;           // the log says where the game draws such a picture
     bool headsetStarted_ = false;               // with the game; else the game is played flat
     bool flatPicture_ = false;                  // the flat game's picture is drawn now, without the headset's views
+    bool flatFrame_ = false;                    // this frame is flat: its picture is smoothed for the window
+    bool flatUnreadLogged_ = false;             // the log says the flat picture cannot be smoothed
 
     struct DriverEyes {
         std::string kind;
@@ -371,13 +378,15 @@ class StereoView {
     // The same eye as the game's shaders get it: with this frame's shift of the picture, when it is smoothed over
     // frames.
     const EyeCamera *shadedEye_ = nullptr;
-    std::optional<PixelShift> shift_;                 // of this frame's pictures, when they are smoothed over frames
-    SDL_GPUTexture *sceneDepth_ = nullptr;            // the depth image of the scene's size the eye was last drawn with
-    std::optional<DepthRange> eyeDepth_;              // how that image tells distance, from the game's view of the eye
-    std::size_t eyeIndex_ = 0;                        // 0 left, 1 right
-    SDL_GPUTexture *target_ = nullptr;                // the last image a render call drew into
-    std::optional<ViewReplacement> replacement_;      // the game's view of the eye's camera, and the eye's
-    std::array<float, kViewBlockFloats> replaced_{};  // constants with the eye's view
+    std::optional<PixelShift> shift_;       // of this frame's pictures, when they are smoothed over frames
+    SDL_GPUTexture *sceneDepth_ = nullptr;  // the depth image of the scene's size the eye was last drawn with
+    std::optional<DepthRange> eyeDepth_;    // how that image tells distance, from the game's view of the eye
+    std::size_t eyeIndex_ = 0;              // 0 left, 1 right
+    SDL_GPUTexture *target_ = nullptr;      // the last image a render call drew into
+    std::optional<PictureSize> flatShown_;  // the flat picture's size in the window, as the game wants it
+    Microsoft::WRL::ComPtr<ID3D12Resource> flatImage_;  // the flat picture, held until it is smoothed
+    std::optional<ViewReplacement> replacement_;        // the game's view of the eye's camera, and the eye's
+    std::array<float, kViewBlockFloats> replaced_{};    // constants with the eye's view
 
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};

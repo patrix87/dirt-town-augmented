@@ -85,6 +85,9 @@ class FrameSmoothing {
     bool smooth(const std::array<ID3D12Resource *, 2> &pictures, std::array<ID3D12Resource *, 2> &smoothed,
                 xr::GraphicsMarks &marks);
 
+    // The same for the flat game's one picture, kept as this eye (0 or 1): only it is smoothed.
+    bool smoothOne(std::size_t eye, ID3D12Resource *picture, ID3D12Resource *&smoothed, xr::GraphicsMarks &marks);
+
     // The eye's smoothed picture of the last frame, for the game's window, which the game draws before this frame's
     // is made. nullptr: none yet.
     SDL_GPUTexture *shown(std::size_t eye) const {
@@ -124,6 +127,8 @@ class FrameSmoothing {
     bool recordDlss(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture,
                     xr::GraphicsMarks &marks);
     bool recordTaa(ID3D12GraphicsCommandList *list, std::size_t eye, ID3D12Resource *picture, xr::GraphicsMarks &marks);
+    bool record(std::size_t first, std::size_t count, const std::array<ID3D12Resource *, 2> &pictures,
+                std::array<ID3D12Resource *, 2> &smoothed, xr::GraphicsMarks &marks);
     void turnOff(const char *why);
 
     SDL_GPUDevice *device_ = nullptr;

@@ -357,7 +357,10 @@ void StereoView::endFrame() {
     std::ranges::copy(interfacePanels, panels.begin());
     panels.at(ui::InterfaceMirror::kPanels) =
         message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
-    if (sceneSubmitted_) {
+    if (sceneSubmitted_ && flatFrame_) {
+        smoothFlat();
+        headset_.endFrame(nullptr, panels);
+    } else if (sceneSubmitted_) {
         const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
         const auto image = [&](std::size_t eye) {
             if (smoothedImages_.at(eye)) {
@@ -381,6 +384,7 @@ void StereoView::endFrame() {
     smoothedImages_ = {};  // the headset's copy holds them now
     smoothedWindow_ = nullptr;
     shift_.reset();
+    flatFrame_ = false;
     countTime();
     asked_ = false;
     views_ = nullptr;
@@ -858,8 +862,11 @@ void StereoView::noteFound(std::span<const float> block, std::span<const float> 
 }
 
 SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
-    if (renderer != sceneRenderer_ || !worn()) {
+    if (renderer != sceneRenderer_) {
         return wanted;
+    }
+    if (!worn()) {
+        return flatSceneSize(wanted);
     }
     // With DLSS the game draws fewer pixels, which DLSS enlarges to the size shown once the eyes are drawn.
     const PictureSize shown = shownSize();
@@ -927,10 +934,16 @@ void StereoView::renderFlat(RenderFunction original, const RenderCall &call) {
     const double before = timingNow();
     hiddenDraws_ = 0;
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    // With TAA, DLAA or DLSS, the picture is shifted by less than a pixel, another way in each frame.
+    shift_ = smoothsOverFrames() ? std::optional(frameSmoothing_.beginFrame(frameMode(), flatShown())) : std::nullopt;
     flatPicture_ = true;
     const bool drawn = drawPicture(original, call, flatEye(camera, aspect), last);
     flatPicture_ = false;
     described_ = described_ || drawn;
+    if (drawn) {
+        flatFrame_ = true;
+        sceneCommands_ = static_cast<SDL_GPUCommandBuffer *>(call.commands);  // smoothed once they are sent
+    }
     timed(FrameTimes::Part::drawing, before);
     aimFlat(call, camera);
     if (walks_) {
@@ -1067,7 +1080,10 @@ void StereoView::reportWalk(double now) {
 // Only a copy of the whole of the picture the eyes were drawn in, as the game makes into its window: its own copies of
 // parts of it are left as they are.
 bool StereoView::windowBlit(SDL_GPUBlitInfo &info) {
-    if (!shownEye_ || info.source.texture == nullptr || info.source.texture != eyeImage_) {
+    if (!shownEye_) {
+        return flatWindowBlit(info);
+    }
+    if (info.source.texture == nullptr || info.source.texture != eyeImage_) {
         return false;
     }
     const SDL_GPUTextureCreateInfo &picture = textureInfo(info.source.texture);
@@ -1393,9 +1409,79 @@ bool StereoView::drawPicture(RenderFunction original, const RenderCall &call, co
                   name, call.camera->fovDegrees, eye.camera.fovDegrees, eye.camera.nearM, eye.camera.farM);
     }
     if (flatPicture_) {
-        return true;
+        return keepFlat(static_cast<SDL_GPUCommandBuffer *>(call.commands), index, eye);
     }
     return keepEye(static_cast<SDL_GPUCommandBuffer *>(call.commands), index, expected, eye);
+}
+
+// The flat picture, once drawn: smoothed with SMAA in the game's commands, which the window then shows; its depth kept
+// for TAA, DLAA and DLSS, which smooth it once the game's commands are on their way, for the window of the next frame
+// (smoothFlat). Only from the game's image, which the smoothing reads where it can be sampled, as the game's own is.
+bool StereoView::keepFlat(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye) {
+    if (target_ == nullptr) {
+        return false;
+    }
+    eyeImage_ = target_;
+    if ((textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) == 0) {
+        if ((smooths() || shift_) && !std::exchange(flatUnreadLogged_, true)) {
+            log::write("flat: the game's picture cannot be read by the smoothing; it is shown as drawn");
+        }
+        if (shift_) {
+            frameSmoothing_.missed();
+        }
+        return true;
+    }
+    flatImage_ = textureResource(target_);
+    const double before = timingNow();
+    smoothEye(commands, index);
+    keepForFrames(commands, index, eye);
+    timed(FrameTimes::Part::eyePasses, before);
+    return true;
+}
+
+// Once the game's commands with the flat picture are on their way: with TAA, DLAA or DLSS, the picture smoothed into a
+// texture of the mod, which the window shows in the next frame.
+void StereoView::smoothFlat() {
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    const double before = timingNow();
+    if (ID3D12Resource *smoothed = nullptr; shift_ && flatImage_) {
+        frameSmoothing_.smoothOne(last, flatImage_.Get(), smoothed, headset_.marks());
+    }
+    timed(FrameTimes::Part::smoothing, before);
+    flatImage_.Reset();
+}
+
+// The size of the flat picture in the window, as the game asks for it; the scene's image until it asks.
+PictureSize StereoView::flatShown() const {
+    return flatShown_.value_or(PictureSize{.width = sceneImage_.width, .height = sceneImage_.height});
+}
+
+// Flat, the scene at the size the game asks for; with DLSS fewer pixels, which DLSS enlarges to it.
+SceneSize StereoView::flatSceneSize(const SceneSize &wanted) {
+    const PictureSize shown{.width = wanted.width, .height = wanted.height};
+    flatShown_ = shown;
+    if (!isDlss(settings_.smoothing) || !smoothsOverFrames()) {
+        return wanted;
+    }
+    const PictureSize drawn = frameSmoothing_.drawnSize(frameMode(), shown);
+    return {.width = drawn.width, .height = drawn.height, .scale = 1.0f};
+}
+
+// Flat, the copy of the whole picture into the window: of the smoothed picture where there is one, whole.
+bool StereoView::flatWindowBlit(SDL_GPUBlitInfo &info) const {
+    if (!flatFrame_ || smoothedWindow_ == nullptr || info.source.texture == nullptr ||
+        info.source.texture != eyeImage_) {
+        return false;
+    }
+    const SDL_GPUTextureCreateInfo &picture = textureInfo(info.source.texture);
+    if (info.source.x != 0 || info.source.y != 0 || info.source.w != picture.width || info.source.h != picture.height) {
+        return false;
+    }
+    const SDL_GPUTextureCreateInfo &shown = textureInfo(smoothedWindow_);
+    info.source.texture = smoothedWindow_;
+    info.source.w = shown.width;
+    info.source.h = shown.height;
+    return true;
 }
 
 // Once an eye is drawn, in the game's commands: its picture kept, then smoothed with SMAA, then its depth kept for
@@ -1451,12 +1537,13 @@ void StereoView::keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index
 // takes in the place of where keepImage() left the eye, and which the game's window shows for the dominant eye. When
 // that fails, the eye is shown as it was kept.
 void StereoView::smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index) {
-    if (!smooths()) {
-        return;
-    }
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const bool inGameImage = index == last && (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
-    SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, inGameImage ? target_ : eyeTextures_.at(index), index);
+    SDL_GPUTexture *const source = inGameImage ? target_ : eyeTextures_.at(index);
+    if (!smooths() || source == nullptr) {
+        return;
+    }
+    SDL_GPUTexture *const smoothed = smoothing_.smooth(commands, source, index);
     smoothedImages_.at(index) = smoothed != nullptr ? textureResource(smoothed) : nullptr;
     if (index == last) {
         smoothedWindow_ = smoothed;

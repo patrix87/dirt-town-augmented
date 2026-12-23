@@ -32,6 +32,15 @@ each part is built:
   lens mask, the interface panel, the window cut to the eye's shape, the mailbox present mode. Cost flat: the game's
   own frame, the mod's camera (microseconds) and the looking through the shader constants of the picture's renderer
   call (tens of microseconds), as for an eye.
+  The flat picture is smoothed as an eye's (`keepFlat`, `smoothFlat`): SMAA in the game's commands, which the window
+  shows in the same frame; TAA, DLAA and DLSS once the game's commands are on their way, with one picture
+  (`FrameSmoothing::smoothOne`), so the window shows the smoothed picture of the frame before, a frame later than the
+  game would (`flatWindowBlit` swaps the copy into the window for it, whole). With DLSS the scene is drawn at the size
+  DLSS names for the window's (`flatSceneSize`); the game's texture samplers are not made finer flat, as they are
+  made before the window's size is known. Only from the game's own picture where it can be sampled, as the game's
+  is; else the log says it is shown as drawn. Cost flat: SMAA, TAA, DLAA and DLSS as for one eye at the window's
+  size (at 4K about one eye of the Index's: DLAA some 1.2 ms of an RTX 4090); the second eye's textures of the frame
+  smoothing are made too and not used (about 130 MB at 4K with TAA), to trim.
 - **Stereo view:** the game draws its scene with one function, which takes a camera. The mod calls it once for each eye,
   with the eye's camera. The game then also leaves out only what that eye cannot see.
   1. *Finding the function* (`src/stereo/renderer_finder.cpp`): no addresses and no fingerprints of the game's code,

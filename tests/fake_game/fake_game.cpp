@@ -81,8 +81,14 @@ enum class Mode : std::uint8_t {
     smooth,
     dlaa,
     dlss,
-    taa
+    taa,
+    flatTaa  // flat, with the mod's TAA on the flat picture
 };
+
+// Whether a run is without the headset: the mod works on the flat game.
+bool isFlat(Mode mode) {
+    return mode == Mode::flat || mode == Mode::flatTaa;
+}
 
 // Whether a run has the mod smooth the eyes over frames, with NVIDIA's DLSS or its own pass: these runs have the
 // wall.
@@ -493,7 +499,12 @@ bool drawFrame(Game &game) {
         resize(&game, windowSize().width, windowSize().height, 1.0f);
         constexpr int kStillOff = kMenuFrames + 40;  // the fake headset is put on later
         if (game.frame == kStillOff) {
-            game.flatIsRight = game.width == kWindowSize && game.height == kWindowSize;
+            // Flat, the mod's DLSS has the game draw fewer pixels, which it enlarges to the window's: DLSS Quality
+            // draws 44 x 44 for the window's 64 x 64 (its log).
+            constexpr std::uint32_t kDlssFlat = 44;
+            const bool windowSized = game.width == kWindowSize && game.height == kWindowSize;
+            game.flatIsRight =
+                windowSized || (game.mode == Mode::dlss && game.width == kDlssFlat && game.height == kDlssFlat);
         }
         drawMap(game, commands, time);
     }
@@ -925,7 +936,7 @@ void writeSettings(const char *logFile, Mode mode) {
     if (mode == Mode::smooth || mode == Mode::dlaa) {
         // The smooth run also has the game's own mirrors (mirrorsAreRight).
         settings = mode == Mode::smooth ? "smoothing = smaa\nimproved_mirrors = off\n" : "smoothing = dlaa\n";
-    } else if (mode == Mode::taa) {
+    } else if (mode == Mode::taa || mode == Mode::flatTaa) {
         settings = "smoothing = taa\n";
     } else if (mode == Mode::dlss) {
         std::array<char, 16> byHand{};  // longer than "performance"
@@ -957,11 +968,14 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
         }
         return count;
     };
-    if (mode == Mode::flat) {
-        // The mod works on the flat game: its renderer once a frame, for the window.
+    if (isFlat(mode)) {
+        // The mod works on the flat game: its renderer once a frame, for the window; with TAA the picture smoothed.
+        const bool smoothed = mode != Mode::flatTaa || (times("pixels are smoothed over frames with TAA") == 1 &&
+                                                        times("flat: the game's picture cannot be read") == 0 &&
+                                                        times("could not be smoothed") == 0);
         return times("headset: not connected; the game stays flat") > 0 &&
                times("flat: the game is played flat, with the mod's choices") > 0 &&
-               times("stereo: the flat picture: ") > 0;
+               times("stereo: the flat picture: ") > 0 && smoothed;
     }
     const bool smoothed = mode == Mode::smooth;
     // Where DLSS runs, NGX has hundreds of megabytes in this process, and the mod's search for the seat through all
@@ -979,15 +993,18 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
         times("the first of the game's texture samplers gets -0.56 added to its mip bias") == 1;
     const bool sized =
         enlarges ? enlarged : times("stereo: 100 x 110 pixels per eye") > 0 && times("added to its mip bias") == 0;
-    // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap.
+    // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap. The
+    // frames before the headset shows the game are flat, with the mod's choices: their smoothing has the window's
+    // size, so the eyes' is told by theirs.
     return sized && (dlssRuns ? seatReads >= 1 : seatReads == 2) &&
            times("headset: the lenses hide 1 and 1 triangles") == 2 &&
            times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
            times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
            times("stereo: the eye drawn first is copied from the game's image") >= 2 &&
-           times("pixels are smoothed with SMAA") == (smoothed ? 1 : 0) && times("the edges are not smoothed") == 0 &&
-           times("pixels are smoothed over frames with DLAA") == (dlssRuns && mode == Mode::dlaa ? 1 : 0) &&
-           times("pixels are smoothed over frames with TAA") == (mode == Mode::taa ? 1 : 0) &&
+           times("100 x 110 pixels are smoothed with SMAA") == (smoothed ? 1 : 0) &&
+           times("the edges are not smoothed") == 0 &&
+           times("100 x 110 pixels are smoothed over frames with DLAA") == (dlssRuns && mode == Mode::dlaa ? 1 : 0) &&
+           times("100 x 110 pixels are smoothed over frames with TAA") == (mode == Mode::taa ? 1 : 0) &&
            times("could not be smoothed") == 0 && times("the eyes are not smoothed any more") == 0;
 }
 
@@ -1003,7 +1020,7 @@ int endByHand(const Game &game, const char *logFile) {
 // After the last frame: what the headset was shown, what the game's readers were given and what the mod logged. The
 // run's exit code.
 int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
-    const bool headset = mode != Mode::flat;
+    const bool headset = !isFlat(mode);
     // In the dlaa and dlss runs, whether DLSS runs here is in the mod's log by now.
     const bool dlssRuns = overFrames(mode) && logText(logFile).find("dlss: NVIDIA DLSS is ready") != std::string::npos;
     if (headset) {
@@ -1066,7 +1083,7 @@ int play(Mode mode, const char *name, const char *logFile) {
     while (game.frame < frames) {
         const Uint64 before = SDL_GetTicksNS();
         const bool more = game.frame >= kFrames;
-        if (!(mode != Mode::flat ? drawWatchedFrame(game) : drawFrame(game))) {
+        if (!(!isFlat(mode) ? drawWatchedFrame(game) : drawFrame(game))) {
             return fail("frame");
         }
         if (more) {
@@ -1091,7 +1108,8 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 6> kModes{"flat", "vr", "smooth", "dlaa", "dlss", "taa"};  // as Mode
+        constexpr std::array<std::string_view, 7> kModes{"flat", "vr",  "smooth", "dlaa",
+                                                         "dlss", "taa", "flattaa"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

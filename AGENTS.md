@@ -83,7 +83,8 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
 headset, with it and the mod's smoothing of edges, with it and the mod's own smoothing over frames (TAA), with it and
-NVIDIA's DLAA, and with it and NVIDIA's DLSS. The runs with the fake headset write what the left eye saw to
+NVIDIA's DLAA, with it and NVIDIA's DLSS, and flat with the mod's TAA on the flat picture. The runs with the fake
+headset write what the left eye saw to
 `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png` and
 `fake_game_dlss.png` (and
 `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png` and `fake_game_dlss_parked.png`, before the camera moves, and

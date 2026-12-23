@@ -353,6 +353,27 @@ bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures, std
     if (!runs() || keptIn_[0] != frame_ || keptIn_[1] != frame_ || pictures[0] == nullptr || pictures[1] == nullptr) {
         return false;
     }
+    return record(0, eyes_.size(), pictures, smoothed, marks);
+}
+
+bool FrameSmoothing::smoothOne(std::size_t eye, ID3D12Resource *picture, ID3D12Resource *&smoothed,
+                               xr::GraphicsMarks &marks) {
+    if (!runs() || eye >= eyes_.size() || keptIn_.at(eye) != frame_ || picture == nullptr) {
+        return false;
+    }
+    std::array<ID3D12Resource *, 2> pictures{};
+    std::array<ID3D12Resource *, 2> results{};
+    pictures.at(eye) = picture;
+    if (!record(eye, 1, pictures, results, marks)) {
+        return false;
+    }
+    smoothed = results.at(eye);
+    return true;
+}
+
+// The eyes from first, count of them, smoothed in commands of the mod's own, sent to the queue.
+bool FrameSmoothing::record(std::size_t first, std::size_t count, const std::array<ID3D12Resource *, 2> &pictures,
+                            std::array<ID3D12Resource *, 2> &smoothed, xr::GraphicsMarks &marks) {
     const bool own = mode_.resolver == Resolver::taa;
     const Uint64 before = described_ ? 0 : sdl_.SDL_GetTicksNS();  // the first call makes DLSS for both eyes
     HRESULT result = S_OK;
@@ -363,7 +384,7 @@ bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures, std
     }
     marks.mark(list, GraphicsMark::smoothingBegin);
     bool recorded = true;
-    for (std::size_t index = 0; index < eyes_.size(); index++) {
+    for (std::size_t index = first; index < first + count && index < eyes_.size(); index++) {
         recorded = recorded && (own ? recordTaa(list, index, pictures.at(index), marks)
                                     : recordDlss(list, index, pictures.at(index), marks));
         smoothed.at(index) = textureResource(eyes_.at(index).smoothed.at(turn()));

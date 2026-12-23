@@ -317,12 +317,15 @@ owner: "headset on and off midgame already works fine, it's just that we don't a
 game". Steps, each its own commit: [x] the mod works on the frames without the headset: the scene drawn once from the
 mod's camera (first person on foot and in the cab, the mouse looking around, up and down too), the keys, the tools
 aiming along the camera in first person on foot, the player's figure hidden, the outline choices (they go into the
-flat picture as into an eye's); [ ] smoothing flat (SMAA, TAA, DLAA, DLSS); [ ] the launcher's "Play flat"; [ ] the
-mirrors flat; [ ] product owner's test.
+flat picture as into an eye's); [x] smoothing flat: SMAA, TAA, DLAA and DLSS on the flat picture (the fake game runs
+flat with TAA; TAA, DLAA and DLSS show a frame later than the game would, as for the monitor in VR); [ ] the
+launcher's "Play flat"; [ ] the mirrors flat; [ ] product owner's test.
 
 Decisions to confirm (development team, 2026-12-23): in flat first person the mouse and the stick always tilt the
 view up and down (no head to do it); the flat field of view is the game's own; the recentering key flat brings the
-view back ahead; "Play flat" a second button beside Play (below).
+view back ahead; "Play flat" a second button beside Play (below); flat smoothing over frames (TAA, DLAA, DLSS) shown
+a frame late, as it is made after the game's commands (a known cost: one frame more between the mouse and the screen,
+7 to 17 ms; SMAA has none); with DLSS flat the game's textures are not made finer (only at a start with the headset).
 
 ## Product Backlog
 

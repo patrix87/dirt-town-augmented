@@ -525,7 +525,9 @@ if(DTVR_BUILD_TESTS)
         # With the mod's setting for NVIDIA's DLAA, and for its DLSS: skipped where DLSS cannot run, as on CI.
         set(DTVR_RUNTIME_dlaa "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_dlss "${DTVR_RUNTIME_vr}")
-        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss)
+        # Flat, with the mod's TAA on the flat picture.
+        set(DTVR_RUNTIME_flattaa "${DTVR_RUNTIME_flat}")
+        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log"
