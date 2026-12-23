@@ -248,6 +248,31 @@ if(WIN32)
     add_library(ngx STATIC IMPORTED)
     set_target_properties(ngx PROPERTIES IMPORTED_LOCATION "${DLSS_DIR}/nvsdk_ngx_d.lib")
     target_include_directories(ngx SYSTEM INTERFACE "${DLSS_DIR}/include")
+    # AMD's FSR SDK 2.4.0 (MIT: its docs/license.md lists every file, the signed DLLs too), each file checked by its
+    # hash, from the commit of tag v2.4.0: the headers the mod calls the FSR API with, in the SDK's own folders as they
+    # include each other so, the loader the mod loads at run time only when FSR is chosen, and the upscaler with FSR
+    # 4.1.2, 3.1.6 and 2.3.4, which the loader finds beside itself. The upscaler is 57.7 MB.
+    set(FSR_URL "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX")
+    set(FSR_DIR "${CMAKE_BINARY_DIR}/fsr")
+    file(DOWNLOAD "${FSR_URL}/api/include/ffx_api.h" "${FSR_DIR}/api/include/ffx_api.h"
+         EXPECTED_HASH SHA256=4d9dcf243ef5efbf03340a02f16b51a22053243a22e8a9a0b3ce91c26982b4bf)
+    file(DOWNLOAD "${FSR_URL}/api/include/ffx_api_types.h" "${FSR_DIR}/api/include/ffx_api_types.h"
+         EXPECTED_HASH SHA256=53f07c113a9ba493f297656e4481b6539aed0afc9f3cc8da682aa477d270c46c)
+    file(DOWNLOAD "${FSR_URL}/api/include/ffx_api_loader.h" "${FSR_DIR}/api/include/ffx_api_loader.h"
+         EXPECTED_HASH SHA256=18d1901dbbc881e8131b91c65ad44bb3b4a1de6c31435d5b75236f16727ba80e)
+    file(DOWNLOAD "${FSR_URL}/api/include/dx12/ffx_api_dx12.h" "${FSR_DIR}/api/include/dx12/ffx_api_dx12.h"
+         EXPECTED_HASH SHA256=c9afbc3c4c673723e9e5369a666f0ff54560543b5a93537f8ff453bf1c3bf530)
+    file(DOWNLOAD "${FSR_URL}/upscalers/include/ffx_upscale.h" "${FSR_DIR}/upscalers/include/ffx_upscale.h"
+         EXPECTED_HASH SHA256=13091e7fe5fd9c82b1fb7c044b9f08f664d9653f599d2ea500738709236fca4d)
+    file(DOWNLOAD "${FSR_URL}/signedbin/amd_fidelityfx_loader_dx12.dll" "${FSR_DIR}/amd_fidelityfx_loader_dx12.dll"
+         EXPECTED_HASH SHA256=e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb)
+    file(DOWNLOAD "${FSR_URL}/signedbin/amd_fidelityfx_upscaler_dx12.dll" "${FSR_DIR}/amd_fidelityfx_upscaler_dx12.dll"
+         EXPECTED_HASH SHA256=aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace)
+    file(DOWNLOAD "${FSR_URL}/docs/license.md" "${FSR_DIR}/LICENSE.md"
+         EXPECTED_HASH SHA256=32357259b965d6a8001e9e508ba60eda6034027c5923a7d226ffbaff813c2bfb)
+    set(FSR_DLLS "${FSR_DIR}/amd_fidelityfx_loader_dx12.dll" "${FSR_DIR}/amd_fidelityfx_upscaler_dx12.dll")
+    add_library(ffx_api INTERFACE)
+    target_include_directories(ffx_api SYSTEM INTERFACE "${FSR_DIR}")
     enable_language(C ASM_MASM)
     # MinHook moves the first instructions of a function, at least 5 bytes, to make room for its jump. It also decodes the
     # instruction after them, which it leaves alone, and gives up when that is an AVX one, which it does not know. The
@@ -384,6 +409,8 @@ if(WIN32)
         "${SRC}/stereo/upscale_picture.h"
         "${SRC}/stereo/dlss.h"
         "${SRC}/stereo/dlss.cpp"
+        "${SRC}/stereo/fsr.h"
+        "${SRC}/stereo/fsr.cpp"
         "${SRC}/stereo/taa.h"
         "${SRC}/stereo/taa.cpp"
         "${SRC}/stereo/taa_shaders.h"
@@ -407,10 +434,10 @@ if(WIN32)
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}"
                                "${SMAA_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
-                          openxr_loader minhook ngx d3d12 dxgi)
+                          openxr_loader minhook ngx ffx_api d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" "$<TARGET_FILE_DIR:dtvr_mod>")
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} "$<TARGET_FILE_DIR:dtvr_mod>")
 
     # What the launcher's window shows, apart from the window, so the preview can draw it too.
     add_library(dtvr_launcher_view STATIC
@@ -446,7 +473,7 @@ endif()
 # gives the folder that CI uploads and a release zips.
 if(WIN32)
     install(FILES "$<TARGET_FILE:dtvr_launcher>" "${SDL3_DLL}" DESTINATION .)
-    install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DLSS_DLL}" DESTINATION mod)
+    install(FILES "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} DESTINATION mod)
     install(DIRECTORY lang/ DESTINATION mod/lang)
     install(FILES "${sdl3_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME SDL3-LICENSE.txt)
     install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME DearImGui-LICENSE.txt)
@@ -454,6 +481,7 @@ if(WIN32)
     install(FILES "${minhook_SOURCE_DIR}/LICENSE.txt" DESTINATION licenses RENAME MinHook-LICENSE.txt)
     install(FILES "${SMAA_DIR}/LICENSE.txt" DESTINATION licenses RENAME SMAA-LICENSE.txt)
     install(FILES "${DLSS_DIR}/LICENSE.txt" DESTINATION licenses RENAME NVIDIA-DLSS-LICENSE.txt)
+    install(FILES "${FSR_DIR}/LICENSE.md" DESTINATION licenses RENAME AMD-FSR-LICENSE.txt)
     # The notices NVIDIA asks to pass on with nvngx_dlss.dll, from its guide to DLSS.
     install(FILES docs/dlss-third-party-notices.txt DESTINATION licenses
             RENAME NVIDIA-DLSS-third-party-notices.txt)
@@ -513,7 +541,7 @@ if(DTVR_BUILD_TESTS)
         add_custom_target(dtvr_fake_game_mod
             COMMAND ${CMAKE_COMMAND} -E make_directory "${DTVR_FAKE_GAME_MOD}"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:dtvr_mod>" "${SDL3_DLL}" "${DLSS_DLL}"
-                    "${DTVR_FAKE_GAME_MOD}")
+                    ${FSR_DLLS} "${DTVR_FAKE_GAME_MOD}")
         add_dependencies(dtvr_fake_game_mod dtvr_mod)
         # The preview copies SDL3.dll to where the fake game finds it.
         add_dependencies(dtvr_fake_game dtvr_fake_game_mod dtvr_fake_headset dtvr_launcher_preview)
@@ -528,7 +556,9 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_dlss "${DTVR_RUNTIME_vr}")
         # Flat, with the mod's TAA on the flat picture.
         set(DTVR_RUNTIME_flattaa "${DTVR_RUNTIME_flat}")
-        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa)
+        # With the setting for AMD's FSR Native AA: FSR 3.1 on most graphics cards; skipped where it cannot run.
+        set(DTVR_RUNTIME_fsr "${DTVR_RUNTIME_vr}")
+        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log"

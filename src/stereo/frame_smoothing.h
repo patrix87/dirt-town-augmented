@@ -14,6 +14,7 @@
 #include <wrl/client.h>
 #include "mod/sdl_table.h"
 #include "stereo/dlss.h"
+#include "stereo/fsr.h"
 #include "stereo/eye_motion.h"
 #include "stereo/motion_pass.h"
 #include "stereo/taa.h"
@@ -34,12 +35,13 @@ struct DrawnEye {
 enum class Resolver : std::uint8_t {
     taa,   // the mod's own pass
     dlss,  // NVIDIA's DLSS
+    fsr,   // AMD's FSR
 };
 
 // How a frame's eyes are smoothed.
 struct FrameMode {
     Resolver resolver = Resolver::dlss;
-    UpscaleMode upscale = UpscaleMode::native;  // with DLSS
+    UpscaleMode upscale = UpscaleMode::native;  // with DLSS or FSR
 
     friend bool operator==(const FrameMode &, const FrameMode &) = default;
 };
@@ -111,10 +113,14 @@ class FrameSmoothing {
         MotionConstants motion;                      // of this frame
         float depthScale = 0.0f;                     // of this frame's depth range
         bool fresh = true;                           // this frame's picture has no frame before it
+        double frameMs = 0.0;                        // since the eye's last picture
     };
 
     bool beginInputs(ID3D12Device *device, Resolver resolver);
     bool beginDlss(ID3D12Device *device);
+    bool beginFsr(ID3D12Device *device);
+    bool beginMotion(ID3D12Device *device, const char *name);
+    std::optional<PictureSize> bestSize(const FrameMode &mode, const PictureSize &shown) const;
     bool beginTaa(ID3D12Device *device);
     bool runs() const;
     const char *name() const;
@@ -135,10 +141,12 @@ class FrameSmoothing {
     SdlTable sdl_;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> queue_;
     State inputs_ = State::untried;     // what both need: the depth copies and the mod's commands
-    std::array<State, 2> resolvers_{};  // and each, by Resolver
+    std::array<State, 3> resolvers_{};  // and each, by Resolver
+    bool motionMade_ = false;           // the motion pass DLSS and FSR share
     xr::QueueCommands commands_;
     MotionPass motionPass_;
     Dlss dlss_;
+    Fsr fsr_;
     Taa taa_;
     std::array<Eye, 2> eyes_;
     SDL_GPUTextureCreateInfo pictureInfo_{};  // what the textures were made for: the picture drawn,

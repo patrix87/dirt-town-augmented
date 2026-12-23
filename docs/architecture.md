@@ -214,9 +214,10 @@ each part is built:
      through the game's commands. The textures are made once for a size of picture: 14 bytes a pixel, 126 MB for two
      eyes of 2848 x 3168. When anything fails the log says so once and the eyes are shown as the game drew them. With
      `debug = on` the log's timing tells SMAA's own time on the graphics card, between two marks of time in the game's
-     commands (Timing, below). The smoothing key goes from off to SMAA, to TAA (item 9), to DLAA where it runs (item
-     7), and back to off. Until sprint 15 a view of the edges SMAA found was a third value, with `debug = on`; it is
-     gone (product owner, 2026-12-23: no longer needed), and `smoothing = edges` in an older file is read as SMAA.
+     commands (Timing, below). The smoothing key goes from off to SMAA, to TAA (item 9), to DLAA and every DLSS where
+     they run (items 7 and 8), to every AMD FSR (item 10), and back to off (`kSmoothingRound` in
+     `src/common/settings.h`). Until sprint 15 a view of the edges SMAA found was a third value, with `debug = on`; it
+     is gone (product owner, 2026-12-23: no longer needed), and `smoothing = edges` in an older file is read as SMAA.
   7. *Smoothing over frames:* a third choice of the same setting (`smoothing = dlaa`), off by default, on NVIDIA RTX
      graphics cards only: NVIDIA's DLSS at the picture's own size, which NVIDIA calls DLAA. SMAA cannot steady what
      crawls and flickers while the head moves (outlines a pixel wide, most on vehicles; `docs/product.md`, Quality, item
@@ -298,12 +299,12 @@ each part is built:
      (`textureBias`): -0.58 with Quality, -0.79 with Balanced, -1 with Performance. A sampler cannot be changed once it
      is made, so that is done where the game makes its samplers (`createSampler` in `src/mod/sdl_hooks.cpp`, for the
      same samplers as the anisotropic filtering), which is at its start: **DLSS is a choice the game starts with.**
-     `StereoView::prepareDlss` works the bias out when the mod starts, if DLSS is the setting and runs on the graphics
-     card; otherwise it is 0 and no sampler is changed for it. **The key for the smoothing** gets to the DLSS the game
-     started with, after DLAA, and to no other: off, SMAA, TAA, DLAA, that DLSS, off. When the game started with another
-     choice, the key leaves DLSS out. With the key the size the game draws at changes from one frame to the next, which
-     the game and the mod handle as when the headset is put on: the game makes its images anew, the mod its eye
-     textures, its depth copies and DLSS (0.1 s). The fake game went four times round that way, by hand, without a
+     `StereoView::prepareEnlarging` works the bias out when the mod starts, if DLSS is the setting and runs on the
+     graphics card; otherwise it is 0 and no sampler is changed for it. **The key for the smoothing** gets to the DLSS
+     the game started with, after DLAA, and to no other: off, SMAA, TAA, DLAA, that DLSS, off. When the game started
+     with another choice, the key leaves DLSS out. With the key the size the game draws at changes from one frame to the
+     next, which the game and the mod handle as when the headset is put on: the game makes its images anew, the mod its
+     eye textures, its depth copies and DLSS (0.1 s). The fake game went four times round that way, by hand, without a
      fault. The samplers keep their bias through the round, so with off, SMAA and DLAA the textures are then read finer
      than the game means them to be, which may show as shimmering far away. **What follows the size:** the lenses'
      hidden area is told in the eye's own edges, not in pixels, and goes into the smaller depth image as before; the
@@ -393,6 +394,38 @@ each part is built:
      anything fails (no pass, no textures, a picture that is not of 8 bits a colour, a depth image of another kind) the
      log says so once, under `taa:`, nothing is shifted, and the eyes are shown as the game drew them. Not tested in the
      game or a headset yet.
+  10. *AMD FSR:* four more choices of the same setting (`smoothing = fsr_native`, `fsr_quality`, `fsr_balanced`,
+     `fsr_performance`), on every graphics card: AMD's FSR at the picture's own size (Native AA, as DLAA) or from a
+     picture drawn with fewer pixels, which it enlarges (as DLSS: item 8, with AMD's ratios of each side, 1.5, 1.7 and
+     2, `fsrBestSize` in `src/stereo/enlarging.cpp`, each side made even). It comes from AMD's FSR SDK, v2.4.0 (MIT,
+     every file, its signed DLLs too), pinned by a commit and each file's hash in `CMakeLists.txt`: five headers, the
+     loader `amd_fidelityfx_loader_dx12.dll` and the upscaler `amd_fidelityfx_upscaler_dx12.dll` (58 MB), which go
+     beside the mod. `src/stereo/fsr.cpp` loads both by their full path only when an FSR choice is asked for, the
+     upscaler first so that the loader takes it and no other of its name, and calls AMD's five functions by their
+     addresses: no import library. The API takes the newest FSR the graphics card can run, without being told: FSR 4
+     on an AMD Radeon RX 6000 or newer, FSR 3.1 on any other card, NVIDIA's and Intel's too; the log names the versions
+     it can run and the one that runs (`fsr:`). It is given what DLSS is given, by the same code
+     (`FrameSmoothing::recordUpscale`, `src/stereo/upscale_picture.h`): the 8-bit picture, told as sRGB values (AMD's
+     flags for a picture after the tone mapping), the depth copy (reversed; SDL's typeless textures are told as typed,
+     as FSR makes its views with their formats), the motion of item 7 and the frame's shift, with DLSS's signs, in
+     pixels of the size drawn. FSR needs besides what DLSS does without: the camera's near and far plane, from how the
+     depth tells distance (`describeCamera`), the angle the view spans upright, and the time since the eye's last
+     picture. One FSR context for each eye, each with its own history, made at the first picture and again for another
+     size or mode. No exposure, no sharpening, no masks for transparent things (FSR 4 needs none; FSR 3.1 may smear
+     such things a little more). The textures' mip bias is NVIDIA's (item 8): AMD asks for a level finer still. In the
+     fake game (`dtvr_fake_game_fsr`, FSR 3.1.6 on an RTX 4090; skipped where FSR cannot run, as on CI's software
+     card) a striped wall that stands has 258 pixels between light and dark where DLAA has 287, and two pictures ten
+     frames apart differ by 0.24 of 255 (DLAA 0.21); once the camera moves, 176 (DLAA 169). With the shift's other sign
+     the moving wall blurred (220); the motion's other sign made little difference (186), as FSR drops a history that
+     does not fit, so the motion's sign rests on AMD's documents (from this frame's pixel to its place in the last, as
+     DLSS) and is to be watched in the headset. **Cost,** measured in the bench at 2848 x 3168 for each eye on an RTX
+     4090 (FSR 3.1.6), the graphics card's time of a whole frame, median, with SteamVR's compositor beside it: DLAA
+     3.03 ms, FSR Native AA 2.54, FSR Quality 1.74, FSR Performance 1.45; FSR itself 0.98 ms an eye with Native AA, 0.67
+     with Quality, 0.55 with Performance, where DLAA is 1.23. FSR 4 on AMD cards: AMD's own figures put it at some 3 ms
+     for both eyes on an RX 9070 XT and some 7 ms on the RX 6000 and 7000 cards; not measured, as no AMD card was at
+     hand. With any other setting it costs nothing: the DLLs are not loaded. When anything fails (the DLLs missing, no
+     FSR for the card, Windows' software graphics card, as on CI, an error of the API) the log says so once, under
+     `fsr:`, and the eyes are shown as the game drew them. Not tested in the game or a headset yet.
 
   The headset sets the rhythm: each frame begins, and waits, where the game asks for its window image or draws the
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
@@ -736,6 +769,7 @@ person on foot,
 | `src/stereo/enlarging.h`, `src/stereo/enlarging.cpp` | what drawing fewer pixels for DLSS to enlarge needs worked out: the size the game draws at, from the one DLSS names; how many shifts of the picture there are; the mip bias of the game's texture samplers (unit tested) |
 | `src/stereo/motion_pass.h`, `src/stereo/motion_pass.cpp` | the image of each pixel's motion since the frame before, from the eye's depth and its two cameras: a Direct3D 12 compute pipeline |
 | `src/stereo/motion_pass.hlsl`, `src/stereo/motion_pass_shaders.h`, `src/stereo/motion_pass_shaders.cpp` | the compute shader of that pass, and its compiled code with the command that makes it |
+| `src/stereo/fsr.h`, `src/stereo/fsr.cpp` | AMD's FSR API: its DLLs loaded from the mod's folder, which FSR runs on the game's graphics device, one FSR context for each eye, and each frame's dispatch in a command list |
 | `src/stereo/upscale_picture.h` | what a vendor's smoothing over frames (DLSS, FSR) is given of one eye: the picture, its depth, the motion of its pixels, the mode, the sizes and the frame's shift |
 | `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run and which size it draws best from, one DLSS feature for each eye, and their evaluation in a command list |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |

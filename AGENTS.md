@@ -44,11 +44,12 @@ ctest --test-dir build -C Release --output-on-failure
 
 Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with SDL's
 `SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's `nvngx_dlss.dll`
-(the same way, with the library the mod calls it through; 63 MB at the first configure). The launcher's window is also
-drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture for each tab
-(`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`), and in each translation (`launcher_ready_fr.png`,
-`launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit; the test
-fails when a tab does not fit in the window.
+(the same way, with the library the mod calls it through; 63 MB at the first configure) and AMD's
+`amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` (the same way, with the headers; 58 MB more).
+The launcher's window is also drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture
+for each tab (`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`), and in each translation
+(`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see
+that its words fit; the test fails when a tab does not fit in the window.
 `cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the
 install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
 code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
@@ -83,14 +84,17 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
 headset, with it and the mod's smoothing of edges, with it and the mod's own smoothing over frames (TAA), with it and
-NVIDIA's DLAA, with it and NVIDIA's DLSS, and flat with the mod's TAA on the flat picture. The runs with the fake
+NVIDIA's DLAA, with it and NVIDIA's DLSS, with it and AMD's FSR Native AA, and flat with the mod's TAA on the flat
+picture. The runs with the fake
 headset write what the left eye saw to
-`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png` and
-`fake_game_dlss.png` (and
-`fake_game_taa_parked.png`, `fake_game_dlaa_parked.png` and `fake_game_dlss_parked.png`, before the camera moves, and
+`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
+`fake_game_dlss.png` and `fake_game_fsr.png` (and
+`fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`,
+before the camera moves, and
 `fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX
-graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the TAA run
-runs everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
+graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the FSR run
+runs FSR 3.1 on most graphics cards and is skipped the same way where it cannot (CI's software card); the TAA run runs
+everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
 `build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
 headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
 which writes the time of each part of each frame, on the processor and on the graphics card, to

@@ -60,6 +60,10 @@ CHOICES = (
     Choice("dlss_quality", "dlss", dlss="quality"),
     Choice("dlss_balanced", "dlss", dlss="balanced"),
     Choice("dlss_performance", "dlss", dlss="performance"),
+    Choice("fsr_native", "fsr"),
+    Choice("fsr_quality", "fsr", settings="smoothing = fsr_quality"),
+    Choice("fsr_balanced", "fsr", settings="smoothing = fsr_balanced"),
+    Choice("fsr_performance", "fsr", settings="smoothing = fsr_performance"),
 )
 
 
@@ -108,7 +112,7 @@ def play(args: argparse.Namespace, choice: Choice, measured: bool) -> Run:
     if done.returncode != SKIPPED:
         raise SystemExit(f"bench: the fake game failed for {choice.name} (exit code {done.returncode}):\n{done.stdout}")
     run = Run(stable="clock is held still" in done.stdout)
-    run.dlss = choice.mode not in ("dlaa", "dlss") or "smoothed over frames with" in done.stdout
+    run.dlss = choice.mode not in ("dlaa", "dlss", "fsr") or "smoothed over frames with" in done.stdout
     if took := re.search(r"the last \d+ frames took ([\d.]+) ms each, by the median", done.stdout):
         run.frame_ms = float(took.group(1))
     if measured:

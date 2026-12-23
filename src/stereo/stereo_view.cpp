@@ -99,10 +99,11 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     }
     smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
     frameSmoothing_.start(device, sdl, queue);
-    if (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing)) {
-        // NVIDIA's NGX takes two to three seconds to start: now, before the headset shows the game, when DLAA or
-        // DLSS is the player's choice; else when the key for the smoothing first gets to it, and never without either.
-        frameSmoothing_.works(Resolver::dlss);
+    if (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing) || isFsr(settings_.smoothing)) {
+        // NVIDIA's NGX takes two to three seconds to start, AMD's FSR loads 58 MB: now, before the headset shows the
+        // game, when either is the player's choice; else when the key for the smoothing first gets to it, and never
+        // without it.
+        frameSmoothing_.works(frameMode().resolver);
     }
     if (headsetStarted_) {
         prepareEnlarging();
@@ -123,16 +124,19 @@ void StereoView::prepareEnlarging() {
         return;
     }
     const PictureSize shown = shownSize();
-    const bool runs = frameSmoothing_.works(Resolver::dlss);
+    const bool runs = frameSmoothing_.works(frameMode().resolver);
     const PictureSize drawn = runs ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
     if (!runs || drawn == shown) {
-        log::write("stereo: DLSS cannot run here, as the lines above say: the eyes are shown as the game draws them");
+        log::write("stereo: the enlarging cannot run here, as the lines above say: the eyes are shown as the game "
+                   "draws them");
         return;
     }
+    // NVIDIA's guide's bias, for AMD's FSR too: AMD's is a level finer still, which only sharpens textures more.
     textureBias_ = stereo::textureBias(drawn, shown);
-    log::info("stereo: the game started with DLSS ({}): its texture samplers will read {:.2f} mip levels finer, for "
-              "the detail of the picture DLSS makes, and the key for the smoothing gets to this DLSS after DLAA",
-              settings_text::smoothingText(settings_.smoothing), -textureBias_.load());
+    log::info("stereo: the game started with {} ({}): its texture samplers will read {:.2f} mip levels finer, for the "
+              "detail of the picture it makes, and the key for the smoothing gets to it in its turn",
+              isFsr(settings_.smoothing) ? "AMD FSR" : "DLSS", settings_text::smoothingText(settings_.smoothing),
+              -textureBias_.load());
 }
 
 // What smooths over frames for the player's choice of smoothing: the mod's own pass, or DLSS in NVIDIA's mode.
@@ -148,6 +152,14 @@ FrameMode StereoView::frameMode() const {
             return {.resolver = Resolver::dlss, .upscale = UpscaleMode::performance};
         case Smoothing::dlssUltra:
             return {.resolver = Resolver::dlss, .upscale = UpscaleMode::ultra};
+        case Smoothing::fsrNative:
+            return {.resolver = Resolver::fsr, .upscale = UpscaleMode::native};
+        case Smoothing::fsrQuality:
+            return {.resolver = Resolver::fsr, .upscale = UpscaleMode::quality};
+        case Smoothing::fsrBalanced:
+            return {.resolver = Resolver::fsr, .upscale = UpscaleMode::balanced};
+        case Smoothing::fsrPerformance:
+            return {.resolver = Resolver::fsr, .upscale = UpscaleMode::performance};
         default:
             return {.resolver = Resolver::dlss, .upscale = UpscaleMode::native};
     }
@@ -249,8 +261,8 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
 
 namespace {
 
-// The launcher's name of a DLSS choice, for the message in the headset.
-Text dlssName(Smoothing smoothing) {
+// The launcher's name of a DLSS or FSR choice, for the message in the headset.
+Text vendorName(Smoothing smoothing) {
     switch (smoothing) {
         case Smoothing::dlssUltra:
             return Text::smoothDlssUltra;
@@ -258,41 +270,62 @@ Text dlssName(Smoothing smoothing) {
             return Text::smoothDlssBalanced;
         case Smoothing::dlssPerformance:
             return Text::smoothDlssPerformance;
+        case Smoothing::fsrNative:
+            return Text::smoothFsrNative;
+        case Smoothing::fsrQuality:
+            return Text::smoothFsrQuality;
+        case Smoothing::fsrBalanced:
+            return Text::smoothFsrBalanced;
+        case Smoothing::fsrPerformance:
+            return Text::smoothFsrPerformance;
         default:
             return Text::smoothDlssQuality;
     }
 }
 
+// What smooths a choice over frames; nothing for off and SMAA.
+std::optional<Resolver> resolverOf(Smoothing smoothing) {
+    if (smoothing == Smoothing::taa) {
+        return Resolver::taa;
+    }
+    if (smoothing == Smoothing::dlaa || isDlss(smoothing)) {
+        return Resolver::dlss;
+    }
+    return isFsr(smoothing) ? std::optional(Resolver::fsr) : std::nullopt;
+}
+
 }  // namespace
 
-// The key for the smoothing: from off to SMAA, to the mod's TAA, to DLAA where DLSS runs, and back to off; with the
-// debug setting the view of SMAA's edges after SMAA. The mod's pass is made when the key first gets to TAA, and
-// whether DLSS runs is found out when the key first gets to DLAA: a moment's wait, once. When the game started with
-// After DLAA every DLSS, from Ultra Quality to Performance, with the game's textures a little softer when the game did
-// not start with DLSS, as their samplers were made without DLSS's finer detail: the game then draws at another size
-// from the next frame on, as when the headset is put on.
+// The key for the smoothing: the next choice in the round (src/common/settings.h) that runs here: off, SMAA, the
+// mod's TAA, DLAA and every DLSS where an NVIDIA RTX card has it, every AMD FSR, and back to off. Each way of smoothing
+// is made, or found not to run, when the key first gets to it: a moment's wait, once. When the game did not start
+// with a choice that enlarges, the game's textures are a little softer with one, as its samplers were made without
+// the finer detail: the game then draws at another size from the next frame on, as when the headset is put on.
 void StereoView::switchSmoothing(double now) {
-    const Smoothing before = settings_.smoothing;
-    const bool taaIsNext = nextSmoothing(before, true, false) == Smoothing::taa;
-    const bool taaRuns = taaIsNext && frameSmoothing_.works(Resolver::taa);
-    const bool dlaaIsNext = nextSmoothing(before, taaRuns, true) == Smoothing::dlaa;
-    const bool dlssRuns =
-        (dlaaIsNext || before == Smoothing::dlaa || isDlss(before)) && frameSmoothing_.works(Resolver::dlss);
-    settings_.smoothing = nextSmoothing(before, taaRuns, dlssRuns);
-    if (settings_.smoothing == Smoothing::taa) {
+    const SmoothingWorks every{.taa = true, .dlss = true, .fsr = true};
+    Smoothing next = settings_.smoothing;
+    for (std::size_t tried = 0; tried < kSmoothingRound.size(); tried++) {
+        next = nextSmoothing(next, every);
+        const std::optional<Resolver> needs = resolverOf(next);
+        if (!needs || frameSmoothing_.works(*needs)) {
+            break;
+        }
+    }
+    settings_.smoothing = next;
+    if (next == Smoothing::taa) {
         log::write("stereo: edges smoothed over frames (TAA)");
         message_.show(texts_.of(Text::messageSmoothingTaa), now);
-    } else if (isDlss(settings_.smoothing)) {
-        log::info("stereo: fewer pixels drawn, enlarged and smoothed over frames ({}){}",
-                  settings_text::smoothingText(settings_.smoothing),
-                  textureBias_.load() == 0.0f ? "; the textures a little softer, as the game started without DLSS"
-                                              : "");
-        message_.show(texts_.of(Text::messageSmoothingDlss, {{"mode", texts_.of(dlssName(settings_.smoothing))}}), now);
-    } else if (settings_.smoothing == Smoothing::off) {
+    } else if (isDlss(next) || isFsr(next)) {
+        log::info("stereo: edges smoothed over frames ({}){}", settings_text::smoothingText(next),
+                  enlarges(next) && textureBias_.load() == 0.0f
+                      ? "; the textures a little softer, as the game did not start with a choice that enlarges"
+                      : "");
+        message_.show(texts_.of(Text::messageSmoothingDlss, {{"mode", texts_.of(vendorName(next))}}), now);
+    } else if (next == Smoothing::off) {
         log::write("stereo: edges not smoothed by the mod");
         message_.show(texts_.of(Text::messageSmoothingOff), now);
     } else {
-        const bool smaa = settings_.smoothing == Smoothing::smaa;
+        const bool smaa = next == Smoothing::smaa;
         log::write(smaa ? "stereo: edges smoothed (SMAA)" : "stereo: edges smoothed over frames (DLAA)");
         message_.show(texts_.of(smaa ? Text::messageSmoothingSmaa : Text::messageSmoothingDlaa), now);
     }

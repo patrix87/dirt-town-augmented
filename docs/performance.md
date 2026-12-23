@@ -42,6 +42,7 @@ will be nearer to it. "Bench" is the median of the bench below, for both eyes to
 | Depth kept for DLSS | `gpu_depth_copy` | the game's commands; one copy an eye, of the size drawn | 36 MB read, 36 MB written, an eye | 0.14 ms | 0.068 |
 | Motion pass | `gpu_motion` | the mod's list; one compute dispatch an eye, of the size drawn | a pixel: its depth read, two matrices applied, two 16-bit floats written; 72 MB an eye | 0.14 ms | 0.131 |
 | DLAA or DLSS | `gpu_smoothing_left`, `gpu_smoothing_right` | the mod's list; one evaluation an eye | NVIDIA's network, by the pixels shown, not by those drawn | cannot be worked out | 2.32 (DLAA), 2.28 (Quality), 2.27 (Balanced), 2.91 (Performance) |
+| AMD FSR | `gpu_smoothing_left`, `gpu_smoothing_right` | the mod's list; one dispatch an eye | AMD's passes (FSR 3.1 here; FSR 4 a network on AMD cards) | cannot be worked out | 1.97 (Native AA), 1.34 (Quality), 1.11 (Performance), FSR 3.1.6, one run on 2026-12-23 |
 | The monitor's picture | `gpu_monitor` | the game's commands; one blit | the part of the dominant eye in the window's shape read (18 MB), the window written (33 MB) | 0.05 ms | 0.028, 0.046 with DLAA's picture |
 | The interface's panel | `gpu_panel` | the mod's SDL commands; once, when the game draws its interface | the panel's picture cleared (33 MB written) and the game's interface drawn again | 0.03 ms and the interface | 0.031 |
 | The eyes into the headset's images | `gpu_headset_eyes` | the mod's list; two copies | 36 MB read, 36 MB written, an eye, of the size shown | 0.14 ms | 0.088 |
@@ -53,6 +54,14 @@ DLSS is the one part that cannot be worked out, and by far the largest: 1.16 ms 
 M, and takes 1.12 ms with the model of the others, K, which the mod now asks for every choice. It goes by the pixels
 shown: for the product owner's 2468 x 2740 (6.76 million) that is 0.87 ms an eye, and with the motion passes and the
 depth copies about 1.9 ms a frame for DLAA. A slower RTX card takes several times that.
+
+AMD FSR 3.1.6 on the same card (`python tools/bench.py --only dlaa,fsr_native,dlss_quality,fsr_quality,fsr_performance
+--runs 1`, 2026-12-23, with SteamVR's compositor beside it): 0.98 ms an eye with Native AA, where DLAA took 1.23 ms in
+the same run; 0.67 ms with Quality and 0.55 ms with Performance, which, unlike DLSS's, go by the pixels drawn. The whole
+frame's median: DLAA 3.03 ms, DLSS Quality 2.70, FSR Native AA 2.54, FSR Quality 1.74, FSR Performance 1.45. FSR 4 runs
+only on AMD cards and was not measured: AMD's own figures, scaled to two eyes of this size, are some 2.9 ms on an RX
+9070 XT and some 7 ms on an RX 7900 XTX or 6900 XT. The bench has the FSR choices (`fsr_native`, `fsr_quality`,
+`fsr_balanced`, `fsr_performance`).
 
 What changes the game's own drawing, inside `gpu_eye_first` and `gpu_eye_last`, and has no part of its own: DLSS, by
 the fewer pixels drawn (the fake game's renderer falls from 0.034 to 0.019, 0.016 and 0.013 ms); the 16 times

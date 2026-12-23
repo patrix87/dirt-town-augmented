@@ -20,8 +20,9 @@ folder's name is left out. Read it, then add it to your bug report.
 off while you play: the game goes on flat with what the mod adds that helps there, and putting the headset back on
 returns to VR.
 
-- The smoothing of edges: SMAA, TAA, DLAA and DLSS, at your window's size. With DLSS the game draws fewer pixels and
-  DLSS fills the window. TAA, DLAA and DLSS show each picture a frame later than the game would.
+- The smoothing of edges: SMAA, TAA, DLAA, DLSS and AMD FSR, at your window's size. With DLSS or an AMD FSR that
+  enlarges, the game draws fewer pixels and it fills the window. TAA, DLAA, DLSS and FSR show each picture a frame
+  later than the game would.
 - The game's outlines by type, as in VR.
 - First person on foot (F7) and in the cab, with the mouse and the stick looking around, up and down too; the tools
   aim where the camera looks.
@@ -52,8 +53,8 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
 - **F4** switches the smoothing of edges, to compare: off, SMAA, TAA, DLAA where your graphics card has it, and off
   again (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands
   still for two or three seconds, while NVIDIA's software starts. After DLAA, F4 goes through every DLSS, Ultra Quality,
-  Quality, Balanced and Performance, and the message names each; started with DLSS from the launcher, the textures are
-  set up for it.
+  Quality, Balanced and Performance, and then every AMD FSR, Native AA to Performance; the message names each; started
+  with DLSS or FSR from the launcher, the textures are set up for it.
 - Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
   in the launcher's language.
 - In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
@@ -96,7 +97,8 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
 - The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees. For
   streaming, **Monitor shows** (launcher, Graphics) can show both eyes side by side instead, each in half the window,
   or nothing (black), which spares the graphics card the copy. The game's menus and HUD stay on the monitor in each.
-- **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
+- **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA**, **DLSS** or **AMD
+FSR** beside
   **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and
   shows on the monitor too. All are off by default.
   - **SMAA** smooths the jagged edges of each picture on its own: three more passes over every picture, which a fast
@@ -122,6 +124,15 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
     software. Choose it in the launcher: the game's textures are set up for it when the game starts. With another
     choice, F4 still gets to every DLSS after DLAA, with the textures a little softer. It is new and not yet tested in a
     headset: the same trails as with DLAA may show, and the game's black outlines may be a little wider.
+  - **AMD FSR Native AA, Quality, Balanced** and **Performance** work like DLAA and DLSS, on **every graphics card**:
+    AMD FSR 4 on an AMD Radeon RX 6000, 7000 or 9000 card, AMD FSR 3.1 on any other, NVIDIA's and Intel's too; the
+    mod's log says which runs. Native AA smooths at the picture's full size; Quality, Balanced and Performance have the
+    game draw two thirds, 59 % or half of each side, which FSR enlarges. FSR 3.1 costs a little less than DLAA: about
+    2 ms of the graphics card's time in every frame for both eyes of a Valve Index at 100 % on an RTX 4090 with Native
+    AA, 1.3 ms with Quality, 1.1 ms with Performance. FSR 4 on an AMD card is new and **not yet tested by us** on one:
+    AMD's own figures put it near 3 ms on an RX 9070 XT and near 7 ms on the RX 6000 and 7000 cards, which is a lot in
+    VR. As with DLSS, choose a choice that enlarges in the launcher, for the game's textures; F4 gets to every FSR after
+    the last DLSS. It is new and not yet tested in a headset.
   If the game no longer runs smoothly with one of them, switch it off again or lower the resolution.
 - **Choosing your headset's refresh rate.** Pick the highest rate your PC holds without dropping frames. The game moves
   its world 60 times a second; while you dig, one of those steps can take longer than a frame lasts at 120 Hz or more,
@@ -139,7 +150,8 @@ The launcher has its settings in three tabs:
   foot that aim where you look, and walking where you look (both on by default); horizon lock; the mouse
   and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing; your dominant
   eye, which the monitor shows (the right one by default).
-- **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA or DLSS; whether what the lenses hide is drawn;
+- **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA, DLSS or AMD FSR; whether what the lenses hide is
+drawn;
   what the monitor shows;
   sharp textures at a slant; improved mirrors, and how wide they show; the game's outlines by type: the black ink on
   everything else, on machines, on the ground and nature and around grade sticks, the white edge, the coloured
@@ -193,6 +205,10 @@ DLAA and DLSS are both NVIDIA DLSS, which the mod runs through NVIDIA's NGX soft
 and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries. This mod is not sponsored or
 endorsed by NVIDIA.
 
+AMD FSR comes from the [AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (formerly the
+FidelityFX SDK), v2.4.0. © Advanced Micro Devices, Inc. AMD and FSR are trademarks of Advanced Micro Devices, Inc. This
+mod is not sponsored or endorsed by AMD.
+
 ## Building
 
 Developers: see `AGENTS.md` for the build, the tests and the lint.
@@ -205,4 +221,6 @@ NVIDIA DLSS (`mod/nvngx_dlss.dll`, and NVIDIA's NGX library inside `DirtTownVR.d
 NVIDIA's, under the NVIDIA RTX SDKs licence in `licenses/NVIDIA-DLSS-LICENSE.txt`, which lets it be passed on only as
 a part of an application such as this one, and only for use with NVIDIA graphics cards; the notices of the third-party
 code in it are in `licenses/NVIDIA-DLSS-third-party-notices.txt`. Without `nvngx_dlss.dll` the mod runs as before,
-without DLAA and DLSS.
+without DLAA and DLSS. It ships AMD FSR (`mod/amd_fidelityfx_loader_dx12.dll` and
+`mod/amd_fidelityfx_upscaler_dx12.dll`, signed by AMD), under the MIT licence in `licenses/AMD-FSR-LICENSE.txt`;
+without them the mod runs as before, without AMD FSR.

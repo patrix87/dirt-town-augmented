@@ -4,7 +4,7 @@
 // the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
-// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa <the mod's log>
+// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -17,12 +17,14 @@
 //           texture samplers must read their textures finer. Skipped where DLSS cannot run, as the dlaa run
 //   taa     the same as the dlaa run with the setting for the mod's own smoothing over frames, which must run on every
 //           graphics card: never skipped for the want of one
+//   fsr     the same as the dlaa run with the setting for AMD's FSR Native AA, which runs on most graphics cards (FSR
+//           3.1, or 4 on an AMD card that has it): skipped where it cannot, as on CI's software graphics card
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
 // look at.
-// Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here.
-// For a look at the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment the
-// fake headset's eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and with
-// DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
+// Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no
+// FSR. For a look at the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment
+// the fake headset's eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and
+// with DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
 // DirtTownVR-frames.csv beside its log. With DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS in
 // the place of Quality (its checks of the log then fail, as they are made for Quality).
 // For measuring, as tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the
@@ -82,7 +84,8 @@ enum class Mode : std::uint8_t {
     dlaa,
     dlss,
     taa,
-    flatTaa  // flat, with the mod's TAA on the flat picture
+    flatTaa,  // flat, with the mod's TAA on the flat picture
+    fsr       // with AMD's FSR Native AA
 };
 
 // Whether a run is without the headset: the mod works on the flat game.
@@ -93,7 +96,7 @@ bool isFlat(Mode mode) {
 // Whether a run has the mod smooth the eyes over frames, with NVIDIA's DLSS or its own pass: these runs have the
 // wall.
 bool overFrames(Mode mode) {
-    return mode == Mode::dlaa || mode == Mode::dlss || mode == Mode::taa;
+    return mode == Mode::dlaa || mode == Mode::dlss || mode == Mode::taa || mode == Mode::fsr;
 }
 
 // The fake headset's eyes, in pixels, as the checks of the pictures are made for.
@@ -938,6 +941,8 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = mode == Mode::smooth ? "smoothing = smaa\nimproved_mirrors = off\n" : "smoothing = dlaa\n";
     } else if (mode == Mode::taa || mode == Mode::flatTaa) {
         settings = "smoothing = taa\n";
+    } else if (mode == Mode::fsr) {
+        settings = "smoothing = fsr_native\n";
     } else if (mode == Mode::dlss) {
         std::array<char, 16> byHand{};  // longer than "performance"
         const DWORD length =
@@ -1005,6 +1010,8 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
            times("the edges are not smoothed") == 0 &&
            times("100 x 110 pixels are smoothed over frames with DLAA") == (dlssRuns && mode == Mode::dlaa ? 1 : 0) &&
            times("100 x 110 pixels are smoothed over frames with TAA") == (mode == Mode::taa ? 1 : 0) &&
+           times("100 x 110 pixels are smoothed over frames with AMD FSR Native AA") ==
+               (dlssRuns && mode == Mode::fsr ? 1 : 0) &&
            times("could not be smoothed") == 0 && times("the eyes are not smoothed any more") == 0;
 }
 
@@ -1017,12 +1024,28 @@ int endByHand(const Game &game, const char *logFile) {
     return kSkipped;
 }
 
+// The vendor's smoothing a run asks for, as the mod's log names it: NVIDIA's DLSS, or AMD's FSR in the fsr run.
+struct Vendor {
+    std::string_view name;
+    std::string_view ready;     // the log's line once it runs
+    std::string_view notThere;  // and the start of the line that says why not
+};
+
+Vendor vendorOf(Mode mode) {
+    if (mode == Mode::fsr) {
+        return {.name = "FSR", .ready = "fsr: AMD FSR is ready", .notThere = "fsr: not available"};
+    }
+    return {.name = "DLSS", .ready = "dlss: NVIDIA DLSS is ready", .notThere = "dlss: not available"};
+}
+
 // After the last frame: what the headset was shown, what the game's readers were given and what the mod logged. The
 // run's exit code.
 int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     const bool headset = !isFlat(mode);
-    // In the dlaa and dlss runs, whether DLSS runs here is in the mod's log by now.
-    const bool dlssRuns = overFrames(mode) && logText(logFile).find("dlss: NVIDIA DLSS is ready") != std::string::npos;
+    // In the dlaa and dlss runs, whether DLSS runs here is in the mod's log by now; in the fsr run whether FSR does.
+    // (The vendor's library, of hundreds of megabytes, slows the mod's search for the seat alike: logIsRight.)
+    const Vendor vendor = vendorOf(mode);
+    const bool dlssRuns = overFrames(mode) && logText(logFile).find(vendor.ready) != std::string::npos;
     if (headset) {
         savePicture(name, shownPicture(0));
     }
@@ -1049,11 +1072,11 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     const bool right = shown && logIsRight(log, mode, dlssRuns);
     if (right && overFrames(mode) && !smoothed) {
         // The line of the mod's log that says why.
-        const std::size_t why = log.find("dlss: not available");
+        const std::size_t why = log.find(vendor.notThere);
         const std::string reason = why == std::string::npos ? std::string("the mod's log does not say why")
                                                             : log.substr(why, log.find('\n', why) - why);
-        std::printf("fake_game: skipped, DLSS cannot run here, and the eyes are as the game drew them; %s\n",
-                    reason.c_str());
+        std::printf("fake_game: skipped, %s cannot run here, and the eyes are as the game drew them; %s\n",
+                    std::string(vendor.name).c_str(), reason.c_str());
         return kSkipped;
     }
     std::puts(right ? "fake_game: ok" : "fake_game: FAILED");
@@ -1108,8 +1131,8 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 7> kModes{"flat", "vr",  "smooth", "dlaa",
-                                                         "dlss", "taa", "flattaa"};  // as Mode
+        constexpr std::array<std::string_view, 8> kModes{"flat", "vr",  "smooth",  "dlaa",
+                                                         "dlss", "taa", "flattaa", "fsr"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

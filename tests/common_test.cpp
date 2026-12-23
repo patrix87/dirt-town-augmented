@@ -145,8 +145,8 @@ TEST(an_older_choice_of_smaas_edges_is_read_as_smaa) {
     const dtvr::Settings read = dtvr::parseSettings("smoothing = edges");
     CHECK(read.smoothing == Smoothing::smaa);
     CHECK(dtvr::formatSettings(read).find("smoothing = smaa\n") != std::string::npos);
-    CHECK(dtvr::nextSmoothing(Smoothing::off, false, false) == Smoothing::smaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::off, {.taa = false, .dlss = false}) == Smoothing::smaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, {.taa = false, .dlss = false}) == Smoothing::off);
 }
 
 // The mod's own smoothing over frames runs on every graphics card: the key gets to it after SMAA, and
@@ -158,14 +158,14 @@ TEST(taa_is_a_choice_and_the_key_reaches_it_after_smaa) {
     CHECK(dtvr::formatSettings(chosen).find("smoothing = taa\n") != std::string::npos);
     CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::taa);
     CHECK(!dtvr::isDlss(Smoothing::taa));
-    CHECK(dtvr::nextSmoothing(Smoothing::smaa, true, false) == Smoothing::taa);
-    CHECK(dtvr::nextSmoothing(Smoothing::taa, true, false) == Smoothing::off);
-    CHECK(dtvr::nextSmoothing(Smoothing::taa, true, true) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, {.taa = true, .dlss = false}) == Smoothing::taa);
+    CHECK(dtvr::nextSmoothing(Smoothing::taa, {.taa = true, .dlss = false}) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::taa, {.taa = true, .dlss = true}) == Smoothing::dlaa);
     // Where its pass could not be made, the key leaves it out, and after a failure in play it goes on.
-    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, true) == Smoothing::dlaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::taa, false, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, {.taa = false, .dlss = true}) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::taa, {.taa = false, .dlss = false}) == Smoothing::off);
     // The whole round with everything: off, SMAA, TAA, DLAA, then every DLSS (below), off.
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, true, true) == Smoothing::dlssUltra);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, {.taa = true, .dlss = true}) == Smoothing::dlssUltra);
 }
 
 // DLAA only runs on an NVIDIA RTX graphics card: the key gets to it where it works, after SMAA.
@@ -175,9 +175,9 @@ TEST(dlaa_is_a_choice_and_the_key_reaches_it_where_it_works) {
     chosen.smoothing = Smoothing::dlaa;
     CHECK(dtvr::formatSettings(chosen).find("smoothing = dlaa\n") != std::string::npos);
     CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::dlaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::smaa, false, true) == Smoothing::dlaa);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, true) == Smoothing::dlssUltra);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::smaa, {.taa = false, .dlss = true}) == Smoothing::dlaa);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, {.taa = false, .dlss = true}) == Smoothing::dlssUltra);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, {.taa = false, .dlss = false}) == Smoothing::off);
 }
 
 // After DLAA, the key goes through every DLSS, from the sharpest to the fastest, where DLSS runs, then back to off.
@@ -189,15 +189,41 @@ TEST(the_key_goes_through_every_dlss_after_dlaa) {
         chosen.smoothing = dlss;
         CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == dlss);
         CHECK(dtvr::isDlss(dlss));
-        CHECK(dtvr::nextSmoothing(dlss, true, false) == Smoothing::off);  // DLSS stopped working
+        CHECK(dtvr::nextSmoothing(dlss, {.taa = true, .dlss = false}) == Smoothing::off);  // DLSS stopped working
     }
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, true, true) == Smoothing::dlssUltra);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlssUltra, true, true) == Smoothing::dlssQuality);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlssQuality, true, true) == Smoothing::dlssBalanced);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlssBalanced, true, true) == Smoothing::dlssPerformance);
-    CHECK(dtvr::nextSmoothing(Smoothing::dlssPerformance, true, true) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, {.taa = true, .dlss = true}) == Smoothing::dlssUltra);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssUltra, {.taa = true, .dlss = true}) == Smoothing::dlssQuality);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssQuality, {.taa = true, .dlss = true}) == Smoothing::dlssBalanced);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssBalanced, {.taa = true, .dlss = true}) == Smoothing::dlssPerformance);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssPerformance, {.taa = true, .dlss = true}) == Smoothing::off);
     CHECK(!dtvr::isDlss(Smoothing::dlaa) && !dtvr::isDlss(Smoothing::smaa) && !dtvr::isDlss(Smoothing::off));
-    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, false, false) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlaa, {.taa = false, .dlss = false}) == Smoothing::off);
+}
+
+// AMD's FSR runs on every graphics card: after the last DLSS, or after TAA where DLSS does not run, the key goes
+// through Native AA and every FSR that enlarges, then back to off.
+TEST(the_key_goes_through_every_fsr_after_dlss) {
+    using dtvr::Smoothing;
+    for (const Smoothing fsr :
+         {Smoothing::fsrNative, Smoothing::fsrQuality, Smoothing::fsrBalanced, Smoothing::fsrPerformance}) {
+        dtvr::Settings chosen;
+        chosen.smoothing = fsr;
+        CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == fsr);
+        CHECK(dtvr::isFsr(fsr) && !dtvr::isDlss(fsr) && dtvr::overFrames(fsr));
+        CHECK(dtvr::enlarges(fsr) == (fsr != Smoothing::fsrNative));
+    }
+    CHECK(dtvr::parseSettings("smoothing = fsr_balanced").smoothing == Smoothing::fsrBalanced);
+    const dtvr::SmoothingWorks every{.taa = true, .dlss = true, .fsr = true};
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssPerformance, every) == Smoothing::fsrNative);
+    CHECK(dtvr::nextSmoothing(Smoothing::fsrNative, every) == Smoothing::fsrQuality);
+    CHECK(dtvr::nextSmoothing(Smoothing::fsrQuality, every) == Smoothing::fsrBalanced);
+    CHECK(dtvr::nextSmoothing(Smoothing::fsrBalanced, every) == Smoothing::fsrPerformance);
+    CHECK(dtvr::nextSmoothing(Smoothing::fsrPerformance, every) == Smoothing::off);
+    // Without DLSS, from TAA straight to FSR; without FSR, from the last DLSS to off.
+    CHECK(dtvr::nextSmoothing(Smoothing::taa, {.taa = true, .fsr = true}) == Smoothing::fsrNative);
+    CHECK(dtvr::nextSmoothing(Smoothing::dlssPerformance, {.taa = true, .dlss = true}) == Smoothing::off);
+    CHECK(dtvr::nextSmoothing(Smoothing::fsrQuality, {.taa = true}) == Smoothing::off);  // FSR stopped working
+    CHECK(!dtvr::isFsr(Smoothing::dlaa) && !dtvr::enlarges(Smoothing::dlaa) && dtvr::enlarges(Smoothing::dlssUltra));
 }
 
 TEST(mod_keys_and_new_options_survive_their_file) {

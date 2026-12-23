@@ -30,6 +30,11 @@ struct PictureSize {
 // DLSS's size is none, or not smaller than the picture shown.
 std::optional<PictureSize> drawnSize(const PictureSize &best, const PictureSize &shown);
 
+// The size AMD's FSR draws a picture at that it enlarges to `shown` in this mode: the side shown over AMD's ratio,
+// 1.5 for Quality, 1.7 for Balanced, 2 for Performance (its ffx_upscale.h), cut to whole pixels as AMD's own query
+// does. Nothing for Native AA, and for a mode AMD has not.
+std::optional<PictureSize> fsrBestSize(UpscaleMode mode, const PictureSize &shown);
+
 // How many shifts of the picture there are before they repeat, for a picture drawn at one size and shown at another.
 // NVIDIA's guide to DLSS: 8 times the pixels shown for each pixel drawn, so that every pixel shown is covered as
 // often as without enlarging; 18 for two thirds of each side, 32 for half. Never fewer than for a picture that is not

@@ -409,7 +409,7 @@ bool drawMonitorView(Settings &settings, const Texts &texts) {
 bool drawSmoothing(LauncherView &view) {
     Smoothing &smoothing = view.settings.smoothing;
     const Texts &texts = view.texts;
-    constexpr std::array<std::pair<Smoothing, Text>, 8> kChoices{
+    constexpr std::array<std::pair<Smoothing, Text>, 12> kChoices{
         {{Smoothing::off, Text::smoothOff},
          {Smoothing::smaa, Text::smoothSmaa},
          {Smoothing::taa, Text::smoothTaa},
@@ -417,7 +417,11 @@ bool drawSmoothing(LauncherView &view) {
          {Smoothing::dlssUltra, Text::smoothDlssUltra},
          {Smoothing::dlssQuality, Text::smoothDlssQuality},
          {Smoothing::dlssBalanced, Text::smoothDlssBalanced},
-         {Smoothing::dlssPerformance, Text::smoothDlssPerformance}}};
+         {Smoothing::dlssPerformance, Text::smoothDlssPerformance},
+         {Smoothing::fsrNative, Text::smoothFsrNative},
+         {Smoothing::fsrQuality, Text::smoothFsrQuality},
+         {Smoothing::fsrBalanced, Text::smoothFsrBalanced},
+         {Smoothing::fsrPerformance, Text::smoothFsrPerformance}}};
     Text name = Text::smoothOff;
     for (const auto &[choice, text] : kChoices) {
         name = choice == smoothing ? text : name;

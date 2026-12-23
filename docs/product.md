@@ -348,6 +348,43 @@ view back ahead; "Play flat" a second button beside Play (below); flat smoothing
 a frame late, as it is made after the game's commands (a known cost: one frame more between the mouse and the screen,
 7 to 17 ms; SMAA has none); with DLSS flat the game's textures are not made finer (only at a start with the headset).
 
+**AMD FSR, 4 and 3.1** (release 1.0.0, last; built while the product owner was away, 2026-12-23; not tested in the game
+or a headset): four more choices of "Smooth edges", **AMD FSR Native AA**, **Quality**, **Balanced** and
+**Performance** (`smoothing = fsr_native`, `fsr_quality`, `fsr_balanced`, `fsr_performance`), on every graphics card:
+AMD's one library runs FSR 4 on an AMD Radeon RX 6000 or newer and FSR 3.1 on any other, and the log names which
+(`fsr: AMD FSR can run here: ...` and `... with AMD FSR Native AA; AMD FSR (3.1.6) was made for them ...`). Built the
+twin of DLSS (`docs/architecture.md`, Stereo view, item 10): the same picture, depth, motion and shift, plus the
+camera's near and far planes, field of view and frame time; AMD's SDK 2.4.0 downloaded and checked by its hashes, its
+two DLLs (58 MB) beside the mod, its MIT licence in the release. Steps: [x] a refactor first, the names DLSS and FSR
+share made neutral; [x] FSR, in VR and flat, with F4 through every FSR after the last DLSS, the launcher's list, the
+fake game's run (`dtvr_fake_game_fsr`, FSR 3.1.6 on the RTX 4090: the wall as smooth and steady as with DLAA) and the
+bench; [ ] product owner's test; [ ] a tester with an AMD card for FSR 4. Measured on the RTX 4090 (FSR 3.1.6, both
+eyes of 2848 x 3168): Native AA 1.97 ms against DLAA's 2.47, Quality 1.34, Performance 1.11 (`docs/performance.md`).
+
+Decisions to confirm (development team, 2026-12-23): one family of choices named as AMD asks ("AMD FSR Native AA",
+no version numbers), FSR 4 or 3.1 picked by AMD's library, not by the player; F4 goes through every FSR after the last
+DLSS (off, SMAA, TAA, DLAA, the DLSS, the FSR, off); no exposure (the picture is the finished one, its colours as
+shown), no sharpening; the textures' mip bias NVIDIA's (AMD asks for one level finer still); the shift with DLSS's
+signs (the other sign blurred the moving wall in the fake game); the motion with DLSS's (AMD's documented convention;
+the fake game cannot tell it, FSR drops what does not fit).
+
+Risks: FSR 4 was not tried on an AMD card: its picture on the game's 8-bit, tone-mapped picture, its cost in VR
+(AMD's figures: some 3 ms for both eyes on an RX 9070 XT, some 7 ms on RX 6000 and 7000 cards) and Windows 10 (FSR 4
+wants Shader Model 6.6; without it AMD's library should take FSR 3.1) are unknown; a tester with an RX 9000 card should
+try it before the release says FSR 4 works. FSR 3.1 has no masks for transparent things here and may smear them a
+little. The release zip grows by some 33 MB.
+
+To test, on the RTX 4090 (FSR 3.1):
+
+1. In the launcher's Graphics tab, "Smooth edges" lists the four AMD FSR choices; with **AMD FSR Quality** chosen, the
+   log says `fsr: AMD FSR can run here: 3.1.6, ...`, `fsr: AMD FSR is ready` and `... with AMD FSR Quality ...` once.
+2. In the headset: edges smoothed and steady while the head moves, as with DLAA; no trails behind the cab's edges when
+   the head turns (the motion's sign), nor on what moves on its own beyond what DLAA shows.
+3. F4 goes after the last DLSS through Native AA, Quality, Balanced and Performance, and names each; then off.
+4. Flat ("Play flat"): the same choices work on the flat picture.
+5. The frame rate against DLAA and DLSS, with `debug = on` (the `timing` lines' "the smoothing over frames of the left
+   eye").
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no
@@ -371,7 +408,8 @@ after sprint 15, in this order:
 3. **The monitor for streamers** (Quality of life, item 5): the dominant eye, both eyes side by side, or nothing.
    Built (below); to test.
 4. **The shadows reaching further in VR** (Quality, below): measured first.
-5. **AMD FSR, 4 and 3.1**, at the end, if it can be done in time (product owner: "I would however like to ship FSR4 in
+5. **AMD FSR, 4 and 3.1**, at the end, if it can be done in time; built (above), to test (product owner: "I would
+however like to ship FSR4 in
    this release if possible. Keep it for the end."; and to support every graphics card, FSR 3 too: "FSR 3.1 should be
    simple enough", 2026-12-23). Found on 2026-12-23 (AMD's FSR SDK 2.4.0, its documentation and licence): FSR 4 runs on
    AMD's RX 9000 cards, and since the SDK's 2.3 and 2.4 also on the RX 7000 and RX 6000 cards (a smaller model); FSR 4
@@ -491,8 +529,8 @@ that look right: kept as it is.
 
 1. **Smoothing edges, and the shimmering trees in the distance**: done in sprint 14 (Done, by sprint, and
    `docs/architecture.md`, Stereo view): SMAA, the mod's own TAA, NVIDIA's DLAA and DLSS (Ultra Quality to
-   Performance), and anisotropic filtering, all in the launcher's Graphics tab and on F4. Still open: AMD FSR, FSR 4 on
-   the cards that have it and FSR 3.1 on every other card (release 1.0.0, last); the
+   Performance), and anisotropic filtering, all in the launcher's Graphics tab and on F4. AMD FSR, FSR 4 on the cards
+   that have it and FSR 3.1 on every other card, built for release 1.0.0 (above), to test. Still open: the
    motion of machines that move on their own, which DLSS and TAA now take as still and which needs every moving thing
    drawn again with its last place (after 1.0.0).
 

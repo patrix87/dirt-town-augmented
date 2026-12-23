@@ -60,6 +60,10 @@ smooth_dlss_ultra = DLSS Ultra-Qualität (NVIDIA RTX)
 smooth_dlss_quality = DLSS Qualität (NVIDIA RTX)
 smooth_dlss_balanced = DLSS Ausgewogen (NVIDIA RTX)
 smooth_dlss_performance = DLSS Leistung (NVIDIA RTX)
+smooth_fsr_native = AMD FSR Natives AA
+smooth_fsr_quality = AMD FSR Qualität
+smooth_fsr_balanced = AMD FSR Ausgewogen
+smooth_fsr_performance = AMD FSR Leistung
 
 # Under the tabs: the launcher's own options
 keep_open = Launcher geöffnet lassen

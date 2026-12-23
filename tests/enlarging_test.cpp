@@ -86,3 +86,19 @@ TEST(textures_are_read_finer_for_an_enlarged_picture) {
     CHECK(dtvr::stereo::textureBias({}, kEye) == 0.0f);
     CHECK(dtvr::stereo::textureBias(kEye, kPerformance) == 0.0f);
 }
+
+// AMD's FSR names its sizes by ratios of each side, cut to whole pixels: then made even as DLSS's are.
+TEST(fsr_draws_at_amds_ratios) {
+    using dtvr::stereo::UpscaleMode;
+    constexpr dtvr::stereo::PictureSize kFsrEye{.width = 2848, .height = 3168};
+    constexpr dtvr::stereo::PictureSize kFsrQuality{.width = 1898, .height = 2112};      // 1.5
+    constexpr dtvr::stereo::PictureSize kFsrBalanced{.width = 1675, .height = 1863};     // 1.7
+    constexpr dtvr::stereo::PictureSize kFsrPerformance{.width = 1424, .height = 1584};  // 2
+    CHECK(dtvr::stereo::fsrBestSize(UpscaleMode::quality, kFsrEye) == std::optional(kFsrQuality));
+    CHECK(dtvr::stereo::fsrBestSize(UpscaleMode::balanced, kFsrEye) == std::optional(kFsrBalanced));
+    CHECK(dtvr::stereo::fsrBestSize(UpscaleMode::performance, kFsrEye) == std::optional(kFsrPerformance));
+    CHECK(!dtvr::stereo::fsrBestSize(UpscaleMode::native, kFsrEye));
+    CHECK(!dtvr::stereo::fsrBestSize(UpscaleMode::ultra, kFsrEye));
+    constexpr dtvr::stereo::PictureSize kFsrEvenBalanced{.width = 1676, .height = 1864};
+    CHECK(dtvr::stereo::drawnSize(kFsrBalanced, kFsrEye) == std::optional(kFsrEvenBalanced));
+}

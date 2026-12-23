@@ -50,6 +50,14 @@ enum class Smoothing : std::uint8_t {
     // DLSS of the mod's own size, 0.77 of each side, NVIDIA's "Ultra Quality": sharper than Quality and its thin
     // things lost less, for less saved (product owner, 2026-12-21: "maybe a DLSS Ultra would work, at 0.75 or 0.8").
     dlssUltra,
+    // AMD's FSR in each eye, on every graphics card: FSR 4 on an AMD one that has it (Radeon RX 6000 or newer), FSR
+    // 3.1 on any other, both from AMD's one library (product owner, 2026-12-23: "ship with FSR3 as well to support all
+    // GPU"). Native AA smooths at the picture's own size, as DLAA does; Quality, Balanced and Performance draw two
+    // thirds, 59 % or half of each side, which FSR enlarges. Named as AMD asks.
+    fsrNative,
+    fsrQuality,
+    fsrBalanced,
+    fsrPerformance,
 };
 
 // What the game's window on the monitor shows while the headset is worn (for streamers, product owner's backlog).
@@ -65,44 +73,58 @@ constexpr bool isDlss(Smoothing smoothing) {
            smoothing == Smoothing::dlssPerformance || smoothing == Smoothing::dlssUltra;
 }
 
+// Whether AMD's FSR smooths with this choice.
+constexpr bool isFsr(Smoothing smoothing) {
+    return smoothing == Smoothing::fsrNative || smoothing == Smoothing::fsrQuality ||
+           smoothing == Smoothing::fsrBalanced || smoothing == Smoothing::fsrPerformance;
+}
+
 // Whether the game draws fewer pixels with this choice, which a vendor's smoothing over frames enlarges.
 constexpr bool enlarges(Smoothing smoothing) {
-    return isDlss(smoothing);
+    return isDlss(smoothing) || (isFsr(smoothing) && smoothing != Smoothing::fsrNative);
 }
 
 // Whether this choice smooths each picture over frames: the mod's TAA, or a vendor's library.
 constexpr bool overFrames(Smoothing smoothing) {
-    return smoothing == Smoothing::taa || smoothing == Smoothing::dlaa || enlarges(smoothing);
+    return smoothing == Smoothing::taa || smoothing == Smoothing::dlaa || isDlss(smoothing) || isFsr(smoothing);
 }
 
-// The smoothing the key for it switches to: from off to SMAA, to the mod's TAA where it works, to DLAA and then every
-// DLSS, from the sharpest (Ultra Quality) to the fastest (Performance), where the graphics card has it, and back to
-// off (product owner, 2026-12-22: F4 went to one DLSS).
-constexpr Smoothing nextSmoothing(Smoothing now, bool taaWorks, bool dlaaWorks) {
-    if (now == Smoothing::off) {
-        return Smoothing::smaa;
+// Which smoothings run here, as far as the mod knows when the key for it is pressed.
+struct SmoothingWorks {
+    bool taa = false;   // the mod's own pass was made
+    bool dlss = false;  // NVIDIA's DLSS, and with it DLAA
+    bool fsr = false;   // AMD's FSR
+};
+
+// Whether this choice runs where these do: off and SMAA always.
+constexpr bool works(Smoothing smoothing, const SmoothingWorks &works) {
+    if (smoothing == Smoothing::taa) {
+        return works.taa;
     }
-    if (now == Smoothing::smaa && taaWorks) {
-        return Smoothing::taa;
+    if (smoothing == Smoothing::dlaa || isDlss(smoothing)) {
+        return works.dlss;
     }
-    if (now == Smoothing::smaa || now == Smoothing::taa) {
-        return dlaaWorks ? Smoothing::dlaa : Smoothing::off;
+    return !isFsr(smoothing) || works.fsr;
+}
+
+// The order the key for the smoothing goes through the choices in: off, SMAA, the mod's TAA, DLAA and every DLSS
+// from the sharpest (Ultra Quality) to the fastest (Performance), then AMD's FSR the same way, and back to off
+// (product owner, 2026-12-22: F4 went to one DLSS; 2026-12-23: FSR after DLSS).
+inline constexpr std::array<Smoothing, 13> kSmoothingRound{
+    Smoothing::off,       Smoothing::smaa,        Smoothing::taa,          Smoothing::dlaa,
+    Smoothing::dlssUltra, Smoothing::dlssQuality, Smoothing::dlssBalanced, Smoothing::dlssPerformance,
+    Smoothing::fsrNative, Smoothing::fsrQuality,  Smoothing::fsrBalanced,  Smoothing::fsrPerformance,
+    Smoothing::off};
+
+// The smoothing the key for it switches to: the next in the round that runs here.
+constexpr Smoothing nextSmoothing(Smoothing now, const SmoothingWorks &running) {
+    const auto place = std::find(kSmoothingRound.begin(), kSmoothingRound.end() - 1, now);
+    for (auto next = place + 1; next < kSmoothingRound.end(); ++next) {
+        if (works(*next, running)) {
+            return *next;
+        }
     }
-    if (!dlaaWorks) {
-        return Smoothing::off;
-    }
-    switch (now) {
-        case Smoothing::dlaa:
-            return Smoothing::dlssUltra;
-        case Smoothing::dlssUltra:
-            return Smoothing::dlssQuality;
-        case Smoothing::dlssQuality:
-            return Smoothing::dlssBalanced;
-        case Smoothing::dlssBalanced:
-            return Smoothing::dlssPerformance;
-        default:
-            return Smoothing::off;
-    }
+    return Smoothing::off;
 }
 
 // The width of a type of the game's outlines in the eyes: percent of the game's width on a monitor, the eye's taller
@@ -248,6 +270,10 @@ constexpr std::string_view kDlssUltra = "dlss_ultra";
 constexpr std::string_view kDlssQuality = "dlss_quality";
 constexpr std::string_view kDlssBalanced = "dlss_balanced";
 constexpr std::string_view kDlssPerformance = "dlss_performance";
+constexpr std::string_view kFsrNative = "fsr_native";
+constexpr std::string_view kFsrQuality = "fsr_quality";
+constexpr std::string_view kFsrBalanced = "fsr_balanced";
+constexpr std::string_view kFsrPerformance = "fsr_performance";
 constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
@@ -304,7 +330,7 @@ inline std::string modKeysText(const ModKeys &keys) {
 }
 
 // Each way of smoothing, by its name in the settings file; the first name of each is the one written.
-constexpr std::array<std::pair<std::string_view, Smoothing>, 9> kSmoothings{
+constexpr std::array<std::pair<std::string_view, Smoothing>, 13> kSmoothings{
     {{kOff, Smoothing::off},
      {kSmaa, Smoothing::smaa},
      {kOldEdges, Smoothing::smaa},
@@ -313,7 +339,11 @@ constexpr std::array<std::pair<std::string_view, Smoothing>, 9> kSmoothings{
      {kDlssUltra, Smoothing::dlssUltra},
      {kDlssQuality, Smoothing::dlssQuality},
      {kDlssBalanced, Smoothing::dlssBalanced},
-     {kDlssPerformance, Smoothing::dlssPerformance}}};
+     {kDlssPerformance, Smoothing::dlssPerformance},
+     {kFsrNative, Smoothing::fsrNative},
+     {kFsrQuality, Smoothing::fsrQuality},
+     {kFsrBalanced, Smoothing::fsrBalanced},
+     {kFsrPerformance, Smoothing::fsrPerformance}}};
 
 // One of those names; anything else keeps what it had.
 inline void readSmoothing(std::string_view value, Smoothing &setting) {
