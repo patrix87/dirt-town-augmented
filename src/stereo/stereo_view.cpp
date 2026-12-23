@@ -871,9 +871,10 @@ void StereoView::watchShadows(std::span<const float> block, bool forPixels, cons
     }
 }
 
-// With the debug setting, every ten seconds: where the game's shadow maps lay around each eye in one run of its
-// renderer, and whether the maps were drawn with the light matrices the pixels then looked the shadow up with. For the
-// shadows that lighten around the player with the sun to the side (docs/product.md).
+// With the debug setting, every ten seconds: where the game's shadow maps lay around each eye, or the flat picture, in
+// one run of its renderer, with the camera it was given, and whether the maps were drawn with the light matrices the
+// pixels then looked the shadow up with. For the shadows that lighten around the player with the sun to the side, and
+// those that seem to reach further in VR than flat (docs/product.md).
 void StereoView::reportShadows() {
     const auto describe = [](std::string_view name, const ShadowMap &map) {
         return map.used
@@ -888,11 +889,15 @@ void StereoView::reportShadows() {
             continue;
         }
         const ShadowMaps &maps = *watch.maps();
+        const ShadowView &view = watch.view();
         log::info(
-            "stereo: shadows, eye {}: the sun {:.0f} degrees to the left and {:.0f} up{}{}{}; in the cab map's box "
-            "below 1: {:.2f}; {} light matrices drew the maps, {} of them are the ones the pixels use",
-            index, maps.sunLeftDegrees, maps.sunUpDegrees, describe("sun", maps.sunMap), describe("far", maps.farMap),
-            describe("cab", maps.cabMap), maps.cabBox, watch.lights(), watch.lightsOfView());
+            "stereo: shadows, {}, drawn {:.0f} degrees upright, {:.2f} as wide as high, to {:.0f} m: the sun {:.0f} "
+            "degrees to the left and {:.0f} up{}{}{}; in the cab map's box below 1: {:.2f}; {} light matrices drew the "
+            "maps, {} of them are the ones the pixels use",
+            view.flat ? std::string("the flat picture") : std::format("eye {}", index), view.fovDegrees, view.aspect,
+            view.farM, maps.sunLeftDegrees, maps.sunUpDegrees, describe("sun", maps.sunMap),
+            describe("far", maps.farMap), describe("cab", maps.cabMap), maps.cabBox, watch.lights(),
+            watch.lightsOfView());
         watch = {};
     }
 }
@@ -1530,7 +1535,11 @@ bool StereoView::drawPicture(RenderFunction original, const RenderCall &call, co
     shadedEye_ = &shaded;
     eyeIndex_ = index;
     if (settings_.debug && !shadowWatch_.at(index).complete()) {
-        shadowWatch_.at(index).start();
+        shadowWatch_.at(index).start(
+            {.flat = flatPicture_,
+             .fovDegrees = eye.camera.fovDegrees,
+             .aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U),
+             .farM = eye.camera.farM});
     }
     mark(call.commands, index == last ? GraphicsMark::beforeLastEye : GraphicsMark::beforeFirstEye);
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);

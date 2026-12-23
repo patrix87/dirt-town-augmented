@@ -690,10 +690,11 @@ person on foot,
   left out, and each frame's times in `DirtTownVR-frames.csv` beside the log (one row a frame, a column for each part
   of the timing, written with the log's timing lines every ten seconds; `tools/profile_session.py` sums them up by
   step, or by the smoothing that ran). Without it none of that is done, not even the measuring: no queries, no marks,
-  no clock is read. With those lines the log also says, for one run of the renderer for each eye, where the game's
-  three shadow maps lay (`src/stereo/shadow_probe.cpp`): the sun's bearing from the eye, each map's width and depth,
-  the eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and whether
-  the light matrices the maps were drawn with are the ones the pixels look the shadow up with.
+  no clock is read. With those lines the log also says, for one run of the renderer for each eye, or for the flat
+  picture, where the game's three shadow maps lay (`src/stereo/shadow_probe.cpp`): which picture and the camera the
+  game was given for it (its field of view, shape and far plane), the sun's bearing from the eye, each map's width
+  and depth, the eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and
+  whether the light matrices the maps were drawn with are the ones the pixels look the shadow up with.
 - **Timing:** every ten seconds the log has three lines on where the time of a frame goes
   (`src/common/frame_times.h`), each part with its average and what 95 of 100 frames stay under; `docs/performance.md`
   names every part, works out what it should cost and says what it does cost. **The graphics card:** the mod puts
@@ -828,7 +829,7 @@ person on foot,
 | `src/stereo/outline_choices.h`, `src/stereo/outline_choices.cpp` | the width of each type of the game's outlines in the eye's picture, in whole pixels, and the player's other choices for them as the one number the mod's outline shader reads |
 | `src/stereo/outline.hlsl`, `src/stereo/outline_shaders.h`, `src/stereo/outline_shaders.cpp` | the mod's copy of the game's outline shader, with the steps of its ring on whole pixels, so distant grade sticks keep their outline, and each type of outline as the player chooses: its width, and the black ink around grade sticks or not; its compiled code, with the command that makes it; and how the game's own file is known |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
-| `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye, from its shader constants, for the log (unit tested) |
+| `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye or the flat picture, from its shader constants, for the log (unit tested) |
 | `src/stereo/figure_finder.h`, `src/stereo/figure_finder.cpp` | where the player's own figure is, driver or walker, from what the game draws (unit tested) |
 | `src/stereo/eye_mover.h`, `src/stereo/eye_mover.cpp` | the actions that move the view in a cab |
 | `src/stereo/figure_memory.h`, `src/stereo/figure_memory.cpp` | the player's own figure from the game's memory, before the game draws |

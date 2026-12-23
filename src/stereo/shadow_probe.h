@@ -42,12 +42,21 @@ struct ShadowMaps {
 // From the game's view block, as its pixel shaders get it; nothing when the block is not one or has no sun.
 std::optional<ShadowMaps> readShadowMaps(std::span<const float> viewBlock);
 
-// What the game's shaders get for the shadows while one eye is drawn: the light matrices its vertex shaders draw the
-// maps with, and the ones its pixel shaders look a shadow up with. They must be the same ones.
+// What one run of the renderer was drawn with, for the log: the game fits its maps to the camera it is given, which in
+// the headset sees much more than flat (docs/product.md, the shadows that reach further in VR).
+struct ShadowView {
+    bool flat = false;        // the flat game's picture; else an eye's
+    double fovDegrees = 0.0;  // the camera's, upright
+    double aspect = 0.0;      // of the picture, width over height
+    double farM = 0.0;        // the camera's far plane
+};
+
+// What the game's shaders get for the shadows while one eye, or the flat picture, is drawn: the light matrices its
+// vertex shaders draw the maps with, and the ones its pixel shaders look a shadow up with. They must be the same ones.
 class ShadowWatch {
   public:
-    // The eye's renderer starts, and has run: what the shaders get is only taken in between.
-    void start();
+    // The eye's renderer starts, with this camera, and has run: what the shaders get is only taken in between.
+    void start(const ShadowView &view = {});
     void stop();
 
     // Whether a whole run was watched and had the pixels' view block in it.
@@ -61,6 +70,10 @@ class ShadowWatch {
 
     const std::optional<ShadowMaps> &maps() const;
 
+    const ShadowView &view() const {
+        return view_;
+    }
+
     // How many different light matrices the vertex shaders got, and how many of them are in the pixels' view block.
     std::size_t lights() const;
     std::size_t lightsOfView() const;
@@ -73,6 +86,7 @@ class ShadowWatch {
     std::size_t count_ = 0;
     std::array<Matrix4, 3> ofView_{};
     std::optional<ShadowMaps> maps_;
+    ShadowView view_;
     bool watching_ = false;
 };
 

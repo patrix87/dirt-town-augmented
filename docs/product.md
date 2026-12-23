@@ -431,10 +431,11 @@ To test because of these fixes:
 5. The log line `outlines: the image of normals and depth has the format ...` (29 is SDL's 16-bit float RGBA); the
    ground and nature with their own width: their outlines, also against the sky, as on other things.
 
-**Flat: the messages, the head offset, the greyed choices, the shadows** (product owner, 2026-12-23, after reading
-the day's work; built while he was away, not tested in the game). Steps, each its own commit: [x] the keys' messages
-on the flat window (below); [x] the head offset flat (below); [x] DLAA and DLSS greyed out in the launcher where they cannot
-run (below); [ ] the shadows' log flat, for comparing with VR; [ ] the decisions of the day in the backlog.
+**Flat: the messages, the head offset, the greyed choices, the shadows** (product owner, 2026-12-23, after reading the
+day's work; built while he was away, not tested in the game). Steps, each its own commit: [x] the keys' messages on the
+flat window (below); [x] the head offset flat (below); [x] DLAA and DLSS greyed out in the launcher where they cannot
+run (below); [x] the shadows' log flat, for comparing with VR (Quality, the shadows that reach further); [ ] the
+decisions of the day in the backlog.
 
 **Messages flat.** The message a key of the mod shows for two seconds in the headset now shows flat too, launched flat
 or with the headset off: the same picture, in the lower middle of the window, a fifteenth of its height (72 pixels at
@@ -640,7 +641,26 @@ The game does it without mods too, at the limit between its sharp map and its co
 
 To look into (product owner, 2026-12-23): the shadows seem to reach further in VR than flat. Likely the game fits its
 maps to the wider view the mod gives it (112 degrees upright against 55); what it costs the graphics card is to be
-measured.
+measured. Prepared, nothing changed in the shadows: the log's `stereo: shadows` lines come in VR and flat alike, and
+now say which picture they are of and the camera the game was given for it. How to compare:
+
+1. In the launcher, tick **Detailed log for problem reports** (`debug = on`), and press **Play in VR**.
+2. In the game, on foot in first person (F7), stand in the sun at a spot with shadows around, such as by a building or
+   trees, and look one way, still, for 15 seconds: the log writes the lines every ten seconds.
+3. Take the headset off and lay it down without moving: the game goes on flat at the same spot, at the same time of
+   day. Do not touch the mouse; wait 25 seconds (the first flat line can wait for the next ten seconds). Put the
+   headset back on if you like.
+4. In `build/Release/mod/DirtTownVR.log` (or the mod's folder), compare the last `stereo: shadows, eye 1` line (eye 0
+   if your left eye is dominant) before the headset came off with the first `stereo: shadows, the flat picture` line
+   after it. Each says `drawn ... degrees upright, ... as wide as high, to ... m`: the camera the game drew with (in
+   VR about 112 degrees and nearly as wide as high, flat the game's own, about 55 and 1.78 at 16:9). Then, for the
+   **sun** map (the sharp one around the camera) and the **far** map (the coarse one beyond): `... m wide and ... m
+   deep`, `the eye at x, y` (where the camera is in the map, -1 to 1) and `reaching ... m towards the sun`.
+5. Shadows reach further in VR when the sun map is wider there, or the far map is used in VR and not flat, or reaches
+   further. If the maps are the same, the difference is elsewhere (say what you saw, and send the log).
+
+Cost: nothing without the setting; with it, a few comparisons per uniform block while a picture is drawn, as before,
+and one line per picture every ten seconds.
 
 Not a problem: SteamVR gives both mods the same settings, as it keeps them for the game's program, which both run in.
 One virus scanner of many on VirusTotal (SecureAge) flags the launcher; a false positive, as for both other mods.
