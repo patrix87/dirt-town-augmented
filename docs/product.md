@@ -607,6 +607,12 @@ take with `SDL_PeepEvents` or `SDL_WaitEvent` instead of `SDL_PollEvent` (none e
 `SDL_PollEvent` already). To test: with the menu open, the mouse does not turn the camera, a wheel or pedals do not
 drive; then send the log's `menu:` lines.
 
+**The README for 1.0.0** (product owner, 2026-12-23): the GitHub page rewritten for players in VR and on the desktop:
+badges and a download button, the features in short, the launcher's and the menu's pictures from the tests
+(`docs/images/`, made by `tools/readme_images.py`), the reference in collapsible blocks, a new `CONTRIBUTING.md`, the
+licences in one section and the credits in one line at the end. Game screenshots to be added by the product owner
+(AGENTS.md, Documentation, says how). No change to the mod or the launcher.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no

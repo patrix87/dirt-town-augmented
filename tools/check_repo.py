@@ -22,6 +22,7 @@ TEXT_NAMES = {
 }
 DOCS_WITH_PATHS = (
     "AGENTS.md",
+    "CONTRIBUTING.md",
     "README.md",
     "docs/architecture.md",
     "docs/performance.md",
@@ -31,6 +32,7 @@ DOCS_WITH_PATHS = (
 LANGUAGES = ROOT / "lang"  # the launcher's text, one file per language; en.txt is the model
 PLACEHOLDER = re.compile(r"\{[a-z_]+\}")  # words the launcher fills in, such as {key}
 REPO_PATH = re.compile(r"^(src|tools|tests|docs|\.github)/")  # an inline code span that names a repository path
+LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")  # a Markdown link's or picture's target, such as docs/images/x.png
 
 errors = []
 
@@ -97,9 +99,16 @@ def inline_code(text):
     return re.findall(r"`([^`]+)`", re.sub(r"```.*?```", "", text, flags=re.S))
 
 
+def local_links(text):
+    """The targets of a Markdown text's links and pictures that are files of the repository, outside fenced code
+    blocks: not web addresses, nor anchors in the same page."""
+    targets = LINK_TARGET.findall(re.sub(r"```.*?```", "", text, flags=re.S))
+    return [t.split("#", 1)[0] for t in targets if "://" not in t and not t.startswith(("#", "mailto:"))]
+
+
 def check_docs(files):
     """Documentation drift: every source file is described in docs/architecture.md, and every repository path the
-    documents name in backticks exists."""
+    documents name in backticks, link to or show as a picture exists."""
     quoted = " ".join(inline_code((ROOT / "docs/architecture.md").read_text(encoding="utf-8")))
     for path in filter(is_source, files):
         if not re.search(rf"(?<![\w]){re.escape(path.name)}(?![\w])", quoted):
@@ -110,6 +119,9 @@ def check_docs(files):
                 continue
             if not (ROOT / ref.rstrip("/")).exists():
                 fail(doc, f"names {ref}, which does not exist")
+        for target in local_links((ROOT / doc).read_text(encoding="utf-8")):
+            if not ((ROOT / doc).parent / target).exists():
+                fail(doc, f"links to {target}, which does not exist")
 
 
 def language_texts(path):

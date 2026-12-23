@@ -64,11 +64,12 @@ python tools/lint.py --fix   # formats every C++ and Python file first
 ```
 
 - **Formatting**: every C++ file with clang-format (`.clang-format`), every Python file with ruff, whole files.
-- **Markdown** (`.pymarkdown.json`): every `.md` file; prose wrapped at 120 columns, a language on every code block.
+- **Markdown** (`.pymarkdown.json`): every `.md` file; prose wrapped at 120 columns, a language on every code block;
+  no inline HTML but `<details>`, `<summary>` and `<sub>`, which the README uses.
 - **Repository checks** (`tools/check_repo.py`): every file in `src` starts with `// <name> - <what it is>.`, is listed
-  in `CMakeLists.txt` and is described in `docs/architecture.md`; every path the documents name exists; every
-  translation in `lang` has every text of `lang/en.txt` and keeps its words in braces; UTF-8, LF line endings, no tabs
-  or trailing spaces.
+  in `CMakeLists.txt` and is described in `docs/architecture.md`; every path the documents name, link to or show as a
+  picture exists; every translation in `lang` has every text of `lang/en.txt` and keeps its words in braces; UTF-8, LF
+  line endings, no tabs or trailing spaces.
 - **Python** (`pyproject.toml`): ruff for lint rules, likely bugs and unused code; pyright (the engine of Pylance)
   for types.
 - **CI workflows**: actionlint on `.github/workflows`.
@@ -135,7 +136,7 @@ build.
 | `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
-| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
+| `docs` | the README's pictures (`docs/images/`), the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
 each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of
@@ -144,8 +145,21 @@ headers.
 ## Documentation
 
 Documentation is part of the change, in the same commit: `docs/architecture.md` for a new, moved or deleted source file
-and for how a part works, `README.md` for everything a player can see, this file when a rule or a tool changes. Drift is
-fixed when it is found, even outside the task, and said so.
+and for how a part works, `README.md` for everything a player can see, this file when a rule or a tool changes,
+`CONTRIBUTING.md` when what it says of them changes (it is the contributors' short version of this file and links here
+for the rest). Drift is fixed when it is found, even outside the task, and said so.
+
+The README is the project's page on GitHub, for players in VR and on the desktop: the pitch, the badges and the download
+link, the features in short, the screenshots, how to install and play, then the reference in collapsible `<details>`
+blocks, and at the very end the licences and the credits. Its pictures live in `docs/images/`, as PNG files a few
+hundred kilobytes at most, and each is shown in the table under "Screenshots" with a line of caption:
+
+- **The launcher and the menu** (`launcher_ready.png`, `menu_comfort.png`, `menu_graphics.png`, `menu_keys.png`) are
+  the tests' own pictures. When their look or words change, build, run `ctest`, then `python tools/readme_images.py`,
+  which copies them from `build/tests/Release` at half their size, and commit the new ones.
+- **Game screenshots** (from the game, in VR or on the desktop) are added by hand: a PNG or JPEG in `docs/images/`, at
+  most some 1920 pixels wide, and a cell for it in that table. `tools/check_repo.py` fails when the README shows a
+  picture that is not there.
 
 ## Dead code
 
