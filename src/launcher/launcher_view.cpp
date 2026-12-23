@@ -9,6 +9,7 @@
 #include <utility>
 #include <imgui.h>
 #include "settings_ui/style.h"
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, written by CMake
 
 namespace dtvr::launcher {
 namespace {
@@ -49,7 +50,7 @@ void drawStatus(const LauncherStatus &status, const Texts &texts) {
 // The title, the version, and a newer one when it is out. Whether the player asked to see it.
 bool drawTitle(const LauncherView &view) {
     ImGui::PushFont(nullptr, kTitleSize);
-    ImGui::TextUnformatted("Dirt Town VR");
+    ImGui::TextUnformatted(DTVR_PRODUCT_NAME);
     ImGui::PopFont();
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(kFaintText, "%s",

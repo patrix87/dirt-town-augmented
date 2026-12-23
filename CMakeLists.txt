@@ -7,6 +7,11 @@ cmake_minimum_required(VERSION 3.25)
 set(DTVR_VERSION "0.0.0" CACHE STRING "Release version (X.Y.Z), set by the release workflow")
 project(DirtTownVR VERSION ${DTVR_VERSION} LANGUAGES CXX)
 
+# The product's name as players see it, the one place to change it: the launcher's exe ("Dirt Town VR.exe") and window,
+# its report, the log, the name the VR software is given, and the installer. The mod's own files keep their names
+# (DirtTownVR.dll, DirtTownVR.ini, DirtTownVR.log), which a player's settings and the tools look for.
+set(DTVR_PRODUCT_NAME "Dirt Town VR")
+
 # What the launcher and the log say the version is. A local build is 0.0.0, so it says where it comes from: the last
 # release and the commits since, as "0.2.0+25, local build". Read when CMake configures.
 set(DTVR_VERSION_SHOWN "${PROJECT_VERSION}")
@@ -24,7 +29,7 @@ endif()
 # In a header, not a compiler definition: the assembler is given the definitions too, and its command line cannot take
 # spaces in one.
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
-     CONTENT "// dtvr_version.h - the version the launcher and the log show, written by CMake.\n#pragma once\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n")
+     CONTENT "// dtvr_version.h - the product's name, and the version the launcher and the log show, written by CMake.\n#pragma once\n#define DTVR_PRODUCT_NAME \"${DTVR_PRODUCT_NAME}\"\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n")
 
 # The launcher's English, lang/en.txt, built in so that every text has words even without the file. Read again when
 # it changes. One raw string: MSVC takes up to 16 KB in one.
@@ -474,16 +479,17 @@ if(WIN32)
         "${SRC}/launcher/launcher_view.h"
         "${SRC}/launcher/launcher_view.cpp")
     target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core dtvr_settings_ui imgui)
+    target_include_directories(dtvr_launcher_view PRIVATE "${CMAKE_BINARY_DIR}/generated")
     dtvr_defaults(dtvr_launcher_view)
 
-    # The launcher: "Dirt Town VR.exe", with its own SDL3.dll beside it and the mod in mod/, in build/<config>/.
+    # The launcher: "<product name>.exe", with its own SDL3.dll beside it and the mod in mod/, in build/<config>/.
     add_executable(dtvr_launcher WIN32
         "${SRC}/launcher/main.cpp"
         "${SRC}/launcher/launcher_window.h"
         "${SRC}/launcher/launcher_window.cpp"
         "${SRC}/launcher/launcher.rc")
     set_target_properties(dtvr_launcher PROPERTIES
-        OUTPUT_NAME "Dirt Town VR"
+        OUTPUT_NAME "${DTVR_PRODUCT_NAME}"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
     target_include_directories(dtvr_launcher PRIVATE "${CMAKE_BINARY_DIR}/generated")
     target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view)

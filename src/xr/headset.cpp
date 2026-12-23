@@ -4,6 +4,7 @@
 #include <array>
 #include <wrl/client.h>
 #include "mod/log.h"
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, written by CMake
 
 namespace dtvr::xr {
 
@@ -65,7 +66,7 @@ bool Headset::createInstance() {
     // NOLINTNEXTLINE(bugprone-signed-bitwise): inside OpenXR's version macro
     constexpr XrVersion kOpenXr10 = XR_API_VERSION_1_0;  // every runtime has 1.0
     XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO};
-    info.applicationInfo = {.applicationName = "Dirt Town VR",
+    info.applicationInfo = {.applicationName = DTVR_PRODUCT_NAME,
                             .applicationVersion = 1,
                             .engineName = "Dirt Town",
                             .engineVersion = 1,

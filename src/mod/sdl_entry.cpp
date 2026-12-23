@@ -13,7 +13,7 @@
 #include "mod/real_sdl.h"
 #include "mod/sdl_hooks.h"
 #include "mod/sdl_table.h"
-#include "dtvr_version.h"  // DTVR_VERSION_TEXT, written by CMake
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, DTVR_VERSION_TEXT, written by CMake
 
 namespace {
 
@@ -23,7 +23,7 @@ std::int32_t start(std::uint32_t apiVersion, void *table, std::uint32_t tableSiz
     SetEnvironmentVariableW(L"SDL3_DYNAMIC_API", nullptr);  // so the real SDL does not load the mod again
     const std::filesystem::path folder = dtvr::modFolder();
     dtvr::log::open(folder / "DirtTownVR.log");
-    dtvr::log::info("Dirt Town VR {} loaded into {}", DTVR_VERSION_TEXT, dtvr::utf8(dtvr::gameExecutable()));
+    dtvr::log::info(DTVR_PRODUCT_NAME " {} loaded into {}", DTVR_VERSION_TEXT, dtvr::utf8(dtvr::gameExecutable()));
     dtvr::log::info("game: SDL dynamic API version {}, SDL function table of {} bytes", apiVersion, tableSize);
 
     const std::optional<dtvr::RealSdl> sdl = dtvr::loadRealSdl(folder / "SDL3.dll");

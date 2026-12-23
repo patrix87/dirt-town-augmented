@@ -812,6 +812,10 @@ person on foot,
   DLSS needs); a driver too old for DLSS is told by the mod's log, and F4 skips it. Its logic is portable and unit
   tested; the registry, DXGI, the process start and the window are platform code. Its settings' tabs are a module of
   their own (`src/settings_ui`, built on Dear ImGui's core alone, without SDL), which the mod's in-game menu draws too.
+- **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
+  (`Dirt Town VR.exe`), its window and heading, the report's first line, the log's first line and the application name
+  the VR software is given take it from the generated `dtvr_version.h`. The mod's own files keep their names whatever
+  it is (`DirtTownVR.dll`, `DirtTownVR.ini`, `DirtTownVR.log`): a player's settings and the tools look for them.
 - **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
   `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
   text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy

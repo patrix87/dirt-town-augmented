@@ -30,13 +30,13 @@
 #include "launcher/windows_steam.h"
 #include "launcher/windows_system.h"
 #include "launcher/windows_web.h"
-#include "dtvr_version.h"  // DTVR_VERSION_TEXT, written by CMake
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, DTVR_VERSION_TEXT, written by CMake
 
 namespace {
 
 using namespace dtvr::launcher;
 
-constexpr const char *kTitle = "Dirt Town VR";
+constexpr const char *kTitle = DTVR_PRODUCT_NAME;
 constexpr Uint64 kStatusEveryMs = 1000;  // how often the checklist is brought up to date
 
 LauncherStatus currentStatus(const std::filesystem::path &modDll) {

@@ -4,6 +4,7 @@
 #include <format>
 #include "common/utf8.h"
 #include "launcher/language_files.h"
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, written by CMake
 
 namespace dtvr::launcher {
 namespace {
@@ -43,7 +44,7 @@ std::string withoutFolder(std::string text, const std::filesystem::path &folder)
 
 std::string reportText(const ReportFacts &facts) {
     const std::optional<SteamGame> &game = facts.status.game;
-    std::string text = "Dirt Town VR report\n\n";
+    std::string text = DTVR_PRODUCT_NAME " report\n\n";
     text += std::format("Mod: {}\n", facts.version);
     text += std::format("Game: {}\n", game ? std::format("build {} in {}", orNone(game->build), utf8(game->folder))
                                            : std::string("not found"));
