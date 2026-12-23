@@ -30,9 +30,11 @@ class MirrorPictures {
 
     std::array<std::optional<MirrorGlasses>, 2> glasses_{};  // in the last scene of each eye
     std::optional<MirrorPass> pass_;                         // the mirror drawn now, when the mod changes it
-    bool sought_ = false;                                    // this pass's mirror was looked for
-    std::array<bool, kMirrorPlaces> logged_{};               // the log says what the mod does to each mirror
-    bool unknownLogged_ = false;                             // and that a picture was of no glass
+    // The view-projection of the mirror drawn now, as the game gave it: a pass may draw more than one mirror, each
+    // after a view block of its own.
+    std::optional<Matrix4> drawing_;
+    std::array<bool, kMirrorPlaces> logged_{};  // the log says what the mod does to each mirror
+    bool unknownLogged_ = false;                // and that a picture was of no glass
 };
 
 }  // namespace dtvr::stereo

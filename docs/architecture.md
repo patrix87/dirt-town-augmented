@@ -471,8 +471,11 @@ each part is built:
   stays (as an oblique near plane does). And the game draws only what its own mirror's camera sees: it draws each mirror
   5 times as wide as shown (`kMirrorDrawnWider`, `src/common/settings.h`), so what a turned mirror shows has been
   drawn; T undoes that width, which costs nothing, but the game draws more of the world in each mirror's pass, on the
-  graphics card: not measured yet. Which mirror a pass draws is told by its view block: the last row of a mirror's
-  view-projection is its glass's normal, found in the eye's last scene (`src/stereo/mirror_pictures.cpp`). In the pass
+  graphics card: not measured yet. Which mirror a pass draws is told by its view blocks, each of which starts a
+  mirror, as a pass may draw more than one: the glass whose own view-projection, in the eye's last scene, is nearly
+  the same matrix (5 % of its largest value), among those that look out the same way (`mirrorOf` in
+  `src/stereo/mirror_turn.cpp`, `src/stereo/mirror_pictures.cpp`). The matrix holds where the glass is: by the way
+  alone, the pickup's left mirror was taken for its inside one, which looks out nearly the same way. In the pass
   every block gets the change
   (`src/stereo/mirror_pass.cpp`): the view block's matrix and its inverse, the machine parts' block with the matrix
   alone, and single objects' matrix times their place, told by the matrix's inverse (`otherPicture_` in

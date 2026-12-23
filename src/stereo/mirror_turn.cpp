@@ -187,21 +187,34 @@ std::optional<MirrorGlasses> readGlassBlock(std::span<const float> block) {
             dot(off, off) > kUnitTolerance) {
             continue;
         }
-        glasses.at(i) = MirrorGlass{.centre = {centre[0], centre[1], centre[2]}, .normal = unit(normal)};
+        Matrix4 drawnWith{};
+        std::ranges::copy(looks, drawnWith.begin());
+        glasses.at(i) = MirrorGlass{
+            .centre = {centre[0], centre[1], centre[2]}, .normal = unit(normal), .viewProjection = drawnWith};
         any = true;
     }
     return any ? std::optional(glasses) : std::nullopt;
 }
 
 std::optional<std::size_t> mirrorOf(const Matrix4 &viewProjection, const MirrorGlasses &glasses) {
-    constexpr double kLeast = 0.97;  // cosine: about 14 degrees, as DirtTownVR's
+    constexpr double kLeast = 0.97;    // cosine: about 14 degrees, as DirtTownVR's; a first sieve
+    constexpr double kMostOff = 0.05;  // of the matrix's largest value: a frame's turn and the head's move
     const Vector3 looks = unit({viewProjection.at(3), viewProjection.at(7), viewProjection.at(11)});
     std::optional<std::size_t> best;
-    double closest = kLeast;
+    double closest = kMostOff;
     for (std::size_t i = 0; i < kMostMirrors; i++) {
         const std::optional<MirrorGlass> &glass = glasses.at(i);
-        if (glass && dot(looks, glass->normal) > closest) {
-            closest = dot(looks, glass->normal);
+        if (!glass || dot(looks, glass->normal) <= kLeast) {
+            continue;
+        }
+        double largest = 0.0;
+        double off = 0.0;
+        for (std::size_t k = 0; k < kMatrixFloats; k++) {
+            largest = std::max(largest, std::fabs(static_cast<double>(glass->viewProjection.at(k))));
+            off = std::max(off, std::fabs(static_cast<double>(viewProjection.at(k) - glass->viewProjection.at(k))));
+        }
+        if (largest > 0.0 && off / largest < closest) {
+            closest = off / largest;
             best = i;
         }
     }

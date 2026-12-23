@@ -18,19 +18,21 @@ void MirrorPictures::sceneBlock(std::span<const float> block, std::size_t eye) {
 
 void MirrorPictures::passStarted() {
     pass_.reset();
-    sought_ = false;
+    drawing_.reset();
 }
 
 std::size_t MirrorPictures::apply(std::span<float> block, const std::optional<ViewMatrices> &view, bool forPixels,
                                   std::size_t eye, const MirrorTurns &turns) {
-    if (view && !sought_) {
-        sought_ = true;
+    // Each view block of another camera: the mirror drawn from here on (the pixels' block repeats the vertices').
+    if (view && drawing_ != view->viewProjection) {
+        drawing_ = view->viewProjection;
+        pass_.reset();
         begin(*view, eye, turns);
     }
     return pass_ ? pass_->apply(block, forPixels) : 0;
 }
 
-// The pass's first view block: the mirror it draws, by its glass in the eye's last scene.
+// A view block of another camera in the pass: the mirror drawn from here on, by its glass in the eye's last scene.
 void MirrorPictures::begin(const ViewMatrices &view, std::size_t eye, const MirrorTurns &turns) {
     if (eye >= glasses_.size()) {
         return;

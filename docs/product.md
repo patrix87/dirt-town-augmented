@@ -177,6 +177,17 @@ To test, in the pickup:
 4. The frame rate with the mirrors in sight and away from them: with `debug = on`, the renderer's time per eye in the
    log's `timing` lines.
 
+**The left mirror showed the middle one** (product owner's test, 2026-12-23: "in the pickup truck the left mirror
+display also the center mirror image"; the places were right in the log: left -0.62 m, middle 0.48 m, right 1.52 m).
+The cause: a mirror's pass was matched to its glass by the way its picture looks out only, and the pickup's left
+mirror and its inside one look out nearly the same way, so a small turn of the machine since the last frame was
+enough to take one for the other; and the mirror was picked once, at the first view block of a pass, which is wrong
+for a pass that draws more than one mirror. Fixed: the pass's whole view-projection is matched with the one each glass
+was drawn with in the eye's last scene (it holds where the glass is, as well as its way), within 5 % of its largest
+value, and a mirror is picked again at each view block of another camera. Unit tested with the pickup's two glasses
+one degree apart; not tested in the game. Cost: 16 comparisons for each glass at a mirror's view block: nothing. To
+test: in the pickup, each mirror shows its own picture, turned with its own keys.
+
 **The outlines by type** (built 2026-12-22, cut down after the product owner's test the same day). The launcher's
 Graphics tab has a width for each of the three types the product owner sees: the black ink (the game's kind 4 marks,
 grade sticks and the spot the tools aim at, and the dark lines along every other edge), the white edge of what the

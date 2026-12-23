@@ -414,3 +414,29 @@ TEST(a_turned_mirror_cuts_off_what_is_behind_the_turned_glass) {
         }
     }
 }
+
+// The pickup's left mirror and its inside one look out nearly the same way: by that alone a turn of the machine since
+// the last frame took the left mirror's picture for the inside one's (product owner, 2026-12-23: "the left mirror
+// display also the center mirror image"). The whole matrix holds where each glass is, and tells them apart.
+TEST(a_mirrors_picture_is_known_by_its_whole_matrix) {
+    constexpr double kOneDegree = std::numbers::pi / 180.0;
+    constexpr Vector3 kInsideCentre{0.48, 0.1, -0.6};  // metres from the eye, as the log of the pickup says
+    const MirrorGlass left = leftGlass();
+    const Vector3 turned =
+        unit(Vector3{left.normal.x * std::cos(kOneDegree) + left.normal.z * std::sin(kOneDegree), left.normal.y,
+                     left.normal.z * std::cos(kOneDegree) - left.normal.x * std::sin(kOneDegree)});
+    MirrorGlass inside{.centre = kInsideCentre, .normal = turned};
+    MirrorGlass leftDrawn = left;
+    leftDrawn.viewProjection = mirrorViewProjection(left, kDrawnThird);
+    inside.viewProjection = mirrorViewProjection(inside, kDrawnThird);
+    const dtvr::stereo::MirrorGlasses glasses{leftDrawn, inside, std::nullopt};
+    // This frame the machine has turned a degree: the left mirror's picture looks out as the inside one did.
+    const Matrix4 leftNow = mirrorViewProjection({.centre = left.centre, .normal = turned}, kDrawnThird);
+    const Vector3 looks = unit({leftNow.at(3), leftNow.at(7), leftNow.at(11)});
+    CHECK(dot(looks, inside.normal) > dot(looks, left.normal));  // the way alone picks the inside one
+    CHECK(dtvr::stereo::mirrorOf(leftNow, glasses) == std::optional<std::size_t>(0));
+    CHECK(dtvr::stereo::mirrorOf(inside.viewProjection, glasses) == std::optional<std::size_t>(1));
+    // A picture from somewhere else altogether is of neither.
+    const Matrix4 elsewhere = mirrorViewProjection({.centre = left.centre * 3.0, .normal = left.normal}, kDrawnThird);
+    CHECK(!dtvr::stereo::mirrorOf(elsewhere, glasses));
+}

@@ -40,8 +40,9 @@ constexpr std::size_t kGlassBlockFloats = 96;
 constexpr std::size_t kMostMirrors = 3;
 
 struct MirrorGlass {
-    Vector3 centre;  // metres, from the eye
-    Vector3 normal;  // length 1, towards the eye
+    Vector3 centre;            // metres, from the eye
+    Vector3 normal;            // length 1, towards the eye
+    Matrix4 viewProjection{};  // of its picture, as the game drew it last
 };
 
 using MirrorGlasses = std::array<std::optional<MirrorGlass>, kMostMirrors>;
@@ -49,8 +50,11 @@ using MirrorGlasses = std::array<std::optional<MirrorGlass>, kMostMirrors>;
 // The glasses in a block of shader constants, when it is the glass's block and has at least one.
 std::optional<MirrorGlasses> readGlassBlock(std::span<const float> block);
 
-// The mirror whose picture this view-projection draws: the one it looks out of. The last row of a mirror's
-// view-projection is its glass's normal; the glasses are the last frame's, so a little off when the machine turns.
+// The mirror whose picture this view-projection draws: the glass whose own picture's view-projection, last frame, is
+// nearly the same matrix. A matrix holds where the glass is, as well as the way it looks out: the pickup's left
+// mirror and its inside one look out nearly the same way, and by the way alone the left one was taken for the inside
+// one (product owner, 2026-12-23: the left mirror showed the middle mirror's picture). The glasses are the last
+// frame's, so a little off when the machine turns or the head moves.
 std::optional<std::size_t> mirrorOf(const Matrix4 &viewProjection, const MirrorGlasses &glasses);
 
 // How far a mirror is turned, degrees of the glass: so that it shows more to the machine's right, and up.
