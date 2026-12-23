@@ -63,7 +63,7 @@ class Headset {
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
 
-    static constexpr std::size_t kMostPanels = 3;  // the interface, the cursor, a message
+    static constexpr std::size_t kMostPanels = 4;  // the interface, the cursor, the mod's menu, a message
 
     // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
     void workStarts() {

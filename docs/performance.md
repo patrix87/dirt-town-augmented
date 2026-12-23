@@ -47,7 +47,7 @@ will be nearer to it. "Bench" is the median of the bench below, for both eyes to
 | The interface's panel | `gpu_panel` | the mod's SDL commands; once, when the game draws its interface | the panel's picture cleared (33 MB written) and the game's interface drawn again | 0.03 ms and the interface | 0.031 |
 | The eyes into the headset's images | `gpu_headset_eyes` | the mod's list; two copies | 36 MB read, 36 MB written, an eye, of the size shown | 0.14 ms | 0.088 |
 | The panels into the headset's images | `gpu_headset_panels` | the mod's list; the interface each frame it is shown, the cursor and a message once | 33 MB read, 33 MB written | 0.07 ms | 0.031, 0.037 with DLSS |
-| The settings menu, only while it is open | not apart | the game's window commands, flat | one copy pass: some 20 000 vertices and 30 000 indices (0.5 MB); one render pass over the menu's place, 0.9 of the window's height, some 2 M pixels blended at 1080p | 0.02 to 0.05 ms; nothing while closed | not benched yet |
+| The settings menu, only while it is open | not apart | the game's window commands, flat | one copy pass: some 20 000 vertices and 30 000 indices (0.5 MB); one render pass over the menu's place, 0.9 of the window's height, some 2 M pixels blended at 1080p | 0.02 to 0.05 ms; nothing while closed | 0.035 in all, in the headset with its panel's copy (`menu_open`) |
 | The headset's own | `gpu_headset_end` | the game's queue, when the frame is handed over | whatever the headset's software puts there | none with the fake headset | 0.003 |
 
 DLSS is the one part that cannot be worked out, and by far the largest: 1.16 ms an eye for 9.02 million pixels shown,
@@ -95,7 +95,7 @@ takes a few tenths of a microsecond, a pass begun one to two, a command list sen
 | The copies | `copies_ms` | once a frame | the headset's images acquired, waited for and released, three or four of them; one list with their copies | 0.03 to 0.04 |
 | Handing over | `submit_ms` | once a frame | `xrEndFrame` | 0.001 (the fake headset does nothing) |
 | Waiting for the headset | `headset_ms` | once a frame | `xrWaitFrame`: the headset's rhythm, not a cost | 0.001 |
-| The settings menu | not apart | each of the game's input calls; open, once a frame | closed: one relaxed atomic load in each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`) and one bit more of the mod's keys read; open: a Dear ImGui frame of the tab shown, its texts filled anew (a few allocations), its events, and its two passes' SDL calls | closed: within the bench's noise (off, TAA, DLAA, 2026-12-23); open: not benched yet, 0.1 to 0.3 ms expected |
+| The settings menu | not apart | each of the game's input calls; open, once a frame | closed: one relaxed atomic load in each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`) and one bit more of the mod's keys read; open: a Dear ImGui frame of the tab shown, its texts filled anew (a few allocations), its events, and its two passes' SDL calls | closed: within the bench's noise (off, TAA, DLAA, 2026-12-23); open, in the headset: 0.04 (`menu_open`, the Comfort tab, no input; 0.1 to 0.3 ms expected) |
 | Waiting for the window | `window_ms` | once a frame | the game's wait for its window image: not a cost; in the bench, the wait for the graphics card | |
 
 `drawing_ms` is the game's renderer for both eyes with the first four parts in it, `seat_ms` the renderer asked where
@@ -114,9 +114,10 @@ new resolution or smoothing as their keys or the headset's own change do).
 
 `python tools/bench.py` runs the fake game (`tests/fake_game/fake_game.cpp`) with the mod, as `ctest` does, with the
 fake headset's eyes at 2848 x 3168 and the window at 3840 x 2160, with `debug = on`: once for each choice of the
-smoothing (off, SMAA, DLAA, DLSS Quality, Balanced and Performance, and off and DLAA without the lens mask), 1600
-frames each, of which the last 1000 count, three runs of each. Nothing holds the frames back, so the graphics card
-works on one frame after the other. The graphics card's clock is held still for the run: Direct3D 12's
+smoothing (off, SMAA, DLAA, DLSS Quality, Balanced and Performance, and off and DLAA without the lens mask, and with the
+settings menu open in the headset, `menu_open`: 0.04 ms more of the processor and 0.035 ms of the graphics card than
+off, 2026-12-23), 1600 frames each, of which the last 1000 count, three runs of each. Nothing holds the frames back, so
+the graphics card works on one frame after the other. The graphics card's clock is held still for the run: Direct3D 12's
 `SetStablePowerState`, which needs Windows' developer mode, asked by the fake game only (`DTVR_FAKE_STABLE`), never by
 the mod. The table goes to `build/tests/Release/bench.md`. It does not run while the game does.
 

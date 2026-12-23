@@ -286,8 +286,8 @@ class StereoView {
     void smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index);
     void keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye);
     void switchSmoothing(double now);
-    void handleMenu(double now);
-    void openMenu();
+    void handleMenu(const xr::EyeViews *views, double now);
+    void openMenu(const xr::EyeViews *views);
     void closeMenu();
     bool chooseSmoothing(Smoothing choice, double now, bool told);
     void hookOnFoot();
@@ -349,8 +349,9 @@ class StereoView {
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
     ui::KeyMessage message_;
-    ui::WindowMessage windowMessage_;  // the same message on the flat game's window
-    menu::Menu menu_;                  // the mod's settings in the running game
+    ui::WindowMessage windowMessage_;          // the same message on the flat game's window
+    menu::Menu menu_;                          // the mod's settings in the running game
+    std::optional<TrackingOrigin> menuPlace_;  // where the head was as the menu first showed in the headset
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;
     FrameSmoothing frameSmoothing_;
@@ -413,7 +414,6 @@ class StereoView {
     bool aimHookTried_ = false;                 // the aim's hook, once a game, when its setting is first on
     bool walkHookTried_ = false;                // the walk's
     bool menuChanged_ = false;                  // the player changed a setting since the menu opened
-    bool menuWornLogged_ = false;               // the log says the menu is not in the headset yet
     Hotkey menuKey_;                            // here, with the flags, where it adds no padding
 
     struct DriverEyes {

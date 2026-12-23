@@ -587,7 +587,9 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_fsr "${DTVR_RUNTIME_vr}")
         # Flat, with the mod's settings menu opened, used and closed by keys sent to the game's window.
         set(DTVR_RUNTIME_menu "${DTVR_RUNTIME_flat}")
-        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu)
+        # The same with the fake headset: the menu on a panel of its own.
+        set(DTVR_RUNTIME_vrmenu "${DTVR_RUNTIME_vr}")
+        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log"

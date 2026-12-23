@@ -54,3 +54,18 @@ TEST(menu_on_the_window_is_in_the_middle_whole_and_in_shape) {
     CHECK(narrow.x >= 0.0 && narrow.y >= 0.0 && narrow.height < kHeight);
     CHECK_NEAR(narrow.width / narrow.height, kAspect, 0.01);
 }
+
+TEST(menu_in_the_headset_hangs_ahead_of_where_the_player_looked) {
+    constexpr double kAspect = 900.0 / 800.0;
+    constexpr double kQuarterTurn = 1.5707963267948966;  // radians, to the left
+    const dtvr::TrackingOrigin head{.position = {1.0, 1.7, 2.0}, .heading = kQuarterTurn};
+    const dtvr::Panel menu = dtvr::ui::menuPanel(head, kAspect);
+    CHECK_NEAR(menu.center.x, 0.0, 1e-9);  // 1 m ahead, to the left
+    CHECK_NEAR(menu.center.y, 1.6, 1e-9);  // a little below the eyes
+    CHECK_NEAR(menu.center.z, 2.0, 1e-9);
+    CHECK_NEAR(menu.width, 1.0, kTolerance);
+    CHECK_NEAR(menu.width / menu.height, kAspect, kTolerance);
+    const dtvr::Vector3 facing = dtvr::rotate(menu.orientation, dtvr::kForward);
+    CHECK_NEAR(facing.x, -1.0, 1e-9);       // facing the way the player looked
+    CHECK_NEAR(facing.y, 0.0, kTolerance);  // upright
+}

@@ -25,6 +25,7 @@
 #include "stereo/mirror_crop.h"
 #include "stereo/outline_tags.h"
 #include "stereo/render_hook.h"
+#include "ui/panel_layout.h"
 
 namespace dtvr::stereo {
 namespace {
@@ -235,7 +236,7 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
     held_ = actionsDown(settings_.keys,
                         {.keys = sdl_.SDL_GetKeyboardState(nullptr), .buttons = pad_.down(sdl_, padButtons_)});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
-    handleMenu(now);
+    handleMenu(views, now);
     const bool recenterPressed = recenterKey_.pressed(held_.has(KeyAction::recenter));
     if (recenterPressed || looksAhead || (views != nullptr && !origin_)) {
         if (origin_ || views == nullptr) {  // not the first frame's, which the player did not ask for
@@ -391,22 +392,24 @@ void StereoView::hookOnFoot() {
 // The menu's key opens and closes the mod's settings menu, but while the player chooses a key in it. While it is open
 // the mod's other actions wait, and its frame is made here, between the game's frames: what the player changed applies
 // at once, and goes to the file when it closes.
-void StereoView::handleMenu(double now) {
+void StereoView::handleMenu(const xr::EyeViews *views, double now) {
     if (menuKey_.pressed(held_.has(KeyAction::menu)) && !menu_.choosing()) {
         if (menu_.isOpen()) {
             closeMenu();
         } else {
-            openMenu();
+            openMenu(views);
         }
-    }
-    if (menu_.isOpen() && worn()) {
-        closeMenu();  // the headset put on: the menu is only drawn on the window yet
     }
     if (!menu_.isOpen()) {
         return;
     }
     held_ = {};
-    const menu::Menu::Frame frame = menu_.frame(now);
+    // In the headset it hangs where the player looked as it first showed there: also when it opened on the desktop and
+    // the headset was put on.
+    if (views != nullptr && !menuPlace_) {
+        menuPlace_ = originAt(views->at(0), views->at(1));
+    }
+    const menu::Menu::Frame frame = menu_.frame(now, worn());
     if (frame.changed) {
         const Smoothing chosen = menu_.settings().smoothing;
         applySettings(menu_.settings());
@@ -421,18 +424,14 @@ void StereoView::handleMenu(double now) {
     }
 }
 
-void StereoView::openMenu() {
-    if (worn()) {
-        if (!std::exchange(menuWornLogged_, true)) {
-            log::write("menu: not in the headset yet: it opens on the desktop only");
-        }
-        return;
-    }
+void StereoView::openMenu(const xr::EyeViews *views) {
     menuChanged_ = false;
+    menuPlace_ = views != nullptr ? std::optional(originAt(views->at(0), views->at(1))) : std::nullopt;
     menu_.open(wanted_, started_, texts_);
 }
 
 void StereoView::closeMenu() {
+    menuPlace_.reset();
     menu_.close();
     if (std::exchange(menuChanged_, false)) {
         save();
@@ -490,7 +489,9 @@ void StereoView::moveEyes(double now) {
 // too, as the commands that draw it are submitted: nothing when no message shows, one small pass for two seconds when
 // one does.
 void StereoView::submitting(SDL_GPUCommandBuffer *commands) {
-    if (commands != nullptr && commands == windowCommands_ && !worn()) {
+    if (commands != nullptr && commands == windowCommands_ && menu_.isOpen() && worn()) {
+        menu_.drawPicture(commands);  // in the headset: for its panel, before the frame goes to it
+    } else if (commands != nullptr && commands == windowCommands_ && !worn()) {
         menu_.drawOnWindow(commands);  // first, so that a key's message is over it
         if (windowMessage_.drawsWindow(commands)) {
             windowMessage_.draw(commands,
@@ -509,12 +510,21 @@ void StereoView::submitted(SDL_GPUCommandBuffer *commands) {
 }
 
 void StereoView::endFrame() {
-    // Each in its own place, as the headset keeps one picture for each: the interface, the cursor, a message.
+    // Each in its own place, as the headset keeps one picture for each: the interface, the cursor, the mod's menu, a
+    // message, each in front of the ones before. While the menu is open the game's cursor is not shown: the menu has
+    // the mouse, and draws its own pointer.
+    constexpr std::size_t kMenuPanel = ui::InterfaceMirror::kPanels;
     std::array<xr::PanelImage, xr::Headset::kMostPanels> panels{};
     const auto interfacePanels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
     std::ranges::copy(interfacePanels, panels.begin());
-    panels.at(ui::InterfaceMirror::kPanels) =
-        message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
+    if (const SDL_GPUTexture *const menu = menu_.picture(); menu != nullptr && menuPlace_) {
+        panels.at(kMenuPanel - 1) = {};
+        panels.at(kMenuPanel) = {.image = textureResource(menu),
+                                 .panel = ui::menuPanel(*menuPlace_, menu::Menu::kAspect),
+                                 .unchanged = false,
+                                 .onHead = false};
+    }
+    panels.at(kMenuPanel + 1) = message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     if (sceneSubmitted_ && flatFrame_) {
         smoothFlat();
         headset_.endFrame(nullptr, panels);

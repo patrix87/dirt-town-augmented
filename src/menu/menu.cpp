@@ -21,6 +21,10 @@ namespace {
 constexpr int kLargestTexture = 8192;            // pixels; Direct3D 12 takes 16384
 constexpr double kShortestFrame = 1.0 / 1000.0;  // seconds, for Dear ImGui's time between frames
 constexpr float kScaleStep = 0.01f;  // a change of the layout's scale smaller than this keeps the look as it is
+// In the headset the layout is drawn 1.25 times as large as at 100 %: 1125 x 1000 pixels on a panel 1 m wide at 1 m
+// (src/ui/panel_layout.cpp), the letters some 1.05 degrees high, as easy to read as the interface's. To tune in the
+// headset.
+constexpr double kHeadsetScale = 1.25;
 
 // The files of NVIDIA's DLSS and of AMD's FSR beside the mod: a choice without them is greyed, with why.
 UpscalerSupport filesBesideTheMod() {
@@ -47,6 +51,10 @@ void Menu::start(SDL_GPUDevice *device, const SdlTable &sdl) {
 
 void Menu::stop() {
     open_.store(false, std::memory_order_relaxed);
+    if (picture_ != nullptr) {
+        sdl_.SDL_ReleaseGPUTexture(device_, picture_);
+        picture_ = nullptr;
+    }
     if (context_) {
         ImGui::SetCurrentContext(context_.get());
         drawing_.stop();
@@ -157,8 +165,10 @@ void Menu::windowAcquired(SDL_GPUCommandBuffer *commands, SDL_Window *window, SD
 
 // Flat, the menu's place on the window; the mouse points with Windows' cursor where the game shows it.
 PointerArea Menu::pointerArea() const {
-    const ui::WindowRect place = ui::windowMenuPlace(
-        windowWidth_, windowHeight_, static_cast<double>(settings_ui::kMenuWidth) / settings_ui::kMenuHeight);
+    if (inHeadset_) {
+        return {.width = width_, .height = height_, .left = 0.0, .top = 0.0, .density = 1.0, .cursorShown = false};
+    }
+    const ui::WindowRect place = ui::windowMenuPlace(windowWidth_, windowHeight_, kAspect);
     const float density = window_ != nullptr ? sdl_.SDL_GetWindowPixelDensity(window_) : 0.0f;
     const bool cursorShown =
         window_ != nullptr && sdl_.SDL_CursorVisible() && !sdl_.SDL_GetWindowRelativeMouseMode(window_);
@@ -185,14 +195,20 @@ void Menu::fitTo(double width, double height) {
     height_ = height;
 }
 
-Menu::Frame Menu::frame(double now) {
-    if (!isOpen() || !context_ || windowWidth_ == 0 || windowHeight_ == 0) {
+Menu::Frame Menu::frame(double now, bool inHeadset) {
+    pictureDrawn_ = false;
+    if (!isOpen() || !context_ || (!inHeadset && (windowWidth_ == 0 || windowHeight_ == 0))) {
         return {};  // the window's size is known from the frame after it opens
     }
     ImGui::SetCurrentContext(context_.get());
-    const ui::WindowRect place = ui::windowMenuPlace(
-        windowWidth_, windowHeight_, static_cast<double>(settings_ui::kMenuWidth) / settings_ui::kMenuHeight);
-    fitTo(std::max(place.width, 1.0), std::max(place.height, 1.0));
+    inHeadset_ = inHeadset;
+    if (inHeadset) {
+        fitTo(std::round(settings_ui::kMenuWidth * kHeadsetScale),
+              std::round(settings_ui::kMenuHeight * kHeadsetScale));
+    } else {
+        const ui::WindowRect place = ui::windowMenuPlace(windowWidth_, windowHeight_, kAspect);
+        fitTo(std::max(place.width, 1.0), std::max(place.height, 1.0));
+    }
     ImGuiIO &input = ImGui::GetIO();
     input.DisplaySize = {static_cast<float>(width_), static_cast<float>(height_)};
     input.DeltaTime =
@@ -221,8 +237,7 @@ void Menu::drawOnWindow(SDL_GPUCommandBuffer *commands) {
     if (data == nullptr) {
         return;
     }
-    const ui::WindowRect place = ui::windowMenuPlace(
-        windowWidth_, windowHeight_, static_cast<double>(settings_ui::kMenuWidth) / settings_ui::kMenuHeight);
+    const ui::WindowRect place = ui::windowMenuPlace(windowWidth_, windowHeight_, kAspect);
     drawing_.draw(commands, *data,
                   {.image = image,
                    .format = sdl_.SDL_GetGPUSwapchainTextureFormat(device_, window_),
@@ -231,6 +246,46 @@ void Menu::drawOnWindow(SDL_GPUCommandBuffer *commands) {
                    .width = static_cast<float>(place.width),
                    .height = static_cast<float>(place.height),
                    .clear = false});
+}
+
+void Menu::drawPicture(SDL_GPUCommandBuffer *commands) {
+    if (!isOpen() || !inHeadset_ || !context_) {
+        return;
+    }
+    ImGui::SetCurrentContext(context_.get());
+    ImDrawData *const data = ImGui::GetDrawData();
+    if (data == nullptr) {
+        return;
+    }
+    const auto width = static_cast<Uint32>(width_);
+    const auto height = static_cast<Uint32>(height_);
+    if (picture_ == nullptr) {
+        SDL_GPUTextureCreateInfo info{};
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        // To be sampled: SDL then leaves it in the ALL_SHADER_RESOURCE state the headset expects, after each use.
+        info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        info.width = width;
+        info.height = height;
+        info.layer_count_or_depth = 1;
+        info.num_levels = 1;
+        picture_ = sdl_.SDL_CreateGPUTexture(device_, &info);
+        if (picture_ == nullptr) {
+            failed_ = true;
+            close();
+            log::info("menu: no picture for the headset ({}); no menu", sdl_.SDL_GetError());
+            return;
+        }
+        log::info("menu: drawn into a picture of {} x {} pixels for the headset", width, height);
+    }
+    pictureDrawn_ = drawing_.draw(commands, *data,
+                                  {.image = picture_,
+                                   .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+                                   .x = 0.0f,
+                                   .y = 0.0f,
+                                   .width = static_cast<float>(width),
+                                   .height = static_cast<float>(height),
+                                   .clear = true});
 }
 
 }  // namespace dtvr::menu

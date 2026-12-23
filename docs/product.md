@@ -517,8 +517,8 @@ opens. Steps, each its own commit: [x] the live settings, with nothing a player 
 unit tested over every line of the file; the bench the same before and after: 0.30, 0.36 and 0.48 ms of the processor
 with off, TAA and DLAA, against 0.34, 0.39 and 0.57 before, which is noise), [x] the tabs in a module of their own,
 shared by the launcher and the mod (`src/settings_ui`; the launcher's pictures the same, byte for byte), [x] the menu on
-the desktop (below), [ ] in the headset, [ ] the gamepad and the keypad, [ ] the current machine's section and no
-drawing while idle, [ ] other input hidden from the game, if the game reads any.
+the desktop (below), [x] in the headset (below), [ ] the gamepad and the keypad, [ ] the current machine's section and
+no drawing while idle, [ ] other input hidden from the game, if the game reads any.
 
 **The menu on the desktop** (development team, 2026-12-23; not tested in the game). F3 by default (`key_menu`, a row
 of its own in the Controls tab, which made the launcher's window 990 pixels high, 960 before), free in the game as far
@@ -548,6 +548,24 @@ language fit. New texts in English, French and German (English words in the last
 6. The file has the changes after closing (`DirtTownVR.ini`); the launcher kept open shows them, read-only, with
    its line about F3; its language and options still change.
 7. The frame rate with the menu closed is as before; open, a little lower at most.
+
+**The menu in the headset** (development team, 2026-12-23; not tested in a headset). The same menu on a panel of its
+own, a fourth one after the interface and its cursor and before a key's message: 1 m ahead of where the player looked
+as it opened (or as the headset was put on with it open), turned with the heading only, 0.1 m below the eyes, 1 m wide,
+drawn 1.25 times as large as the launcher (1125 x 1000 pixels, letters some 1.05 degrees high): numbers to tune in the
+headset. The game's cursor panel is hidden while it is open; the mouse moves the menu's own pointer. Taking the headset
+off moves it to the window, and back. Checked by the fake game (a vrmenu run: the panel 1 m wide, nearer than the
+interface's, no cursor; the rest as the menu run), unit tested (its place). Bench with it open (`menu_open`, the Comfort
+tab, no input): 0.04 ms more of the processor and 0.035 ms of the graphics card than off. To test, in the headset:
+
+1. F3 opens the menu ahead, a little low, in front of the game's interface; readable without effort? Too near, too
+   far, too large (`kMenuDistance`, `kMenuBelow`, `kMenuWidth` in `src/ui/panel_layout.cpp`, `kHeadsetScale` in
+   `src/menu/menu.cpp`)?
+2. It stays where it is in the room when the head turns; it opens again where the player looks.
+3. The pointer moves with the mouse at a comfortable speed; clicks and sliders work; the game's cursor is gone.
+4. Taking the headset off shows it on the window; putting it back on shows it in the headset.
+5. Live settings in the headset: Render Scale, Anti-Aliasing (DLAA, DLSS, FSR; the hitch when one is first chosen),
+   Hidden Area Mesh, Spectator View, Dominant Eye (also the monitor), the outlines.
 
 ## Product Backlog
 

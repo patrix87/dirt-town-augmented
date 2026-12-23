@@ -89,7 +89,8 @@ headset, with it and the mod's smoothing of edges, with it and the mod's own smo
 NVIDIA's DLAA, with it and NVIDIA's DLSS, with it and AMD's FSR Native AA, flat with the mod's TAA on the flat
 picture, and flat with the mod's settings menu opened by its key, a setting changed with the keyboard, a key pressed
 that the game must not see go down but must see go up, and closed, which writes the settings file (keys sent to the
-game's window as Windows sends them). The runs with the fake
+game's window as Windows sends them), and the same with the fake headset, the menu on a panel of its own. The runs
+with the fake
 headset write what the left eye saw to
 `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
 `fake_game_dlss.png` and `fake_game_fsr.png` (and

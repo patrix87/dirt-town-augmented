@@ -47,6 +47,7 @@ class Choice:
     mode: str
     dlss: str = ""
     settings: str = ""
+    menu_open: bool = False  # the mod's settings menu open in the frames that count (the vrmenu run's)
 
 
 CHOICES = (
@@ -64,6 +65,7 @@ CHOICES = (
     Choice("fsr_quality", "fsr", settings="smoothing = fsr_quality"),
     Choice("fsr_balanced", "fsr", settings="smoothing = fsr_balanced"),
     Choice("fsr_performance", "fsr", settings="smoothing = fsr_performance"),
+    Choice("menu_open", "vrmenu", menu_open=True),
 )
 
 
@@ -98,7 +100,11 @@ def play(args: argparse.Namespace, choice: Choice, measured: bool) -> Run:
             "DTVR_FAKE_SETTINGS": choice.settings,
         }
     )
-    for name, value in (("DTVR_FAKE_DLSS", choice.dlss), ("DTVR_FAKE_STABLE", "" if args.no_stable else "1")):
+    for name, value in (
+        ("DTVR_FAKE_DLSS", choice.dlss),
+        ("DTVR_FAKE_STABLE", "" if args.no_stable else "1"),
+        ("DTVR_FAKE_MENU_OPEN", "1" if choice.menu_open else ""),
+    ):
         environment.pop(name, None)
         if value:
             environment[name] = value

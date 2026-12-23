@@ -760,19 +760,26 @@ person on foot,
   and one render pass with Dear ImGui's scissors. Flat it is drawn straight onto the game's window image, after the
   game's interface and before a key's message, centred, 0.9 of the window's height (`windowMenuPlace` in
   `src/ui/panel_layout.cpp`), its layout (900 x 800, `kMenuWidth` and `kMenuHeight`) scaled to it with its letters
-  drawn at their size. While it is open the game gets none of the player's input but what lets go
+  drawn at their size. In the headset it is drawn into a picture of its own (1125 x 1000 pixels, the layout 1.25 times
+  as large, `R8G8B8A8_UNORM`, cleared to transparent, its colours premultiplied by the pipeline's blend), in the game's
+  window commands before they go, and shown on a fourth panel (`xr::Headset::kMostPanels`), between the interface's
+  cursor and a key's message: fixed in the room where the player looked as it first showed there, 1 m ahead turned
+  with the heading only, 0.1 m below the eyes, 1 m wide (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the
+  game's cursor panel is not shown while it is open. Taking the headset off moves it to the window, and back. While it
+  is open the game gets none of the player's input but what lets go
   (`src/common/menu_input.h`): its key presses, typed text, the mouse's motion, buttons and wheel, the gamepad's and
   joysticks' presses and axes go to the menu; key and button releases, quitting, the window's events and devices
   coming and going still reach the game; its keyboard state reads every key up, its gamepad's axes at rest and its
   buttons up (`src/mod/sdl_hooks.cpp`). The mod's other keys wait while it is open. What the player changes the mod
-  takes at once (`applySettings`, Settings above); the file is written when it closes, if anything changed. Not in the
-  headset yet: it closes when the headset is worn. The launcher's tabs are read-only while the game it started runs,
+  takes at once (`applySettings`, Settings above); the file is written when it closes, if anything changed. The
+  launcher's tabs are read-only while the game it started runs,
   with a line saying to change them in the game, and read the file again every second; its own options are written
   into the file as the game left it. **Cost:** closed, one relaxed atomic load in each of the game's input hooks
   (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`), nothing on the graphics
   card, and nothing is made before it first opens: then its context, Windows' font read from its file and its atlas,
   some tens of milliseconds once; about 6 MB of graphics memory stay until the game ends. Open, a Dear ImGui frame on
-  the render thread and one copy pass and one render pass on the graphics card (`docs/performance.md`).
+  the render thread and one copy pass and one render pass on the graphics card, and in the headset its panel's copy:
+  in the bench 0.04 ms of the processor and 0.035 ms of the graphics card (`docs/performance.md`).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).

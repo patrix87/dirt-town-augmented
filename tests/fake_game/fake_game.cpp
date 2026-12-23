@@ -4,7 +4,7 @@
 // the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
-// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr <the mod's log>
+// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -19,6 +19,10 @@
 //           graphics card: never skipped for the want of one
 //   fsr     the same as the dlaa run with the setting for AMD's FSR Native AA, which runs on most graphics cards (FSR
 //           3.1, or 4 on an AMD card that has it): skipped where it cannot, as on CI's software graphics card
+//   menu    flat, with the mod's settings menu opened by F3, a setting changed with the keyboard, a key pressed that
+//   the
+//           game must not see go down but must see go up, and closed, which must write the settings file
+//   vrmenu  the same with the fake headset: the menu must be on a panel of its own, and the game's cursor not shown
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
 // look at.
 // Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no
@@ -29,7 +33,8 @@
 // the place of Quality (its checks of the log then fail, as they are made for Quality).
 // For measuring, as tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the
 // interface and its panel (nothing is checked then either); DTVR_FAKE_FRAMES=1500 has the game draw so many frames,
-// and say how long each of those after the usual 400 took; DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80" adds
+// and say how long each of those after the usual 400 took; DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the
+// end; DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80" adds
 // lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds the graphics card's clock still, as Direct3D 12 does on a
 // PC in Windows' developer mode, so that its times are the same from run to run.
 #include <algorithm>
@@ -87,7 +92,13 @@ enum class Mode : std::uint8_t {
     flatTaa,  // flat, with the mod's TAA on the flat picture
     fsr,      // with AMD's FSR Native AA
     menu,     // flat, with the mod's settings menu opened, used and closed by keys
+    vrMenu,   // the same with the fake headset: the menu on a panel of its own
 };
+
+// Whether a run opens the mod's settings menu.
+bool opensMenu(Mode mode) {
+    return mode == Mode::menu || mode == Mode::vrMenu;
+}
 
 // Whether a run is without the headset: the mod works on the flat game.
 bool isFlat(Mode mode) {
@@ -218,6 +229,9 @@ struct Game {
     bool keyDownSeen = false;  // its press: it must not
     bool keyUpSeen = false;    // its release: it must, so that no key stays held in the game
     bool keyHeldSeen = false;  // held, in the keyboard's state: it must not
+    // In the vrmenu run, while the menu was open: the headset was shown it on a panel of its own, 1 m wide, in front of
+    // the interface's, and not the game's cursor.
+    bool menuPanelShown = false;
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -493,6 +507,26 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     game.frame++;  // last, so the renderer returns here and not to this function's caller
 }
 
+// The headset's panels while the menu is open: the interface's and the menu's, 1 m wide, nearer, and no cursor.
+bool menuPanelIsRight() {
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    const auto panels = reinterpret_cast<decltype(&fakeHeadsetPanels)>(GetProcAddress(headset, "fakeHeadsetPanels"));
+    const auto panel = reinterpret_cast<decltype(&fakeHeadsetPanel)>(GetProcAddress(headset, "fakeHeadsetPanel"));
+    if (panels == nullptr || panel == nullptr || panels() != 2) {
+        std::printf("fake_game: FAILED: with the menu open the headset was shown %d panels\n",
+                    panels != nullptr ? panels() : -1);
+        return false;
+    }
+    FakePanel sheet;
+    FakePanel menu;
+    panel(0, &sheet);
+    panel(1, &menu);
+    std::printf("fake_game: menu %g x %g m at %g %g %g, top left pixel %08x\n", menu.width, menu.height, menu.x, menu.y,
+                menu.z, menu.pixel);
+    constexpr float kMenuWidth = 1.0f;  // metres
+    return menu.width == kMenuWidth && menu.height < menu.width && menu.z > sheet.z && menu.pixel != 0;
+}
+
 // A key pressed or let go on the game's window, as Windows tells the window: SDL takes it into its keyboard's state
 // and its events as it does a key of the player's. virtualKey: Windows' code; scancode: the key's place (set 1), with
 // extended for the arrows.
@@ -528,8 +562,10 @@ void playMenu(Game &game) {
                                              {kKeys + 4, VK_SPACE, 0x39, false},
                                              {kHidden, 'W', 0x11, false},
                                              {kClose, VK_F3, 0x3D, false}}};
+    // By hand, for measuring (DTVR_FAKE_MENU_OPEN): the menu stays open to the end.
+    const bool staysOpen = game.frame == kClose && !byHand("DTVR_FAKE_MENU_OPEN").empty();
     for (const Press &press : kPresses) {
-        if (game.frame == press.frame || game.frame == press.frame + 2) {
+        if ((game.frame == press.frame || game.frame == press.frame + 2) && !(staysOpen && press.frame == kClose)) {
             sendKey(game.window, press.virtualKey, press.scancode, press.extended, game.frame == press.frame);
         }
     }
@@ -542,10 +578,13 @@ void playMenu(Game &game) {
     if (game.frame == kHidden + 1) {
         game.keyHeldSeen = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_W];
     }
+    if (game.frame == kHidden && game.mode == Mode::vrMenu) {
+        game.menuPanelShown = menuPanelIsRight();
+    }
 }
 
 bool drawFrame(Game &game) {
-    if (game.mode == Mode::menu) {
+    if (opensMenu(game.mode)) {
         playMenu(game);
     }
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(game.device);
@@ -1051,6 +1090,12 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
                times("stereo: the flat picture: ") > 0 && smoothed;
     }
     const bool smoothed = mode == Mode::smooth;
+    // The vrmenu run: opened, drawn into its picture for the headset, closed.
+    const bool menu =
+        mode != Mode::vrMenu ||
+        (times("menu: open") == 1 && times("menu: closed") == 1 &&
+         times("menu: drawn into a picture of 1125 x 1000 pixels for the headset") == 1 &&
+         times("menu: drawn with a pipeline of the mod's own") == 1 && times("menu: it cannot be drawn") == 0);
     // Where DLSS runs, NGX has hundreds of megabytes in this process, and the mod's search for the seat through all
     // of its memory, 4 MB a frame, takes some 90 frames instead of a few: it may not be done when the game puts
     // something new before the driver, after which the seat is found a second time. (The real game's seat is in its
@@ -1069,7 +1114,7 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap. The
     // frames before the headset shows the game are flat, with the mod's choices: their smoothing has the window's
     // size, so the eyes' is told by theirs.
-    return sized && (dlssRuns ? seatReads >= 1 : seatReads == 2) &&
+    return menu && sized && (dlssRuns ? seatReads >= 1 : seatReads == 2) &&
            times("headset: the lenses hide 1 and 1 triangles") == 2 &&
            times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
            times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
@@ -1109,8 +1154,11 @@ Vendor vendorOf(Mode mode) {
 // In the menu run: the game saw W let go but never down while the menu was open, and the menu wrote the settings file
 // as it closed, with First Person off and the menu's key.
 bool menuWasRight(const Game &game, const char *logFile) {
-    if (game.mode != Mode::menu) {
+    if (!opensMenu(game.mode)) {
         return true;
+    }
+    if (game.mode == Mode::vrMenu && !game.menuPanelShown) {
+        return false;
     }
     const std::string file =
         logText((std::filesystem::path(logFile).parent_path() / "DirtTownVR.ini").string().c_str());
@@ -1213,8 +1261,8 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 9> kModes{"flat", "vr",      "smooth", "dlaa", "dlss",
-                                                         "taa",  "flattaa", "fsr",    "menu"};  // as Mode
+        constexpr std::array<std::string_view, 10> kModes{"flat", "vr",      "smooth", "dlaa", "dlss",
+                                                          "taa",  "flattaa", "fsr",    "menu", "vrmenu"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

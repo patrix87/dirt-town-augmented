@@ -25,6 +25,12 @@ constexpr double kMessageWidth = 0.3;
 constexpr double kWindowMessageHeight = 1.0 / 15.0;  // of the window's height
 constexpr double kWindowMessageMiddle = 0.75;        // from the top, of the window's height
 constexpr double kWindowMessageWidest = 0.9;         // of the window's width
+// In the headset, the menu nearer than the interface's panel, which is 1.5 m ahead, so it is in front of it, and a
+// little below the eyes, where it is read looking slightly down: 1 m wide at 1 m, 53 degrees, its letters some 1.05
+// degrees high (menu.cpp). To tune in the headset.
+constexpr double kMenuDistance = 1.0;
+constexpr double kMenuBelow = 0.1;
+constexpr double kMenuWidth = 1.0;
 // The menu over the middle of the window, with a margin around it in which the game is still seen: 900 x 960 pixels
 // of its layout fit 1080 at 0.9 of the height, as the launcher's window does at 100 %.
 constexpr double kWindowMenuShare = 0.9;  // of the window's height, and at most of its width
@@ -47,6 +53,14 @@ Panel cursorPanel(const Panel &interfacePanel, double fromLeft, double fromTop) 
             .orientation = interfacePanel.orientation,
             .width = kCursorSize,
             .height = kCursorSize};
+}
+
+Panel menuPanel(const TrackingOrigin &head, double aspect) {
+    const Rotation facing = aboutUp(head.heading);
+    return {.center = head.position + rotate(facing, kForward * kMenuDistance) + Vector3{0.0, -kMenuBelow, 0.0},
+            .orientation = facing,
+            .width = kMenuWidth,
+            .height = kMenuWidth / aspect};
 }
 
 Panel messagePanel(double aspect) {

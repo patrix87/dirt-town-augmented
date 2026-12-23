@@ -1,8 +1,9 @@
 // menu.h - the mod's settings menu in the running game: the launcher's own tabs (src/settings_ui), drawn by the mod
 // with a Dear ImGui context of its own, a copy apart from the game's. Its key opens and closes it; while it is open it
 // has the player's input, and what it changes the mod takes at once (StereoView::applySettings). Flat it is drawn over
-// the game's window. Closed it costs one atomic load in each of the game's input hooks, and nothing is made before it
-// first opens. Everything runs on the game's render thread but isOpen().
+// the game's window; in the headset into a picture of its own, on a panel. Closed it costs one atomic load in each of
+// the game's input hooks, and nothing is made before it first opens. Everything runs on the game's render thread but
+// isOpen().
 #pragma once
 #include <atomic>
 #include <cstdint>
@@ -59,7 +60,8 @@ class Menu {
         bool closing = false;  // Escape: the player closes it
     };
 
-    Frame frame(double now);
+    // inHeadset: the headset is worn, and the menu is drawn into its own picture for a panel; else on the window.
+    Frame frame(double now, bool inHeadset);
 
     // What the player wants now.
     const Settings &settings() const {
@@ -68,6 +70,19 @@ class Menu {
 
     // Flat: over everything the game drew into its window this frame, in the commands that draw it.
     void drawOnWindow(SDL_GPUCommandBuffer *commands);
+
+    // In the headset: into its own picture, in these commands, which the game submits before the frame goes to the
+    // headset. The picture is made the first time.
+    void drawPicture(SDL_GPUCommandBuffer *commands);
+
+    // The picture for the headset's panel, as drawn in this frame, of premultiplied colours; nullptr when it is not
+    // drawn there.
+    SDL_GPUTexture *picture() const {
+        return pictureDrawn_ ? picture_ : nullptr;
+    }
+
+    // Its width over its height.
+    static constexpr double kAspect = static_cast<double>(settings_ui::kMenuWidth) / settings_ui::kMenuHeight;
 
   private:
     struct ContextEnd {
@@ -92,6 +107,9 @@ class Menu {
     float scale_ = 0.0f;      // of the layout, as last set
     double width_ = 0.0;      // of the menu, pixels
     double height_ = 0.0;
+    bool inHeadset_ = false;             // this frame's menu is for the headset
+    SDL_GPUTexture *picture_ = nullptr;  // the headset's, made the first time it is drawn there
+    bool pictureDrawn_ = false;          // in this frame
 
     // This frame's window.
     SDL_GPUCommandBuffer *windowCommands_ = nullptr;

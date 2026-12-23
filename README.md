@@ -198,14 +198,15 @@ Under the tabs, always there: the language, Windows' own by default (**System De
 whether the launcher stays open while you play, and comes back when the game closes; **Verbose Logging (for bug
 reports)**.
 
-**In the game,** F3 opens the same three tabs over the game, on the desktop, to change the settings while you play;
-F3 again or Escape closes it. Point with the mouse (the menu draws its own pointer while the game holds the mouse) or
+**In the game,** F3 opens the same three tabs, to change the settings while you play: over the middle of the window on
+the desktop, and in VR on a panel 1 m ahead of where you looked as it opened, a little below your eyes. F3 again or
+Escape closes it. Point with the mouse (the menu draws its own pointer while the game holds the mouse) or
 go through it with the arrows, Space and Enter. What you change applies at once, but what the game can only take as
 it starts, which says "(after restart)": Seat Motion, Anisotropic Filtering, Enhanced Mirrors and their Mirror Field
 of View, and a width of its own for Vehicles or Terrain & Foliage when they had none when the game started. The
 settings are saved when the menu closes. While it is open the game does not see your keys, mouse or gamepad, but
-keys let go. Not in VR yet: with the headset on, it does not open. While the game runs, the launcher's tabs are
-read-only and say to change them in the game.
+keys let go, and in VR the game's cursor is hidden. While the game runs, the launcher's tabs are read-only and say to
+change them in the game.
 
 The launcher is in English, French and German: it follows Windows' language, or the one chosen under **Language**.
 To translate it, copy `mod/lang/en.txt` to a file named after your language, such as `mod/lang/it.txt`, and change the

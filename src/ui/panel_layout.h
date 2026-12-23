@@ -13,6 +13,10 @@ Panel interfacePanel(const TrackingOrigin &origin, double aspect);
 // from the left and from the top.
 Panel cursorPanel(const Panel &interfacePanel, double fromLeft, double fromTop);
 
+// The mod's settings menu, fixed in the room where the player looked as it opened: ahead of the head as it was then,
+// turned with its heading only, upright, a little below the eyes. aspect: width over height of its picture.
+Panel menuPanel(const TrackingOrigin &head, double aspect);
+
 // A message, fixed to the head, in the head's space (x right, y up, -z ahead): below the middle of the view, where it
 // is read without hiding what the player looks at. aspect: width over height of its picture.
 Panel messagePanel(double aspect);
