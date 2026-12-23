@@ -441,8 +441,12 @@ each part is built:
   its textures, filtered with mipmaps and not comparing depth, filters at 16 times anisotropy (`createSampler` in
   `src/mod/sdl_hooks.cpp`): the ground ahead stays sharp. Set once as the game makes its samplers, nothing in a frame;
   a little of the graphics card's time where the textures are seen at a slant.
-- **Mirrors:** the game draws them for the camera it is given, so for each eye. Each mirror's picture is drawn in a
-  pass of its own before the scene, with a camera at c - k (c - E') (DirtTownVR's notes: c the glass's centre, E' the
+- **Mirrors:** the game draws them for the camera it is given, so for each eye. All that follows, after the mirrors'
+  first fix (the objects in a mirror's picture left as the game made them, which is always on), is the player's
+  **Improved mirrors** (`improved_mirrors`, on by default; product owner, 2026-12-23: for players with a weaker PC):
+  off, the mod changes nothing of the game's mirrors, installs no hook on their widths, copies no block of their
+  passes, reads no glass and leaves the mirror keys to the game, so it costs nothing. Each mirror's picture is drawn in
+  a pass of its own before the scene, with a camera at c - k (c - E') (DirtTownVR's notes: c the glass's centre, E' the
   eye's reflection in it, k one over `machine.mirror_wide`, 3 outside a cab, or `machine.cab_mirror_wide`, 2 in one),
   looking out of the glass, which is the picture's window; then the glass looks each of its points up in that picture,
   with the matrices of a block of its own (`MR`, 384 bytes: three view-projections, centres, normals and axes). The

@@ -50,6 +50,7 @@ enum class Text : std::uint8_t {
     outlineNoVehicles,
     outlineNoNature,
     anisotropic,
+    improvedMirrors,
     mirrorView,
     smoothEdges,
     smoothOff,
@@ -122,7 +123,7 @@ enum class Text : std::uint8_t {
     messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 106;
+constexpr std::size_t kTexts = 107;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -161,6 +162,7 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "outline_no_vehicles",
     "outline_no_nature",
     "anisotropic",
+    "improved_mirrors",
     "mirror_view",
     "smooth_edges",
     "smooth_off",

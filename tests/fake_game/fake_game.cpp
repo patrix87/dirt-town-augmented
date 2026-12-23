@@ -885,7 +885,8 @@ __declspec(noinline) void readLook(void * /*table*/, const char *name, float *va
 
 // Whether the mod shows the mirrors twice as much wider than flat as the game does (38 and 46 times as wide as flat
 // ones, here), by default, but in the flat run, which asks for half of the game's widening (writeSettings), and has
-// the game draw them five times as wide as that; and changes nothing else.
+// the game draw them five times as wide as that; in the smooth run, with improved mirrors off, as the game makes them;
+// and changes nothing else.
 bool mirrorsAreRight(Mode mode) {
     std::array<float, 3> values{};
     readLook(nullptr, "machine.mirror_wide", &values[0]);
@@ -896,6 +897,9 @@ bool mirrorsAreRight(Mode mode) {
     constexpr float kCabWide = 46.0f;
     constexpr float kReach = 40.0f;
     constexpr float kDrawnWider = 5.0f;  // dtvr::kMirrorDrawnWider
+    if (mode == Mode::smooth) {
+        return values[0] == kWide && values[1] == kCabWide && values[2] == kReach;
+    }
     const float share = mode == Mode::flat ? 0.5f : 2.0f;
     return values[0] == (1.0f + (kWide - 1.0f) * share) * kDrawnWider &&
            values[1] == (1.0f + (kCabWide - 1.0f) * share) * kDrawnWider && values[2] == kReach;
@@ -919,7 +923,8 @@ void writeSettings(const char *logFile, Mode mode) {
     std::filesystem::remove(file, ignored);
     std::string settings;
     if (mode == Mode::smooth || mode == Mode::dlaa) {
-        settings = mode == Mode::smooth ? "smoothing = smaa\n" : "smoothing = dlaa\n";
+        // The smooth run also has the game's own mirrors (mirrorsAreRight).
+        settings = mode == Mode::smooth ? "smoothing = smaa\nimproved_mirrors = off\n" : "smoothing = dlaa\n";
     } else if (mode == Mode::taa) {
         settings = "smoothing = taa\n";
     } else if (mode == Mode::dlss) {

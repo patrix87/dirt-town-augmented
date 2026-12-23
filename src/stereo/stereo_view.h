@@ -262,6 +262,7 @@ class StereoView {
     void reportShadows();
     void moveEyes(double now);
     void readMirrorTurns();
+    void seeGlasses(std::span<const float> block);
     void turnMirrorsByKeys(double now);
     std::span<const std::byte> inMirror(std::span<const std::byte> data, std::span<const float> floats,
                                         const std::optional<ViewMatrices> &view, bool forPixels);

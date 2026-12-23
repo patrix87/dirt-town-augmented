@@ -472,10 +472,13 @@ bool drawGraphics(LauncherView &view) {
     changed = drawSmoothing(view) || changed;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
+    changed = ImGui::Checkbox(texts.of(Text::improvedMirrors).c_str(), &settings.improvedMirrors) || changed;
+    ImGui::BeginDisabled(!settings.improvedMirrors);  // the game's own mirrors have the game's own width
     drawName(texts.of(Text::mirrorView));
     changed = ImGui::SliderInt("##mirrors", &settings.mirrorView, kLeastMirrorView, kMostMirrorView, "%d %%",
                                ImGuiSliderFlags_AlwaysClamp) ||
               changed;
+    ImGui::EndDisabled();
     changed = drawOutlines(settings, texts) || changed;
     return changed;
 }

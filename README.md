@@ -69,6 +69,9 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   All three are as the game draws them until you change them, at 80 %. Different widths cost the graphics card a little
   more; everything else costs what the game's own outlines do, or less. **Sharp textures at a slant** (on) keeps the
   ground ahead sharp.
+- **Improved mirrors** (launcher, Graphics, on by default) is heavy on the graphics card: the game draws each mirror
+  five times as wide for it. Untick it on a weaker PC: the mirrors are then as the game makes them, and the mod costs
+  nothing for them; the game's own graphics settings can also turn its mirrors off altogether. With it on:
 - **The machines' mirrors** are convex mirrors, as real truck mirrors are: the world in them smaller, and further away
   than it is, and they move as a real mirror does when you move your head. **Wide mirrors** (launcher, Graphics) sets
   how wide: 100 % is as wide as the game's own, 200 % (the default) twice as much wider, up to 400 %; 0 % is a flat
@@ -123,8 +126,8 @@ The launcher has its settings in three tabs:
   and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing; your dominant
   eye, which the monitor shows (the right one by default).
 - **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA or DLSS; whether what the lenses hide is drawn;
-  sharp textures at a slant; how wide the mirrors show; the game's outlines by type: the black ink, the white edge, the
-  coloured highlights.
+  sharp textures at a slant; improved mirrors, and how wide they show; the game's outlines by type: the black ink, the
+  white edge, the coloured highlights.
 - **Keybinds:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one
   and press another (the game does not see the second while the first is held); Backspace takes them away. Actions have

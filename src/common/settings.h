@@ -170,6 +170,10 @@ struct Settings {
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
+    // The machines' mirrors as the mod makes them: convex, turned, drawn wider (src/stereo/mirror_turn.h). Heavy on the
+    // graphics card; off, the mirrors are as the game makes them, which a weaker PC may want (product owner,
+    // 2026-12-23), and the mod costs nothing for them. The game's own settings can turn its mirrors off altogether.
+    bool improvedMirrors = true;
     int mirrorView = kDefaultMirrorView;  // percent of the game's widening of its mirrors
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
@@ -209,6 +213,7 @@ constexpr std::string_view kOutlineNature = "outline_nature";
 constexpr std::string_view kOldOutlineInk = "outline_ink";
 constexpr std::string_view kAnisotropic = "anisotropic";
 constexpr std::string_view kMirrorView = "mirror_view";
+constexpr std::string_view kImprovedMirrors = "improved_mirrors";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 // Until sprint 15 also the view of the edges SMAA found, with the debug setting; now read as SMAA.
@@ -369,6 +374,8 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         readSwitch(value, settings.anisotropic);
     } else if (name == kMirrorView) {
         readNumber(value, kLeastMirrorView, kMostMirrorView, settings.mirrorView);
+    } else if (name == kImprovedMirrors) {
+        readSwitch(value, settings.improvedMirrors);
     } else {
         return false;
     }
@@ -461,6 +468,7 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kOutlineVehicles, settings.outlineVehicles) +
            line(settings_text::kOutlineNature, settings.outlineNature) +
            line(settings_text::kAnisotropic, settings.anisotropic) +
+           line(settings_text::kImprovedMirrors, settings.improvedMirrors) +
            text(settings_text::kMirrorView, std::to_string(settings.mirrorView)) +
            text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kDominantEye,

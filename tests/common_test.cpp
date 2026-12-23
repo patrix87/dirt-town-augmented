@@ -190,6 +190,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.anisotropic = false;
     constexpr int kMirrors = 150;
     changed.mirrorView = kMirrors;
+    changed.improvedMirrors = false;
     changed.aimFromEye = false;
     changed.walkWhereYouLook = false;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
@@ -198,7 +199,8 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(!read.lensMask && !read.aimFromEye);
-    CHECK(!read.anisotropic && read.mirrorView == kMirrors);
+    CHECK(!read.anisotropic && read.mirrorView == kMirrors && !read.improvedMirrors);
+    CHECK(dtvr::parseSettings("").improvedMirrors);  // on by default
     CHECK(read.outlineInk == kOutline && read.outlineWhite == 0 && read.outlineColour == dtvr::kMostOutline);
     CHECK(!read.outlineSticks && read.outlineVehicles && !read.outlineNature);
     // Every type as the game draws it, at the width that keeps thin sticks whole, and the ink around grade sticks.

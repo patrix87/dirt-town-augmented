@@ -94,7 +94,7 @@ bool isLook(const SdlTable &sdl, const SDL_MouseMotionEvent &motion) {
 // Only with the headset. Twelve combos looked at, at each keyboard read.
 bool mirrorKeyHeld(const bool *keys, std::optional<int> scancode) {
     const HookState &hooks = state();
-    if (hooks.device == nullptr || keys == nullptr) {
+    if (hooks.device == nullptr || keys == nullptr || !hooks.settings.improvedMirrors) {
         return false;
     }
     const std::uint8_t modifiers = mod_input::modifiersDown(keys);
@@ -521,7 +521,11 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
               hooks.settings.levelHorizon ? "on" : "off", hooks.settings.seatTravel ? "on" : "off",
               hooks.settings.resolution, settings_text::smoothingText(hooks.settings.smoothing));
     gamedata::leaveBucketAlone();
-    gamedata::setMirrorView(hooks.settings.mirrorView);
+    if (hooks.settings.improvedMirrors) {
+        gamedata::setMirrorView(hooks.settings.mirrorView);
+    } else {
+        log::info("mirrors: as the game makes them (improved mirrors off)");
+    }
     if (!hooks.settings.seatTravel) {
         gamedata::holdDriverSeat();
     }

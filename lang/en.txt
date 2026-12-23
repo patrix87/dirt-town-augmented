@@ -46,6 +46,7 @@ outline_no_sticks = No black outline around grade sticks
 outline_no_vehicles = No black outline on machines
 outline_no_nature = No black outline on the ground and nature
 anisotropic = Sharp textures at a slant (anisotropic filtering)
+improved_mirrors = Improved mirrors (heavy on the graphics card)
 mirror_view = Wide mirrors:
 smooth_edges = Smooth edges:
 smooth_off = Off

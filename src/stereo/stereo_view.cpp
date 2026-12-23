@@ -618,7 +618,7 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     if (otherPicture_) {
         return inMirror(data, floats, view, forPixels);
     }
-    mirrors_.sceneBlock(floats, eyeIndex_);
+    seeGlasses(floats);
     if (view && !replacement_ && isViewOf(*view, eye_->camera)) {
         eyeDepth_ = depthRange(*view);
         replacement_.emplace(*view, eyeMatrices(*shadedEye_, *eyeDepth_));
@@ -655,6 +655,13 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     return replaced == 0 ? data : std::as_bytes(copy);
 }
 
+// A block of the eye's own picture: the mirrors' glasses in it, for the improved mirrors only.
+void StereoView::seeGlasses(std::span<const float> block) {
+    if (settings_.improvedMirrors) {
+        mirrors_.sceneBlock(block, eyeIndex_);
+    }
+}
+
 // A block of a camera of the game's own, such as a mirror's: the eye's view where the block has it, and in a mirror's
 // picture the player's turn of the mirror and a convex mirror's curve (src/stereo/mirror_turn.h). The objects stay in
 // the mirror camera's view otherwise (drawnPicture). Each block copied: a few hundred in the mirrors' passes.
@@ -664,6 +671,14 @@ std::span<const std::byte> StereoView::inMirror(std::span<const std::byte> data,
         return data;
     }
     const std::span copy = std::span(replaced_).first(floats.size());
+    if (!settings_.improvedMirrors) {
+        // The game's own mirrors: only the eye's view where the block has it, copied only then.
+        const std::size_t replaced = !replacement_ ? 0
+                                     : forPixels   ? replacement_->applyForPixels(floats, copy, Picture::otherCamera)
+                                                   : replacement_->apply(floats, copy, Picture::otherCamera);
+        replacements_ += replaced;
+        return replaced == 0 ? data : std::as_bytes(copy);
+    }
     std::ranges::copy(floats, copy.begin());
     std::size_t changed = 0;
     if (replacement_) {
@@ -1110,9 +1125,12 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     }
     const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
     // While a mirror's keys turn it the view stays (the game does not see those keys either).
-    readMirrorTurns();
-    turnMirrorsByKeys(now);
-    const bool looks = !turnsAMirror(held_);
+    const bool mirrorKeys = settings_.improvedMirrors && turnsAMirror(held_);
+    if (settings_.improvedMirrors) {
+        readMirrorTurns();
+        turnMirrorsByKeys(now);
+    }
+    const bool looks = !mirrorKeys;
     input_.sideButton(looks && (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_RIGHT]));
     input_.upDownButton(looks && (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]));
     leaveInputToWheel(call);

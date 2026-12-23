@@ -45,6 +45,7 @@ outline_no_sticks = Pas de contour noir autour des jalons
 outline_no_vehicles = Pas de contour noir sur les machines
 outline_no_nature = Pas de contour noir sur le sol et la nature
 anisotropic = Textures nettes de biais (filtrage anisotrope)
+improved_mirrors = Rétroviseurs améliorés (lourd pour la carte graphique)
 mirror_view = Rétroviseurs larges :
 smooth_edges = Lissage des contours :
 smooth_off = Aucun

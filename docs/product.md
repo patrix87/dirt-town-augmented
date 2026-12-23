@@ -194,6 +194,16 @@ keys and the modifier that picked the mirror are gone; their names in an older s
 buttons for the twelve are not in the grid, to fit the window, and can be set in `DirtTownVR.ini`. Unit tested; not
 tested in the game. Cost: none in a frame beyond reading twelve more actions (bits).
 
+**Improved mirrors, a choice** (product owner, 2026-12-23: "leave a checkbox to use improved mirrors (GPU Heavy
+warning) this way people can enjoy the game with less lag if they have a bad computer. The game also gives an option
+to disable mirrors entirely."). A box in the Graphics tab, beside Wide mirrors, which it greys when off: "Improved
+mirrors (heavy on the graphics card)", `improved_mirrors`, on by default. Off, the mirrors are as the game makes them:
+no hook on their widths (no five times wider drawing), no change of their passes and no copy of their blocks (only the
+eye's own view where a block has it, the first mirror fix), and the mirror keys do nothing (the game sees them). The
+fake game's smooth run has it off and checks the game's own widths. Cost: none when off; when on, as measured in the
+headset. To test: off, the mirrors as in the game without the mod, the log says `mirrors: as the game makes them
+(improved mirrors off)`, and the frame rate with mirrors in sight against on.
+
 **The outlines by type** (built 2026-12-22, cut down after the product owner's test the same day). The launcher's
 Graphics tab has a width for each of the three types the product owner sees: the black ink (the game's kind 4 marks,
 grade sticks and the spot the tools aim at, and the dark lines along every other edge), the white edge of what the
