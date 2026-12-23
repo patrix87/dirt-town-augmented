@@ -1015,5 +1015,5 @@ person on foot,
 | `tools/installer_test.py` | installs, updates and uninstalls the installer silently in a scratch folder, and checks what is where each time; run by CI |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
-| `.github/workflows/build.yml` | CI: Windows build and tests, Linux tests, lint; also run by the release |
-| `.github/workflows/release.yml` | continuous delivery: every merged pull request is tagged and released |
+| `.github/workflows/build.yml` | CI: Windows build and tests, the installer built and tested, Linux tests, lint; also run by the release |
+| `.github/workflows/release.yml` | continuous delivery: every merged pull request is tagged and released, with the installer and the zip |
