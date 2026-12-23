@@ -40,7 +40,9 @@ each part is built:
   made before the window's size is known. Only from the game's own picture where it can be sampled, as the game's
   is; else the log says it is shown as drawn. Cost flat: SMAA, TAA, DLAA and DLSS as for one eye at the window's
   size (at 4K about one eye of the Index's: DLAA some 1.2 ms of an RTX 4090); the second eye's textures of the frame
-  smoothing are made too and not used (about 130 MB at 4K with TAA), to trim.
+  smoothing are made too and not used (about 130 MB at 4K with TAA), to trim. The game's mirror passes inside the
+  flat picture are changed as in an eye's (the improved mirrors' maths has the camera at the origin, which the flat
+  camera is), and taking the headset off and putting it on switches between the two paths frame by frame.
 - **Stereo view:** the game draws its scene with one function, which takes a camera. The mod calls it once for each eye,
   with the eye's camera. The game then also leaves out only what that eye cannot see.
   1. *Finding the function* (`src/stereo/renderer_finder.cpp`): no addresses and no fingerprints of the game's code,

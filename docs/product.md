@@ -320,7 +320,27 @@ aiming along the camera in first person on foot, the player's figure hidden, the
 flat picture as into an eye's); [x] smoothing flat: SMAA, TAA, DLAA and DLSS on the flat picture (the fake game runs
 flat with TAA; TAA, DLAA and DLSS show a frame later than the game would, as for the monitor in VR); [x] the
 launcher's "Play flat": a second button beside "Play in VR" (the first renamed from "Start Dirt Town VR"), which needs
-no VR software and starts the game with `DTVR_PLAY=flat`; [ ] the mirrors flat; [ ] product owner's test.
+no VR software and starts the game with `DTVR_PLAY=flat`; [x] the mirrors flat: the improved mirrors, their keys
+and the game's mirror passes inside the flat picture go through the same path as an eye's, with the camera at the
+origin (nothing to build); [x] the headset off and on mid-game: each frame takes the flat path when the headset gives
+no views, the VR path when it does (nothing to build beyond the flat path); [ ] product owner's test.
+
+To test flat, with the build in `build/` (`py -3.12 tools/run_game.py` starts in VR; for flat, start the launcher,
+`build/Release/Dirt Town VR.exe`, and press **Play flat**):
+
+1. The launcher: "Play in VR" and "Play flat" side by side; "Play flat" works with SteamVR closed.
+2. The log, `build/Release/mod/DirtTownVR.log`: `flat: the launcher asked to play flat; the headset is not started`,
+   `flat: the game is played flat, with the mod's choices` and `stereo: the flat picture: ...` once.
+3. On foot: F7 to first person; the mouse turns and tilts the view; the walker's body is not in the way; the tools
+   aim where the middle of the screen looks; the walk goes where the camera looks.
+4. In a cab: the view at the driver's seat, the mouse looks around; F6 levels the horizon; the eye keys move it.
+5. Smoothing: F4 through SMAA, TAA, DLAA and DLSS (and each DLSS from the launcher): edges smoothed, the picture
+   whole in the window; the frame rate; the one frame of latency of TAA, DLAA and DLSS, if it is felt.
+6. Outlines: the sliders change the flat game's outlines as the headset's.
+7. Mirrors: wide, turned, and their keys, as in VR.
+8. With "Play in VR": take the headset off while playing, then put it back on: the game goes on flat with all of the
+   above, then back in VR; nothing breaks in the switch (DLSS changes the size it draws at).
+9. VR as before.
 
 Decisions to confirm (development team, 2026-12-23): in flat first person the mouse and the stick always tilt the
 view up and down (no head to do it); the flat field of view is the game's own; the recentering key flat brings the
