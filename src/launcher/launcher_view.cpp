@@ -381,6 +381,31 @@ void drawName(const std::string &name) {
 // NVIDIA's DLAA, or with NVIDIA's DLSS, which has the game draw fewer pixels; the mod only runs the last two on an
 // NVIDIA RTX graphics card. A list to choose from, as eight choices are more than a row holds. Whether the player
 // chose another.
+// What the monitor shows while the headset is worn. Whether the player changed it.
+bool drawMonitorView(Settings &settings, const Texts &texts) {
+    constexpr std::array<std::pair<MonitorView, Text>, 3> kChoices{{{MonitorView::eye, Text::monitorEye},
+                                                                    {MonitorView::both, Text::monitorBoth},
+                                                                    {MonitorView::none, Text::monitorNone}}};
+    Text name = Text::monitorEye;
+    for (const auto &[choice, text] : kChoices) {
+        name = choice == settings.monitorView ? text : name;
+    }
+    drawName(texts.of(Text::monitorView));
+    if (!ImGui::BeginCombo("##monitor", texts.of(name).c_str())) {
+        return false;
+    }
+    bool changed = false;
+    for (const auto &[choice, text] : kChoices) {
+        if (ImGui::Selectable(texts.of(text).c_str(), choice == settings.monitorView) &&
+            choice != settings.monitorView) {
+            settings.monitorView = choice;
+            changed = true;
+        }
+    }
+    ImGui::EndCombo();
+    return changed;
+}
+
 bool drawSmoothing(LauncherView &view) {
     Smoothing &smoothing = view.settings.smoothing;
     const Texts &texts = view.texts;
@@ -472,6 +497,7 @@ bool drawGraphics(LauncherView &view) {
                                     ImGuiSliderFlags_AlwaysClamp);
     changed = drawSmoothing(view) || changed;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
+    changed = drawMonitorView(settings, texts) || changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
     changed = ImGui::Checkbox(texts.of(Text::improvedMirrors).c_str(), &settings.improvedMirrors) || changed;
     ImGui::BeginDisabled(!settings.improvedMirrors);  // the game's own mirrors have the game's own width

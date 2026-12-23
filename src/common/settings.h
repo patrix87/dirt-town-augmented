@@ -52,6 +52,13 @@ enum class Smoothing : std::uint8_t {
     dlssUltra,
 };
 
+// What the game's window on the monitor shows while the headset is worn (for streamers, product owner's backlog).
+enum class MonitorView : std::uint8_t {
+    eye,   // the dominant eye, in the window's shape: one copy of the picture
+    both,  // both eyes side by side, each in half the window's shape: two copies
+    none,  // nothing, black: a copy of one pixel
+};
+
 // Whether the game draws fewer pixels with this choice, which DLSS enlarges.
 constexpr bool isDlss(Smoothing smoothing) {
     return smoothing == Smoothing::dlssQuality || smoothing == Smoothing::dlssBalanced ||
@@ -157,6 +164,7 @@ struct Settings {
     // monitor shows it black.
     bool lensMask = true;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
+    MonitorView monitorView = MonitorView::eye;
     // The widths of the types of the game's outlines: the black ink, the dark lines along the edges of things, for
     // everything else, around grade sticks (and the game's other things of kind 4), on machines and on the ground and
     // nature (src/stereo/outline_tags.h says which draws those are); the white edge of what the player is about to
@@ -201,6 +209,7 @@ constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
+constexpr std::string_view kMonitorView = "monitor_view";
 
 // The widths of the types of outline; the ink's on everything else is the oldest.
 constexpr std::string_view kOutlineInk = "outline_width";
@@ -314,6 +323,27 @@ constexpr std::string_view smoothingText(Smoothing setting) {
     return kOff;
 }
 
+// What the monitor shows, by its name in the file; anything else keeps what it had.
+constexpr std::array<std::pair<std::string_view, MonitorView>, 3> kMonitorViews{
+    {{"eye", MonitorView::eye}, {"both", MonitorView::both}, {"none", MonitorView::none}}};
+
+inline void readMonitorView(std::string_view value, MonitorView &setting) {
+    for (const auto &[name, view] : kMonitorViews) {
+        if (value == name) {
+            setting = view;
+        }
+    }
+}
+
+constexpr std::string_view monitorViewText(MonitorView setting) {
+    for (const auto &[name, view] : kMonitorViews) {
+        if (setting == view) {
+            return name;
+        }
+    }
+    return kMonitorViews.front().first;
+}
+
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
 inline void readLanguage(std::string_view value, std::string &setting) {
     constexpr std::size_t kLongest = 16;  // longer than any language's code
@@ -390,6 +420,8 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         readSwitch(value, settings.lensMask);
     } else if (name == kSmoothing) {
         readSmoothing(value, settings.smoothing);
+    } else if (name == kMonitorView) {
+        readMonitorView(value, settings.monitorView);
     } else if (readOutlines(name, value, settings)) {
         return true;
     } else if (name == kAnisotropic) {
@@ -493,6 +525,7 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kImprovedMirrors, settings.improvedMirrors) +
            text(settings_text::kMirrorView, std::to_string(settings.mirrorView)) +
            text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
+           text(settings_text::kMonitorView, std::string(settings_text::monitorViewText(settings.monitorView))) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            line(settings_text::kAimFromEye, settings.aimFromEye) +

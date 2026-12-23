@@ -93,7 +93,9 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   tab, under Mirrors; gamepad buttons for them can be set in `DirtTownVR.ini` (`pad_left_mirror_left` and the
   others). The side mirrors start turned 10 degrees further out than
   the game has them. The game draws each mirror wider than it is shown, so a turned mirror shows everything it should.
-- The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
+- The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees. For
+  streaming, **Monitor shows** (launcher, Graphics) can show both eyes side by side instead, each in half the window,
+  or nothing (black), which spares the graphics card the copy. The game's menus and HUD stay on the monitor in each.
 - **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
   **Smooth edges** in the launcher's Graphics tab. Each takes the place of the game's own FXAA, which blurs more, and
   shows on the monitor too. All are off by default.
@@ -138,6 +140,7 @@ The launcher has its settings in three tabs:
   and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing; your dominant
   eye, which the monitor shows (the right one by default).
 - **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA or DLSS; whether what the lenses hide is drawn;
+  what the monitor shows;
   sharp textures at a slant; improved mirrors, and how wide they show; the game's outlines by type: the black ink on
   everything else, on machines, on the ground and nature and around grade sticks, the white edge, the coloured
   highlights.

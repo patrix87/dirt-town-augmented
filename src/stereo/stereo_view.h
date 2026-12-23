@@ -35,6 +35,7 @@
 #include "stereo/hidden_area.h"
 #include "stereo/look_around.h"
 #include "stereo/look_input.h"
+#include "stereo/mirror_crop.h"
 #include "stereo/mirror_pictures.h"
 #include "stereo/mirror_turn.h"
 #include "stereo/outline_choices.h"
@@ -129,8 +130,9 @@ class StereoView {
                    const SDL_GPUDepthStencilTargetInfo *depth);
 
     // The game copies its picture into its window, in these terms: with the headset worn, the dominant eye's picture
-    // is cut to the window's shape, instead of stretched to it. Whether it is that copy.
-    bool windowBlit(SDL_GPUBlitInfo &info);
+    // is cut to the window's shape, instead of stretched to it; or, as the player chose, both eyes side by side (the
+    // other eye copied here first, in commands) or nothing (black). Whether it is that copy.
+    bool windowBlit(SDL_GPUCommandBuffer *commands, SDL_GPUBlitInfo &info);
 
     // With the debug setting: a mark of time in commands the game records, for the graphics card's time of each part
     // of a frame (src/common/graphics_parts.h). Without it, nothing.
@@ -244,6 +246,8 @@ class StereoView {
     void noteFirstEye(bool drawn);
     bool prepareEyeTextures(const SDL_GPUTextureCreateInfo &like);
     void releaseEyeTextures();
+    bool blitOtherEye(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo &info, const PictureRect &half);
+    SDL_GPUTexture *blackPixel(SDL_GPUCommandBuffer *commands);
     void followRenderers(void *renderer);
     bool worn() const;
     bool inPlay() const;
@@ -421,6 +425,9 @@ class StereoView {
     Texts texts_;                               // the messages' words, in the player's language
     const SDL_GPUTexture *eyeImage_ = nullptr;  // the game's image the eyes were last copied from
     std::optional<EyeView> shownEye_;           // the dominant eye, as last drawn, which the game's window shows
+    std::optional<EyeView> otherEye_;           // and the other one, for both eyes side by side
+    SDL_GPUTexture *otherWindow_ = nullptr;     // the other eye's picture as the headset gets it, for the same
+    SDL_GPUTexture *blackPixel_ = nullptr;      // one black pixel, for a monitor that shows nothing
     // The game's image an eye was last in, when the mod's eye textures are made like it and so can stand in for it:
     // where the next frame's eyes are expected. The game is alive with it: it is forgotten when the game releases it,
     // which may be on another thread.

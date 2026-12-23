@@ -530,3 +530,15 @@ TEST(the_flat_picture_is_the_games_camera_seen_straight_ahead) {
     const Vector3 ahead = dtvr::rotate(eye.worldFromEye, dtvr::kForward);
     CHECK_NEAR(ahead.x, 1.0, kTolerance);
 }
+
+// Both eyes on the monitor: each in half of the window, side by side, covering all of it.
+TEST(both_eyes_share_the_window_side_by_side) {
+    constexpr std::uint32_t kLeft = 10;
+    constexpr std::uint32_t kTop = 20;
+    constexpr std::uint32_t kWidth = 1921;  // odd
+    constexpr std::uint32_t kHeight = 1080;
+    const std::array<dtvr::stereo::PictureRect, 2> halves = dtvr::stereo::windowHalves(kLeft, kTop, kWidth, kHeight);
+    CHECK(halves[0].x == kLeft && halves[0].y == kTop && halves[0].height == kHeight);
+    CHECK(halves[1].x == halves[0].x + halves[0].width && halves[1].y == kTop && halves[1].height == kHeight);
+    CHECK(halves[0].width + halves[1].width == kWidth && halves[1].width - halves[0].width == 1);
+}

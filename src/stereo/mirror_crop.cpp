@@ -33,4 +33,10 @@ PictureRect mirrorCrop(std::uint32_t width, std::uint32_t height, std::uint32_t 
             .height = static_cast<std::uint32_t>(std::lround(cropHeight))};
 }
 
+std::array<PictureRect, 2> windowHalves(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) {
+    const std::uint32_t left = width / 2;
+    return {PictureRect{.x = x, .y = y, .width = left, .height = height},
+            PictureRect{.x = x + left, .y = y, .width = width - left, .height = height}};
+}
+
 }  // namespace dtvr::stereo

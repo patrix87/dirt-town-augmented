@@ -218,6 +218,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.outlineSticks = kSticks;
     changed.outlineMachines = 0;
     changed.anisotropic = false;
+    changed.monitorView = dtvr::MonitorView::both;
     constexpr int kMirrors = 150;
     changed.mirrorView = kMirrors;
     changed.improvedMirrors = false;
@@ -230,6 +231,10 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(!read.lensMask && !read.aimFromEye);
     CHECK(!read.anisotropic && read.mirrorView == kMirrors && !read.improvedMirrors);
+    CHECK(read.monitorView == dtvr::MonitorView::both);
+    CHECK(dtvr::parseSettings("").monitorView == dtvr::MonitorView::eye);
+    CHECK(dtvr::parseSettings("monitor_view = none").monitorView == dtvr::MonitorView::none);
+    CHECK(dtvr::parseSettings("monitor_view = sideways").monitorView == dtvr::MonitorView::eye);
     CHECK(dtvr::parseSettings("").improvedMirrors);  // on by default
     CHECK(read.outlineInk == kOutline && read.outlineWhite == 0 && read.outlineColour == dtvr::kMostOutline);
     CHECK(read.outlineSticks == kSticks && read.outlineMachines == 0 && read.outlineNature == dtvr::kDefaultOutline);

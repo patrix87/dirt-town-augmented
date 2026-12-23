@@ -369,6 +369,7 @@ after sprint 15, in this order:
    as if launched flat.
 2. **Keys of European keyboards** (Quality of life, item 7): built without the tester's list (below); to test.
 3. **The monitor for streamers** (Quality of life, item 5): the dominant eye, both eyes side by side, or nothing.
+   Built (below); to test.
 4. **The shadows reaching further in VR** (Quality, below): measured first.
 5. **AMD FSR, 4 and 3.1**, at the end, if it can be done in time (product owner: "I would however like to ship FSR4 in
    this release if possible. Keep it for the end."; and to support every graphics card, FSR 3 too: "FSR 3.1 should be
@@ -448,7 +449,13 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
 4. **First person on the dirt bike**, as an option: the game has only a chase view on it. The view fixed to the rider's
    seat, as in a cab, with the rider hidden; the bike leans in turns, so a level horizon matters there.
 5. **The monitor for streamers**: DirtTownVR offers nothing, one eye, or both eyes side by side (`docs/upstream.md`);
-   ours shows the dominant eye in the window's shape. A choice would cost nothing.
+   ours showed the dominant eye in the window's shape. Built (2026-12-23): **Monitor shows** in the Graphics tab, the
+   dominant eye (default), both eyes side by side, or nothing (black). Both: the other eye, as the headset gets it,
+   copied into its half first, each half in its own shape; one copy more a frame (a few hundredths of a millisecond at
+   1080p, not measured) and the other eye's hidden corners blackened. Nothing: the window filled from one black pixel,
+   no copy of an eye. The game's menus and HUD stay on the monitor in each. Not checked by the fake game (its window
+   picture is not saved). Decisions to confirm: the choice in the Graphics tab; both eyes left eye left, whichever is
+   dominant. To test: each choice in the headset with the monitor in view; the menus over each; the frame rate.
 6. **An update button in the launcher**, never automatic (product owner, 2026-12-20: an automatic update is a supply
    chain risk): the launcher already says when a release is out; the button would show its release notes and ask, and
    only install when the player accepts, keeping the settings.
