@@ -9,11 +9,12 @@ order, `docs/architecture.md` how it works; this file sets the rules for changin
 - A session is a sprint: it has one sprint goal and ends with one increment that meets the Definition of Done in
   `docs/product.md`. Start, or resume after an interruption, by reading that file: its "Current sprint" section says
   the goal, the decisions and what is done. Update it with every step.
-- Two earlier mods are references: Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR) and ecke101's
-  [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod). Learn from them how something can be done, then
-  implement it cleanly to the rules below. Never copy their code as-is.
-- Both are still developed. At the start of each session, look at what is new in them and note it in `docs/upstream.md`
-  (how is written there). Before starting a backlog item, read its notes and both mods' current solution, and judge
+- An earlier mod is the reference: Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR). Learn from it how
+  something can be done, then implement it cleanly to the rules below. Never copy its code as-is. ecke101's
+  [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) was one too until 2026-12-23, when the product owner
+  dropped it: too far behind to compare with. What it taught us stays in `docs/upstream.md` and the credits.
+- It is still developed. At the start of each session, look at what is new in it and note it in `docs/upstream.md`
+  (how is written there). Before starting a backlog item, read its notes and the mod's current solution, and judge
   them: theirs is not always better than ours, and ours is not always better than theirs.
 
 ## Set up once
@@ -24,8 +25,8 @@ git config core.hooksPath tools/hooks                  # pre-commit hook: format
 ```
 
 Editors format on save: VS Code through `.vscode/settings.json` (C++ with clang-format, Python with ruff; it also shows
-clang-tidy and Pylance findings), every editor through `.editorconfig` and `.clang-format`. Claude Code formats every C++
-and Python file it edits through the hook in `.claude/settings.json`.
+clang-tidy and Pylance findings), every editor through `.editorconfig` and `.clang-format`. Claude Code formats every
+C++ and Python file it edits through the hook in `.claude/settings.json`.
 
 ## Build and test
 
@@ -119,7 +120,7 @@ build.
 | `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |
-| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
+| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
 each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of
@@ -133,8 +134,8 @@ fixed when it is found, even outside the task, and said so.
 
 ## Dead code
 
-Code that is no longer used or reachable is deleted, not commented out (git keeps the history). When a feature or setting
-is removed, all of it goes: code, settings, menu rows, launcher options, documentation.
+Code that is no longer used or reachable is deleted, not commented out (git keeps the history). When a feature or
+setting is removed, all of it goes: code, settings, menu rows, launcher options, documentation.
 
 ## Coding practices
 
@@ -150,7 +151,8 @@ predictability matter more than cleverness.
   storage order, units.
 - **Named constants** with their unit and where the value came from. No assumed frame rate: headsets run at 72 to
   144 Hz.
-- **Types say what they mean:** `const` wherever possible, named casts, explicit comparisons, every variable initialised,
+- **Types say what they mean:** `const` wherever possible, named casts, explicit comparisons, every variable
+initialised,
   one declaration per line, `std::size_t` for sizes.
 - **Checked input:** numbers from files, the network or the user are parsed with checks, never `atoi` or `sscanf`.
 - **RAII:** no raw `new` or `delete`; COM objects, handles and SDL objects are released on every path.

@@ -1,11 +1,11 @@
 # Upstream findings
 
-What the two reference mods found out that can help us, by backlog item. These are leads, not decisions: look into each
+What the reference mods found out that can help us, by backlog item. These are leads, not decisions: look into each
 one, and compare the solutions, before using it. Remove a note once its item is done.
 
 ## Keeping it up to date
 
-At the start of each session, in a clone of each mod's `main` branch:
+At the start of each session, in a clone of DirtTownVR's `main` branch:
 
 ```text
 git pull
@@ -16,8 +16,11 @@ Read what is new, note what matters to us below, and update this table.
 
 | Mod | Reviewed up to |
 | --- | --- |
-| [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer | `b150bf4` (v1.1.6, 2026-12-20) |
-| [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by ecke101 | `6903c5e` (1.8.0, 2026-12-20) |
+| [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer | `b150bf4` (v1.1.6, 2026-12-20; nothing new on 2026-12-23) |
+| [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by ecke101 | `6903c5e` (1.8.0, 2026-12-20); no longer followed since 2026-12-23 (product owner: too far behind) |
+
+To see DirtTownVR in the game: `cmake -S . -B build -A x64` and `cmake --build build --config Release` in its clone,
+then its launcher, `build\Release\DirtTown vr launcher.exe`.
 
 ## The game's memory
 
@@ -51,12 +54,14 @@ Read what is new, note what matters to us below, and update this table.
 
 ## Monitor
 
-- DirtTownVR's mirror has three modes: nothing, one eye (default) and both eyes side by side. The eye's middle is cropped
+- DirtTownVR's mirror has three modes: nothing, one eye (default) and both eyes side by side. The eye's middle is
+cropped
   to the window's shape, as ours is. Each is one or two blits, so a choice would cost nothing.
 
 ## On foot
 
-- With the camera hook, the game's direction follows only the mouse and stick: walking and tools no longer follow the head.
+- With the camera hook, the game's direction follows only the mouse and stick: walking and tools no longer follow the
+head.
   Ours (sprint 14, `walk_where_you_look`): the game's camera is left alone, and the two walk controls are turned by
   the head's turn as the game reads them (`docs/game-memory.md`, "The walk on foot").
 - **Aiming** (read on 2026-12-20, for `aim_from_eye`). Neither mod makes the tools aim where the player looks.
@@ -142,16 +147,19 @@ Read what is new, note what matters to us below, and update this table.
 
 ## Camera modes
 
-DirtTownVR's cab view is very stable. It takes the cab's place and turn from the machine's own parts, not from the game's
-camera:
+DirtTownVR's cab view is very stable. It takes the cab's place and turn from the machine's own parts, not from the
+game's camera:
 
-- The game gives each part's place relative to the camera, in world axes, in two ways: a 240 byte block for single objects
+- The game gives each part's place relative to the camera, in world axes, in two ways: a 240 byte block for single
+objects
   (floats 0 to 15 the view-projection times the object, 16 to 31 the object's matrix, by columns), and a storage buffer
   for machine bodies (rows of 24 floats, the first 12 a 3 x 4 matrix by rows).
-- The cab's parts are those that keep still around the camera: within 3 m, at least 5 with the same turn (0.026 rad). Their
+- The cab's parts are those that keep still around the camera: within 3 m, at least 5 with the same turn (0.026 rad).
+Their
   places in the cab are remembered, and each frame the parts vote for one place and turn (within 0.0035 rad and 1.2 cm);
   a part that disagrees for long is dropped. Machines with a turning upper body need the group that turns with the seat.
-- Guessing the cab's movement ahead shook the view: the game moves machines in steps of its own 60 Hz clock, uneven at the
+- Guessing the cab's movement ahead shook the view: the game moves machines in steps of its own 60 Hz clock, uneven at
+the
   headset's rate. Best is the place from the parts of the same frame. Since we call the renderer ourselves, we may know
   the parts before we choose the camera; then no smoothing and no guessing is needed.
 
@@ -183,13 +191,14 @@ Read on 2026-12-17: his copy of DirtTownVR v1.0.23 with camera changes, and a se
 nothing copied; he has not been asked about its terms. By his own notes much of it still has to be tested in the game.
 
 - **The game's controls for looking around** each have a name for a kind of machine: `player.look`, `loader.orbit`,
-  `dozer.orbit`, `excavator.orbit` and `machines.orbit`, in `bindings.toml`, with a second one for the gamepad's other layer
-  (`pad_alt`). By default: the mouse and the arrow keys, and the right stick; in an excavator the mouse and the d-pad.
-  `player.camera` (C) changes the view.
+  `dozer.orbit`, `excavator.orbit` and `machines.orbit`, in `bindings.toml`, with a second one for the gamepad's other
+  layer (`pad_alt`). By default: the mouse and the arrow keys, and the right stick; in an excavator the mouse and the
+  d-pad. `player.camera` (C) changes the view.
 - **A third person camera of its own:** it follows the player's or the driver's figure from 10 m behind and 3 m above,
   always level. Looking up and down changes its height instead of tilting it. An idea for comfort on foot and outside a
   machine.
-- **A free camera** (F7): it starts where the view is, stays there, and moves only while Alt is held. Turning goes around
+- **A free camera** (F7): it starts where the view is, stays there, and moves only while Alt is held. Turning goes
+around
   the player's head, so the world does not swing when the player has moved from the middle of the room.
 - **World scale**, 0.1 to 30: how large the player is in the world.
 - What the game leaves out as out of sight has to follow such a camera; he hands it to the game's renderer, as we do.

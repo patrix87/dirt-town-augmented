@@ -51,8 +51,9 @@ no-VR launcher for SimHub players).
   starts the game only when asked, and says what to check for each test.
 - Test platform: Windows 11 with a Valve Index on SteamVR. Other headsets and runtimes are supported through OpenXR
   but not tested by us; player reports and logs cover them.
-- Laffer's DirtTownVR and ecke101's dirttown-vr-mod (both MIT) are references for how things can be done. Learn from
-  them, then implement it cleanly; never copy code as-is. Both are credited in the licence notices.
+- Laffer's DirtTownVR (MIT) is the reference for how things can be done; ecke101's dirttown-vr-mod (MIT) was one until
+  2026-12-23, when the product owner dropped it as too far behind. Learn from them, then implement it cleanly; never
+  copy code as-is. Both are credited in the licence notices.
 
 ## Definition of Done
 
