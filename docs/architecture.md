@@ -130,7 +130,12 @@ each part is built:
      nature's depth negated (a reverse subtract of the alpha), the normal as it is. SDL sets the constant to 1 as each
      pass begins; in the eyes' scene passes, and only when the game got the mod's outline shader and a machine's
      pipeline was tagged, the mod sets it to 1/64 (`passBegun` in `src/stereo/stereo_view.cpp`). Nothing else of the
-     game reads that image: of its 135 shaders only `outline_fs` has it (`dxc -dumpbin`). The mod's outline shader takes
+     game reads that image: of its 135 shaders only `outline_fs` has it (`dxc -dumpbin`). Only a signed float image
+     with an alpha keeps a negative depth and a scaled normal: the image's format is logged once, and with another the
+     widths by type are left out (review of 2026-12-23). In a half float image the sky's depth, 100000, is kept as
+     infinity; a tagged pipeline's blend multiplies what was there by 0, which IEEE makes NaN where a tree or a machine
+     is drawn over the sky; Direct3D 12's blend is expected to give 0 there, which is not verified: to look at in the
+     game, the outline of trees and machines against the sky with their own width. The mod's outline shader takes
      a normal 0.005 to 0.06 long as a machine's and a depth below 0 as the ground's and nature's, makes it whole again,
      so its marks are as before (the white edge of the truck about to be used), and gives it its type's width. Why not
      a second scale for the ground and nature: anything under 0.3 long is a thing without a normal, and a machine's

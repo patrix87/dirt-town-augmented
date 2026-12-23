@@ -435,6 +435,20 @@ stereo::OutlineTag shaderTagOf(const SDL_GPUShader *shader) {
     return stereo::OutlineTag::none;
 }
 
+// Whether the normals image keeps what a tag writes into it: a negative depth for the ground and nature, a scaled
+// normal for machines, which only a signed float format with an alpha does (review of 2026-12-23). Its format is logged
+// once.
+bool keepsTags(SDL_GPUTextureFormat format) {
+    static std::atomic<bool> logged = false;
+    const bool floats =
+        format == SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT || format == SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
+    if (!logged.exchange(true)) {
+        log::info("outlines: the image of normals and depth has the format {}{}", static_cast<int>(format),
+                  floats ? "" : ", which cannot keep a negative depth: the black ink's widths by type are left out");
+    }
+    return floats;
+}
+
 // The pipeline of a tagged pixel shader marks what it draws in the normals image: a machine's normal scaled by the
 // blend constant, the ground's and nature's depth negated (src/stereo/outline_tags.h); the mod's outline shader then
 // draws the black ink on it at its tag's width. Only where the game does not blend its normals already. Made as the
@@ -443,10 +457,17 @@ SDL_GPUGraphicsPipeline *tagPipeline(SDL_GPUDevice *device, const SDL_GPUGraphic
                                      stereo::OutlineTag tag) {
     constexpr std::size_t kMostTargets = 8;  // SDL's
     const std::uint32_t count = info.target_info.num_color_targets;
-    if (count <= stereo::kNormalsTarget || count > kMostTargets ||
-        info.target_info.color_target_descriptions[stereo::kNormalsTarget].blend_state.enable_blend) {
-        log::info("outlines: a pipeline of {} cannot be tagged ({} pictures, or it blends its normals)",
+    if (count <= stereo::kNormalsTarget || count > kMostTargets) {
+        log::info("outlines: a pipeline of {} cannot be tagged ({} pictures)",
                   tag == stereo::OutlineTag::machine ? "machines" : "the ground and nature", count);
+        return state().sdl.SDL_CreateGPUGraphicsPipeline(device, &info);
+    }
+    if (!keepsTags(info.target_info.color_target_descriptions[stereo::kNormalsTarget].format)) {
+        return state().sdl.SDL_CreateGPUGraphicsPipeline(device, &info);
+    }
+    if (info.target_info.color_target_descriptions[stereo::kNormalsTarget].blend_state.enable_blend) {
+        log::info("outlines: a pipeline of {} cannot be tagged (it blends its normals)",
+                  tag == stereo::OutlineTag::machine ? "machines" : "the ground and nature");
         return state().sdl.SDL_CreateGPUGraphicsPipeline(device, &info);
     }
     std::array<SDL_GPUColorTargetDescription, kMostTargets> targets{};
