@@ -27,6 +27,12 @@ PixelShift shiftOf(std::uint64_t frame, std::size_t count = kShifts);
 // The eye's view with its picture of this size shifted so: the edges of the view move, the eye does not.
 EyeView shifted(const EyeView &eye, const PixelShift &shift, std::uint32_t width, std::uint32_t height);
 
+// The same shift of a picture the game draws with its own matrices (the flat picture): what shifted() does to a view's
+// edges, as a move in clip space before the view-projection, x by 2 shift.x / width and y by -2 shift.y / height times
+// w; its inverse the other way after the game's inverse. The view itself stays.
+ViewMatrices shiftedMatrices(const ViewMatrices &matrices, const PixelShift &shift, std::uint32_t width,
+                             std::uint32_t height);
+
 // One eye as a frame was drawn for it.
 struct EyeFrame {
     Vector3 place;          // world, metres

@@ -349,6 +349,7 @@ class StereoView {
     bool flatPicture_ = false;                  // the flat game's picture is drawn now, without the headset's views
     bool flatFrame_ = false;                    // this frame is flat: its picture is smoothed for the window
     bool flatUnreadLogged_ = false;             // the log says the flat picture cannot be smoothed
+    bool flatShiftLogged_ = false;              // and that it is shifted for the smoothing over frames
 
     struct DriverEyes {
         std::string kind;

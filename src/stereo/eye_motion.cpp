@@ -127,6 +127,31 @@ EyeView shifted(const EyeView &eye, const PixelShift &shift, std::uint32_t width
     return moved;
 }
 
+ViewMatrices shiftedMatrices(const ViewMatrices &matrices, const PixelShift &shift, std::uint32_t width,
+                             std::uint32_t height) {
+    if (width == 0 || height == 0) {
+        return matrices;
+    }
+    constexpr std::size_t kSide = 4;
+    constexpr std::size_t kWColumn = 3;  // clip space's w, in a column-major matrix
+    const auto across = static_cast<float>(2.0 * shift.x / width);
+    const auto down = static_cast<float>(-2.0 * shift.y / height);
+    Matrix4 move{};
+    Matrix4 back{};
+    for (std::size_t i = 0; i < kSide; i++) {
+        move.at(i * kSide + i) = 1.0f;
+        back.at(i * kSide + i) = 1.0f;
+    }
+    move.at(kWColumn * kSide) = across;
+    move.at(kWColumn * kSide + 1) = down;
+    back.at(kWColumn * kSide) = -across;
+    back.at(kWColumn * kSide + 1) = -down;
+    ViewMatrices result = matrices;
+    result.viewProjection = dtvr::multiply(move, matrices.viewProjection);
+    result.inverse = dtvr::multiply(matrices.inverse, back);
+    return result;
+}
+
 Matrix4 motionMatrix(const EyeFrame &now, const EyeFrame &then) {
     return throughWorld(now, then, {}, now.place - then.place);
 }

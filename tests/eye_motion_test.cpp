@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <numbers>
+#include "stereo/eye_camera.h"
 #include "stereo/eye_motion.h"
 
 using dtvr::EyeView;
@@ -99,6 +100,39 @@ TEST(a_shifted_view_moves_what_is_seen_by_that_many_pixels) {
     CHECK_NEAR(shifted.up - shifted.down, kEye.up - kEye.down, kTolerance);
     const EyeView same = dtvr::stereo::shifted(kEye, kShift, 0, 0);
     CHECK(same.left == kEye.left && same.up == kEye.up);
+}
+
+// The flat picture keeps the game's own matrices: shifted in clip space, they show what a shifted view shows, and their
+// inverse still undoes them (the review of 2026-12-23: the flat picture was told of a shift it never got).
+TEST(the_game_s_own_matrices_shift_as_a_shifted_view_does) {
+    constexpr PixelShift kShift{.x = 0.25, .y = -0.4};
+    const dtvr::stereo::EyeCamera camera{.camera = {}, .view = kEye, .worldFromEye = dtvr::aboutUp(0.3)};
+    dtvr::stereo::EyeCamera moved = camera;
+    moved.view = dtvr::stereo::shifted(kEye, kShift, kWidth, kHeight);
+    const dtvr::stereo::ViewMatrices game = dtvr::stereo::eyeMatrices(camera, kDepth);
+    const dtvr::stereo::ViewMatrices wanted = dtvr::stereo::eyeMatrices(moved, kDepth);
+    const dtvr::stereo::ViewMatrices shifted = dtvr::stereo::shiftedMatrices(game, kShift, kWidth, kHeight);
+    const auto times = [](const Matrix4 &matrix, const std::array<double, 4> &point) {
+        std::array<double, 4> result{};
+        for (std::size_t row = 0; row < 4; row++) {
+            for (std::size_t k = 0; k < 4; k++) {
+                result.at(row) += static_cast<double>(matrix.at(k * 4 + row)) * point.at(k);
+            }
+        }
+        return result;
+    };
+    constexpr std::array<std::array<double, 4>, 2> kPoints{{{-1.0, 0.5, -3.0, 1.0}, {40.0, -12.0, -90.0, 1.0}}};
+    for (const std::array<double, 4> &point : kPoints) {
+        const std::array<double, 4> got = times(shifted.viewProjection, point);
+        const std::array<double, 4> want = times(wanted.viewProjection, point);
+        CHECK_NEAR(got[0] / got[3], want[0] / want[3], kTolerance);
+        CHECK_NEAR(got[1] / got[3], want[1] / want[3], kTolerance);
+        const std::array<double, 4> back = times(shifted.inverse, got);
+        CHECK_NEAR(back[0] / back[3], point[0], 1e-3);
+        CHECK_NEAR(back[2] / back[3], point[2], 1e-3);
+    }
+    const dtvr::stereo::ViewMatrices same = dtvr::stereo::shiftedMatrices(game, kShift, 0, 0);
+    CHECK(same.viewProjection == game.viewProjection);
 }
 
 TEST(a_still_point_is_found_in_the_last_picture) {

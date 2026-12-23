@@ -697,13 +697,23 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
 }
 
 // At the picture's first view block of its camera: what the mod puts in the place of the game's view, the eye's. The
-// flat picture keeps the game's own view; the mod only writes its outline choices into its block.
+// flat picture keeps the game's own view, shifted by this frame's shift when the mod smooths over frames (the shift
+// TAA, DLAA, DLSS and FSR are told of); the mod also writes its outline choices into its block.
 void StereoView::startReplacement(const std::optional<ViewMatrices> &view) {
     if (!view || replacement_ || !isViewOf(*view, eye_->camera)) {
         return;
     }
     eyeDepth_ = depthRange(*view);
-    replacement_.emplace(*view, flatPicture_ ? *view : eyeMatrices(*shadedEye_, *eyeDepth_));
+    if (!flatPicture_) {
+        replacement_.emplace(*view, eyeMatrices(*shadedEye_, *eyeDepth_));
+        return;
+    }
+    replacement_.emplace(*view,
+                         shift_ ? shiftedMatrices(*view, *shift_, sceneImage_.width, sceneImage_.height) : *view);
+    if (shift_ && !std::exchange(flatShiftLogged_, true)) {
+        log::info("stereo: the flat picture is shifted by less than a pixel in each frame, for the smoothing over "
+                  "frames");
+    }
 }
 
 // The outlines' widths in the eye's picture, into a copy of the game's view block: the ink's where the game has its one

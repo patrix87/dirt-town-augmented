@@ -975,9 +975,13 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     };
     if (isFlat(mode)) {
         // The mod works on the flat game: its renderer once a frame, for the window; with TAA the picture smoothed.
-        const bool smoothed = mode != Mode::flatTaa || (times("pixels are smoothed over frames with TAA") == 1 &&
-                                                        times("flat: the game's picture cannot be read") == 0 &&
-                                                        times("could not be smoothed") == 0);
+        // With TAA the flat picture is shifted in each frame as TAA is told (a fault before the review of
+        // 2026-12-23: told, and never shifted).
+        const bool smoothed =
+            mode != Mode::flatTaa ||
+            (times("pixels are smoothed over frames with TAA") == 1 &&
+             times("stereo: the flat picture is shifted by less than a pixel in each frame") == 1 &&
+             times("flat: the game's picture cannot be read") == 0 && times("could not be smoothed") == 0);
         return times("headset: not connected; the game stays flat") > 0 &&
                times("flat: the game is played flat, with the mod's choices") > 0 &&
                times("stereo: the flat picture: ") > 0 && smoothed;
