@@ -67,8 +67,8 @@ bool isSameTexture(const SDL_GPUTextureCreateInfo &one, const SDL_GPUTextureCrea
 
 }  // namespace
 
-bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl,
-                       const Settings &settings) {
+bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl, const Settings &settings,
+                       bool flat) {
     settings_ = settings;
     device_ = device;
     sdl_ = sdl;
@@ -81,14 +81,22 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     if (settings_.debug) {
         startFrameTable();
     }
-    if (!headset_.start(queue, settings_.debug)) {
-        return false;
+    if (flat) {
+        log::write("flat: the launcher asked to play flat; the headset is not started");
+    }
+    headsetStarted_ = !flat && headset_.start(queue, settings_.debug);
+    if (!headsetStarted_) {
+        log::write("flat: the game is played flat, with the mod's choices");
     }
     if (settings_.debug) {
         hookClock_.start();
-        interface_.measure(headset_.marks(), hookClock_);
+        if (headsetStarted_) {
+            interface_.measure(headset_.marks(), hookClock_);
+        }
     }
-    hiddenArea_.start(device, sdl);
+    if (headsetStarted_) {
+        hiddenArea_.start(device, sdl);
+    }
     smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
     frameSmoothing_.start(device, sdl, queue);
     if (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing)) {
@@ -96,7 +104,9 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
         // DLSS is the player's choice; else when the key for the smoothing first gets to it, and never without either.
         frameSmoothing_.works(Resolver::dlss);
     }
-    prepareDlss();
+    if (headsetStarted_) {
+        prepareDlss();
+    }
     message_.start(device, sdl);
     aims_ = settings_.aimFromEye && gamedata::hookAim();
     spots_ = aims_ && gamedata::hookAimSpot();
@@ -193,24 +203,28 @@ const xr::EyeViews *StereoView::beginFrame() {
         timed(FrameTimes::Part::headset, before);
         if (views_ != nullptr) {
             wornMs_ = nowMs();
-            handleKeys(*views_);
         }
+        handleKeys(views_);
     }
     return views_;
 }
 
-void StereoView::handleKeys(const xr::EyeViews &views) {
+// Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then
+// only brings the view back ahead.
+void StereoView::handleKeys(const xr::EyeViews *views) {
     // On foot and outside a machine the left stick's button does something else.
     const bool looksAhead = input_.looksAhead() && viewIsFixed_;
     held_ = actionsDown(settings_.keys,
                         {.keys = sdl_.SDL_GetKeyboardState(nullptr), .buttons = pad_.down(sdl_, padButtons_)});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     const bool recenterPressed = recenterKey_.pressed(held_.has(KeyAction::recenter));
-    if (recenterPressed || looksAhead || !origin_) {
-        if (origin_) {  // not the first frame's, which the player did not ask for
+    if (recenterPressed || looksAhead || (views != nullptr && !origin_)) {
+        if (origin_ || views == nullptr) {  // not the first frame's, which the player did not ask for
             message_.show(texts_.of(Text::messageRecentered), now);
         }
-        origin_ = originAt(views[0], views[1]);
+        if (views != nullptr) {
+            origin_ = originAt(views->at(0), views->at(1));
+        }
         look_.center();
         walkView_.level();
         log::write("stereo: recentered");
@@ -583,7 +597,7 @@ void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo
         return;
     }
     sceneDepth_ = depth->texture;
-    if (settings_.lensMask) {
+    if (settings_.lensMask && !flatPicture_) {
         hiddenArea_.draw(pass, eyeIndex_, std::span(targets, targets != nullptr ? count : 0), *depth);
     }
     // The game's pipelines of machines, tagged, scale their normals by the blend constant, which SDL sets to 1 as each
@@ -603,7 +617,7 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
 std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byte> data, bool forPixels) {
     const std::span floats(reinterpret_cast<const float *>(data.data()), data.size() / sizeof(float));
     const std::optional<ViewMatrices> view = readViewBlock(floats);
-    if (view && headset_.running()) {
+    if (view && (headset_.running() || !headsetStarted_)) {
         finder_.viewUploaded();
     }
     // In the eyes, the figures are only needed to hide the player's own and check its place: in first person and at the
@@ -619,10 +633,7 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
         return inMirror(data, floats, view, forPixels);
     }
     seeGlasses(floats);
-    if (view && !replacement_ && isViewOf(*view, eye_->camera)) {
-        eyeDepth_ = depthRange(*view);
-        replacement_.emplace(*view, eyeMatrices(*shadedEye_, *eyeDepth_));
-    }
+    startReplacement(view);
     // With the mod's smoothing, the game's own FXAA is left out of the eyes: SMAA is made for a picture as it was
     // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all,
     // docs/upstream.md), and DLAA for one whose edges are still hard. The game's pass still runs, and gives the
@@ -636,16 +647,7 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     const std::size_t replaced =
         forPixels ? replacement_->applyForPixels(floats, copy, picture) : replacement_->apply(floats, copy, picture);
     if (view && replaced != 0) {
-        // The outlines' widths in the eye's picture: the ink's where the game has its one width, which its own
-        // outline shader and its ground shaders read; the rest of the player's choices where only the mod's outline
-        // shader reads. A few sums each time the game gives its view block.
-        gameOutlineWidth_ = copy[kOutlineWidthAt];
-        outlinePicture_ = {copy[kOutlinePictureAt], copy[kOutlinePictureAt + 1]};
-        outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_, settings_);
-        copy[kOutlineWidthAt] = static_cast<float>(outlineWidths_.ink);
-        if (ownOutlineShader_.load(std::memory_order_relaxed)) {
-            copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, settings_);
-        }
+        writeOutlines(copy);
     }
     replacements_ += replaced;
     countBlock(floats, copy, replaced, forPixels);
@@ -653,6 +655,29 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
         return std::as_bytes(copy);
     }
     return replaced == 0 ? data : std::as_bytes(copy);
+}
+
+// At the picture's first view block of its camera: what the mod puts in the place of the game's view, the eye's. The
+// flat picture keeps the game's own view; the mod only writes its outline choices into its block.
+void StereoView::startReplacement(const std::optional<ViewMatrices> &view) {
+    if (!view || replacement_ || !isViewOf(*view, eye_->camera)) {
+        return;
+    }
+    eyeDepth_ = depthRange(*view);
+    replacement_.emplace(*view, flatPicture_ ? *view : eyeMatrices(*shadedEye_, *eyeDepth_));
+}
+
+// The outlines' widths in the eye's picture, into a copy of the game's view block: the ink's where the game has its one
+// width, which its own outline shader and its ground shaders read; the rest of the player's choices where only the
+// mod's outline shader reads. A few sums each time the game gives its view block.
+void StereoView::writeOutlines(std::span<float> copy) {
+    gameOutlineWidth_ = copy[kOutlineWidthAt];
+    outlinePicture_ = {copy[kOutlinePictureAt], copy[kOutlinePictureAt + 1]};
+    outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_, settings_);
+    copy[kOutlineWidthAt] = static_cast<float>(outlineWidths_.ink);
+    if (ownOutlineShader_.load(std::memory_order_relaxed)) {
+        copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, settings_);
+    }
 }
 
 // A block of the eye's own picture: the mirrors' glasses in it, for the improved mirrors only.
@@ -853,10 +878,15 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     }
     const xr::EyeViews *views = scene ? beginFrame() : nullptr;
     if (views == nullptr) {
+        if (scene) {
+            renderFlat(original, call);  // launched flat, or the headset off
+            return;
+        }
         original(call.renderer, call.commands, call.world, call.camera, call.time, call.postCommands);
         followRenderers(call.renderer);
         return;
     }
+    walkView_.lookUpAndDown(settings_.lookUpOnFoot);
     const GameCamera camera = steadyCamera(original, call);
     RenderCall steady = call;
     steady.camera = &camera;
@@ -883,6 +913,46 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
         sceneCommands_ = static_cast<SDL_GPUCommandBuffer *>(call.commands);
         described_ = true;
     }
+}
+
+// A frame without the headset's views: launched flat, or the headset off. The game's renderer runs once, for the
+// game's window, from the mod's camera: first person on foot (F7) and in the cab, with the mouse and the stick looking
+// around, up and down too as there is no head to do it, at the game's own field of view; and the mod's choices of
+// outlines go into the picture as into an eye's. The keys were handled as the frame began. Costs what the game's own
+// frame does, and the mod's camera (microseconds).
+void StereoView::renderFlat(RenderFunction original, const RenderCall &call) {
+    walkView_.lookUpAndDown(true);
+    const GameCamera camera = steadyCamera(original, call);
+    const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
+    const double before = timingNow();
+    hiddenDraws_ = 0;
+    const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
+    flatPicture_ = true;
+    const bool drawn = drawPicture(original, call, flatEye(camera, aspect), last);
+    flatPicture_ = false;
+    described_ = described_ || drawn;
+    timed(FrameTimes::Part::drawing, before);
+    aimFlat(call, camera);
+    if (walks_) {
+        gamedata::walkAsGame();  // flat, the walk goes where the camera looks, as in the game
+    }
+    reportHidden(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
+    followRenderers(call.renderer);
+    shownEye_.reset();
+}
+
+// Flat, the game's aim until the next frame: in first person on foot the camera's line of sight, as the game aims
+// from its own camera behind the walker otherwise; the game's own aim else. steady: the camera the picture was drawn
+// from.
+void StereoView::aimFlat(const RenderCall &call, const GameCamera &steady) {
+    if (!aims_) {
+        return;
+    }
+    if (!walkView_.walker()) {
+        gamedata::aimAsGame();
+        return;
+    }
+    gamedata::aimAlong(seenFrom(placeOf(*call.camera), call.camera->yaw, cameraRay(steady)));
 }
 
 // The game's aim until the next frame: in first person on foot the player's line of sight, from the dominant eye and
@@ -1272,10 +1342,14 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
         return false;
     }
     const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
-    const EyeCamera eye = eyeCamera(*call.camera, *origin_, view, aspect);
+    return drawPicture(original, call, eyeCamera(*call.camera, *origin_, view, aspect), index);
+}
+
+// One call of the game's renderer for a picture: an eye's, or the flat game's (flatPicture_).
+bool StereoView::drawPicture(RenderFunction original, const RenderCall &call, const EyeCamera &eye, std::size_t index) {
     EyeCamera shaded = eye;
     if (shift_) {
-        shaded.view = shifted(view, *shift_, sceneImage_.width, sceneImage_.height);
+        shaded.view = shifted(eye.view, *shift_, sceneImage_.width, sceneImage_.height);
     }
     figures_.started(placeOf(eye.camera), role_, gameCamera_,
                      role_ == Role::walker ? walkView_.walker() : std::optional<Pose>());
@@ -1283,7 +1357,7 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     sceneDepth_ = nullptr;
     eyeDepth_.reset();
     replacement_.reset();
-    pictureScale_ = pictureScale(*call.camera, view);
+    pictureScale_ = flatPicture_ ? 1.0 : pictureScale(*call.camera, eye.view);
     replacements_ = 0;
     // The eye drawn first goes straight into the mod's texture, which is given to SDL wherever the game names its
     // final image while it draws this eye: no copy out of that image, which the other eye is drawn into next. Which
@@ -1307,16 +1381,19 @@ bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const 
     shadowWatch_.at(index).stop();
     endImageRedirect();
     if (!described_) {
+        const std::string name = flatPicture_ ? std::string("the flat picture") : std::format("eye {}", index);
         log::info(
-            "stereo: eye {}: {} matrices replaced, outlines in pixels: the ink {:.0f}, the white edge {:.0f}, the "
+            "stereo: {}: {} matrices replaced, outlines in pixels: the ink {:.0f}, the white edge {:.0f}, the "
             "coloured highlights {:.0f} (the game's {:.2f}), the outline pass's picture {:.0f} x {:.0f}, the eye's "
             "{} x {}",
-            index, replacements_, outlineWidths_.ink, outlineWidths_.white, outlineWidths_.colour, gameOutlineWidth_,
+            name, replacements_, outlineWidths_.ink, outlineWidths_.white, outlineWidths_.colour, gameOutlineWidth_,
             outlinePicture_[0], outlinePicture_[1], eyeTextureInfo_.width, eyeTextureInfo_.height);
-        log::info(
-            "stereo: eye {}: the game's camera sees {:.0f} degrees upright, the one it draws the eye with {:.0f}, "
-            "from {} m to {} m",
-            index, call.camera->fovDegrees, eye.camera.fovDegrees, eye.camera.nearM, eye.camera.farM);
+        log::info("stereo: {}: the game's camera sees {:.0f} degrees upright, the one it draws the eye with {:.0f}, "
+                  "from {} m to {} m",
+                  name, call.camera->fovDegrees, eye.camera.fovDegrees, eye.camera.nearM, eye.camera.farM);
+    }
+    if (flatPicture_) {
+        return true;
     }
     return keepEye(static_cast<SDL_GPUCommandBuffer *>(call.commands), index, expected, eye);
 }

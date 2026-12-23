@@ -82,8 +82,16 @@ class StereoView {
     // The interface is shown in the headset with the scene.
     explicit StereoView(ui::InterfaceMirror &mirror) : interface_(mirror) {}
 
-    // False without a headset: nothing else does anything then.
-    bool start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl, const Settings &settings);
+    // The mod's work on the game's frames, with the headset or flat: with flat (the launcher's "Play flat"), or when
+    // the headset does not start, the game is played flat with the mod's choices. Whether it works: always.
+    bool start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl, const Settings &settings,
+               bool flat);
+
+    // Whether the headset started with the game.
+    bool headsetStarted() const {
+        return headsetStarted_;
+    }
+
     void stop();
 
     // The player looks around: the mouse has moved, or the game has read the right stick, -1 to 1.
@@ -207,7 +215,12 @@ class StereoView {
     const xr::EyeViews *beginFrame();
     bool drawsPlayer() const;
     void endFrame();
-    void handleKeys(const xr::EyeViews &views);
+    void handleKeys(const xr::EyeViews *views);
+    void writeOutlines(std::span<float> copy);
+    void startReplacement(const std::optional<ViewMatrices> &view);
+    void renderFlat(RenderFunction original, const RenderCall &call);
+    void aimFlat(const RenderCall &call, const GameCamera &steady);
+    bool drawPicture(RenderFunction original, const RenderCall &call, const EyeCamera &eye, std::size_t index);
     GameCamera steadyCamera(RenderFunction original, const RenderCall &call);
     void leaveInputToWheel(const RenderCall &call);
     void learnMachine(std::string_view name);
@@ -324,6 +337,8 @@ class StereoView {
     std::atomic<bool> machinesTagged_ = false;  // some pipelines write their normals scaled by the blend constant
     bool otherPicture_ = false;                 // what the game draws now is a camera's of its own, such as a mirror's
     bool otherPictureLogged_ = false;           // the log says where the game draws such a picture
+    bool headsetStarted_ = false;               // with the game; else the game is played flat
+    bool flatPicture_ = false;                  // the flat game's picture is drawn now, without the headset's views
 
     struct DriverEyes {
         std::string kind;

@@ -508,3 +508,25 @@ TEST(mirror_shows_the_eye_in_the_windows_shape) {
         dtvr::stereo::mirrorCrop(kWindowWidth, kWindowHeight, kWindowWidth, kWindowHeight, eye);
     CHECK(same.x == 0 && same.y == 0 && same.width == kWindowWidth && same.height == kWindowHeight);
 }
+
+// The flat game's picture as an eye: the game's camera seen straight ahead, at its field of view; its line of sight is
+// where the camera looks.
+TEST(the_flat_picture_is_the_games_camera_seen_straight_ahead) {
+    constexpr float kFov = 60.0f;  // degrees upright
+    constexpr double kAspect = 16.0 / 9.0;
+    constexpr double kHalfTurn = std::numbers::pi;
+    GameCamera camera{};
+    camera.fovDegrees = kFov;
+    camera.yaw = static_cast<float>(kQuarterTurn);  // looking along +x
+    const dtvr::stereo::EyeCamera eye = dtvr::stereo::flatEye(camera, kAspect);
+    const double upward = std::tan(static_cast<double>(kFov) * kHalfTurn / 360.0);
+    CHECK_NEAR(eye.view.up, upward, kTolerance);
+    CHECK_NEAR(eye.view.down, -upward, kTolerance);
+    CHECK_NEAR(eye.view.right, upward * kAspect, kTolerance);
+    CHECK_NEAR(dtvr::stereo::pictureScale(camera, eye.view), 1.0, kTolerance);
+    const dtvr::AimRay sight = dtvr::stereo::cameraRay(camera);
+    CHECK_NEAR(sight.direction.x, 1.0, kTolerance);
+    CHECK_NEAR(sight.direction.z, 0.0, kTolerance);
+    const Vector3 ahead = dtvr::rotate(eye.worldFromEye, dtvr::kForward);
+    CHECK_NEAR(ahead.x, 1.0, kTolerance);
+}

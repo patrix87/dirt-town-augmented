@@ -17,7 +17,21 @@ each part is built:
 - **Headset:** when the game creates its SDL GPU device, the mod takes the Direct3D 12 queue out of it and starts an
   OpenXR session on it. SDL has no public way to the queue or to a texture's resource; the mod ships one SDL build,
   pinned by its hash, so a few offsets into its private structures are safe (`src/mod/game_gpu.cpp`). Without a runtime,
-  a headset or after an error, the log says so and the game goes on, flat.
+  a headset or after an error, the log says so and the game goes on, flat, with the mod's choices (below).
+- **Flat** (release 1.0.0): the mod works on the game's frames with or without the headset (`StereoView::start`
+  always works on a Direct3D 12 device; `headsetStarted()` says whether the headset started). Launched flat (the
+  launcher's "Play flat" puts `DTVR_PLAY=flat` in the game's environment, `playsFlat()` in `src/mod/sdl_hooks.cpp`),
+  without a headset, or in any frame the headset gives no views (taken off), the scene's renderer runs once, from the
+  mod's camera, for the game's window (`StereoView::renderFlat`): first person on foot and in the cab with the mouse
+  and the stick looking around, up and down too, at the game's own field of view; the tools aim along that camera's
+  line of sight in first person on foot (`aimFlat`, `cameraRay` in `src/stereo/eye_camera.h`); the walk goes where the
+  camera looks, as in the game. The picture goes through the eye's path as one eye (`flatEye`: the game's camera seen
+  straight ahead, `drawPicture`, `flatPicture_`): the player's figure is hidden in first person, and the outline
+  choices go into the view block at the scale of the game's own picture, with the view itself left as the game made
+  it. The keys work flat; the recentering key then brings the view back ahead. What stays VR only: head tracking, the
+  lens mask, the interface panel, the window cut to the eye's shape, the mailbox present mode. Cost flat: the game's
+  own frame, the mod's camera (microseconds) and the looking through the shader constants of the picture's renderer
+  call (tens of microseconds), as for an eye.
 - **Stereo view:** the game draws its scene with one function, which takes a camera. The mod calls it once for each eye,
   with the eye's camera. The game then also leaves out only what that eye cannot see.
   1. *Finding the function* (`src/stereo/renderer_finder.cpp`): no addresses and no fingerprints of the game's code,

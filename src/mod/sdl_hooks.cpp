@@ -39,8 +39,9 @@ struct HookState {
     SdlTable realSdl;   // without any hooks
     SdlTable sdl;       // as it was before these hooks
 
-    SDL_GPUDevice *device = nullptr;  // the device the headset runs on; nullptr: flat
+    SDL_GPUDevice *device = nullptr;  // the device the mod works on, with the headset or flat; nullptr: none
     DWORD thread = 0;                 // the one that created it, and draws
+    bool headset = false;             // the headset started with the game
     ui::InterfaceMirror interfaceMirror;
     stereo::StereoView view{interfaceMirror};
 
@@ -61,10 +62,20 @@ HookState &state() {
     return *instance;
 }
 
-// The stereo view, for calls that concern it: with a headset, on the render thread. Other threads load and prepare.
+// The stereo view, for calls that concern it: on the render thread, with the headset or flat. Other threads load and
+// prepare.
 stereo::StereoView *activeView() {
     HookState &hooks = state();
     return hooks.device != nullptr && GetCurrentThreadId() == hooks.thread ? &hooks.view : nullptr;
+}
+
+// Whether the launcher started the game to be played flat (its "Play flat"): DTVR_PLAY=flat in the game's
+// environment. Read once, at start.
+bool playsFlat() {
+    constexpr std::string_view kFlat = "flat";
+    std::array<char, kFlat.size() + 2> value{};
+    const DWORD length = GetEnvironmentVariableA("DTVR_PLAY", value.data(), static_cast<DWORD>(value.size()));
+    return length == kFlat.size() && std::string_view(value.data(), length) == kFlat;
 }
 
 void startHeadset(SDL_GPUDevice *device) {
@@ -77,8 +88,11 @@ void startHeadset(SDL_GPUDevice *device) {
         log::write("the game does not draw with Direct3D 12; it stays flat");
         return;
     }
-    if (hooks.view.start(device, queue.Get(), hooks.realSdl, hooks.settings)) {
-        hooks.interfaceMirror.start(device, hooks.realSdl);
+    if (hooks.view.start(device, queue.Get(), hooks.realSdl, hooks.settings, playsFlat())) {
+        hooks.headset = hooks.view.headsetStarted();
+        if (hooks.headset) {
+            hooks.interfaceMirror.start(device, hooks.realSdl);
+        }
         hooks.thread = GetCurrentThreadId();
         hooks.device = device;
     }
@@ -91,7 +105,7 @@ bool isLook(const SdlTable &sdl, const SDL_MouseMotionEvent &motion) {
 
 // Whether the game must not see a key now: the key of one of the mirrors' actions, held with its modifiers (the arrows
 // with Ctrl, Shift or Alt by default, which alone turn the game's camera). scancode: that key; none: any such key.
-// Only with the headset. Twelve combos looked at, at each keyboard read.
+// With the headset or flat. Twelve combos looked at, at each keyboard read.
 bool mirrorKeyHeld(const bool *keys, std::optional<int> scancode) {
     const HookState &hooks = state();
     if (hooks.device == nullptr || keys == nullptr || !hooks.settings.improvedMirrors) {
@@ -191,10 +205,10 @@ void SDLCALL destroyDevice(SDL_GPUDevice *device) {
 }
 
 // How the window shows its images: with a headset, without waiting for the monitor. That would hold up the graphics
-// card, and the headset's pictures with it.
+// card, and the headset's pictures with it. Flat, as the game asks.
 SDL_GPUPresentMode presentMode(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUPresentMode wanted) {
     const HookState &hooks = state();
-    if (hooks.device == nullptr || device != hooks.device) {
+    if (hooks.device == nullptr || device != hooks.device || !hooks.headset) {
         return wanted;
     }
     for (const SDL_GPUPresentMode mode : {SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_IMMEDIATE}) {

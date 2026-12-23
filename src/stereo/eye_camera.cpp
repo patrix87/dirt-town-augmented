@@ -97,6 +97,20 @@ AimRay sightRay(const EyeCamera &dominant, const EyeCamera &other) {
             .direction = length > kLeastLength ? ahead * (1.0 / length) : rotate(dominant.worldFromEye, kForward)};
 }
 
+EyeCamera flatEye(const GameCamera &camera, double aspect) {
+    constexpr double kRadians = std::numbers::pi / 180.0;  // per degree
+    const double upward = std::tan(static_cast<double>(camera.fovDegrees) * kRadians * 0.5);
+    const double across = upward * aspect;
+    return {
+        .camera = camera,
+        .view = {.position = {}, .orientation = {}, .left = -across, .right = across, .up = upward, .down = -upward},
+        .worldFromEye = turnOf(camera)};
+}
+
+AimRay cameraRay(const GameCamera &camera) {
+    return {.origin = placeOf(camera), .direction = rotate(turnOf(camera), kForward)};
+}
+
 double pictureScale(const GameCamera &game, const EyeView &eye) {
     constexpr double kRadians = std::numbers::pi / 180.0;  // per degree
     const double gameHeight = 2.0 * std::tan(game.fovDegrees * kRadians * 0.5);

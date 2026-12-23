@@ -22,6 +22,14 @@ struct EyeCamera {
 // height of the image the game draws.
 EyeCamera eyeCamera(const GameCamera &game, const TrackingOrigin &origin, const EyeView &eye, double aspect);
 
+// The flat game's one picture as an eye: the camera as the game would draw it in its window, seen straight ahead, with
+// its own field of view upright and aspect (width over height) across. For the mod's work on the flat picture, as on
+// an eye's (launched flat, or the headset off).
+EyeCamera flatEye(const GameCamera &camera, double aspect);
+
+// The line of sight of the flat picture: from the camera, where it looks. World, metres.
+AimRay cameraRay(const GameCamera &camera);
+
 // The player's line of sight: from the dominant eye, straight ahead of the head, which is midway between where the two
 // eyes' pictures face (a headset may turn each picture outwards, the Valve Index by 5 degrees). World, metres.
 AimRay sightRay(const EyeCamera &dominant, const EyeCamera &other);

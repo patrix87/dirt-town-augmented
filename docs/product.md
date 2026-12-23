@@ -311,6 +311,19 @@ To test, in a headset:
    out)?
 4. **The frame rate** as before.
 
+**Flat mode** (release 1.0.0, built while the product owner was away, 2026-12-23; not tested in the game): what the
+mod adds that helps flat players works in the flat game too, launched flat or with the headset taken off. The product
+owner: "headset on and off midgame already works fine, it's just that we don't apply our modded image to the flat
+game". Steps, each its own commit: [x] the mod works on the frames without the headset: the scene drawn once from the
+mod's camera (first person on foot and in the cab, the mouse looking around, up and down too), the keys, the tools
+aiming along the camera in first person on foot, the player's figure hidden, the outline choices (they go into the
+flat picture as into an eye's); [ ] smoothing flat (SMAA, TAA, DLAA, DLSS); [ ] the launcher's "Play flat"; [ ] the
+mirrors flat; [ ] product owner's test.
+
+Decisions to confirm (development team, 2026-12-23): in flat first person the mouse and the stick always tilt the
+view up and down (no head to do it); the flat field of view is the game's own; the recentering key flat brings the
+view back ahead; "Play flat" a second button beside Play (below).
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no

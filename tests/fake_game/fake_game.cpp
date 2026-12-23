@@ -958,7 +958,10 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
         return count;
     };
     if (mode == Mode::flat) {
-        return times("headset: not connected; the game stays flat") > 0;
+        // The mod works on the flat game: its renderer once a frame, for the window.
+        return times("headset: not connected; the game stays flat") > 0 &&
+               times("flat: the game is played flat, with the mod's choices") > 0 &&
+               times("stereo: the flat picture: ") > 0;
     }
     const bool smoothed = mode == Mode::smooth;
     // Where DLSS runs, NGX has hundreds of megabytes in this process, and the mod's search for the seat through all
