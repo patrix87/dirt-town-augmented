@@ -816,6 +816,19 @@ person on foot,
   (`Dirt Town VR.exe`), its window and heading, the report's first line, the log's first line and the application name
   the VR software is given take it from the generated `dtvr_version.h`. The mod's own files keep their names whatever
   it is (`DirtTownVR.dll`, `DirtTownVR.ini`, `DirtTownVR.log`): a player's settings and the tools look for them.
+- **Installer** (`installer/setup.iss`, Inno Setup 6): the release layout, the files where the zip has them, installed
+  for the player alone and without administrator rights, in `%LOCALAPPDATA%\Programs\<product name>`: the mod and the
+  launcher write beside themselves (`DirtTownVR.ini`, `DirtTownVR.log` and `DirtTownVR-frames.csv` in `mod`,
+  `DirtTownVR-report.txt` beside the launcher), which Program Files would not allow. A Start menu shortcut, a desktop
+  one ticked by default, and the launcher started on the last page if the player leaves that ticked. Its `AppId` is
+  fixed for good, a rename included: Windows finds the earlier install by it, so a new version goes into the same
+  folder, replaces every file of the program, whatever their version numbers, and leaves the files written at run time
+  alone, as they are not the installer's. Uninstalling (Installed apps; the entry is the player's own, under
+  `HKEY_CURRENT_USER`) removes the installer's files and shortcuts; when the player answers Yes to its question (No by
+  default), or silently with `/REMOVESETTINGS`, the whole folder too. In English, French and German, as the launcher.
+  The name, version, publisher and address come from the build's generated `dtvr_product.iss`, which CMake writes;
+  `tools/build_installer.py` builds it from a fresh `cmake --install`, and `tools/installer_test.py` installs, updates
+  and uninstalls it silently in a scratch folder. Not signed. Nothing in the mod changes for it.
 - **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
   `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
   text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
@@ -997,6 +1010,9 @@ person on foot,
 | `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
 | `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
 | `tools/readme_images.py` | copies the launcher's and the menu's pictures the tests draw into the README's, `docs/images/`, at half their size, with plain Python |
+| `installer/setup.iss` | the Windows installer's script, for Inno Setup 6: the release layout, where it is installed, its shortcuts, what uninstalling keeps |
+| `tools/build_installer.py` | builds the Windows installer with Inno Setup 6 from a fresh release layout, with the product's name and version from the build |
+| `tools/installer_test.py` | installs, updates and uninstalls the installer silently in a scratch folder, and checks what is where each time; run by CI |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
 | `.github/workflows/build.yml` | CI: Windows build and tests, Linux tests, lint; also run by the release |

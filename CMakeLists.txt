@@ -31,6 +31,13 @@ endif()
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
      CONTENT "// dtvr_version.h - the product's name, and the version the launcher and the log show, written by CMake.\n#pragma once\n#define DTVR_PRODUCT_NAME \"${DTVR_PRODUCT_NAME}\"\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n")
 
+# The same for the Windows installer (installer/setup.iss, built by tools/build_installer.py), with the version, who
+# publishes it and where it lives.
+set(DTVR_PUBLISHER "patrix87")
+set(DTVR_HOMEPAGE "https://github.com/patrix87/dirt-town-vr")
+file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_product.iss"
+     CONTENT "; dtvr_product.iss - the product as the installer names it, written by CMake.\n#define ProductName \"${DTVR_PRODUCT_NAME}\"\n#define ProductVersion \"${PROJECT_VERSION}\"\n#define Publisher \"${DTVR_PUBLISHER}\"\n#define ProductUrl \"${DTVR_HOMEPAGE}\"\n")
+
 # The launcher's English, lang/en.txt, built in so that every text has words even without the file. Read again when
 # it changes. One raw string: MSVC takes up to 16 KB in one.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lang/en.txt")

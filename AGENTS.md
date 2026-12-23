@@ -54,8 +54,12 @@ that its words fit, and so is the mod's in-game menu, each tab in each language 
 `menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...); the test fails when a tab does not fit in the window
 or the menu.
 `cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the
-install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
-code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
+install rules in `CMakeLists.txt`. `python tools/build_installer.py` builds the Windows installer from that layout
+with Inno Setup 6 (`installer/setup.iss`), into `dist/dirt-town-vr-setup-v0.0.0.exe`, and
+`python tools/installer_test.py dist/dirt-town-vr-setup-v0.0.0.exe --layout build/installer/layout` installs, updates
+and uninstalls it silently in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see
+is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the
+release workflow. The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
 
@@ -114,6 +118,8 @@ profile the real game. A change to what runs in a frame is benched, and the docu
 `python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
 The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of
 the product owner's last game in `build/Release/mod`.
+`tools/installer_test.py` tests the installer silently: its pages, the question it asks at uninstall and Windows
+SmartScreen's warning are tested by hand only.
 
 CI cannot run the game or a headset. When a change touches what players see or feel, say plainly that it was not tested
 in a headset, list what the product owner should test, and never claim behaviour is unchanged on the strength of a
@@ -133,7 +139,8 @@ build.
 | `src/settings_ui` | the settings' tabs, drawn by the launcher and by the mod's in-game menu, with Dear ImGui |
 | `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
-| `tools` | the lint, the repository checks, the hooks |
+| `tools` | the lint, the repository checks, the hooks, the installer's build and test |
+| `installer` | the Windows installer's script, for Inno Setup 6, built from the release layout |
 | `docs` | the README's pictures (`docs/images/`), the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
@@ -211,7 +218,8 @@ Continuous integration and delivery:
 - CI runs on every push to the branch. The product owner reviews the pull request and merges it once CI passes.
 - **Merging is releasing**, once the product owner switches releases on (the repository variable `DTVR_RELEASES` set
   to `on`, since the first beta on 2026-12-18). `.github/workflows/release.yml` runs every check again,
-  builds with the new version, tags the merge commit `vX.Y.Z` and publishes a GitHub release with the zip.
+  builds with the new version, tags the merge commit `vX.Y.Z` and publishes a GitHub release with the installer
+  (`dirt-town-vr-setup-vX.Y.Z.exe`) and the zip (`dirt-town-vr-vX.Y.Z.zip`).
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
   `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
 - A merge pushed without a pull request is released by hand: Actions > Release > Run workflow on `main`, with the bump,

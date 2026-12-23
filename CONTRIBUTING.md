@@ -94,7 +94,7 @@ them again; a new build folder downloads its own.
 
 `cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout in `dist/dirt-town-vr`:
 the launcher, `mod`, `licenses`, `README.md` and `LICENSE`. It is what players get: the release workflow zips that
-folder.
+folder, and builds the installer from it (below).
 
 **What `ctest` runs:** the unit tests; the launcher drawn into pictures, each tab in each language, in
 `build/tests/Release` (it fails when a tab does not fit in the window); and a fake game that loads the mod as Dirt Town
@@ -106,6 +106,34 @@ pictures they write and how to run them at a real headset's size.
 **The first lint** configures a second build, `build-lint`, with Ninja, for clang-tidy's compile commands: it downloads
 the same files again. From a terminal without Visual Studio's tools, it loads them by itself (Visual Studio's
 `vcvars64.bat`).
+
+### Build the installer
+
+The Windows installer, `dirt-town-vr-setup-vX.Y.Z.exe`, is built by [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+from the release layout, with the script `installer/setup.iss`. Once, install Inno Setup (for you alone, no
+administrator rights needed): `winget install --id JRSoftware.InnoSetup -e --scope user`. Then, after building the
+Release build:
+
+```text
+python tools/build_installer.py   # dist/dirt-town-vr-setup-v0.0.0.exe, from build/
+python tools/installer_test.py dist/dirt-town-vr-setup-v0.0.0.exe --layout build/installer/layout
+```
+
+- `tools/build_installer.py` installs the release layout afresh from the build (`cmake --install`, into
+  `build/installer/layout`) and has Inno Setup build the installer from it. The product's name, version, publisher and
+  address come from the build's `generated/dtvr_product.iss`, which CMake writes from `CMakeLists.txt`
+  (`DTVR_PRODUCT_NAME`, the one place the name players see is set). `--build build-alt` takes another build folder,
+  `--output` another folder for the installer, `--iscc` an Inno Setup it does not find by itself.
+- `tools/installer_test.py` tests it as a player uses it, silently, in a temporary folder: installed (every file where
+  the zip has it, the Start menu shortcut, the entry in Installed apps; the smoke test on the installed mod), installed
+  again over the settings, log and report the mod and the launcher write (they are kept), uninstalled (they are kept,
+  the rest is gone), and uninstalled with `/REMOVESETTINGS` (nothing is left). It refuses to run where the mod is
+  installed already, as it would take over that install's entry in Installed apps. While it runs, a **Dirt Town VR**
+  shortcut is in your Start menu; it goes with the test's install.
+
+CI builds and tests the installer on every push (the `dirt-town-vr-setup-...` artifact of a run), and a release attaches
+it beside the zip. Neither is signed: Windows SmartScreen warns about both until a player clicks **Run anyway**
+([README.md](README.md)).
 
 ### Try it in the game
 

@@ -43,8 +43,8 @@ no-VR launcher for SimHub players; the mod's own flat mode, from the same launch
 - A session is a sprint: one sprint goal, one done increment, on its own branch.
 - Continuous delivery: merging an increment's pull request into `main` releases it, with a new version and the pull
   request's description as release notes (see "Branches and releases" in `AGENTS.md`). Releases are on since the first
-  beta (2026-12-18); a pull request labelled `release:skip` is merged without one. The download is
-  `dirt-town-vr-vX.Y.Z.zip`, with our own name everywhere.
+  beta (2026-12-18); a pull request labelled `release:skip` is merged without one. The downloads are the installer,
+  `dirt-town-vr-setup-vX.Y.Z.exe`, and `dirt-town-vr-vX.Y.Z.zip`, with our own name everywhere.
 - QA: the product owner tests in game and in the headset (Windows 11, Valve Index, SteamVR); the development team
   starts the game only when asked, and says what to check for each test.
 - Test platform: Windows 11 with a Valve Index on SteamVR. Other headsets and runtimes are supported through OpenXR
@@ -614,6 +614,36 @@ licences in one section and the credits in one line at the end. Game screenshots
 (AGENTS.md, Documentation, says how). No change to the mod or the launcher. Then `CONTRIBUTING.md`'s build
 instructions made complete for a new Windows PC (what to install, the downloads, the outputs, trying it in the game,
 Linux, what to do when something goes wrong), each checked against `CMakeLists.txt`, CI and `tools/`.
+
+**The installer** (product owner, 2026-12-23; built, tested silently, not tested by hand). A Windows installer released
+beside the zip, as the simpler way to install, decided by the product owner: Inno Setup; for the player alone, without
+administrator rights, in `%LOCALAPPDATA%\Programs\Dirt Town VR`, as the mod writes beside itself; a Start menu
+shortcut and a desktop one, ticked by default; a new version over the old one keeps what the mod and the launcher
+wrote (`DirtTownVR.ini`, `DirtTownVR.log`, `DirtTownVR-frames.csv`, `DirtTownVR-report.txt`); uninstalling, from
+Installed apps, keeps them unless the player says Yes to "Remove my settings" (No by default); the launcher started at
+the end, if ticked; the launcher's icon; not signed, and the README says what to do about SmartScreen. The name players
+see is now set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`, for the launcher and the installer alike, ahead of a
+possible rename. Built by `tools/build_installer.py` from a fresh `cmake --install`; `tools/installer_test.py`
+installs it silently, checks every file is where the zip has it and runs the smoke test on it, installs it again over
+run-time files, uninstalls it with and without `/REMOVESETTINGS`, and checks what is left each time. CI builds and
+tests it on every push; a release attaches `dirt-town-vr-setup-vX.Y.Z.exe` beside the zip (the release workflow runs
+only on a merge: to watch at the first release). In English, French and German, as the launcher; 32 MB, the zip 69.
+Nothing in the mod or the launcher changes; nothing in a frame. To test, with the installer of a CI run (its
+`dirt-town-vr-setup-...` artifact) or one built locally:
+
+1. Run it from the Downloads folder: SmartScreen's "Windows protected your PC", then **More info**, **Run anyway**, as
+   the README says. No question for administrator rights. The wizard in Windows' language (English, French or German),
+   the folder `%LOCALAPPDATA%\Programs\Dirt Town VR`, the desktop shortcut's box ticked.
+2. On the last page, "Launch Dirt Town VR" starts the launcher; it finds the game, plays in VR and on the desktop as
+   from the zip; **Save Bug Report** writes the report in the installed folder.
+3. The Start menu and the desktop shortcuts open the launcher, with its icon; **Dirt Town VR** is in Installed apps
+   with the icon, the version and the publisher.
+4. Change a setting, play, close; install the same or a newer installer over it: the setting is kept. With the
+   launcher open, the installer offers to close it.
+5. Uninstall from Installed apps, answer **No**: the Start menu and desktop shortcuts are gone, the folder keeps only
+   `mod\DirtTownVR.ini`, the log and the report. Install again: the settings are back.
+6. Uninstall again, answer **Yes**: the folder is gone.
+7. The zip's `Dirt Town VR.exe`, once unzipped from a download: SmartScreen's warning, the same way past it.
 
 ## Product Backlog
 

@@ -10,8 +10,8 @@
 [![Download the latest release](https://img.shields.io/badge/Download-latest%20release-f2b321?style=for-the-badge)](https://github.com/patrix87/dirt-town-vr/releases/latest)
 
 A mod for **Dirt Town** on Windows: the whole game in a PC VR headset, and on your monitor the same graphics and
-comfort without one. Unzip it anywhere and start the launcher; nothing is written into the game's folder. It is free,
-and its code is open source (MIT). What changed in each version is on the
+comfort without one. Install it in one step, or unzip it anywhere, and start the launcher; nothing is written into the
+game's folder. It is free, and its code is open source (MIT). What changed in each version is on the
 [releases page](https://github.com/patrix87/dirt-town-vr/releases).
 
 ## Features
@@ -63,16 +63,45 @@ and its code is open source (MIT). What changed in each version is on the
 
 ## Install and play
 
-1. Unzip the whole mod anywhere, for example in your documents. Nothing goes into the game's folder.
-2. With Steam running, open `Dirt Town VR.exe`. It finds Dirt Town by itself and says if anything is missing.
-3. Press **Play in VR**, or **Play on Desktop** to play on your monitor with the mod's choices. Play on Desktop needs
+The [latest release](https://github.com/patrix87/dirt-town-vr/releases/latest) has two downloads, the same mod in
+each:
+
+- **The installer, `dirt-town-vr-setup-vX.Y.Z.exe`**, the simplest: run it. It installs the mod for you alone, without
+  administrator rights, in `%LOCALAPPDATA%\Programs\Dirt Town VR`, with a shortcut in the Start menu and one on the
+  desktop (untick its box if you do not want it), and can start the launcher when it is done.
+- **The zip, `dirt-town-vr-vX.Y.Z.zip`**: unzip the whole of it anywhere, for example in your documents.
+
+Either way, nothing goes into the game's folder. Then:
+
+1. With Steam running, open **Dirt Town VR**: its shortcut once installed, or `Dirt Town VR.exe` in the unzipped
+   folder. It finds Dirt Town by itself and says if anything is missing.
+2. Press **Play in VR**, or **Play on Desktop** to play on your monitor with the mod's choices. Play on Desktop needs
    no VR software.
 
-**Updating:** when a newer version is out, the launcher says **Update available** beside its version; it opens the
-download page. Unzip the new version over the old one: your settings and log, in the `mod` folder beside the launcher,
-are kept.
+**"Windows protected your PC":** the installer and the launcher are not signed, so the first time you open one,
+Windows SmartScreen may stop it with that message. Click **More info**, then **Run anyway**. It is the same for the
+installer and for `Dirt Town VR.exe` from the zip.
 
-**Removing:** delete the mod's folder. Started from Steam, the game runs without the mod.
+**Your settings** are kept in `DirtTownVR.ini`, in the `mod` folder beside the launcher: once installed, in
+`%LOCALAPPDATA%\Programs\Dirt Town VR\mod`. The mod's log and the bug report are written there too.
+
+**Updating:** when a newer version is out, the launcher says **Update available** beside its version; it opens the
+release page. Close the launcher and the game first.
+
+- **Installed:** download the new installer and run it. It installs over the old version, in the same folder, and
+  keeps your settings and log. If the launcher or the game is still open, it offers to close them.
+- **From the zip:** unzip the new version over the old one: your settings and log, in the `mod` folder beside the
+  launcher, are kept.
+- **From the zip to the installer:** install, then copy `DirtTownVR.ini` from the zip's `mod` folder into the installed
+  one, and delete the zip's folder.
+
+**Removing:**
+
+- **Installed:** in Windows' **Settings**, **Apps**, **Installed apps**, choose **Dirt Town VR**, then **Uninstall**.
+  It asks whether to remove your settings, log and bug report too: **No** keeps them, for when you install it again.
+- **From the zip:** delete the mod's folder.
+
+Started from Steam, the game runs without the mod.
 
 **If something does not work:** tick **Verbose Logging (for bug reports)** in the launcher, play until it happens, then
 press **Save Bug Report**. It writes `DirtTownVR-report.txt` beside the launcher, with the mod's log, your versions of

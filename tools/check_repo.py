@@ -9,7 +9,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE_SUFFIXES = {".cpp", ".h", ".asm"}
-TEXT_SUFFIXES = SOURCE_SUFFIXES | {".py", ".yml", ".json", ".md", ".toml", ".txt"}
+TEXT_SUFFIXES = SOURCE_SUFFIXES | {".py", ".yml", ".json", ".md", ".toml", ".txt", ".iss"}
 TEXT_NAMES = {
     "CMakeLists.txt",
     ".clang-format",
@@ -31,7 +31,8 @@ DOCS_WITH_PATHS = (
 )
 LANGUAGES = ROOT / "lang"  # the launcher's text, one file per language; en.txt is the model
 PLACEHOLDER = re.compile(r"\{[a-z_]+\}")  # words the launcher fills in, such as {key}
-REPO_PATH = re.compile(r"^(src|tools|tests|docs|\.github)/")  # an inline code span that names a repository path
+# An inline code span that names a repository path.
+REPO_PATH = re.compile(r"^(src|tools|tests|docs|installer|\.github)/")
 LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")  # a Markdown link's or picture's target, such as docs/images/x.png
 
 errors = []
