@@ -105,7 +105,9 @@ and the test that draws it (each tab in English, French and German) fails when a
 type (below; checked on the graphics card against the game's shader; the widths tested by the product owner, the rest
 taken out after that test), [x] no black outline around grade sticks (below; checked the same way, not tested in a
 headset yet), [x] no black outline on machines, or on the ground and nature (below; checked the same way, not tested in
-the game), [x] the mirrors (below; unit tested, not tested in a headset yet), [x] wide mirrors (below; tested by the
+the game; replaced by the sliders below), [x] the black ink's width by type, a slider each for everything else,
+machines, the ground and nature and grade sticks (below; checked the same way, not tested in the game), [x] the
+mirrors (below; unit tested, not tested in a headset yet), [x] wide mirrors (below; tested by the
 product owner), [x] mirrors turned and curved, with keys (below; unit tested, not tested in a headset yet), [ ] headset
 test.
 
@@ -275,6 +277,38 @@ nature is a guess from the shaders' names. To test, in a headset, each box on it
 3. **No black outline on the ground and nature:** no dark lines on hills, holes, piles, trees, rocks or water; the
    machines' lines along their edges against the ground go too (no ink against a quieted thing), their lines inside
    stay. Grade sticks keep theirs (their own box).
+4. **The frame rate** as before.
+
+**The black ink's width by type** (product owner, 2026-12-23: "I still want to split the outlines by type with
+different sliders too"). The three boxes above become sliders: the black ink has a width for everything else (the
+setting there was, `outline_width`), machines (`outline_machines_width`), the ground and nature
+(`outline_nature_width`) and grade sticks (`outline_sticks_width`, kind 4: the sticks, pickets and the spot the tools
+aim at), beside the white edge and the coloured highlights; 0 % is none of that type, as a box did, and also no line
+against it. A file of the builds with the boxes: a box's `off` gives that type 0, `on` the default.
+Built so (`docs/architecture.md`, item on the outlines): each pixel draws the black ink of edges at the width of its
+own type, read from its own place in the normals image, so no more reads; grade sticks keep their ring. Machines and the
+ground and nature are told apart in that image by their pipelines, only when their width differs from everything
+else's: a machine's normal 64 times as short (the blend constant, one call a scene pass, as the boxes had), the
+ground's and nature's depth negated (a blend that needs no constant). A second scale, 1/1024, was tried first: it
+failed the check, as a machine's thing without a normal, scaled, falls where the ground's would be; a depth is never
+below 0. The choices are one number of 6 widths and a bit, whole in a float.
+Checked with `tools/outline_check.py`: the same as the game's shader with one width, 25 of 25 faults of the game's
+parts caught; with the left half of each picture tagged as machines, then as the ground and nature, their type at 0
+gives no ink on them but the lines around marked things, their marks as before, and at 2 pixels the ink on them as on
+untagged things at 2 pixels; 13 of 13 faults in the choices caught (a fourteenth, the test that skips a pixel of no
+width, only saves work: such a pixel is compared with itself and gets no ink). Cost on an RTX 4090 at 2016 x 2240: the
+default 0.27 ms, as the game's 0.28; the black ink's widths nothing more; a second and third ring width 0.34 and 0.42.
+To test, in a headset:
+
+1. **The log** says `outlines: the game draws them with the mod's shader ... the black ink 80 % on everything else, ...
+   on machines, ... on the ground and nature` with your widths, and no line `outlines: a pipeline of ... cannot be
+   tagged` or `SDL refused a tagged pipeline`.
+2. **Each slider changes only its type:** machines at 0 (no dark lines on trucks and loaders, nor against them;
+   buildings, poles and figures keep theirs; the white edge of a truck about to be used stays), then at 100 % beside
+   everything else at 50 %; the same for the ground and nature (hills, holes, piles, trees, rocks, water); grade sticks
+   at 0 (no line around them) and at another width than the white edge.
+3. Are the wheels, the bucket or anything of a machine drawn as everything else (another shader: `mesh_fs` was left
+   out)?
 4. **The frame rate** as before.
 
 ## Product Backlog

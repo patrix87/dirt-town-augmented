@@ -22,9 +22,11 @@ into float pictures, with the game's own vertex shader:
   stick and not on the stick, with a width of 0 nowhere, and then every pixel of the other types is as it was; with a
   width each, each type is where that width puts it; without the ink around grade sticks nothing is drawn beside them
   nor on them, every pixel that changes is next to one, and sticks of the other kinds are as they were; on things
-  quieted (their normals 64 times as short) no ink but the lines around marked things, their marks as before, and
-  nothing changed beyond the reach of the ink. Copies of outline.hlsl with one change each in those parts must fail
-  these checks.
+  tagged as machines or as the ground and nature (a machine's normals 64 times as short, the others' depth negated),
+  with no ink of their type
+  no ink but the lines around marked things, their marks as before, and nothing changed beyond the reach of the ink;
+  with a width of their own, the ink on them as on untagged things at that width. Copies of outline.hlsl with one
+  change each in those parts must fail these checks.
 - **What the mod ships:** the bytes in outline_shaders.cpp are what dxc makes of outline.hlsl today.
 
 It never starts the game.
@@ -90,8 +92,8 @@ FAULTS = (
     ("the ink's mix", "(ink.rgb + lit) * 0.35", "(ink.rgb + lit) * 0.36"),
     (
         "no ink on kind 4",
-        "if (!choices.inkDrawn || kind > 3.5 || quiet) {",
-        "if (!choices.inkDrawn || kind > 4.5 || quiet) {",
+        "if (inkWidth < 0.5 || kind > 3.5) {",
+        "if (inkWidth < 0.5 || kind > 4.5) {",
     ),
     ("no ink on short normals", "normalLength < 0.7)", "normalLength < 0.6)"),
     (
@@ -131,57 +133,67 @@ CHOICE_FAULTS = (
     (
         "the white edge's own ring",
         "                width = choices.white;",
-        "                width = choices.ink;",
+        "                width = choices.sticks;",
     ),
     (
         "the coloured highlights' own ring",
         "                width = choices.colour;",
-        "                width = choices.ink;",
+        "                width = choices.sticks;",
     ),
     (
         "the white edge without the ink",
-        "const bool whiteWithInk = white && choices.white == choices.ink;",
+        "const bool whiteWithInk = white && choices.white == choices.sticks;",
         "const bool whiteWithInk = white;",
     ),
     (
-        "the ink around grade sticks by its own choice",
-        "const bool ink = choices.inkDrawn && choices.sticks;",
-        "const bool ink = choices.inkDrawn;",
+        "the ink around grade sticks at its own width",
+        "            float width = choices.sticks;",
+        "            float width = choices.ink;",
     ),
     (
         "no ink edges against grade sticks",
-        "|| quiet || (!sticks && lengthOf(place.xyz) > 2.75);",
-        "|| quiet;",
+        "(choices.sticks < 0.5 && lengthOf(place.xyz) > 2.75);",
+        "false;",
     ),
     (
-        "a quieted normal made whole",
-        "place.xyz = place.xyz * kQuietScale;",
+        "a machine's normal made whole",
+        "place.xyz = place.xyz * kMachineScale;",
         "place.xyz = place.xyz * 32.0;",
     ),
     (
-        "no ink on a quieted thing",
-        "if (!choices.inkDrawn || kind > 3.5 || quiet) {",
-        "if (!choices.inkDrawn || kind > 3.5) {",
+        "a natural thing's depth made whole",
+        "            place.w = -place.w;",
+        "            place.w = place.w;",
     ),
     (
-        "no ink against a quieted thing",
-        "return hasNoNormal(place) || quiet ||",
+        "no ink against a thing whose type has none",
+        "return hasNoNormal(place) || inkWidthOf(type, choices) < 0.5 ||",
         "return hasNoNormal(place) ||",
     ),
     (
-        "quieted marks found on the ring",
-        "const float4 place = ndAt(kRing[i] * ring + uv, quieted, quiet);",
-        "const float4 place = ndAt(kRing[i] * ring + uv, false, quiet);",
+        "tagged marks found on the ring",
+        "const float4 place = ndAt(kRing[i] * ring + uv, tagged, type);",
+        "const float4 place = ndAt(kRing[i] * ring + uv, false, type);",
     ),
     (
-        "the bit of quieted things",
-        "choices.quieted = (flags & kQuieted) != 0;",
-        "choices.quieted = (flags & 4) != 0;",
+        "the bit of tagged things",
+        "static const uint kTaggedBit = 20;",
+        "static const uint kTaggedBit = 21;",
     ),
     (
-        "the bit of the grade sticks",
-        "choices.sticks = (flags & kNoSticks) == 0;",
-        "choices.sticks = (flags & 2) == 0;",
+        "machines and nature apart",
+        "        return choices.machines;",
+        "        return choices.nature;",
+    ),
+    (
+        "a tagged thing's own width",
+        "const float2 pixel = inkWidth / post01.xy;",
+        "const float2 pixel = choices.ink / post01.xy;",
+    ),
+    (
+        "the bits of the grade sticks' width",
+        "choices.sticks = (float)((bits >> 8) & 15);",
+        "choices.sticks = (float)((bits >> 12) & 15);",
     ),
 )
 
@@ -774,20 +786,43 @@ def view_blocks(generator: random.Random) -> list[tuple[str, array.array]]:
 
 # The player's choices as the mod writes them for outline.hlsl (src/stereo/outline_choices.h has the same numbers).
 CHOICES_AT = ROW_TOOL * 4 + 3  # a float no shader of the game reads
-CHOICES_MARK = 65536.0
-NO_STICKS = 1  # no black ink around grade sticks
-QUIETED = 2  # some things quieted: their normals QUIET_SCALE times as short
-QUIET_SCALE = 64.0
+CHOICES_MARK = 8388608.0  # 2^23
+WIDTH_PLACES = (
+    1,
+    16,
+    256,
+    4096,
+    65536,
+)  # of the widths after everything else's: white, colour, sticks, machines, nature
+TAGGED = 1048576  # 2^20: some things tagged
+MACHINE_SCALE = 64.0  # a machine's normals are that much shorter in the normals image; the ground's and nature's depth
+# is negated
 
-Widths = tuple[int, int, int]  # of the ink, the white edge and the coloured highlights, in pixels
+# The widths in pixels of the black ink on everything else, the white edge, the coloured highlights, the black ink
+# around grade sticks, on machines, and on the ground and nature.
+Widths = tuple[int, int, int, int, int, int]
 
 
-def chosen(view: array.array, widths: Widths, flags: int = 0) -> array.array:
-    """The view block with a width for each type, and the choice of no black ink around grade sticks."""
-    ink, white, colour = widths
+def w(
+    ink: int, white: int, colour: int, sticks: int | None = None, machines: int | None = None, nature: int | None = None
+) -> Widths:
+    """The widths, the black ink's of each type as everything else's unless given."""
+    return (
+        ink,
+        white,
+        colour,
+        ink if sticks is None else sticks,
+        ink if machines is None else machines,
+        ink if nature is None else nature,
+    )
+
+
+def chosen(view: array.array, widths: Widths, tagged: bool = False) -> array.array:
+    """The view block with a width for each type, and whether some things are tagged."""
     with_choices = array.array("f", view)
-    with_choices[ROW_OUTLINE * 4] = float(ink)
-    with_choices[CHOICES_AT] = CHOICES_MARK + white + 16 * colour + 256 * flags
+    with_choices[ROW_OUTLINE * 4] = float(widths[0])
+    number = sum(place * width for place, width in zip(WIDTH_PLACES, widths[1:], strict=True))
+    with_choices[CHOICES_AT] = CHOICES_MARK + number + (TAGGED if tagged else 0)
     return with_choices
 
 
@@ -867,7 +902,7 @@ def check_unchosen(gpu: Gpu, scenes: list[Scene], views: list[tuple[str, array.a
             for width in (1, 2, 3):
                 plain = array.array("f", views[0][1])
                 plain[ROW_OUTLINE * 4] = float(width)
-                ours = gpu.draw(SHIPPED, sampler, chosen(plain, (width, width, width)))
+                ours = gpu.draw(SHIPPED, sampler, chosen(plain, w(width, width, width)))
                 difference.add(ours, gpu.draw("the mod's ring", sampler, plain), f"{scene.name}, {width} pixels")
                 drawn += 1
             for view_name, view in views:  # the game's own constants: no mark of the mod's
@@ -900,24 +935,22 @@ def everywhere() -> list[tuple[int, int]]:
 
 @dataclass
 class Type:
-    """One of the three types of outline the player sets."""
+    """One of the types of outline the player sets: the black ink as a whole (every type of it), the white edge, the
+    coloured highlights."""
 
     name: str
     kinds: tuple[int, ...]  # of the marked things it is drawn for
-    at: int  # in the widths
+    at: tuple[int, ...]  # in the widths
 
     def widths(self, width: int) -> Widths:
         """This width for the type, a pixel for the others."""
-        return (
-            width if self.at == 0 else 1,
-            width if self.at == 1 else 1,
-            width if self.at == 2 else 1,  # noqa: PLR2004: the third
-        )
+        each = [width if index in self.at else 1 for index in range(6)]
+        return (each[0], each[1], each[2], each[3], each[4], each[5])
 
 
-INK = Type("the black ink", (INK_KIND,), 0)
-WHITE_EDGE = Type("the white edge", (WHITE_KIND,), 1)
-HIGHLIGHTS = Type("the coloured highlights", (TOOL_KIND, GATE_KIND), 2)
+INK = Type("the black ink", (INK_KIND,), (0, 3, 4, 5))
+WHITE_EDGE = Type("the white edge", (WHITE_KIND,), (1,))
+HIGHLIGHTS = Type("the coloured highlights", (TOOL_KIND, GATE_KIND), (2,))
 TYPES = (INK, WHITE_EDGE, HIGHLIGHTS)
 
 
@@ -937,8 +970,8 @@ class Choices:
         if self.tell:
             print(text)
 
-    def draw(self, widths: Widths, flags: int = 0) -> array.array:
-        return self.gpu.draw(self.shader, "nearest", chosen(self.view, widths, flags))
+    def draw(self, widths: Widths, tagged: bool = False) -> array.array:
+        return self.gpu.draw(self.shader, "nearest", chosen(self.view, widths, tagged))
 
     def drawn(self, picture: array.array, lit: array.array, kind: int, x: int, y: int) -> bool:
         """Whether this pixel shows the line of a marked thing of this kind: its colour, or for the ink any change."""
@@ -950,7 +983,7 @@ class Choices:
         """A type is on the pixels beside a stick and not on the stick; with a width of 0 it is nowhere."""
         sticks = sticks_scene(self.generator, kind)
         show(self.gpu, sticks)
-        pictures = {"a width": self.draw((1, 1, 1)), "no width": self.draw(outline.widths(0))}
+        pictures = {"a width": self.draw(w(1, 1, 1)), "no width": self.draw(outline.widths(0))}
         counts = {name: {"stick": 0, "beside": 0} for name in pictures}
         stick_pixels = 0
         for x, y in everywhere():
@@ -973,7 +1006,7 @@ class Choices:
         counts = {outline.name: [0, 0] for outline in TYPES}  # pixels gone, pixels kept
         for scene in scenes:
             show(self.gpu, scene)
-            before = self.draw((1, 1, 1))
+            before = self.draw(w(1, 1, 1))
             for outline in TYPES:
                 after = self.draw(outline.widths(0))
                 for x, y in everywhere():
@@ -1004,10 +1037,10 @@ class Choices:
         pixels = {"white": 0, "coloured": 0, "the rest": 0}
         for scene in scenes:
             show(self.gpu, scene)
-            mixed = self.draw((1, 2, 3))
-            white = self.draw((2, 2, 2))
-            coloured = self.draw((3, 0, 3))
-            rest = self.draw((1, 0, 0))
+            mixed = self.draw(w(1, 2, 3))
+            white = self.draw(w(2, 2, 2))
+            coloured = self.draw(w(3, 0, 3))
+            rest = self.draw(w(1, 0, 0))
             for x, y in everywhere():
                 if colour_at(white, x, y) == WHITE:
                     expected = WHITE
@@ -1026,26 +1059,34 @@ class Choices:
         )
         return good and all(count > 0 for count in pixels.values())
 
-    def quieted(self, scenes: list[Scene]) -> bool:
-        """Things quieted, the left half of each picture: no ink is drawn on them but the lines around marked things,
-        their marks are as before (every white and coloured pixel), the right half beyond the reach of the ink is as
-        before, and next to the left half a pixel has as much ink as before or less (edges against a quieted thing
-        are not counted); some ink goes on both sides. The bit alone, with nothing quieted, changes nothing."""
+    def tagged_half(self, scene: Scene, machine: bool) -> Scene:
+        """The scene with the things in the left half of the picture tagged: as machines, their normals
+        MACHINE_SCALE times as short; as the ground and nature, their depth negated."""
+        tagged = Scene(f"{scene.name}, tagged", scene.lit, array.array("f", scene.marks))
+        for y in range(HEIGHT):
+            for x in range(WIDTH // 2):
+                at = (y * WIDTH + x) * 4
+                if machine:
+                    for part in range(3):
+                        tagged.marks[at + part] = scene.marks[at + part] / MACHINE_SCALE
+                else:
+                    tagged.marks[at + 3] = -scene.marks[at + 3]
+        return tagged
+
+    def without_ink(self, scenes: list[Scene], machine: bool, widths: Widths) -> dict[str, int] | None:
+        """Things tagged, the left half of each picture, their type without ink: no ink is drawn on them but the lines
+        around marked things, their marks are as before (every white and coloured pixel), the right half beyond the
+        reach of the ink is as before, and next to the left half a pixel has as much ink as before or less (edges
+        against such a thing are not counted). The bit alone, with nothing tagged, changes nothing. None: wrong."""
         good = True
         counts = {"gone on them": 0, "gone beside them": 0, "marks kept": 0}
         half = WIDTH // 2
         for scene in scenes:
             show(self.gpu, scene)
-            before = self.draw((1, 1, 1))
-            good = good and self.draw((1, 1, 1), QUIETED) == before
-            quiet = Scene(f"{scene.name}, quieted", scene.lit, array.array("f", scene.marks))
-            for y in range(HEIGHT):
-                for x in range(half):
-                    at = (y * WIDTH + x) * 4
-                    for part in range(3):
-                        quiet.marks[at + part] = scene.marks[at + part] / QUIET_SCALE
-            show(self.gpu, quiet)
-            after = self.draw((1, 1, 1), QUIETED)
+            before = self.draw(w(1, 1, 1))
+            good = good and self.draw(widths, tagged=True) == before
+            show(self.gpu, self.tagged_half(scene, machine))
+            after = self.draw(widths, tagged=True)
             for x, y in everywhere():
                 was = colour_at(before, x, y)
                 now = colour_at(after, x, y)
@@ -1064,8 +1105,50 @@ class Choices:
                         for a, b, c in zip(lit, was, now, strict=True)
                     )
                     counts["gone beside them"] += now != was
-        self.say("  things quieted: " + ", ".join(f"{count} pixels {name}" for name, count in counts.items()))
-        return good and all(count > 0 for count in counts.values())
+        return counts if good else None
+
+    def own_width(self, scenes: list[Scene], machine: bool, widths: Widths) -> int | None:
+        """Things tagged, the left half of each picture, their type's ink 2 pixels wide, the other tagged type's none:
+        away from the middle (twice the farthest the ink looks) the left half is as the untagged picture with all of
+        the ink 2 pixels wide but around grade sticks, the right half as with 1. How many pixels of ink are in the left
+        half; None: wrong."""
+        good = True
+        inked = 0
+        half = WIDTH // 2
+        margin = 2 * 4 * 2  # twice 4 widths of 2 pixels
+        for scene in scenes:
+            show(self.gpu, scene)
+            narrow = self.draw(w(1, 1, 1))
+            wide = self.draw(w(2, 1, 1, sticks=1))
+            show(self.gpu, self.tagged_half(scene, machine))
+            after = self.draw(widths, tagged=True)
+            for x, y in everywhere():
+                if x < half - margin:
+                    good = good and colour_at(after, x, y) == colour_at(wide, x, y)
+                    inked += differs(wide, scene.lit, x, y)
+                elif x >= half + margin:
+                    good = good and colour_at(after, x, y) == colour_at(narrow, x, y)
+        return inked if good else None
+
+    def tagged(self, scenes: list[Scene]) -> bool:
+        """For each tag, machines and the ground and nature: without ink, and with a width of their own."""
+        good = True
+        for name, machine, none, own in (
+            ("machines", True, w(1, 1, 1, machines=0), w(1, 1, 1, machines=2, nature=0)),
+            ("the ground and nature", False, w(1, 1, 1, nature=0), w(1, 1, 1, machines=0, nature=2)),
+        ):
+            counts = self.without_ink(scenes, machine, none)
+            inked = self.own_width(scenes, machine, own)
+            good = good and counts is not None and all(count > 0 for count in counts.values())
+            good = good and inked is not None and inked > 0
+            if counts is None:
+                self.say(f"  {name} without ink: WRONG")
+            else:
+                self.say(
+                    f"  {name} without ink: " + ", ".join(f"{count} pixels {what}" for what, count in counts.items())
+                )
+            self.say(f"  {name} 2 pixels wide: {inked} pixels of ink on them as at that width elsewhere")
+        return good
 
     def no_sticks(self, scenes: list[Scene]) -> bool:
         """Without the black ink around grade sticks nothing is drawn on them or beside them, in front of a wall; in
@@ -1073,8 +1156,8 @@ class Choices:
         widths); and sticks of the other kinds are as they were."""
         sticks = sticks_scene(self.generator, INK_KIND)
         show(self.gpu, sticks)
-        with_sticks = self.draw((1, 1, 1))
-        without = self.draw((1, 1, 1), NO_STICKS)
+        with_sticks = self.draw(w(1, 1, 1))
+        without = self.draw(w(1, 1, 1, sticks=0))
         drawn = sum(differs(without, sticks.lit, x, y) for x, y in everywhere())
         were = sum(differs(with_sticks, sticks.lit, x, y) for x, y in everywhere())
         good = drawn == 0 and were > 0
@@ -1082,8 +1165,8 @@ class Choices:
         far = 0
         for scene in scenes:
             show(self.gpu, scene)
-            before = self.draw((1, 1, 1))
-            after = self.draw((1, 1, 1), NO_STICKS)
+            before = self.draw(w(1, 1, 1))
+            after = self.draw(w(1, 1, 1, sticks=0))
             near = {
                 (x + dx, y + dy)
                 for x, y in everywhere()
@@ -1098,8 +1181,8 @@ class Choices:
         others = 0
         for kind in (WHITE_KIND, TOOL_KIND, GATE_KIND):
             show(self.gpu, sticks_scene(self.generator, kind))
-            before = self.draw((1, 1, 1))
-            after = self.draw((1, 1, 1), NO_STICKS)
+            before = self.draw(w(1, 1, 1))
+            after = self.draw(w(1, 1, 1, sticks=0))
             others += sum(colour_at(before, x, y) != colour_at(after, x, y) for x, y in everywhere())
         self.say(
             f"  no black ink around grade sticks: {drawn} pixels drawn in front of the wall, {were} with it; "
@@ -1115,7 +1198,7 @@ class Choices:
                 good = self.where(outline, kind) and good
         good = self.kept(scenes) and good
         good = self.rings(scenes) and good
-        good = self.quieted(scenes) and good
+        good = self.tagged(scenes) and good
         return self.no_sticks(scenes) and good
 
 
@@ -1148,15 +1231,16 @@ def check_shipped(fresh: bytes) -> bool:
     return same
 
 
-# What to time: a name, the widths of the ink, the white edge and the coloured highlights, and the choices.
-TIMED: tuple[tuple[str, Widths, int], ...] = (
-    ("one width (the default)", (1, 1, 1), 0),
-    ("no black ink around grade sticks", (1, 1, 1), NO_STICKS),
-    ("things quieted (none in the picture)", (1, 1, 1), QUIETED),
-    ("no ink", (0, 1, 1), 0),
-    ("no outlines", (0, 0, 0), 0),
-    ("two widths (the white edge 2 pixels)", (1, 2, 1), 0),
-    ("three widths (1, 2 and 3 pixels)", (1, 2, 3), 0),
+# What to time: a name, the widths, and whether some things are tagged.
+TIMED: tuple[tuple[str, Widths, bool], ...] = (
+    ("one width (the default)", w(1, 1, 1), False),
+    ("no black ink around grade sticks", w(1, 1, 1, sticks=0), False),
+    ("things tagged (none in the picture)", w(1, 1, 1, machines=2), True),
+    ("no ink", w(0, 1, 1, sticks=0, machines=0, nature=0), False),
+    ("no outlines", w(0, 0, 0), False),
+    ("two widths (the white edge 2 pixels)", w(1, 2, 1), False),
+    ("three widths (1, 2 and 3 pixels)", w(1, 2, 3), False),
+    ("four widths (and grade sticks 4 pixels)", w(1, 2, 3, sticks=4), False),
 )
 
 
@@ -1179,7 +1263,7 @@ def time_shaders(args: argparse.Namespace, game_code: bytes, vertex_code: bytes,
     view = view_block(generator, 1.0, True, (float(width), float(height)))
     draws = 200
     timed = [("the game's shader", "game", view)]
-    timed += [(name, SHIPPED, chosen(view, widths, flags)) for name, widths, flags in TIMED]
+    timed += [(name, SHIPPED, chosen(view, widths, tagged)) for name, widths, tagged in TIMED]
     print(f"cost at {width} x {height}, one drawing, the best of 5 runs of {draws}:")
     for name, shader, constants in timed:
         gpu.cost(shader, "linear", constants, draws)

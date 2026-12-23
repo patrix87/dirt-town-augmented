@@ -38,6 +38,7 @@
 #include "stereo/mirror_pictures.h"
 #include "stereo/mirror_turn.h"
 #include "stereo/outline_choices.h"
+#include "stereo/outline_tags.h"
 #include "stereo/renderer_finder.h"
 #include "stereo/resize_finder.h"
 #include "stereo/figure_memory.h"
@@ -143,10 +144,10 @@ class StereoView {
         ownOutlineShader_.store(own, std::memory_order_relaxed);
     }
 
-    // The game made a pipeline that writes its normals scaled by the blend constant, for no black ink on what it draws
-    // (src/stereo/outline_tags.h). Any thread.
-    void outlinesQuieted() {
-        outlinesQuieted_.store(true, std::memory_order_relaxed);
+    // The game made a pipeline that writes a machine's normals scaled by the blend constant, for the black ink on
+    // machines at a width of its own (src/stereo/outline_tags.h). Any thread.
+    void machinesTagged() {
+        machinesTagged_.store(true, std::memory_order_relaxed);
     }
 
     // The game begins to give the shaders another object's constants.
@@ -320,9 +321,9 @@ class StereoView {
     bool hasCab_ = false;     // and that machine has a cab view
     // The game draws its outlines with the mod's shader. Here, beside other flags, where it adds no padding.
     std::atomic<bool> ownOutlineShader_ = false;
-    std::atomic<bool> outlinesQuieted_ = false;  // some pipelines write their normals scaled by the blend constant
-    bool otherPicture_ = false;                  // what the game draws now is a camera's of its own, such as a mirror's
-    bool otherPictureLogged_ = false;            // the log says where the game draws such a picture
+    std::atomic<bool> machinesTagged_ = false;  // some pipelines write their normals scaled by the blend constant
+    bool otherPicture_ = false;                 // what the game draws now is a camera's of its own, such as a mirror's
+    bool otherPictureLogged_ = false;           // the log says where the game draws such a picture
 
     struct DriverEyes {
         std::string kind;

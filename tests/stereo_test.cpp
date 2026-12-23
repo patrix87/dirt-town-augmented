@@ -159,30 +159,54 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_one_number) {
     constexpr int kLittle = 40;  // percent: 0.81 pixels, so one
     dtvr::Settings settings;
     settings.outlineInk = 0;
+    settings.outlineMachines = 0;
+    settings.outlineNature = 0;
+    settings.outlineSticks = 0;
     settings.outlineWhite = kLittle;
     settings.outlineColour = dtvr::kMostOutline;  // 2.04 pixels: two
     const dtvr::stereo::OutlineWidths widths = dtvr::stereo::outlineWidths(kGameWidth, kScale, settings);
     CHECK(widths.ink == 0.0 && widths.white == 1.0 && widths.colour == 2.0);
+    CHECK(widths.sticks == 0.0 && widths.machines == 0.0 && widths.nature == 0.0);
 
-    // As outline.hlsl takes it apart: a mark, the white edge's width, 16 times the coloured highlights', 256 times the
-    // bit that says no black ink around grade sticks.
-    constexpr float kMark = 65536.0f;
-    constexpr float kColourTimes = 16.0f;
-    constexpr float kNoSticks = 256.0f;
+    // As outline.hlsl takes it apart: a mark, then 4 bits each for the widths of the white edge, the coloured
+    // highlights, the ink around grade sticks, on machines and on the ground and nature, then the bit of things
+    // tagged.
+    constexpr float kMark = 8388608.0f;
+    constexpr float kNext = 16.0f;
+    constexpr float kTagged = 1048576.0f;
     constexpr float kMostWidth = 15.0f;  // pixels: a width has 4 bits
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f);
-    settings.outlineSticks = false;
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f + kNoSticks);
-    constexpr dtvr::stereo::OutlineWidths kWide{.ink = 1.0, .white = 2.0 * kMostWidth, .colour = 0.0};
-    CHECK(dtvr::stereo::outlineChoices(kWide, settings) == kMark + kMostWidth + kNoSticks);
-    // Things quieted, machines or the ground and nature: one bit for both.
-    constexpr float kQuieted = 512.0f;
-    settings.outlineSticks = true;
-    settings.outlineNature = false;
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f + kQuieted);
-    settings.outlineVehicles = false;
-    settings.outlineNature = true;
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kColourTimes * 2.0f + kQuieted);
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f);
+    constexpr float kSticks = 3.0f;  // pixels
+    constexpr float kMachines = 4.0f;
+    constexpr float kNature = 5.0f;
+    constexpr dtvr::stereo::OutlineWidths kEach{.ink = 1.0,
+                                                .sticks = kSticks,
+                                                .machines = kMachines,
+                                                .nature = kNature,
+                                                .white = 2.0 * kMostWidth,
+                                                .colour = 0.0};
+    CHECK(dtvr::stereo::outlineChoices(kEach, settings) ==
+          kMark + kMostWidth + kNext * kNext * (kSticks + kNext * (kMachines + kNext * kNature)));
+    // Things tagged, machines or the ground and nature, when their ink has another width than everything else's.
+    settings.outlineInk = kLittle;
+    settings.outlineMachines = kLittle;
+    settings.outlineNature = kLittle;
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f);
+    settings.outlineNature = 0;
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f + kTagged);
+    settings.outlineNature = kLittle;
+    settings.outlineMachines = dtvr::kMostOutline;
+    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f + kTagged);
+    // The largest number is whole in a float.
+    constexpr dtvr::stereo::OutlineWidths kMost{.ink = 1.0,
+                                                .sticks = kMostWidth,
+                                                .machines = kMostWidth,
+                                                .nature = kMostWidth,
+                                                .white = kMostWidth,
+                                                .colour = kMostWidth};
+    const float most = dtvr::stereo::outlineChoices(kMost, settings);
+    constexpr float kWholeUpTo = 16777216.0f;  // 2^24: every whole number below it is a float
+    CHECK(most < kWholeUpTo && most == std::floor(most));
     // No shader of the game reads the float the choices are in, and the game's view block has it.
     CHECK(dtvr::stereo::kOutlineChoicesAt < dtvr::stereo::kViewBlockFloats);
 }
@@ -331,14 +355,16 @@ TEST(the_games_draws_are_told_by_their_pixel_shader) {
     CHECK(dtvr::stereo::outlineTagOf("part_vs") == OutlineTag::none);
     CHECK(dtvr::stereo::outlineTagOf("") == OutlineTag::none);
 
-    dtvr::Settings settings;  // the ink on everything
-    CHECK(!dtvr::stereo::quiets(OutlineTag::machine, settings) && !dtvr::stereo::quiets(OutlineTag::nature, settings));
-    settings.outlineVehicles = false;
-    CHECK(dtvr::stereo::quiets(OutlineTag::machine, settings) && !dtvr::stereo::quiets(OutlineTag::nature, settings));
-    settings.outlineNature = false;
-    CHECK(dtvr::stereo::quiets(OutlineTag::nature, settings) && !dtvr::stereo::quiets(OutlineTag::none, settings));
-    constexpr float kWholeAgain = 64.0f;  // kQuietScale of outline.hlsl
-    CHECK(dtvr::stereo::kQuietScale * kWholeAgain == 1.0f);
+    dtvr::Settings settings;  // the ink as wide on everything
+    CHECK(!dtvr::stereo::tags(OutlineTag::machine, settings) && !dtvr::stereo::tags(OutlineTag::nature, settings));
+    constexpr int kOther = 40;  // percent
+    settings.outlineMachines = kOther;
+    CHECK(dtvr::stereo::tags(OutlineTag::machine, settings) && !dtvr::stereo::tags(OutlineTag::nature, settings));
+    settings.outlineNature = 0;
+    CHECK(dtvr::stereo::tags(OutlineTag::nature, settings) && !dtvr::stereo::tags(OutlineTag::none, settings));
+    // outline.hlsl makes a machine's normal whole again: kMachineScale there; exact in a float.
+    constexpr float kMachineWhole = 64.0f;
+    CHECK(dtvr::stereo::kMachineScale * kMachineWhole == 1.0f);
 }
 
 TEST(objects_in_a_mirrors_picture_stay_in_its_view) {

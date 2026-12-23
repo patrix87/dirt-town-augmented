@@ -586,12 +586,12 @@ void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo
     if (settings_.lensMask) {
         hiddenArea_.draw(pass, eyeIndex_, std::span(targets, targets != nullptr ? count : 0), *depth);
     }
-    // The game's pipelines of quieted things scale their normals by the blend constant, which SDL sets to 1 as each
+    // The game's pipelines of machines, tagged, scale their normals by the blend constant, which SDL sets to 1 as each
     // pass begins: in the eyes' scene, and only for the mod's outline shader, which makes them whole again, it is
-    // kQuietScale. One call a pass.
-    if (count > kNormalsTarget && outlinesQuieted_.load(std::memory_order_relaxed) &&
+    // kMachineScale. One call a pass. The ground's and nature's need no constant.
+    if (count > kNormalsTarget && machinesTagged_.load(std::memory_order_relaxed) &&
         ownOutlineShader_.load(std::memory_order_relaxed)) {
-        sdl_.SDL_SetGPUBlendConstants(pass, SDL_FColor{kQuietScale, kQuietScale, kQuietScale, 1.0f});
+        sdl_.SDL_SetGPUBlendConstants(pass, SDL_FColor{kMachineScale, kMachineScale, kMachineScale, 1.0f});
     }
 }
 

@@ -420,31 +420,22 @@ bool drawOutlineWidth(const Texts &texts, Text name, int &percent) {
     return changed;
 }
 
-// A box that, ticked, leaves the black ink out of some things: drawn is whether it goes there. Whether the player
-// changed it.
-bool drawNoOutline(const Texts &texts, Text name, bool &drawn) {
-    bool none = !drawn;
-    if (!ImGui::Checkbox(texts.of(name).c_str(), &none)) {
-        return false;
-    }
-    drawn = !none;
-    return true;
-}
-
-// The game's outlines by type: the black ink along the edges of everything and around grade sticks, the white edge of
-// what the player is about to use, the game's coloured highlights; and the black ink around grade sticks, on machines
-// and on the ground and nature, apart. With no black ink there is none of those either, so their boxes are greyed.
-// Whether the player changed one.
+// The game's outlines by type: the black ink along the edges of things, with a width for everything else, machines,
+// the ground and nature, and around grade sticks, under its name; the white edge of what the player is about to use;
+// the game's coloured highlights. Whether the player changed one.
 bool drawOutlines(Settings &settings, const Texts &texts) {
+    constexpr float kInkIndent = 16.0f;  // pixels at 100 %, of the black ink's types under its name
     drawHeading(texts.of(Text::headingOutlines));
-    bool changed = drawOutlineWidth(texts, Text::outlineInk, settings.outlineInk);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(texts.of(Text::outlineInk).c_str());
+    ImGui::Indent(scaled(kInkIndent));
+    bool changed = drawOutlineWidth(texts, Text::outlineInkOther, settings.outlineInk);
+    changed = drawOutlineWidth(texts, Text::outlineInkMachines, settings.outlineMachines) || changed;
+    changed = drawOutlineWidth(texts, Text::outlineInkNature, settings.outlineNature) || changed;
+    changed = drawOutlineWidth(texts, Text::outlineInkSticks, settings.outlineSticks) || changed;
+    ImGui::Unindent(scaled(kInkIndent));
     changed = drawOutlineWidth(texts, Text::outlineWhite, settings.outlineWhite) || changed;
     changed = drawOutlineWidth(texts, Text::outlineColour, settings.outlineColour) || changed;
-    ImGui::BeginDisabled(settings.outlineInk == 0);
-    changed = drawNoOutline(texts, Text::outlineNoSticks, settings.outlineSticks) || changed;
-    changed = drawNoOutline(texts, Text::outlineNoVehicles, settings.outlineVehicles) || changed;
-    changed = drawNoOutline(texts, Text::outlineNoNature, settings.outlineNature) || changed;
-    ImGui::EndDisabled();
     return changed;
 }
 

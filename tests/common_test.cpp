@@ -185,8 +185,9 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.outlineInk = kOutline;
     changed.outlineWhite = 0;
     changed.outlineColour = dtvr::kMostOutline;
-    changed.outlineSticks = false;
-    changed.outlineNature = false;
+    constexpr int kSticks = 30;
+    changed.outlineSticks = kSticks;
+    changed.outlineMachines = 0;
     changed.anisotropic = false;
     constexpr int kMirrors = 150;
     changed.mirrorView = kMirrors;
@@ -202,12 +203,16 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.anisotropic && read.mirrorView == kMirrors && !read.improvedMirrors);
     CHECK(dtvr::parseSettings("").improvedMirrors);  // on by default
     CHECK(read.outlineInk == kOutline && read.outlineWhite == 0 && read.outlineColour == dtvr::kMostOutline);
-    CHECK(!read.outlineSticks && read.outlineVehicles && !read.outlineNature);
+    CHECK(read.outlineSticks == kSticks && read.outlineMachines == 0 && read.outlineNature == dtvr::kDefaultOutline);
     // Every type as the game draws it, at the width that keeps thin sticks whole, and the ink around grade sticks.
     const dtvr::Settings byDefault = dtvr::parseSettings("");
     CHECK(byDefault.outlineInk == dtvr::kDefaultOutline && byDefault.outlineWhite == dtvr::kDefaultOutline);
-    CHECK(byDefault.outlineColour == dtvr::kDefaultOutline && byDefault.outlineSticks);
-    CHECK(byDefault.outlineVehicles && byDefault.outlineNature);
+    CHECK(byDefault.outlineColour == dtvr::kDefaultOutline && byDefault.outlineSticks == dtvr::kDefaultOutline);
+    CHECK(byDefault.outlineMachines == dtvr::kDefaultOutline && byDefault.outlineNature == dtvr::kDefaultOutline);
+    // The boxes of earlier builds of sprint 15: "off" is no black ink of that type; "on" keeps the default.
+    const dtvr::Settings boxes =
+        dtvr::parseSettings("outline_sticks = off\noutline_vehicles = on\noutline_nature = off\n");
+    CHECK(boxes.outlineSticks == 0 && boxes.outlineMachines == dtvr::kDefaultOutline && boxes.outlineNature == 0);
     CHECK(dtvr::parseSettings("outline_width = 0").outlineInk == 0);  // none
     CHECK(dtvr::parseSettings("outline_white_width = -5").outlineWhite == 0);
     CHECK(dtvr::parseSettings("outline_colour_width = 250").outlineColour == dtvr::kMostOutline);

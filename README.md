@@ -54,19 +54,18 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
   you can switch it off in the launcher's Graphics tab.
 - **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
-  **The game's outlines** (launcher, Graphics) sets the game's three types of outline apart: the **black ink**, the dark
-  lines along the edges of everything and around grade sticks; the **white edge** of what you are about to use (a truck,
-  a button); the **coloured highlights**. Each has a **width**, as a share of the game's width on a monitor, in whole
-  pixels: from 1 to 100 % it is one pixel at most headsets' resolutions, the width that keeps thin sticks outlined, and
-  two or more only at very high resolutions, where distant sticks then get lines beside them again. **0 % draws none of
-  that type**: without the black ink the game has no dark lines at all, and the white edge and the highlights stay.
-  **No black outline around grade sticks** leaves the sticks (and pickets, and the round spot your tool aims at) without
-  their dark line, and keeps it everywhere else; the dark ring the game draws on the ground around that spot stays.
-  **No black outline on machines** and **No black outline on the ground and nature** (trees, rocks, grass, water)
-  leave the dark lines off those, and off the edges against them; the white edge of what you are about to use and the
-  coloured highlights stay.
+  **The game's outlines** (launcher, Graphics) sets the game's types of outline apart: the **black ink**, the dark
+  lines along the edges of things, with a width for **everything else**, **machines**, **the ground and nature**
+  (trees, rocks, grass, water) and **grade sticks** (and pickets, and the round spot your tool aims at); the **white
+  edge** of what you are about to use (a truck, a button); the **coloured highlights**. Each has a **width**, as a share
+  of the game's width on a monitor, in whole pixels: from 1 to 100 % it is one pixel at most headsets' resolutions, the
+  width that keeps thin sticks outlined, and two or more only at very high resolutions, where distant sticks then get
+  lines beside them again. **0 % draws none of that type**: with all four black ink sliders at 0 the game has no dark
+  lines at all, and the white edge and the highlights stay. A type of the black ink at 0 also leaves the edges against
+  it without a line; the dark ring the game draws on the ground around the spot your tool aims at stays.
 
-  All three are as the game draws them until you change them, at 80 %. Different widths cost the graphics card a little
+  All are as the game draws them until you change them, at 80 %. The black ink's widths cost nothing more; a width of
+  the grade sticks, the white edge or the highlights that differs from the others costs the graphics card a little
   more; everything else costs what the game's own outlines do, or less. **Sharp textures at a slant** (on) keeps the
   ground ahead sharp.
 - **Improved mirrors** (launcher, Graphics, on by default) is heavy on the graphics card: the game draws each mirror
@@ -126,8 +125,9 @@ The launcher has its settings in three tabs:
   and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing; your dominant
   eye, which the monitor shows (the right one by default).
 - **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA or DLSS; whether what the lenses hide is drawn;
-  sharp textures at a slant; improved mirrors, and how wide they show; the game's outlines by type: the black ink, the
-  white edge, the coloured highlights.
+  sharp textures at a slant; improved mirrors, and how wide they show; the game's outlines by type: the black ink on
+  everything else, on machines, on the ground and nature and around grade sticks, the white edge, the coloured
+  highlights.
 - **Keybinds:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one
   and press another (the game does not see the second while the first is held); Backspace takes them away. Actions have

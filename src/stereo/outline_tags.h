@@ -1,5 +1,5 @@
 // outline_tags.h - which of the game's draws are machines and which the ground and nature, by the pixel shader they are
-// drawn with, so that the player can have no black ink on either. Pure code, no graphics calls.
+// drawn with, so that the player can give the black ink on each a width of its own. Pure code, no graphics calls.
 #pragma once
 #include <cstdint>
 #include <string_view>
@@ -17,12 +17,14 @@ enum class OutlineTag : std::uint8_t {
 // 27535554). What each draws is a guess from its name and its inputs, to be checked in the game.
 OutlineTag outlineTagOf(std::string_view entry);
 
-// Whether the player wants no black ink on things of this tag.
-bool quiets(OutlineTag tag, const Settings &settings);
+// Whether the black ink on things of this tag has a width of its own: another than the ink's on everything else.
+bool tags(OutlineTag tag, const Settings &settings);
 
-// What a quieted draw's normals are scaled by: the blend constant of the eyes' scene passes. outline.hlsl makes them
-// whole again with kQuietScale, 64.
-constexpr float kQuietScale = 1.0f / 64.0f;
+// How a tagged draw marks what it draws in the normals image, for outline.hlsl (kMachineScale there): a machine's
+// normal 64 times as short, by the blend constant of the eyes' scene passes; the ground's and nature's depth negated,
+// by its blend, which needs no constant. The lengths alone cannot tell two tags apart: anything under 0.3 long is a
+// thing without a normal, and a machine's without one, scaled, falls where a third group's would be.
+constexpr float kMachineScale = 1.0f / 64.0f;
 
 // The game's pictures in its scene passes: its colour first, then its normals with the depth.
 constexpr std::uint32_t kNormalsTarget = 1;

@@ -2,17 +2,16 @@
 #include "stereo/outline_choices.h"
 #include <algorithm>
 #include <cmath>
+#include "stereo/outline_tags.h"
 
 namespace dtvr::stereo {
 namespace {
 
 // As outline.hlsl reads them.
-constexpr double kChoicesMark = 65536.0;    // more than any constant of the game's there
+constexpr double kChoicesMark = 8388608.0;  // 2^23: more than any constant of the game's there
 constexpr double kMostWidth = 15.0;         // pixels: a width has 4 bits
-constexpr double kColourWidthTimes = 16.0;  // the coloured highlights' width, after the white edge's
-constexpr double kChoiceBitsTimes = 256.0;  // the bits, after the two widths
-constexpr unsigned kNoSticks = 1;           // no black ink around grade sticks
-constexpr unsigned kQuieted = 2;            // some things quieted: no ink on them nor against them
+constexpr double kNextWidth = 16.0;         // each width after the last
+constexpr double kTagged = 1048576.0;       // 2^20, after five widths: some things tagged
 
 }  // namespace
 
@@ -33,17 +32,26 @@ double outlineWidth(double gameWidth, double pictureScale, double share) {
 
 OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Settings &settings) {
     constexpr double kPercent = 100.0;
-    return {.ink = outlineWidth(gameWidth, pictureScale, settings.outlineInk / kPercent),
-            .white = outlineWidth(gameWidth, pictureScale, settings.outlineWhite / kPercent),
-            .colour = outlineWidth(gameWidth, pictureScale, settings.outlineColour / kPercent)};
+    const auto width = [gameWidth, pictureScale](int percent) {
+        return outlineWidth(gameWidth, pictureScale, percent / kPercent);
+    };
+    return {.ink = width(settings.outlineInk),
+            .sticks = width(settings.outlineSticks),
+            .machines = width(settings.outlineMachines),
+            .nature = width(settings.outlineNature),
+            .white = width(settings.outlineWhite),
+            .colour = width(settings.outlineColour)};
 }
 
 float outlineChoices(const OutlineWidths &widths, const Settings &settings) {
-    const unsigned bits = (settings.outlineSticks ? 0U : kNoSticks) |
-                          (settings.outlineVehicles && settings.outlineNature ? 0U : kQuieted);
-    return static_cast<float>(kChoicesMark + std::clamp(widths.white, 0.0, kMostWidth) +
-                              kColourWidthTimes * std::clamp(widths.colour, 0.0, kMostWidth) +
-                              kChoiceBitsTimes * static_cast<double>(bits));
+    double number = 0.0;
+    double place = 1.0;
+    for (const double width : {widths.white, widths.colour, widths.sticks, widths.machines, widths.nature}) {
+        number += place * std::clamp(width, 0.0, kMostWidth);
+        place *= kNextWidth;
+    }
+    const bool tagged = tags(OutlineTag::machine, settings) || tags(OutlineTag::nature, settings);
+    return static_cast<float>(kChoicesMark + number + (tagged ? kTagged : 0.0));
 }
 
 }  // namespace dtvr::stereo

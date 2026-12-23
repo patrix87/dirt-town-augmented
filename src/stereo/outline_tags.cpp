@@ -46,12 +46,12 @@ OutlineTag outlineTagOf(std::string_view entry) {
     return OutlineTag::none;
 }
 
-bool quiets(OutlineTag tag, const Settings &settings) {
+bool tags(OutlineTag tag, const Settings &settings) {
     switch (tag) {
         case OutlineTag::machine:
-            return !settings.outlineVehicles;
+            return settings.outlineMachines != settings.outlineInk;
         case OutlineTag::nature:
-            return !settings.outlineNature;
+            return settings.outlineNature != settings.outlineInk;
         case OutlineTag::none:
             return false;
     }

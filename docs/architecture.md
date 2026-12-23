@@ -73,30 +73,39 @@ each part is built:
      things. The ring's diagonals are at half of it: at 1 pixel every place is on a pixel, and the pixels next to any
      stick find it. And it draws each type as the player chose, one shader for every choice, which reads the choices in
      the view block.
-     *Where the choices are:* the ink's width is the game's own constant, at float 100, which the game's ground shaders
-     read too, for the dark rings they draw on the ground (the spot the tools aim at). The rest is one number in a float
-     of the view block that no shader of the game reads, the fourth of `toolRing`, at float 471 (looked for with `dxc
-     -dumpbin` in the 63 shaders that have the block): a mark that says the number is the mod's, the white edge's width,
-     the coloured highlights' width, and a bit that says the ink goes not around grade sticks
-     (`src/stereo/outline_choices.h`). The mod writes it with the constants it replaces anyway, only when the game got
-     the mod's shader; without the mark the shader draws as the game's does.
-     *A width each:* a type is found on a ring of its own width. Types of one width share a ring, so with one width for
-     all three the pass reads the game's 8 places; a type of no width needs none; each other width is a ring of 8 more.
-     *No ink around grade sticks:* the ink's ring, which only finds things of kind 4, is not walked, and the ink of
-     every other edge leaves out the pixels of kind 4 beside it, as it does a thing without a normal: so nothing is
-     drawn beside a stick, and every other edge is as before.
-     *No ink on machines, or on the ground and nature:* the outline pass cannot tell them apart, as every ordinary
-     thing has a normal of length 1 in the image it reads. The mod tells them by the pixel shader they are drawn with
+     *Where the choices are:* the black ink's width on everything else is the game's own constant, at float 100, which
+     the game's ground shaders read too, for the dark rings they draw on the ground (the spot the tools aim at). The
+     rest is one number in a float of the view block that no shader of the game reads, the fourth of `toolRing`, at
+     float 471 (looked for with `dxc -dumpbin` in the 63 shaders that have the block): a mark (2^23) that says the
+     number is the mod's, 4 bits each for the widths of the white edge, the coloured highlights, and the black ink
+     around grade sticks, on machines and on the ground and nature, and a bit for things tagged: under 2^24, so a float
+     holds it exactly (`src/stereo/outline_choices.h`). The mod writes it with the constants it replaces anyway, only
+     when the game got the mod's shader; without the mark the shader draws as the game's does.
+     *A width each:* the white edge, the coloured highlights and the black ink around grade sticks (kind 4) are found
+     on a ring of their own width. Types of one width share a ring, so with one width for all three the pass reads the
+     game's 8 places; a type of no width needs none; each other width is a ring of 8 more. The black ink of every other
+     edge is drawn by each pixel against the 4 beside it, at the width of the pixel's own type: everything else,
+     machines, or the ground and nature, read from the pixel's own place in the image, so no more reads. A type of no
+     width gets no ink, and the pixels of a type of no width (grade sticks too) are left out of the edges of the pixels
+     beside them, as a thing without a normal is: so a type at 0 has no line on it nor against it, and every other edge
+     is as before.
+     *Machines, and the ground and nature:* the outline pass cannot tell them apart, as every ordinary thing has a
+     normal of length 1 in the image it reads. The mod tells them by the pixel shader they are drawn with
      (`src/stereo/outline_tags.cpp`: `part_fs` and the meshes with a machine's paint and glass; the terrain, the soil,
-     the trees, the rocks, the grass and the water), notes those shaders as the game makes them, and makes their
-     pipelines blend the normals they write by the blend constant, the depth as it is (`src/mod/sdl_hooks.cpp`). SDL
-     sets the constant to 1 as each pass begins; in the eyes' scene passes, and only when the game got the mod's
-     outline shader, the mod sets it to 1/64 (`passBegun` in `src/stereo/stereo_view.cpp`). Nothing else of the game
-     reads the normals: of its 135 shaders only `outline_fs` has the image (`dxc -dumpbin`). The mod's outline shader
-     takes a normal 0.005 to 0.06 long as such a thing's, makes it whole again, so its marks are as before (the white
-     edge of the truck about to be used), and draws no ink on it nor against it. Off, nothing is changed; on, the
-     pipelines are made once as the game loads, and in a frame one call a scene pass and a blend where those things are
-     drawn (not measured; the fake game has no such pipelines).
+     the trees, the rocks, the grass and the water), notes those shaders as the game makes them, and, when their black
+     ink has another width than everything else's, makes their pipelines mark what they draw in that image
+     (`src/mod/sdl_hooks.cpp`): a machine's normal scaled by the blend constant, the depth as it is; the ground's and
+     nature's depth negated (a reverse subtract of the alpha), the normal as it is. SDL sets the constant to 1 as each
+     pass begins; in the eyes' scene passes, and only when the game got the mod's outline shader and a machine's
+     pipeline was tagged, the mod sets it to 1/64 (`passBegun` in `src/stereo/stereo_view.cpp`). Nothing else of the
+     game reads that image: of its 135 shaders only `outline_fs` has it (`dxc -dumpbin`). The mod's outline shader takes
+     a normal 0.005 to 0.06 long as a machine's and a depth below 0 as the ground's and nature's, makes it whole again,
+     so its marks are as before (the white edge of the truck about to be used), and gives it its type's width. Why not
+     a second scale for the ground and nature: anything under 0.3 long is a thing without a normal, and a machine's
+     without one, scaled, falls under 0.005, where a second scale's things would be; a depth is never below 0. With
+     every type of the black ink as wide, nothing is changed; else the pipelines are made once as the game loads, and
+     in a frame one call a scene pass and a blend where those things are drawn (not measured; the fake game has no such
+     pipelines).
      *Checked* by `tools/outline_check.py`, where the game is installed (the game's file is not ours to ship, so not on
      CI): it compiles `outline.hlsl` with the game's diagonals and without the player's choices, and draws it and the
      game's own shader with Direct3D 12 into float pictures, over made-up images with every kind of mark, sticks one and
@@ -108,7 +117,10 @@ each part is built:
      while every pixel of the other types stays as it was; with a width each (1, 2 and 3 pixels) each type is where
      that width puts it; without the ink around grade sticks none of the 1056 pixels beside them in front of a wall is
      drawn, the 1220 pixels that change in the other pictures are all within 4 of a stick, and sticks of the other kinds
-     are as they were. 6 copies with one change in those parts all fail these checks. Last,
+     are as they were; on things tagged (the left half of each picture, as machines and as the ground and nature),
+     with their type at 0 no ink but the lines around marked things and their marks as before, and with their type 2
+     pixels wide the ink on them as on untagged things at 2 pixels. 13 copies with one change in those parts all fail
+     these checks. Last,
      the bytes in `outline_shaders.cpp` are what `outline.hlsl` compiles to.
      *Cost:* on the processor, three widths rounded and one number put together where one width was rounded, each time
      the game gives its view block, and one shader handed over while the game loads. On the graphics card the game's own

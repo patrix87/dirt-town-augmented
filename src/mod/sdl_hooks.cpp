@@ -44,10 +44,10 @@ struct HookState {
     ui::InterfaceMirror interfaceMirror;
     stereo::StereoView view{interfaceMirror};
 
-    // The game's pixel shaders of things the player wants no black ink on, by what they draw: the game makes some
-    // 135 shaders as it loads, on any thread.
-    std::mutex quietLock;
-    std::vector<std::pair<const SDL_GPUShader *, stereo::OutlineTag>> quietShaders;
+    // The game's pixel shaders of things whose black ink has a width of its own, by what they draw: the game makes
+    // some 135 shaders as it loads, on any thread.
+    std::mutex tagLock;
+    std::vector<std::pair<const SDL_GPUShader *, stereo::OutlineTag>> taggedShaders;
 
     // The keyboard as the game sees it while a mirror key is held with Ctrl, Alt or Shift: without that key. On the
     // thread the game reads its keyboard on.
@@ -336,24 +336,31 @@ SDL_GPUSampler *SDLCALL createSampler(SDL_GPUDevice *device, const SDL_GPUSample
 // sticks get an outline and not lines beside them, and each type of outline as the player chose. The game's own when
 // it is not the file the copy was written from: every outline then has the ink's width. Nothing in a frame, and the
 // same pass on the graphics card.
-// Any thread: a pixel shader of things the player wants no black ink on, with a headset.
-void noteQuietShader(const SDL_GPUShaderCreateInfo &info, const SDL_GPUShader *shader) {
+// Whether the black ink on machines, or on the ground and nature, has a width of its own: then their pipelines are
+// tagged.
+bool anyTagged() {
+    const Settings &settings = state().settings;
+    return stereo::tags(stereo::OutlineTag::machine, settings) || stereo::tags(stereo::OutlineTag::nature, settings);
+}
+
+// Any thread: a pixel shader of things whose black ink has a width of its own, with a headset.
+void noteTaggedShader(const SDL_GPUShaderCreateInfo &info, const SDL_GPUShader *shader) {
     if (shader == nullptr || state().device == nullptr || info.stage != SDL_GPU_SHADERSTAGE_FRAGMENT ||
         info.entrypoint == nullptr) {
         return;
     }
     const stereo::OutlineTag tag = stereo::outlineTagOf(info.entrypoint);
-    if (stereo::quiets(tag, state().settings)) {
-        const std::scoped_lock lock(state().quietLock);
-        state().quietShaders.emplace_back(shader, tag);
+    if (stereo::tags(tag, state().settings)) {
+        const std::scoped_lock lock(state().tagLock);
+        state().taggedShaders.emplace_back(shader, tag);
     }
 }
 
 SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCreateInfo *info) {
-    if (info != nullptr && (!state().settings.outlineVehicles || !state().settings.outlineNature) &&
+    if (info != nullptr && anyTagged() &&
         (info->entrypoint == nullptr || std::string_view(info->entrypoint) != stereo::kOutlineShaderEntry)) {
         SDL_GPUShader *const shader = state().sdl.SDL_CreateGPUShader(device, info);
-        noteQuietShader(*info, shader);
+        noteTaggedShader(*info, shader);
         return shader;
     }
     const bool isOutline = info != nullptr && state().device != nullptr && info->code != nullptr &&
@@ -383,55 +390,61 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
     }
     state().view.outlineShaderMade(true);
     const Settings &settings = state().settings;
-    log::info("outlines: the game draws them with the mod's shader, on whole pixels: the black ink {} %{}; the white "
-              "edge {} %; the coloured highlights {} %",
-              settings.outlineInk, settings.outlineSticks ? "" : ", not around grade sticks", settings.outlineWhite,
-              settings.outlineColour);
+    log::info(
+        "outlines: the game draws them with the mod's shader, on whole pixels: the black ink {} % on everything "
+        "else, {} % around grade sticks, {} % on machines, {} % on the ground and nature; the white edge {} %; the "
+        "coloured highlights {} %",
+        settings.outlineInk, settings.outlineSticks, settings.outlineMachines, settings.outlineNature,
+        settings.outlineWhite, settings.outlineColour);
     return shader;
 }
 
-// The tag of a pipeline's pixel shader, when it draws things the player wants no black ink on. Any thread.
-stereo::OutlineTag quietTagOf(const SDL_GPUShader *shader) {
-    const std::scoped_lock lock(state().quietLock);
-    for (const auto &[quiet, tag] : state().quietShaders) {
-        if (quiet == shader) {
+// The tag of a pipeline's pixel shader, when the black ink on what it draws has a width of its own. Any thread.
+stereo::OutlineTag shaderTagOf(const SDL_GPUShader *shader) {
+    const std::scoped_lock lock(state().tagLock);
+    for (const auto &[tagged, tag] : state().taggedShaders) {
+        if (tagged == shader) {
             return tag;
         }
     }
     return stereo::OutlineTag::none;
 }
 
-// The pipeline of a quieted pixel shader writes its normals scaled by the blend constant, its depth as it is: the
-// mod's outline shader then draws no black ink on what it draws (src/stereo/outline_tags.h). Only where the game does
-// not blend its normals already. Made as the game loads; on the graphics card a blend where the game wrote.
-SDL_GPUGraphicsPipeline *quietPipeline(SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo &info,
-                                       stereo::OutlineTag tag) {
+// The pipeline of a tagged pixel shader marks what it draws in the normals image: a machine's normal scaled by the
+// blend constant, the ground's and nature's depth negated (src/stereo/outline_tags.h); the mod's outline shader then
+// draws the black ink on it at its tag's width. Only where the game does not blend its normals already. Made as the
+// game loads; on the graphics card a blend where the game wrote.
+SDL_GPUGraphicsPipeline *tagPipeline(SDL_GPUDevice *device, const SDL_GPUGraphicsPipelineCreateInfo &info,
+                                     stereo::OutlineTag tag) {
     constexpr std::size_t kMostTargets = 8;  // SDL's
     const std::uint32_t count = info.target_info.num_color_targets;
     if (count <= stereo::kNormalsTarget || count > kMostTargets ||
         info.target_info.color_target_descriptions[stereo::kNormalsTarget].blend_state.enable_blend) {
-        log::info("outlines: a pipeline of {} cannot be quieted ({} pictures, or it blends its normals)",
+        log::info("outlines: a pipeline of {} cannot be tagged ({} pictures, or it blends its normals)",
                   tag == stereo::OutlineTag::machine ? "machines" : "the ground and nature", count);
         return state().sdl.SDL_CreateGPUGraphicsPipeline(device, &info);
     }
     std::array<SDL_GPUColorTargetDescription, kMostTargets> targets{};
     std::copy_n(info.target_info.color_target_descriptions, count, targets.begin());
     SDL_GPUColorTargetBlendState &blend = targets.at(stereo::kNormalsTarget).blend_state;
+    const bool machine = tag == stereo::OutlineTag::machine;
     blend.enable_blend = true;
-    blend.src_color_blendfactor = SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+    blend.src_color_blendfactor = machine ? SDL_GPU_BLENDFACTOR_CONSTANT_COLOR : SDL_GPU_BLENDFACTOR_ONE;
     blend.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
     blend.color_blend_op = SDL_GPU_BLENDOP_ADD;
-    blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;  // the depth, as it is
+    blend.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;  // the depth: as it is, or 0 less it for nature
     blend.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-    blend.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
-    SDL_GPUGraphicsPipelineCreateInfo quiet = info;
-    quiet.target_info.color_target_descriptions = targets.data();
-    SDL_GPUGraphicsPipeline *const pipeline = state().sdl.SDL_CreateGPUGraphicsPipeline(device, &quiet);
+    blend.alpha_blend_op = machine ? SDL_GPU_BLENDOP_ADD : SDL_GPU_BLENDOP_REVERSE_SUBTRACT;
+    SDL_GPUGraphicsPipelineCreateInfo tagged = info;
+    tagged.target_info.color_target_descriptions = targets.data();
+    SDL_GPUGraphicsPipeline *const pipeline = state().sdl.SDL_CreateGPUGraphicsPipeline(device, &tagged);
     if (pipeline == nullptr) {
-        log::info("outlines: SDL refused a quieted pipeline ({}); the game's is used", state().sdl.SDL_GetError());
+        log::info("outlines: SDL refused a tagged pipeline ({}); the game's is used", state().sdl.SDL_GetError());
         return state().sdl.SDL_CreateGPUGraphicsPipeline(device, &info);
     }
-    state().view.outlinesQuieted();
+    if (machine) {
+        state().view.machinesTagged();
+    }
     return pipeline;
 }
 
@@ -441,9 +454,9 @@ SDL_GPUGraphicsPipeline *SDLCALL createPipeline(SDL_GPUDevice *device, const SDL
         return state().sdl.SDL_CreateGPUGraphicsPipeline(device, info);
     }
     state().view.pipelineCreated(*info);
-    const stereo::OutlineTag tag = quietTagOf(info->fragment_shader);
+    const stereo::OutlineTag tag = shaderTagOf(info->fragment_shader);
     if (tag != stereo::OutlineTag::none) {
-        return quietPipeline(device, *info, tag);
+        return tagPipeline(device, *info, tag);
     }
     return state().sdl.SDL_CreateGPUGraphicsPipeline(device, info);
 }

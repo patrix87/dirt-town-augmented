@@ -157,16 +157,16 @@ struct Settings {
     // monitor shows it black.
     bool lensMask = true;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
-    // The widths of the three types of the game's outlines: the black ink, the dark lines along the edges of
-    // everything and around grade sticks; the white edge of what the player is about to use; the game's two coloured
-    // highlights. Then whether the black ink goes around grade sticks (and the game's other things of kind 4), and
-    // along the edges of machines, and of the ground and nature (src/stereo/outline_tags.h says which draws those are).
+    // The widths of the types of the game's outlines: the black ink, the dark lines along the edges of things, for
+    // everything else, around grade sticks (and the game's other things of kind 4), on machines and on the ground and
+    // nature (src/stereo/outline_tags.h says which draws those are); the white edge of what the player is about to
+    // use; the game's two coloured highlights.
     int outlineInk = kDefaultOutline;
+    int outlineSticks = kDefaultOutline;
+    int outlineMachines = kDefaultOutline;
+    int outlineNature = kDefaultOutline;
     int outlineWhite = kDefaultOutline;
     int outlineColour = kDefaultOutline;
-    bool outlineSticks = true;
-    bool outlineVehicles = true;
-    bool outlineNature = true;
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
@@ -202,15 +202,20 @@ constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kLensMask = "lens_mask";
 
-// The widths of the types of outline; the ink's is the oldest.
+// The widths of the types of outline; the ink's on everything else is the oldest.
 constexpr std::string_view kOutlineInk = "outline_width";
+constexpr std::string_view kOutlineSticks = "outline_sticks_width";
+constexpr std::string_view kOutlineMachines = "outline_machines_width";
+constexpr std::string_view kOutlineNature = "outline_nature_width";
 constexpr std::string_view kOutlineWhite = "outline_white_width";
 constexpr std::string_view kOutlineColour = "outline_colour_width";
-constexpr std::string_view kOutlineSticks = "outline_sticks";
-constexpr std::string_view kOutlineVehicles = "outline_vehicles";
-constexpr std::string_view kOutlineNature = "outline_nature";
-// Until sprint 15 the ink could be "off", which is its width of 0 (v0.4.0 also had "around" and "edge", gone).
+// Until sprint 15 the ink could be "off", which is its width of 0 (v0.4.0 also had "around" and "edge", gone); and
+// for a few builds of sprint 15 the black ink could be left out around grade sticks, on machines and on the ground
+// and nature: "off" there is that type's width of 0.
 constexpr std::string_view kOldOutlineInk = "outline_ink";
+constexpr std::string_view kOldOutlineSticks = "outline_sticks";
+constexpr std::string_view kOldOutlineMachines = "outline_vehicles";
+constexpr std::string_view kOldOutlineNature = "outline_nature";
 constexpr std::string_view kAnisotropic = "anisotropic";
 constexpr std::string_view kMirrorView = "mirror_view";
 constexpr std::string_view kImprovedMirrors = "improved_mirrors";
@@ -339,25 +344,42 @@ inline void readNumber(std::string_view value, int least, int most, int &setting
     }
 }
 
+// A setting of an earlier version that left a type of the black ink out: "off" is that type's width of 0. Whether the
+// name was one of them.
+inline bool readOldOutline(std::string_view name, std::string_view value, Settings &settings) {
+    int *width = nullptr;
+    if (name == kOldOutlineInk) {
+        width = &settings.outlineInk;
+    } else if (name == kOldOutlineSticks) {
+        width = &settings.outlineSticks;
+    } else if (name == kOldOutlineMachines) {
+        width = &settings.outlineMachines;
+    } else if (name == kOldOutlineNature) {
+        width = &settings.outlineNature;
+    } else {
+        return false;
+    }
+    *width = value == kOff ? 0 : *width;
+    return true;
+}
+
 // The outlines' settings. A file of v0.4.0 that says `outline_ink = off` gives the ink's width of 0, what it was (the
 // file has the width before it). Whether the name was one of them.
 inline bool readOutlines(std::string_view name, std::string_view value, Settings &settings) {
     if (name == kOutlineInk) {
         readNumber(value, kLeastOutline, kMostOutline, settings.outlineInk);
+    } else if (name == kOutlineSticks) {
+        readNumber(value, kLeastOutline, kMostOutline, settings.outlineSticks);
+    } else if (name == kOutlineMachines) {
+        readNumber(value, kLeastOutline, kMostOutline, settings.outlineMachines);
+    } else if (name == kOutlineNature) {
+        readNumber(value, kLeastOutline, kMostOutline, settings.outlineNature);
     } else if (name == kOutlineWhite) {
         readNumber(value, kLeastOutline, kMostOutline, settings.outlineWhite);
     } else if (name == kOutlineColour) {
         readNumber(value, kLeastOutline, kMostOutline, settings.outlineColour);
-    } else if (name == kOutlineSticks) {
-        readSwitch(value, settings.outlineSticks);
-    } else if (name == kOutlineVehicles) {
-        readSwitch(value, settings.outlineVehicles);
-    } else if (name == kOutlineNature) {
-        readSwitch(value, settings.outlineNature);
-    } else if (name == kOldOutlineInk) {
-        settings.outlineInk = value == kOff ? 0 : settings.outlineInk;
     } else {
-        return false;
+        return readOldOutline(name, value, settings);
     }
     return true;
 }
@@ -462,11 +484,11 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kLensMask, settings.lensMask) +
            text(settings_text::kOutlineInk, std::to_string(settings.outlineInk)) +
+           text(settings_text::kOutlineSticks, std::to_string(settings.outlineSticks)) +
+           text(settings_text::kOutlineMachines, std::to_string(settings.outlineMachines)) +
+           text(settings_text::kOutlineNature, std::to_string(settings.outlineNature)) +
            text(settings_text::kOutlineWhite, std::to_string(settings.outlineWhite)) +
            text(settings_text::kOutlineColour, std::to_string(settings.outlineColour)) +
-           line(settings_text::kOutlineSticks, settings.outlineSticks) +
-           line(settings_text::kOutlineVehicles, settings.outlineVehicles) +
-           line(settings_text::kOutlineNature, settings.outlineNature) +
            line(settings_text::kAnisotropic, settings.anisotropic) +
            line(settings_text::kImprovedMirrors, settings.improvedMirrors) +
            text(settings_text::kMirrorView, std::to_string(settings.mirrorView)) +
