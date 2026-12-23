@@ -105,10 +105,11 @@ bool isLook(const SdlTable &sdl, const SDL_MouseMotionEvent &motion) {
 
 // Whether the game must not see a key now: the key of one of the mirrors' actions, held with its modifiers (the arrows
 // with Ctrl, Shift or Alt by default, which alone turn the game's camera). scancode: that key; none: any such key.
-// With the headset or flat. Twelve combos looked at, at each keyboard read.
+// With the headset or flat, while the mirrors' keys turn mirrors (in a cab, mirrors in sight: StereoView, on the render
+// thread, tells it through an atomic). Twelve combos looked at, at each keyboard read then; else one load.
 bool mirrorKeyHeld(const bool *keys, std::optional<int> scancode) {
     const HookState &hooks = state();
-    if (hooks.device == nullptr || keys == nullptr || !hooks.settings.improvedMirrors) {
+    if (hooks.device == nullptr || keys == nullptr || !hooks.view.mirrorKeysTurn()) {
         return false;
     }
     const std::uint8_t modifiers = mod_input::modifiersDown(keys);

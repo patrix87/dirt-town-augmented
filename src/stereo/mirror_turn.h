@@ -100,6 +100,12 @@ std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const Mi
 // Whether the player holds a key that turns one of the mirrors: the view does not turn meanwhile.
 bool turnsAMirror(ActionsDown down);
 
+// Whether the mirrors' keys turn mirrors now, and so are kept from the game and from looking around: with the improved
+// mirrors, in a cab with the view fixed to its seat, in a machine the mod knows, with mirrors drawn in the last frame.
+// Elsewhere (on foot, in a menu, behind a machine) Shift, Ctrl or Alt with the arrows reach the game, Shift being its
+// run key (review of 2026-12-23).
+bool mirrorKeysTurn(bool improvedMirrors, bool seatView, bool machineKnown, bool mirrorsDrawn);
+
 // For each frame in a cab: turns the mirror in this place while the player holds its keys (each mirror has four of its
 // own, src/common/keys.h). down: the mod's actions held in this frame; seconds: since the last frame. Whether it turned
 // it.

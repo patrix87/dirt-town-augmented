@@ -13,7 +13,12 @@ void MirrorPictures::sceneBlock(std::span<const float> block, std::size_t eye) {
     }
     if (const std::optional<MirrorGlasses> glasses = readGlassBlock(block)) {
         glasses_.at(eye) = glasses;
+        glassNow_ = true;
     }
+}
+
+void MirrorPictures::frameStarted() {
+    drawn_ = std::exchange(glassNow_, false);
 }
 
 void MirrorPictures::passStarted() {

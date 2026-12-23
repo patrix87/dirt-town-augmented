@@ -17,6 +17,14 @@ class MirrorPictures {
     // A block of this eye's picture (0 left, 1 right), not a mirror's: the glasses, when it is the glass's.
     void sceneBlock(std::span<const float> block, std::size_t eye);
 
+    // A frame begins: whether the last one drew a mirror's glass.
+    void frameStarted();
+
+    // Whether the last frame drew a mirror's glass.
+    bool drawn() const {
+        return drawn_;
+    }
+
     // A pass of a camera of the game's own begins.
     void passStarted();
 
@@ -29,6 +37,8 @@ class MirrorPictures {
     void begin(const ViewMatrices &view, std::size_t eye, const MirrorTurns &turns);
 
     std::array<std::optional<MirrorGlasses>, 2> glasses_{};  // in the last scene of each eye
+    bool glassNow_ = false;                                  // this frame has drawn a mirror's glass
+    bool drawn_ = false;                                     // the last frame did
     std::optional<MirrorPass> pass_;                         // the mirror drawn now, when the mod changes it
     // The view-projection of the mirror drawn now, as the game gave it: a pass may draw more than one mirror, each
     // after a view block of its own.

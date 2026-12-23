@@ -545,9 +545,12 @@ each part is built:
   out for the side mirrors. A mirror is known by where its glass is across the machine from the eye (the seat's right,
   or the game's camera's): more than 0.6 m to a side, the left or right one, else the middle one. While a mirror's key
   is held with its modifiers, that key is hidden from the game (`SDL_GetKeyboardState` and `SDL_PollEvent` in
-  `src/mod/sdl_hooks.cpp`, with the headset only) and the mod's looking around stands still: the arrows alone turn the
-  game's camera. Cost: the twelve combos looked at in each of the game's keyboard reads, and a copy of its 512 keys
-  only while a mirror's key is held. The action bits are 32 now, for the 22 actions. The game cuts off what is behind
+  `src/mod/sdl_hooks.cpp`) and the mod's looking around stands still: the arrows alone turn the game's camera. Only
+  while the keys turn mirrors (`mirrorKeysTurn`: improved mirrors on, in a cab with the view fixed to its seat, mirrors
+  drawn in the last frame), which the render thread tells the keyboard's readers through an atomic: elsewhere Shift,
+  the game's run key, and the arrows are the game's (review of 2026-12-23). Cost: one atomic load in each of the game's
+  keyboard reads; the twelve combos looked at only in a cab with mirrors, and a copy of its 512 keys only while a
+  mirror's key is held. The action bits are 32 now, for the 22 actions. The game cuts off what is behind
   its glass's plane: with a turned mirror that cut a wedge of the world away (grey, and the ground behind the truck
   missing, product owner, 2026-12-23), so T also maps the turned glass's plane onto the glass's: a map I + E' s with
   s.E' = 0, which moves no point off its line from E', so the picture stays (as an oblique near plane does). And the

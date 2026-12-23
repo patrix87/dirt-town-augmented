@@ -96,6 +96,11 @@ class StereoView {
     void stop();
 
     // The player looks around: the mouse has moved, or the game has read the right stick, -1 to 1.
+    // Whether the mirrors' keys turn mirrors now, so that the game must not see them. From any thread.
+    bool mirrorKeysTurn() const {
+        return mirrorKeysTurn_.load(std::memory_order_relaxed);
+    }
+
     LookInput &lookInput() {
         return input_;
     }
@@ -342,6 +347,8 @@ class StereoView {
     bool hasCab_ = false;     // and that machine has a cab view
     // The game draws its outlines with the mod's shader. Here, beside other flags, where it adds no padding.
     std::atomic<bool> ownOutlineShader_ = false;
+    std::atomic<bool> mirrorKeysTurn_ =
+        false;  // the mirrors' keys turn mirrors now (mirrorKeysTurn), for the keyboard's readers
     std::atomic<bool> machinesTagged_ = false;  // some pipelines write their normals scaled by the blend constant
     bool otherPicture_ = false;                 // what the game draws now is a camera's of its own, such as a mirror's
     bool otherPictureLogged_ = false;           // the log says where the game draws such a picture

@@ -445,3 +445,13 @@ TEST(a_mirrors_picture_is_known_by_its_whole_matrix) {
     const Matrix4 elsewhere = mirrorViewProjection({.centre = left.centre * 3.0, .normal = left.normal}, kDrawnThird);
     CHECK(!dtvr::stereo::mirrorOf(elsewhere, glasses));
 }
+
+// The mirrors' keys are kept from the game only while they turn mirrors: Shift, the game's run key, and the arrows
+// reach the game on foot, behind a machine, in a menu, with plain mirrors and where no mirror is drawn.
+TEST(the_mirror_keys_are_the_games_but_in_a_cab_with_mirrors) {
+    CHECK(dtvr::stereo::mirrorKeysTurn(true, true, true, true));
+    CHECK(!dtvr::stereo::mirrorKeysTurn(false, true, true, true));  // the game's own mirrors
+    CHECK(!dtvr::stereo::mirrorKeysTurn(true, false, true, true));  // on foot, or behind the machine
+    CHECK(!dtvr::stereo::mirrorKeysTurn(true, true, false, true));  // a machine the mod does not know
+    CHECK(!dtvr::stereo::mirrorKeysTurn(true, true, true, false));  // no mirror drawn
+}

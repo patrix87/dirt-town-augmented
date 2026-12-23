@@ -1331,8 +1331,13 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
                                 : "stereo: the view follows the game's camera");
     }
     const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
-    // While a mirror's keys turn it the view stays (the game does not see those keys either).
-    const bool mirrorKeys = settings_.improvedMirrors && turnsAMirror(held_);
+    // While a mirror's keys turn it the view stays (the game does not see those keys either, sdl_hooks.cpp); elsewhere
+    // they are the game's.
+    mirrors_.frameStarted();
+    const bool turnable =
+        stereo::mirrorKeysTurn(settings_.improvedMirrors, viewIsFixed_, !machineKey_.empty(), mirrors_.drawn());
+    mirrorKeysTurn_.store(turnable, std::memory_order_relaxed);
+    const bool mirrorKeys = turnable && turnsAMirror(held_);
     if (settings_.improvedMirrors) {
         readMirrorTurns();
         turnMirrorsByKeys(now);

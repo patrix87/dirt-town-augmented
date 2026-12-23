@@ -292,6 +292,10 @@ std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const Mi
     return MirrorChange{.transform = narrow(forward), .inverse = narrow(backward)};
 }
 
+bool mirrorKeysTurn(bool improvedMirrors, bool seatView, bool machineKnown, bool mirrorsDrawn) {
+    return improvedMirrors && seatView && machineKnown && mirrorsDrawn;
+}
+
 bool turnsAMirror(ActionsDown down) {
     return (down.bits >> kFirstMirrorAction) != 0;
 }
