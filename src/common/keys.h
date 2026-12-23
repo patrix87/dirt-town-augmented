@@ -258,16 +258,74 @@ struct Named {
     int code = 0;
 };
 
-// The keys besides letters, digits, F1 to F12 and the keypad's digits.
-constexpr std::array<Named, 22> kOthers{{
-    {.name = "Enter", .code = 40},          {.name = "Backspace", .code = 42},   {.name = "Tab", .code = 43},
-    {.name = "Space", .code = 44},          {.name = "PrintScreen", .code = 70}, {.name = "ScrollLock", .code = 71},
-    {.name = "Pause", .code = 72},          {.name = "Insert", .code = 73},      {.name = "Home", .code = 74},
-    {.name = "PageUp", .code = 75},         {.name = "Delete", .code = 76},      {.name = "End", .code = 77},
-    {.name = "PageDown", .code = 78},       {.name = "Right", .code = 79},       {.name = "Left", .code = 80},
-    {.name = "Down", .code = 81},           {.name = "Up", .code = 82},          {.name = "KeypadDivide", .code = 84},
-    {.name = "KeypadMultiply", .code = 85}, {.name = "KeypadMinus", .code = 86}, {.name = "KeypadPlus", .code = 87},
+// The keys besides letters, digits, F1 to F12 and the keypad's digits, by where they are: their names are a US
+// keyboard's, but a key is the same key on every layout (the ISO keyboards' extra key beside the left Shift is
+// NonUSBackslash, the one beside Enter NonUSHash; Japanese and Korean keys are International and Lang). Escape is
+// not one: it cancels the choice. Names never change once released: the settings file keeps them.
+constexpr std::array<Named, 63> kOthers{{
+    {.name = "Enter", .code = 40},
+    {.name = "Backspace", .code = 42},
+    {.name = "Tab", .code = 43},
+    {.name = "Space", .code = 44},
+    {.name = "Minus", .code = 45},
+    {.name = "Equals", .code = 46},
+    {.name = "LeftBracket", .code = 47},
+    {.name = "RightBracket", .code = 48},
+    {.name = "Backslash", .code = 49},
+    {.name = "NonUSHash", .code = 50},
+    {.name = "Semicolon", .code = 51},
+    {.name = "Apostrophe", .code = 52},
+    {.name = "Grave", .code = 53},
+    {.name = "Comma", .code = 54},
+    {.name = "Period", .code = 55},
+    {.name = "Slash", .code = 56},
+    {.name = "CapsLock", .code = 57},
+    {.name = "PrintScreen", .code = 70},
+    {.name = "ScrollLock", .code = 71},
+    {.name = "Pause", .code = 72},
+    {.name = "Insert", .code = 73},
+    {.name = "Home", .code = 74},
+    {.name = "PageUp", .code = 75},
+    {.name = "Delete", .code = 76},
+    {.name = "End", .code = 77},
+    {.name = "PageDown", .code = 78},
+    {.name = "Right", .code = 79},
+    {.name = "Left", .code = 80},
+    {.name = "Down", .code = 81},
+    {.name = "Up", .code = 82},
+    {.name = "NumLock", .code = 83},
+    {.name = "KeypadDivide", .code = 84},
+    {.name = "KeypadMultiply", .code = 85},
+    {.name = "KeypadMinus", .code = 86},
+    {.name = "KeypadPlus", .code = 87},
     {.name = "KeypadEnter", .code = 88},
+    {.name = "KeypadPeriod", .code = 99},
+    {.name = "NonUSBackslash", .code = 100},
+    {.name = "Application", .code = 101},
+    {.name = "KeypadEquals", .code = 103},
+    {.name = "F13", .code = 104},
+    {.name = "F14", .code = 105},
+    {.name = "F15", .code = 106},
+    {.name = "F16", .code = 107},
+    {.name = "F17", .code = 108},
+    {.name = "F18", .code = 109},
+    {.name = "F19", .code = 110},
+    {.name = "F20", .code = 111},
+    {.name = "F21", .code = 112},
+    {.name = "F22", .code = 113},
+    {.name = "F23", .code = 114},
+    {.name = "F24", .code = 115},
+    {.name = "KeypadComma", .code = 133},
+    {.name = "International1", .code = 135},
+    {.name = "International2", .code = 136},
+    {.name = "International3", .code = 137},
+    {.name = "International4", .code = 138},
+    {.name = "International5", .code = 139},
+    {.name = "Lang1", .code = 144},
+    {.name = "Lang2", .code = 145},
+    {.name = "Lang3", .code = 146},
+    {.name = "Lang4", .code = 147},
+    {.name = "Lang5", .code = 148},
 }};
 
 constexpr std::string_view kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -308,7 +366,7 @@ constexpr std::optional<int> keyCode(std::string_view name) {
     if (name.empty()) {
         return std::nullopt;
     }
-    constexpr int kLastKnown = 99;  // the keypad's last key
+    constexpr int kLastKnown = 255;  // SDL's scancodes of keys that are on keyboards, and more
     for (int code = key::kLetterA; code <= kLastKnown; code++) {
         if (keyName(code) == name) {
             return code;
@@ -369,6 +427,16 @@ constexpr std::optional<KeyCombo> keyCombo(std::string_view text) {
     }
     combo.key = *key;
     return combo;
+}
+
+// The combo a key pressed in the launcher chooses, with the modifiers held: nothing for a modifier key alone (the key
+// with it is waited for), Escape (it cancels) or a key the mod has no name for.
+constexpr std::optional<KeyCombo> chosenKey(int code, std::uint8_t modifiers) {
+    constexpr int kEscape = 41;
+    if (code == kEscape || (code >= key::kLeftCtrl && code <= key::kRightAlt + 1) || keyName(code).empty()) {
+        return std::nullopt;
+    }
+    return KeyCombo{.key = code, .modifiers = modifiers};
 }
 
 namespace pad_names {

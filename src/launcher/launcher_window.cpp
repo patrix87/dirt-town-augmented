@@ -1,9 +1,12 @@
 // launcher_window.cpp - opening, drawing and closing the launcher's window.
 #include "launcher/launcher_window.h"
+#include <cstdint>
+#include <functional>
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_sdl3.h>
 #include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui.h>
+#include "common/keys.h"
 #include "launcher/launcher_view.h"
 
 namespace dtvr::launcher {
@@ -12,13 +15,25 @@ namespace {
 // Without input the window is redrawn this often: enough to follow Steam starting, next to no processor time.
 constexpr Sint32 kIdleWaitMs = 250;
 
+// The mod's modifier bits of SDL's, either side.
+std::uint8_t modifiersOf(SDL_Keymod held) {
+    unsigned bits = 0U;
+    bits |= (held & SDL_KMOD_CTRL) != 0 ? modifier::kCtrl : 0U;
+    bits |= (held & SDL_KMOD_SHIFT) != 0 ? modifier::kShift : 0U;
+    bits |= (held & SDL_KMOD_ALT) != 0 ? modifier::kAlt : 0U;
+    return static_cast<std::uint8_t>(bits);
+}
+
 // Handles every waiting event; false when one of them closes the window.
-bool handleEvents() {
+bool handleEvents(const std::function<void(int, std::uint8_t)> &keyPressed) {
     bool open = true;
     SDL_Event event;
     for (bool more = SDL_WaitEventTimeout(&event, kIdleWaitMs); more; more = SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
         open = open && event.type != SDL_EVENT_QUIT;
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+            keyPressed(static_cast<int>(event.key.scancode), modifiersOf(event.key.mod));
+        }
     }
     return open;
 }
@@ -81,8 +96,9 @@ void LauncherWindow::restore() {
     SDL_RaiseWindow(window_.get());
 }
 
-bool LauncherWindow::frame(const std::function<void()> &draw) {
-    if (!handleEvents()) {
+bool LauncherWindow::frame(const std::function<void()> &draw,
+                           const std::function<void(int, std::uint8_t)> &keyPressed) {
+    if (!handleEvents(keyPressed)) {
         return false;
     }
     ImGui_ImplSDLRenderer3_NewFrame();

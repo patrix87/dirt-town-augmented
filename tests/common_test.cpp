@@ -54,6 +54,35 @@ TEST(keys_have_names_both_ways) {
     CHECK((dtvr::gameUses({.key = 43, .modifiers = dtvr::modifier::kShift}) && !dtvr::gameUses({.key = 43})));  // Tab
 }
 
+// Every key of a European (ISO) keyboard can be chosen, by where it is, with a name the settings file keeps: the
+// tester's could not choose some (2026-12-23). The launcher took keys from Dear ImGui, which knows some by what they
+// type and has no name for a German keyboard's Ü, Ö, Ä, ß or < keys.
+TEST(every_key_of_a_european_keyboard_has_a_name) {
+    constexpr int kFirstSign = 45;  // Minus, the ß key of a German keyboard
+    constexpr int kLastSign = 57;   // CapsLock
+    for (int code = kFirstSign; code <= kLastSign; code++) {
+        CHECK(!dtvr::keyName(code).empty());
+    }
+    constexpr int kIsoKey = 100;  // beside the left Shift: < > on a German or French keyboard
+    constexpr int kIsoHash = 50;  // beside Enter: # ' on a German keyboard
+    CHECK(dtvr::keyName(kIsoKey) == "NonUSBackslash" && dtvr::keyCode("NonUSBackslash") == kIsoKey);
+    CHECK(dtvr::keyName(kIsoHash) == "NonUSHash");
+    constexpr int kF24 = 115;
+    constexpr int kLang5 = 148;
+    CHECK(dtvr::keyName(kF24) == "F24" && !dtvr::keyName(kLang5).empty());
+    // The names of the first release stay.
+    CHECK(dtvr::keyCode("KeypadEnter") == std::optional<int>(88) && dtvr::keyCode("Up") == std::optional<int>(82));
+    // The launcher chooses a key with the modifiers held; not a modifier alone, Escape or a key without a name.
+    const std::optional<dtvr::KeyCombo> chosen = dtvr::chosenKey(kIsoKey, dtvr::modifier::kAlt);
+    CHECK(chosen && chosen->key == kIsoKey && chosen->modifiers == dtvr::modifier::kAlt);
+    CHECK(!dtvr::chosenKey(dtvr::key::kLeftCtrl, 0) && !dtvr::chosenKey(dtvr::key::kRightAlt, dtvr::modifier::kAlt));
+    constexpr int kEscape = 41;
+    constexpr int kNoName = 200;
+    CHECK(!dtvr::chosenKey(kEscape, 0) && !dtvr::chosenKey(kNoName, 0));
+    CHECK(dtvr::keyCombo(dtvr::comboText({.key = kIsoKey, .modifiers = dtvr::modifier::kCtrl})) ==
+          std::optional<dtvr::KeyCombo>(dtvr::KeyCombo{.key = kIsoKey, .modifiers = dtvr::modifier::kCtrl}));
+}
+
 TEST(key_and_pad_combos_have_names_both_ways) {
     const dtvr::KeyCombo ctrlShiftF5{.key = dtvr::key::kF5,
                                      .modifiers = dtvr::modifier::kCtrl | dtvr::modifier::kShift};

@@ -103,24 +103,33 @@ constexpr float kLanguageWidth = 250.0f;  // the list of languages, "Same as Ope
 constexpr float kNameWidth = 210.0f;      // the name of a slider or a list in a tab, to its left; the longest fits
 constexpr float kListWidth = 320.0f;      // a slider or a list in a tab; the longest choice fits in every language
 
-std::string keyOf(const Settings &settings, KeyAction action) {
-    return comboText(settings.keys.of(action));
+// An action's key combo as the player knows it: the modifiers, and the key with what is printed on it on the player's
+// keyboard where the launcher knows that (src/launcher/main.cpp), else its name in the settings file.
+std::string keyOf(const Settings &settings, const KeyLabels &labels, KeyAction action) {
+    const KeyCombo &combo = settings.keys.of(action);
+    std::string text = comboText(combo);  // the modifiers, then the key's name
+    const auto label = labels.find(combo.key);
+    if (label == labels.end() || text.empty()) {
+        return text;
+    }
+    return text.substr(0, text.size() - keyName(combo.key).size()) + label->second;
 }
 
 // A text with the key of an action in it, as {key}.
-std::string withKey(const Texts &texts, Text text, const Settings &settings, KeyAction action) {
-    return texts.of(text, {{.name = "key", .value = keyOf(settings, action)}});
+std::string withKey(const Texts &texts, Text text, const Settings &settings, const KeyLabels &labels,
+                    KeyAction action) {
+    return texts.of(text, {{.name = "key", .value = keyOf(settings, labels, action)}});
 }
 
 // Whether the player changed one. The options of first person on foot can be chosen with it off at the start, as its
 // key turns it on in play (product owner, 2026-12-23).
-bool drawViewOptions(Settings &settings, const Texts &texts) {
-    bool changed = ImGui::Checkbox(withKey(texts, Text::firstPersonView, settings, KeyAction::firstPerson).c_str(),
-                                   &settings.firstPerson);
+bool drawViewOptions(Settings &settings, const Texts &texts, const KeyLabels &labels) {
+    bool changed = ImGui::Checkbox(
+        withKey(texts, Text::firstPersonView, settings, labels, KeyAction::firstPerson).c_str(), &settings.firstPerson);
     changed = ImGui::Checkbox(texts.of(Text::lookUpOnFoot).c_str(), &settings.lookUpOnFoot) || changed;
     changed = ImGui::Checkbox(texts.of(Text::aimFromEye).c_str(), &settings.aimFromEye) || changed;
     changed = ImGui::Checkbox(texts.of(Text::walkWhereYouLook).c_str(), &settings.walkWhereYouLook) || changed;
-    changed = ImGui::Checkbox(withKey(texts, Text::horizonLock, settings, KeyAction::horizon).c_str(),
+    changed = ImGui::Checkbox(withKey(texts, Text::horizonLock, settings, labels, KeyAction::horizon).c_str(),
                               &settings.levelHorizon) ||
               changed;
     changed = ImGui::Checkbox(texts.of(Text::mouseLook).c_str(), &settings.mouseLook) || changed;
@@ -130,15 +139,15 @@ bool drawViewOptions(Settings &settings, const Texts &texts) {
 }
 
 // What else this action's key combo is: one of the game or Steam, or another action's. Empty when it is nothing else.
-std::string keyClash(const Settings &settings, const Texts &texts, KeyAction action) {
+std::string keyClash(const Settings &settings, const KeyLabels &labels, const Texts &texts, KeyAction action) {
     const KeyCombo &combo = settings.keys.of(action);
     if (gameUses(combo)) {
-        return withKey(texts, Text::keyGameUses, settings, action);
+        return withKey(texts, Text::keyGameUses, settings, labels, action);
     }
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const auto other = static_cast<KeyAction>(i);
         if (other != action && settings.keys.of(other) == combo) {
-            return texts.of(Text::keyUsedTwice, {{.name = "key", .value = keyOf(settings, action)},
+            return texts.of(Text::keyUsedTwice, {{.name = "key", .value = keyOf(settings, labels, action)},
                                                  {.name = "action", .value = texts.of(infoOf(other).title)}});
         }
     }
@@ -177,7 +186,7 @@ bool choose(LauncherView &view, KeyAction action) {
         return false;
     }
     if (!view.choosingPad) {
-        const std::optional<KeyCombo> combo = pressedModKey();
+        const std::optional<KeyCombo> combo = view.keyPressed;
         if (combo) {
             view.settings.keys.set(action, *combo);
             view.choosingKey.reset();
@@ -205,8 +214,9 @@ bool drawKeyRow(LauncherView &view, KeyAction action) {
     ImGui::TextWrapped("%s", texts.of(infoOf(action).title).c_str());
     ImGui::TableNextColumn();
     const bool choosingKey = chosen && !view.choosingPad;
-    if (drawChoice(choosingKey ? texts.of(Text::pressAKey) : keyOf(view.settings, action),
-                   std::string(infoOf(action).setting), choosingKey, !keyClash(view.settings, texts, action).empty())) {
+    if (drawChoice(choosingKey ? texts.of(Text::pressAKey) : keyOf(view.settings, view.keyLabels, action),
+                   std::string(infoOf(action).setting), choosingKey,
+                   !keyClash(view.settings, view.keyLabels, texts, action).empty())) {
         view.choosingKey = choosingKey ? std::nullopt : std::optional(action);
         view.choosingPad = false;
     }
@@ -233,7 +243,7 @@ void drawKeyNote(const LauncherView &view) {
     }
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const auto action = static_cast<KeyAction>(i);
-        std::string clash = keyClash(view.settings, view.texts, action);
+        std::string clash = keyClash(view.settings, view.keyLabels, view.texts, action);
         if (clash.empty()) {
             clash = padClash(view.settings, view.texts, action);
         }
@@ -277,9 +287,9 @@ bool drawMirrorKeys(LauncherView &view) {
             ImGui::TableNextColumn();
             const auto action = static_cast<KeyAction>(kFirstMirrorAction + mirror * kMirrorWays + way);
             const bool choosing = view.choosingKey == action && !view.choosingPad;
-            if (drawChoice(choosing ? texts.of(Text::pressAKey) : keyOf(view.settings, action),
+            if (drawChoice(choosing ? texts.of(Text::pressAKey) : keyOf(view.settings, view.keyLabels, action),
                            std::string(infoOf(action).setting), choosing,
-                           !keyClash(view.settings, texts, action).empty())) {
+                           !keyClash(view.settings, view.keyLabels, texts, action).empty())) {
                 view.choosingKey = choosing ? std::nullopt : std::optional(action);
                 view.choosingPad = false;
             }
@@ -476,7 +486,7 @@ bool drawGraphics(LauncherView &view) {
 
 // The Comfort tab: how the player sits, looks and walks in the headset. Whether the player changed one.
 bool drawComfort(LauncherView &view) {
-    bool changed = drawViewOptions(view.settings, view.texts);
+    bool changed = drawViewOptions(view.settings, view.texts, view.keyLabels);
     changed = drawDominantEye(view.settings, view.texts) || changed;
     return changed;
 }

@@ -651,12 +651,16 @@ person on foot,
 - **Settings:** `DirtTownVR.ini` beside the mod, read when the game starts. The launcher writes it, and the mod when the
   player changes a setting in the game (`src/common/settings.h`). The mod's keys are kept there by their place on the
   keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
-  Ctrl, Shift or Alt held for it; the mod reads them from SDL's keyboard state, which the game's window fills, with no
-  call to Windows in a frame. Each action can also have gamepad buttons, none by default: one, or one held and another
-  pressed. The mod reads them on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave
-  some, and tells the game a combo's second button is up while its first is held. Which actions are down is pure code
-  (`src/common/mod_input.h`): the combo with the most modifiers or a held button wins, so a plain key still works with
-  Shift held to run.
+  Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its
+  place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events
+  by its scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names for
+  others (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout, from
+  SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the
+  mod reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each
+  action can also have gamepad buttons, none by default: one, or one held and another pressed. The mod reads them on the
+  gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave some, and tells the game a combo's
+  second button is up while its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo
+  with the most modifiers or a held button wins, so a plain key still works with Shift held to run.
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -790,7 +794,7 @@ person on foot,
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
 | `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
-| `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the key combo or the gamepad buttons the player presses to choose an action's, from Dear ImGui's |
+| `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
 | `src/launcher/pad_capture.h`, `src/launcher/pad_capture.cpp` | a gamepad combo from the buttons pressed and let go (unit tested) |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3 |
 | `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |

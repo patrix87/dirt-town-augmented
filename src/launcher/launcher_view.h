@@ -2,6 +2,7 @@
 // Needs a current Dear ImGui context; knows nothing of the window it is drawn in.
 #pragma once
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,6 +26,10 @@ enum class LauncherTab : std::uint8_t {
     keybinds,  // the mod's keys and gamepad buttons
 };
 
+// What is printed on keys of the player's keyboard, by the mod's code of the key (where it is): the letters, digits and
+// signs, which move between layouts. Keys without one are shown by their name in the settings file.
+using KeyLabels = std::map<int, std::string>;
+
 struct LauncherView {
     LauncherStatus status;
     Settings settings;  // the player changes them here
@@ -34,6 +39,8 @@ struct LauncherView {
     std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for
     bool choosingPad = false;              // gamepad buttons
     PadCapture padCapture;
+    std::optional<KeyCombo> keyPressed;      // in this frame, by where the key is, with the modifiers held
+    KeyLabels keyLabels;                     // empty: the names of the settings file
     std::optional<Release> update;           // a newer release, when one is out
     Texts texts;                             // in the player's language
     std::vector<LanguageFile> languages;     // to choose from

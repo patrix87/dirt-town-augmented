@@ -367,7 +367,7 @@ after sprint 15, in this order:
 1. **Flat mode** (Quality of life, item 8): what the mod adds that helps flat too, from one launcher with a choice to
    play flat; it also answers Stability and compatibility, item 2: the headset lost or taken off, the game goes on flat
    as if launched flat.
-2. **Keys of European keyboards** (Quality of life, item 7): waiting for the outside tester's list of the keys.
+2. **Keys of European keyboards** (Quality of life, item 7): built without the tester's list (below); to test.
 3. **The monitor for streamers** (Quality of life, item 5): the dominant eye, both eyes side by side, or nothing.
 4. **The shadows reaching further in VR** (Quality, below): measured first.
 5. **AMD FSR, 4 and 3.1**, at the end, if it can be done in time (product owner: "I would however like to ship FSR4 in
@@ -453,8 +453,16 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    chain risk): the launcher already says when a release is out; the button would show its release notes and ask, and
    only install when the player accepts, keeping the settings.
 
-7. **Keys of European keyboards** (the outside tester, 2026-12-23): some keys cannot be bound in the launcher. Which
-   ones is asked; the launcher knows keys by a table of names, which may lack some of an ISO keyboard's.
+7. **Keys of European keyboards** (the outside tester, 2026-12-23): some keys cannot be bound in the launcher. Built
+   (2026-12-23) without the tester's list, from the code: the launcher took keys from Dear ImGui, which knows letters
+   and signs by what they type on the layout (so on AZERTY or QWERTZ a letter was stored at another place than the
+   one pressed) and has no names for a German keyboard's Ü, Ö, Ä, ß, ´, ^, # or < keys; and the mod's table had no
+   names for the sign keys, CapsLock, NumLock, the keypad's period, the ISO key, Application, F13 to F24 and the
+   Japanese and Korean keys. Now the launcher takes the key from SDL by where it is, every one of those has a name
+   (US-style, by place: `Minus`, `LeftBracket`, `NonUSBackslash`...; earlier names unchanged), and the launcher shows
+   letters and signs as printed on the player's layout. Decision to confirm (product owner): the names in the file
+   are the US places; AltGr counts as the right Alt (with Ctrl if Windows adds it). To test: on a German or French
+   layout, bind Ü, Ö, <, # and a letter, and check the box shows them as printed and the key works in the game.
 8. **Flat mode** (product owner, 2026-12-23; release 1.0.0): what the mod adds that helps flat too (DLAA and DLSS, the
    outline choices, first person on foot and in the cab, the fixes) working in the flat game, from one launcher with a
    choice to play flat, and taking the headset off goes on flat as if launched flat. How to name and present the mod

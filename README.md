@@ -142,10 +142,11 @@ The launcher has its settings in three tabs:
   everything else, on machines, on the ground and nature and around grade sticks, the white edge, the coloured
   highlights.
 - **Keybinds:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
-  with Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one
-  and press another (the game does not see the second while the first is held); Backspace takes them away. Actions have
-  no buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset
-  keybinds** puts them all back.
+  with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any
+  layout (AZERTY, QWERTZ, Nordic, Japanese), and the launcher shows letters and signs as printed on yours. Press the
+  gamepad's box, then a button, or hold one and press another (the game does not see the second while the first is
+  held); Backspace takes them away. Actions have no buttons until you give them some. A key the game or Steam uses, or
+  one used twice, shows in red. **Reset keybinds** puts them all back.
 
 Under the tabs, always there: the language, Windows' own by default; whether the launcher stays open while you play,
 and comes back when the game closes; a detailed log for problem reports.

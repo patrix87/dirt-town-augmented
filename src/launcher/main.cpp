@@ -1,11 +1,14 @@
 // main.cpp - the launcher (Dirt Town VR.exe): checks that everything is there, starts the game with the mod, and
 // saves a report when it does not work.
+#include <array>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <future>
 #include <fstream>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -177,6 +180,25 @@ struct Session {
 
 // Shows the window until the player closes it or the game has started; with the option, it waits while the game runs
 // and comes back when it closes.
+// What is printed on the keys of the player's keyboard that move between layouts: letters and signs, and the
+// extra key of ISO keyboards. SDL tells it from the layout Windows has now; a key it names as the mod does, or not
+// at all, keeps the mod's name.
+KeyLabels keyLabels() {
+    // SDL's scancodes: the letters, the signs, the ISO key. Not the digits: AZERTY's type signs without Shift.
+    constexpr std::array<std::pair<int, int>, 3> kRanges{{{4, 29}, {45, 56}, {100, 100}}};
+    KeyLabels labels;
+    for (const auto &[first, last] : kRanges) {
+        for (int code = first; code <= last; code++) {
+            const SDL_Keycode key = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(code), SDL_KMOD_NONE, false);
+            const char *name = SDL_GetKeyName(key);
+            if (name != nullptr && name[0] != '\0' && name != dtvr::keyName(code)) {
+                labels.emplace(code, name);
+            }
+        }
+    }
+    return labels;
+}
+
 void run(LauncherWindow &window, const std::filesystem::path &modDll) {
     const std::filesystem::path settingsFile = modDll.parent_path() / dtvr::kSettingsFile;
     Session session{.modDll = modDll,
@@ -189,6 +211,8 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                              .choosingKey = {},
                              .choosingPad = false,
                              .padCapture = {},
+                             .keyPressed = {},
+                             .keyLabels = {},
                              .update = {},
                              .texts = {},
                              .languages = {}},
@@ -197,7 +221,14 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                     .checked = SDL_GetTicks()};
     chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);
     LauncherAction action = LauncherAction::None;
-    while (window.frame([&] { action = drawLauncher(session.view); })) {
+    session.view.keyLabels = keyLabels();
+    const auto pressed = [&session](int code, std::uint8_t modifiers) {
+        if (const std::optional<dtvr::KeyCombo> combo = dtvr::chosenKey(code, modifiers)) {
+            session.view.keyPressed = combo;
+        }
+    };
+    while (window.frame([&] { action = drawLauncher(session.view); }, pressed)) {
+        session.view.keyPressed.reset();
         session.update(window);
         if (!session.act(action, window)) {
             return;
