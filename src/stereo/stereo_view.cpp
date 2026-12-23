@@ -676,8 +676,9 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     // With the mod's smoothing, the game's own FXAA is left out of the eyes: SMAA is made for a picture as it was
     // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all,
     // docs/upstream.md), and DLAA for one whose edges are still hard. The game's pass still runs, and gives the
-    // picture as it is.
-    const bool smoothed = forPixels && view && (smooths() || shift_.has_value());
+    // picture as it is. A flat picture the smoothing cannot read keeps the game's FXAA (review of 2026-12-23).
+    const bool unread = flatPicture_ && flatUnreadLogged_;
+    const bool smoothed = forPixels && view && (smooths() || shift_.has_value()) && !unread;
     if (!replacement_ || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
         return smoothed && withoutFxaa(floats, replaced_, false) ? std::as_bytes(std::span(replaced_)) : data;
     }
@@ -1207,7 +1208,7 @@ bool StereoView::blitOtherEye(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitI
 
 // One black pixel the monitor is filled with when it shows nothing: made the first time, cleared in a pass of its own.
 SDL_GPUTexture *StereoView::blackPixel(SDL_GPUCommandBuffer *commands) {
-    if (blackPixel_ != nullptr || device_ == nullptr || commands == nullptr) {
+    if (blackPixel_ != nullptr || blackPixelFailed_ || device_ == nullptr || commands == nullptr) {
         return blackPixel_;
     }
     SDL_GPUTextureCreateInfo info{};
@@ -1220,6 +1221,7 @@ SDL_GPUTexture *StereoView::blackPixel(SDL_GPUCommandBuffer *commands) {
     info.num_levels = 1;
     blackPixel_ = sdl_.SDL_CreateGPUTexture(device_, &info);
     if (blackPixel_ == nullptr) {
+        blackPixelFailed_ = true;  // once: not tried and logged again each frame (review of 2026-12-23)
         log::write("window: no texture for a black monitor; it shows the dominant eye");
         return nullptr;
     }

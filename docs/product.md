@@ -385,6 +385,52 @@ To test, on the RTX 4090 (FSR 3.1):
 5. The frame rate against DLAA and DLSS, with `debug = on` (the `timing` lines' "the smoothing over frames of the left
    eye").
 
+**Review of 2026-12-23** (a read-only review of the day's work, then fixed while the product owner was away; not tested
+in the game). Fixed, a commit each:
+
+- Flat, TAA, DLAA, DLSS and FSR were told of a shift the picture never got: the flat picture now gets the game's own
+  matrices moved in clip space by the shift (`shiftedMatrices`), and the flat TAA run checks the log says so.
+- The twelve mirror combos were kept from the game everywhere with the improved mirrors on, so Shift (the game's run
+  key) with an arrow never reached it: now only in a cab with the view at its seat and mirrors drawn.
+- An older settings file lost the player's black ink on machines, nature and grade sticks (back to 80 %, tagged
+  pipelines on); v0.4.0's `outline_ink = off` gave ink back to them: the file is now read whole for those.
+- A mirror's place (left, middle, right) is told from the seat, not the leaning head.
+- A shader the game releases loses its outline tag.
+- FSR's contexts are no longer made again on a change of the far plane alone, when nothing had waited for the graphics
+  card.
+- The image of normals and depth's format is logged once, and the widths by type are left out where it cannot keep a
+  negative depth.
+- The mod's outline shader makes a negative depth whole in any picture; nature is not tagged once the game is known to
+  use its own outline shader.
+- Small: the black monitor's texture is tried once, not each frame; FSR's message counter is safe across threads; a
+  flat picture the smoothing cannot read keeps the game's FXAA.
+
+Checked and not a fault: the "Recentered" message in flat (the left stick's look ahead is told once per push).
+Left, as known risks:
+
+- The game may make the ground's and nature's pipelines before its outline shader: if a game update makes the mod's
+  shader unusable, those would still be tagged, and the game's shader would read their depth negated.
+- Read between pixels (if the game's sampler for the normals image filters, not known), a tagged thing and its
+  neighbour mix: a stray line along their border. Reading at whole pixels gave other pixels than the game's own.
+- A half float normals image keeps the sky's depth as infinity; a tagged blend multiplies it by 0 (NaN in IEEE, 0 as
+  Direct3D 12 is expected to do): to look at, trees and machines against the sky with a width of their own.
+- Flat with DLSS or FSR, the game's textures are not made finer (they are only at a start with the headset).
+- `aim_from_eye` and `walk_where_you_look` are on by default now, but a v0.4.0 file wrote them off, so an upgraded
+  player keeps them off (the launcher's boxes turn them on).
+- The launcher's key labels are made at its start: a change of keyboard layout while it is open shows the old ones.
+- CI downloads AMD's FSR files, 57.7 MB, at each fresh configure, without a cache.
+
+To test because of these fixes:
+
+1. Flat with TAA, DLAA, DLSS and FSR ("Play flat"): edges smoothed and steady, no half-pixel wobble; the log says once
+   `stereo: the flat picture is shifted by less than a pixel in each frame`.
+2. On foot and behind a machine, Shift with the arrows runs and turns as without the mod; in a cab with mirrors,
+   Ctrl/Alt/Shift with the arrows turn the mirrors and the view stays.
+3. A v0.4.0 settings file (or the current one): the black ink sliders by type show the widths the player had.
+4. Leaning towards the left mirror: it keeps its own turn.
+5. The log line `outlines: the image of normals and depth has the format ...` (29 is SDL's 16-bit float RGBA); the
+   ground and nature with their own width: their outlines, also against the sky, as on other things.
+
 ## Product Backlog
 
 Set by the product owner on 2026-12-19: the next sprints each take their goal from one of four themes, below in no

@@ -2,6 +2,7 @@
 // FSR context for each eye, and each frame's dispatch recorded into a command list of the mod's own.
 #include "stereo/fsr.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <format>
 #include <string>
@@ -21,12 +22,11 @@ constexpr const wchar_t *kUpscaler = L"amd_fidelityfx_upscaler_dx12.dll";
 
 // AMD's warnings and errors about the calls, into the mod's log: a few, as one may come each frame. Any thread.
 void logMessage(std::uint32_t /*type*/, const wchar_t *message) {
-    static int told = 0;
+    static std::atomic<int> told = 0;  // AMD may call from its own threads
     constexpr int kMostTold = 20;
-    if (message == nullptr || told >= kMostTold) {
+    if (message == nullptr || told.fetch_add(1) >= kMostTold) {
         return;
     }
-    told++;
     std::string line;
     for (const wchar_t *at = message; *at != L'\0'; at++) {
         line += *at < 0x80 ? static_cast<char>(*at) : '?';  // AMD's messages are ASCII

@@ -358,6 +358,7 @@ class StereoView {
     bool flatFrame_ = false;                    // this frame is flat: its picture is smoothed for the window
     bool flatUnreadLogged_ = false;             // the log says the flat picture cannot be smoothed
     bool flatShiftLogged_ = false;              // and that it is shifted for the smoothing over frames
+    bool blackPixelFailed_ = false;             // the black pixel for the monitor could not be made
 
     struct DriverEyes {
         std::string kind;
