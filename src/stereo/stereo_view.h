@@ -262,7 +262,7 @@ class StereoView {
     void reportShadows();
     void moveEyes(double now);
     void readMirrorTurns();
-    void turnMirrorsByKeys(double now, std::uint8_t modifiers);
+    void turnMirrorsByKeys(double now);
     std::span<const std::byte> inMirror(std::span<const std::byte> data, std::span<const float> floats,
                                         const std::optional<ViewMatrices> &view, bool forPixels);
     void save();
@@ -435,8 +435,8 @@ class StereoView {
     std::size_t aimFrames_ = 0;   // with the player's sight as the aim, since those lines
     double walkLogAt_ = 0.0;      // seconds; the next line on the walk, with the debug setting
     std::size_t walkFrames_ = 0;  // with the walk following the head, since that line
-    std::optional<MirrorPlace> mirrorsTurning_;  // the mirror the player turns with the keys
-    std::optional<bool> firstEyeDrawn_;          // into the mod's texture, the last time; for the log
+    std::array<bool, kMirrorPlaces> mirrorsTurning_{};  // the mirrors the player turns with the keys
+    std::optional<bool> firstEyeDrawn_;                 // into the mod's texture, the last time; for the log
 };
 
 }  // namespace dtvr::stereo

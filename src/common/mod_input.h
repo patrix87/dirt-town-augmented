@@ -16,7 +16,7 @@ struct InputState {
 
 // The actions held down, a bit for each.
 struct ActionsDown {
-    std::uint16_t bits = 0;
+    std::uint32_t bits = 0;
 
     constexpr bool has(KeyAction action) const {
         return (bits & (1U << static_cast<unsigned>(action))) != 0;
@@ -85,7 +85,7 @@ inline ActionsDown actionsDown(const ModKeys &keys, const InputState &input) {
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const bool key = input.keys != nullptr && mod_input::keyDown(keys, keys.keys.at(i), input.keys, modifiers);
         if (key || mod_input::padDown(keys, keys.pads.at(i), input.buttons)) {
-            down.bits = static_cast<std::uint16_t>(down.bits | (1U << i));
+            down.bits |= 1U << i;
         }
     }
     return down;

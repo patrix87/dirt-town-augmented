@@ -97,12 +97,12 @@ struct MirrorChange {
 std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const MirrorGlass &glass,
                                          const MirrorTurn &turn, const Vector3 &right);
 
-// The mirror the player turns now: the left one with Ctrl held, the right one with Alt, the one in the middle with
-// Shift (product owner, 2026-12-23). modifiers: modifier::kCtrl and the others, as bits.
-std::optional<MirrorPlace> mirrorHeld(std::uint8_t modifiers);
+// Whether the player holds a key that turns one of the mirrors: the view does not turn meanwhile.
+bool turnsAMirror(ActionsDown down);
 
-// For each frame in a cab: turns a mirror while the player holds the keys. down: the mod's actions held in this
-// frame; seconds: since the last frame. Whether it turned it.
-bool turnMirror(MirrorTurn &turn, ActionsDown down, double seconds);
+// For each frame in a cab: turns the mirror in this place while the player holds its keys (each mirror has four of its
+// own, src/common/keys.h). down: the mod's actions held in this frame; seconds: since the last frame. Whether it turned
+// it.
+bool turnMirror(MirrorTurn &turn, ActionsDown down, double seconds, MirrorPlace place);
 
 }  // namespace dtvr::stereo

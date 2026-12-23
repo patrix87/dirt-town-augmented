@@ -186,6 +186,14 @@ value, and a mirror is picked again at each view block of another camera. Unit t
 one degree apart; not tested in the game. Cost: 16 comparisons for each glass at a mirror's view block: nothing. To
 test: in the pickup, each mirror shows its own picture, turned with its own keys.
 
+**Twelve mirror keys** (product owner, 2026-12-23: the mirror keys "pre-mapped as 12 separate entries: that is so much
+more obvious and simple"). Each mirror has four actions of its own, left, right, up and down, the arrows with Ctrl for
+the left mirror, Shift for the middle one and Alt for the right one, each a key combo the player can change like any
+other, in a grid under Mirrors in the Keybinds tab (a row for each mirror, a column for each way). The four shared
+keys and the modifier that picked the mirror are gone; their names in an older settings file are left out. Gamepad
+buttons for the twelve are not in the grid, to fit the window, and can be set in `DirtTownVR.ini`. Unit tested; not
+tested in the game. Cost: none in a frame beyond reading twelve more actions (bits).
+
 **The outlines by type** (built 2026-12-22, cut down after the product owner's test the same day). The launcher's
 Graphics tab has a width for each of the three types the product owner sees: the black ink (the game's kind 4 marks,
 grade sticks and the spot the tools aim at, and the dark lines along every other edge), the white edge of what the

@@ -244,6 +244,52 @@ void drawKeyNote(const LauncherView &view) {
     }
 }
 
+void drawHeading(const std::string &text);
+
+// The mirrors' twelve keys: a row for each mirror, a column for each way it turns. Their keyboard combos only, to fit
+// the window: gamepad buttons for them can be set in DirtTownVR.ini. Whether the player changed one.
+bool drawMirrorKeys(LauncherView &view) {
+    constexpr std::array<Text, 3> kMirrors{Text::leftMirror, Text::middleMirror, Text::rightMirror};
+    constexpr std::array<Text, kMirrorWays> kWays{Text::mirrorWayLeft, Text::mirrorWayRight, Text::mirrorWayUp,
+                                                  Text::mirrorWayDown};
+    const Texts &texts = view.texts;
+    drawHeading(texts.of(Text::headingMirrors));
+    if (!ImGui::BeginTable("mirrors", 1 + kMirrorWays)) {
+        return false;
+    }
+    ImGui::TableSetupColumn("mirror", ImGuiTableColumnFlags_WidthStretch);
+    for (std::size_t way = 0; way < kMirrorWays; way++) {
+        ImGui::TableSetupColumn(texts.of(kWays.at(way)).c_str(), ImGuiTableColumnFlags_WidthFixed,
+                                scaled(kChoiceWidth));
+    }
+    ImGui::TableNextRow();
+    for (std::size_t way = 0; way < kMirrorWays; way++) {
+        ImGui::TableSetColumnIndex(static_cast<int>(way + 1));
+        ImGui::TextColored(kFaintText, "%s", texts.of(kWays.at(way)).c_str());
+    }
+    bool changed = false;
+    for (std::size_t mirror = 0; mirror < kMirrors.size(); mirror++) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(texts.of(kMirrors.at(mirror)).c_str());
+        for (std::size_t way = 0; way < kMirrorWays; way++) {
+            ImGui::TableNextColumn();
+            const auto action = static_cast<KeyAction>(kFirstMirrorAction + mirror * kMirrorWays + way);
+            const bool choosing = view.choosingKey == action && !view.choosingPad;
+            if (drawChoice(choosing ? texts.of(Text::pressAKey) : keyOf(view.settings, action),
+                           std::string(infoOf(action).setting), choosing,
+                           !keyClash(view.settings, texts, action).empty())) {
+                view.choosingKey = choosing ? std::nullopt : std::optional(action);
+                view.choosingPad = false;
+            }
+            changed = (choosing && choose(view, action)) || changed;
+        }
+    }
+    ImGui::EndTable();
+    return changed;
+}
+
 bool drawKeys(LauncherView &view) {
     bool changed = false;
     if (ImGui::BeginTable("keys", 3)) {
@@ -255,14 +301,12 @@ bool drawKeys(LauncherView &view) {
         ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::keyboard).c_str());
         ImGui::TableSetColumnIndex(2);
         ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::gamepad).c_str());
-        for (std::size_t i = 0; i < kKeyActions; i++) {
+        for (std::size_t i = 0; i < kFirstMirrorAction; i++) {
             changed = drawKeyRow(view, static_cast<KeyAction>(i)) || changed;
         }
         ImGui::EndTable();
     }
-    ImGui::PushStyleColor(ImGuiCol_Text, kFaintText);
-    ImGui::TextWrapped("%s", view.texts.of(Text::mirrorKeysNote).c_str());
-    ImGui::PopStyleColor();
+    changed = drawMirrorKeys(view) || changed;
     drawKeyNote(view);
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Button, kButton);

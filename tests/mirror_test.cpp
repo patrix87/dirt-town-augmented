@@ -9,6 +9,7 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 #include "common/geometry.h"
@@ -287,52 +288,56 @@ TEST(turning_a_mirror_shows_what_a_turned_glass_reflects) {
     CHECK_NEAR(degreesBetween(leftward, before), degreesBetween(rightward, before), 0.5);
 }
 
-// Ctrl for the left mirror, Alt for the right one, Shift for the one in the middle; none, or two, for none.
-TEST(the_modifier_held_picks_the_mirror_the_keys_turn) {
-    using dtvr::stereo::MirrorPlace;
+// Each mirror has four keys of its own, the arrows with Ctrl for the left one, Shift for the one in the middle and Alt
+// for the right one, all of which the player can change (product owner, 2026-12-23).
+TEST(each_mirror_has_four_keys_of_its_own) {
+    using dtvr::KeyAction;
+    namespace key = dtvr::key;
     namespace modifier = dtvr::modifier;
-    CHECK(dtvr::stereo::mirrorHeld(modifier::kCtrl) == MirrorPlace::left);
-    CHECK(dtvr::stereo::mirrorHeld(modifier::kAlt) == MirrorPlace::right);
-    CHECK(dtvr::stereo::mirrorHeld(modifier::kShift) == MirrorPlace::centre);
-    CHECK(!dtvr::stereo::mirrorHeld(0));
-    CHECK(!dtvr::stereo::mirrorHeld(static_cast<std::uint8_t>(modifier::kCtrl | modifier::kShift)));
-}
-
-// A glass more than kCentreWidth to the side of the eye, across the machine, is a side mirror; nearer, the middle one.
-TEST(a_mirror_is_known_by_where_it_is_across_the_machine) {
-    using dtvr::stereo::MirrorPlace;
-    using dtvr::stereo::placeOf;
-    constexpr double kOutside = 0.9;  // metres to the side
-    constexpr double kInside = 0.35;  // the pickup's mirror in the cab, to the right of a driver on the left
-    constexpr double kAhead = -0.6;
-    const Vector3 back{0.0, 0.0, 1.0};
-    CHECK(placeOf({.centre = {-kOutside, 0.0, kAhead}, .normal = back}, kMachineRight) == MirrorPlace::left);
-    CHECK(placeOf({.centre = {kInside, 0.0, kAhead}, .normal = back}, kMachineRight) == MirrorPlace::centre);
-    CHECK(placeOf({.centre = {2.0 * kOutside, 0.0, kAhead}, .normal = back}, kMachineRight) == MirrorPlace::right);
-    // Across the machine, whichever way it faces.
-    const Vector3 facingRight{0.0, 0.0, 1.0};
-    CHECK(placeOf({.centre = {0.0, 0.0, kOutside}, .normal = back}, facingRight) == MirrorPlace::right);
+    const dtvr::ModKeys keys;
+    CHECK(keys.of(KeyAction::leftMirrorLeft) == (dtvr::KeyCombo{.key = key::kLeft, .modifiers = modifier::kCtrl}));
+    CHECK(keys.of(KeyAction::middleMirrorUp) == (dtvr::KeyCombo{.key = key::kUp, .modifiers = modifier::kShift}));
+    CHECK(keys.of(KeyAction::rightMirrorDown) == (dtvr::KeyCombo{.key = key::kDown, .modifiers = modifier::kAlt}));
+    CHECK(!keys.padOf(KeyAction::rightMirrorRight).isSet());
+    // Ctrl and the left arrow: the left mirror's key, not the arrow alone, which the game looks around with.
+    std::array<bool, 512> state{};  // SDL's keyboard state, by scancode
+    state.at(key::kLeft) = true;
+    state.at(key::kLeftCtrl) = true;
+    const dtvr::ActionsDown down = dtvr::actionsDown(keys, {.keys = state.data()});
+    CHECK(down.has(KeyAction::leftMirrorLeft) && !down.has(KeyAction::middleMirrorLeft));
+    CHECK(dtvr::stereo::turnsAMirror(down));
+    state.at(key::kLeftCtrl) = false;
+    CHECK(!dtvr::stereo::turnsAMirror(dtvr::actionsDown(keys, {.keys = state.data()})));
+    // Each name, in the settings file, is read back.
+    dtvr::Settings changed;
+    changed.keys.set(KeyAction::middleMirrorLeft, dtvr::KeyCombo{.key = key::kLetterA, .modifiers = modifier::kAlt});
+    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
+    CHECK(read.keys == changed.keys);
+    CHECK(dtvr::formatSettings(changed).find("key_middle_mirror_left = ") != std::string::npos);
 }
 
 TEST(the_keys_turn_a_mirror_slowly_and_not_too_far) {
     using dtvr::KeyAction;
+    using dtvr::stereo::MirrorPlace;
     const auto bitOf = [](KeyAction action) {
-        return static_cast<std::uint16_t>(1U << static_cast<unsigned>(action));
+        return 1U << static_cast<unsigned>(action);
     };
     constexpr double kFrame = 0.01;  // seconds
     MirrorTurn turn{};
-    CHECK(!dtvr::stereo::turnMirror(turn, {}, kFrame));
-    CHECK(dtvr::stereo::turnMirror(turn, {.bits = bitOf(KeyAction::mirrorRight)}, kFrame));
+    CHECK(!dtvr::stereo::turnMirror(turn, {}, kFrame, MirrorPlace::left));
+    CHECK(dtvr::stereo::turnMirror(turn, {.bits = bitOf(KeyAction::leftMirrorRight)}, kFrame, MirrorPlace::left));
     constexpr double kOneFrame = 0.1;  // degrees: more than 5 a second for 0.01 s
     CHECK(turn.right > 0.0 && turn.right < kOneFrame && turn.up == 0.0);
-    const dtvr::ActionsDown upAndLeft{
-        .bits = static_cast<std::uint16_t>(bitOf(KeyAction::mirrorUp) | bitOf(KeyAction::mirrorLeft))};
-    CHECK(dtvr::stereo::turnMirror(turn, upAndLeft, kFrame));
-    CHECK_NEAR(turn.right, 0.0, 1e-9);
-    CHECK(turn.up > 0.0);
+    // Another mirror's keys leave this one alone.
+    CHECK(!dtvr::stereo::turnMirror(turn, {.bits = bitOf(KeyAction::rightMirrorRight)}, kFrame, MirrorPlace::left));
+    const dtvr::ActionsDown upAndLeft{.bits = bitOf(KeyAction::middleMirrorUp) | bitOf(KeyAction::middleMirrorLeft)};
+    MirrorTurn middle{};
+    CHECK(dtvr::stereo::turnMirror(middle, upAndLeft, kFrame, MirrorPlace::centre));
+    CHECK(middle.right < 0.0 && middle.up > 0.0);
     constexpr int kFrames = 2000;
     for (int i = 0; i < kFrames; i++) {
-        dtvr::stereo::turnMirror(turn, {.bits = bitOf(KeyAction::mirrorDown)}, 1.0);  // a long frame counts as 0.1 s
+        // a long frame counts as 0.1 s
+        dtvr::stereo::turnMirror(turn, {.bits = bitOf(KeyAction::leftMirrorDown)}, 1.0, MirrorPlace::left);
     }
     CHECK_NEAR(turn.up, -dtvr::stereo::kMostMirrorTurn, 1e-9);
 }

@@ -292,24 +292,20 @@ std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const Mi
     return MirrorChange{.transform = narrow(forward), .inverse = narrow(backward)};
 }
 
-std::optional<MirrorPlace> mirrorHeld(std::uint8_t modifiers) {
-    if (modifiers == modifier::kCtrl) {
-        return MirrorPlace::left;
-    }
-    if (modifiers == modifier::kAlt) {
-        return MirrorPlace::right;
-    }
-    return modifiers == modifier::kShift ? std::optional(MirrorPlace::centre) : std::nullopt;
+bool turnsAMirror(ActionsDown down) {
+    return (down.bits >> kFirstMirrorAction) != 0;
 }
 
-bool turnMirror(MirrorTurn &turn, ActionsDown down, double seconds) {
+bool turnMirror(MirrorTurn &turn, ActionsDown down, double seconds, MirrorPlace place) {
     constexpr double kSpeed = 5.0;      // degrees of the glass a second
     constexpr double kLongFrame = 0.1;  // seconds
-    const auto way = [down](KeyAction more, KeyAction less) {
-        return (down.has(more) ? 1.0 : 0.0) - (down.has(less) ? 1.0 : 0.0);
+    // The mirror's four actions follow each other: left, right, up, down.
+    const std::size_t first = kFirstMirrorAction + static_cast<std::size_t>(place) * kMirrorWays;
+    const auto held = [down, first](std::size_t way) {
+        return down.has(static_cast<KeyAction>(first + way)) ? 1.0 : 0.0;
     };
-    const double rightward = way(KeyAction::mirrorRight, KeyAction::mirrorLeft);
-    const double upward = way(KeyAction::mirrorUp, KeyAction::mirrorDown);
+    const double rightward = held(1) - held(0);
+    const double upward = held(2) - held(3);
     if (rightward == 0.0 && upward == 0.0) {
         return false;
     }
