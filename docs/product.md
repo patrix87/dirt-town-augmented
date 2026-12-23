@@ -322,7 +322,10 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    "The aim on foot"): every tool on foot aims along one ray, which the play screen sets in each frame from its
    camera's place along its direction, never from the mouse's place, which is why DirtTownVR's moved mouse point did
    nothing; dirttown-vr-mod does nothing for aiming. The mod gives the function that sets the ray the player's line of
-   sight: from the dominant eye, straight ahead of the head. To decide after the headset test: on by default. The spot
+   sight: from the dominant eye, straight ahead of the head. Decided after the product owner's headset test
+   (2026-12-23: tested and working, "the tool aim need some finetuning but is good enough for 1.0"): on by default,
+   and the box can be ticked with first person off at the start, as F7 turns it on in play; the aim to fine-tune
+   after 1.0. The spot
    aimed at is shown by the game itself, as its drill's spot is: a round spot in the world where the tool would hit,
    in both eyes (DirtTownVR draws a ring of its own where the ray meets the scene, from the depth buffer; the game's
    crosshair stays on the HUD's panel).
@@ -330,8 +333,8 @@ to 10.5 ms on the graphics card for both eyes, 2.7 to 4.9 ms for a step of the w
    default (`walk_where_you_look`), not tested in a headset yet. Found in the game's code (`docs/game-memory.md`, "The
    walk on foot"): the play screen reads the two walk controls and turns them into a direction with its camera's
    yaw; the mod turns the two controls by the head's turn from that camera as the game reads them, so forward is
-   where the head looks and the game's camera and the mouse are left alone. To decide after the headset test: on by
-   default.
+   where the head looks and the game's camera and the mouse are left alone. Decided after the same test
+   (2026-12-23, tested and working): on by default.
 3. **A camera locked to the character in third person.** The game's camera floats behind the character and rises and
    sinks with the ground where it stands, which is what makes it jarring in a headset; its tilt is fine, as in a
    machine. Wanted: the camera at a fixed place from the character, moving only as the character does, perhaps still

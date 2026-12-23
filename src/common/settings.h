@@ -148,11 +148,11 @@ struct Settings {
     // it; most players' is the right one.
     bool rightEyeDominant = true;
     // In first person on foot the game's tools aim where the player looks, from the dominant eye, instead of from the
-    // game's camera behind the walker. Off until it is tested in a headset.
-    bool aimFromEye = false;
+    // game's camera behind the walker. On since the product owner's headset test (2026-12-23: "good enough for 1.0").
+    bool aimFromEye = true;
     // In first person on foot the walker walks where the player's head looks, seen from above, instead of where the
-    // game's camera does; the mouse and the stick still turn both. Off until it is tested in a headset.
-    bool walkWhereYouLook = false;
+    // game's camera does; the mouse and the stick still turn both. On since the same test.
+    bool walkWhereYouLook = true;
     // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
     // monitor shows it black.
     bool lensMask = true;

@@ -190,14 +190,14 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.anisotropic = false;
     constexpr int kMirrors = 150;
     changed.mirrorView = kMirrors;
-    changed.aimFromEye = true;
-    changed.walkWhereYouLook = true;
+    changed.aimFromEye = false;
+    changed.walkWhereYouLook = false;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
     CHECK(read.keys == changed.keys);
     CHECK(read.keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);  // unchanged
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
-    CHECK(!read.lensMask && read.aimFromEye);
+    CHECK(!read.lensMask && !read.aimFromEye);
     CHECK(!read.anisotropic && read.mirrorView == kMirrors);
     CHECK(read.outlineInk == kOutline && read.outlineWhite == 0 && read.outlineColour == dtvr::kMostOutline);
     CHECK(!read.outlineSticks && read.outlineVehicles && !read.outlineNature);
@@ -212,8 +212,8 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     // v0.4.0's "outline_ink = off" gives the width of 0, which it was; its "edge" and "around" are gone.
     CHECK(dtvr::parseSettings("outline_width = 80\noutline_ink = off\n").outlineInk == 0);
     CHECK(dtvr::parseSettings("outline_ink = edge").outlineInk == dtvr::kDefaultOutline);
-    CHECK(!dtvr::parseSettings("").aimFromEye);                                 // off until the player asks for it
-    CHECK(read.walkWhereYouLook && !dtvr::parseSettings("").walkWhereYouLook);  // the same
+    CHECK(dtvr::parseSettings("").aimFromEye);                                  // on since the headset test
+    CHECK(!read.walkWhereYouLook && dtvr::parseSettings("").walkWhereYouLook);  // the same
     CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());      // "auto"
     CHECK(dtvr::parseSettings("language = ../../x").language.empty());          // not a language's code
     CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);         // not a value: the default

@@ -112,15 +112,14 @@ std::string withKey(const Texts &texts, Text text, const Settings &settings, Key
     return texts.of(text, {{.name = "key", .value = keyOf(settings, action)}});
 }
 
-// Whether the player changed one.
+// Whether the player changed one. The options of first person on foot can be chosen with it off at the start, as its
+// key turns it on in play (product owner, 2026-12-23).
 bool drawViewOptions(Settings &settings, const Texts &texts) {
     bool changed = ImGui::Checkbox(withKey(texts, Text::firstPersonView, settings, KeyAction::firstPerson).c_str(),
                                    &settings.firstPerson);
-    ImGui::BeginDisabled(!settings.firstPerson);
     changed = ImGui::Checkbox(texts.of(Text::lookUpOnFoot).c_str(), &settings.lookUpOnFoot) || changed;
     changed = ImGui::Checkbox(texts.of(Text::aimFromEye).c_str(), &settings.aimFromEye) || changed;
     changed = ImGui::Checkbox(texts.of(Text::walkWhereYouLook).c_str(), &settings.walkWhereYouLook) || changed;
-    ImGui::EndDisabled();
     changed = ImGui::Checkbox(withKey(texts, Text::horizonLock, settings, KeyAction::horizon).c_str(),
                               &settings.levelHorizon) ||
               changed;

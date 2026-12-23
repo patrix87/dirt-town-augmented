@@ -510,7 +510,8 @@ each part is built:
   or, where that record is not found or not as expected, presses the game's key to change the view, C, once. Behind a
   machine the renderer is not asked for anything: seated, the walker is not looked for, and the seat only in the cab
   view.
-- **Aiming on foot**, as an option, off by default (`aim_from_eye`): in first person the game's tools aim along the
+- **Aiming on foot**, as an option, on by default since 2026-12-23 (`aim_from_eye`): in first person the game's tools
+aim along the
   player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
   player walks, from its camera's place along its camera's direction: the camera behind the walker, not the walker's
   eyes the player sees from. The game's function that sets the ray is found by its beginning (`findAimSetter` in
@@ -543,7 +544,8 @@ each part is built:
   of the world (the tool, the aim's byte, four doubles, one float): no picture is read, no panel is shown and nothing
   is drawn by the mod. With `debug = on` the log's `aim spot:` line says every two seconds how often the renderer
   asked and what it was given.
-- **Walking where the player looks**, as an option, off by default (`walk_where_you_look`): in first person on foot,
+- **Walking where the player looks**, as an option, on by default since 2026-12-23 (`walk_where_you_look`): in first
+person on foot,
   forward is where the player's head looks, seen from above, and the mouse and the stick turn the walker as before.
   The game turns the two walk controls, ahead and right, into a direction of the world with its camera's yaw, in the
   middle of its play screen (`docs/game-memory.md`, "The walk on foot"), so the walker goes where the game's camera

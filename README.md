@@ -25,14 +25,14 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
   `DirtTownVR.ini`, beside the mod.
 - On foot in first person, the game's tools (the spray can, the grade sticks, the drill and the others) can aim
   **where you look**: along a line from your dominant eye, straight ahead of your head, instead of from the game's own
-  camera behind your character. Turn your head to aim; the mouse and the stick still turn you. It is an experiment,
-  off until you tick it in the launcher ("On foot, tools aim where you look"). The game's own crosshair, on the panel
-  of the HUD, does not show that spot: a small round spot in the world does, where the tool in your hand would hit the
-  ground or an object within your reach, as the game shows for its drill, a little smaller. Tell us how it works for
-  you.
+  camera behind your character. Turn your head to aim; the mouse and the stick still turn you. It is on by default;
+  untick it in the launcher ("On foot, tools aim where you look") to aim as the game does. The game's own crosshair,
+  on the panel of the HUD, does not show that spot: a small round spot in the world does, where the tool in your hand
+  would hit the ground or an object within your reach, as the game shows for its drill, a little smaller.
 - On foot in first person, you can also **walk where you look**: forward is where your head points, not where the
   game's camera does, as in most VR games. The mouse and the stick still turn you, and looking up or down changes
-  nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").
+  nothing. It is on by default too ("On foot, walk where you look" in the launcher). Both options can be chosen
+  with first person off at the start, as F7 turns it on in play.
 - While the game's action wheel is open, the view stands still: the mouse and the stick pick on the wheel, as in the
   game.
 - **F6** switches between a view that leans with the cab and one that keeps the horizon level.
@@ -117,7 +117,7 @@ In the headset (the keys are those the mod starts with; the launcher's Keybinds 
 The launcher has its settings in three tabs:
 
 - **Comfort:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; tools on
-  foot that aim where you look, and walking where you look (two experiments, off by default); horizon lock; the mouse
+  foot that aim where you look, and walking where you look (both on by default); horizon lock; the mouse
   and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing; your dominant
   eye, which the monitor shows (the right one by default).
 - **Graphics:** the resolution; smoother edges, with SMAA, TAA, DLAA or DLSS; whether what the lenses hide is drawn;
