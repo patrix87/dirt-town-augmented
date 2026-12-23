@@ -264,6 +264,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(dtvr::parseSettings("").improvedMirrors);  // on by default
     CHECK(read.outlineInk == kOutline && read.outlineWhite == 0 && read.outlineColour == dtvr::kMostOutline);
     CHECK(read.outlineSticks == kSticks && read.outlineMachines == 0 && read.outlineNature == dtvr::kDefaultOutline);
+    constexpr int kHalf = 50;  // percent
     // Every type as the game draws it, at the width that keeps thin sticks whole, and the ink around grade sticks.
     const dtvr::Settings byDefault = dtvr::parseSettings("");
     CHECK(byDefault.outlineInk == dtvr::kDefaultOutline && byDefault.outlineWhite == dtvr::kDefaultOutline);
@@ -276,9 +277,20 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(dtvr::parseSettings("outline_width = 0").outlineInk == 0);  // none
     CHECK(dtvr::parseSettings("outline_white_width = -5").outlineWhite == 0);
     CHECK(dtvr::parseSettings("outline_colour_width = 250").outlineColour == dtvr::kMostOutline);
-    // v0.4.0's "outline_ink = off" gives the width of 0, which it was; its "edge" and "around" are gone.
-    CHECK(dtvr::parseSettings("outline_width = 80\noutline_ink = off\n").outlineInk == 0);
+    // v0.4.0's "outline_ink = off" had no black ink at all: every type's width is 0; its "edge" and "around" are gone.
+    const dtvr::Settings noInk = dtvr::parseSettings("outline_width = 80\noutline_ink = off\n");
+    CHECK(noInk.outlineInk == 0 && noInk.outlineSticks == 0 && noInk.outlineMachines == 0 && noInk.outlineNature == 0);
     CHECK(dtvr::parseSettings("outline_ink = edge").outlineInk == dtvr::kDefaultOutline);
+    // A file before the widths by type: its one ink width is every type's (review of 2026-12-23), and a sprint 15 box
+    // left off still leaves its type out.
+    const dtvr::Settings older = dtvr::parseSettings("outline_width = 50\n");
+    CHECK(older.outlineInk == kHalf && older.outlineSticks == kHalf && older.outlineMachines == kHalf);
+    CHECK(older.outlineNature == kHalf && older.outlineWhite == dtvr::kDefaultOutline);
+    const dtvr::Settings olderBoxes = dtvr::parseSettings("outline_width = 50\noutline_vehicles = off\n");
+    CHECK(olderBoxes.outlineMachines == 0 && olderBoxes.outlineSticks == kHalf && olderBoxes.outlineNature == kHalf);
+    // A file with the widths by type keeps them as they are.
+    CHECK(dtvr::parseSettings("outline_width = 50\noutline_machines_width = 20\n").outlineNature ==
+          dtvr::kDefaultOutline);
     CHECK(dtvr::parseSettings("").aimFromEye);                                  // on since the headset test
     CHECK(!read.walkWhereYouLook && dtvr::parseSettings("").walkWhereYouLook);  // the same
     CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());      // "auto"

@@ -72,12 +72,16 @@ each part is built:
      height (2.91 for 2240), for the game's narrow view. It is made smaller by as much as things are smaller in the
      eye's wide view (0.35 on a Valve Index), then to a share the player chooses in the launcher, and rounded to whole
      pixels, at least one: 1 at most headsets' resolutions; a share of 0 is no width, none of that outline
-     (`src/stereo/outline_choices.cpp`). The player sets three types of outline, each with a width (0 to 100 %, 80 % by
-     default: the outside tester's best, in DirtTownVR whose percent is ours): the **black ink** (`outline_width`), the
-     **white edge** of what the player is about to use (`outline_white_width`) and the **coloured highlights**
-     (`outline_colour_width`); and whether the black ink goes around grade sticks (`outline_sticks`, on by default). A
-     settings file of v0.4.0 may say `outline_ink = off`: it reads as the ink's width of 0, which is what it was; its
-     `edge` and `around` are gone (sprint 15: "on the edge only makes things harder to see", the product owner).
+     (`src/stereo/outline_choices.cpp`). The player sets each type of outline's width (0 to 100 %, 80 % by default: the
+     outside tester's best, in DirtTownVR whose percent is ours): the **black ink** on everything else
+     (`outline_width`), on machines (`outline_machines_width`), on the ground and nature (`outline_nature_width`) and
+     around grade sticks (`outline_sticks_width`); the **white edge** of what the player is about to use
+     (`outline_white_width`) and the **coloured highlights** (`outline_colour_width`). An older settings file is read
+     whole (`olderOutlines` in `src/common/settings.h`, review of 2026-12-23): without the widths by type, its one ink
+     width is every type's; the boxes of sprint 15's earlier builds (`outline_sticks`, `outline_vehicles`,
+     `outline_nature`) set to off leave their type at 0; v0.4.0's `outline_ink = off` had no black ink at all, so
+     every type's is 0; its `edge` and `around` are gone (sprint 15: "on the edge only makes things harder to see", the
+     product owner).
      *The game's outline shader,* `outline_fs`, is one pass over the picture, with an image of normals and depth in
      which the length of a normal says what a thing is (read in its compiled code with `dxc -dumpbin`, and in `part_fs`,
      which writes it): 1 for an ordinary thing, and 1.5, 2, 2.5 or 3 for a marked thing of kind 1 to 4. A pixel that is

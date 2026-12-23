@@ -414,27 +414,14 @@ inline void readNumber(std::string_view value, int least, int most, int &setting
     }
 }
 
-// A setting of an earlier version that left a type of the black ink out: "off" is that type's width of 0. Whether the
-// name was one of them.
-inline bool readOldOutline(std::string_view name, std::string_view value, Settings &settings) {
-    int *width = nullptr;
-    if (name == kOldOutlineInk) {
-        width = &settings.outlineInk;
-    } else if (name == kOldOutlineSticks) {
-        width = &settings.outlineSticks;
-    } else if (name == kOldOutlineMachines) {
-        width = &settings.outlineMachines;
-    } else if (name == kOldOutlineNature) {
-        width = &settings.outlineNature;
-    } else {
-        return false;
-    }
-    *width = value == kOff ? 0 : *width;
-    return true;
+// A setting of an earlier version about the black ink: read once the whole file is (olderOutlines). Whether the name
+// was one of them.
+inline bool isOldOutline(std::string_view name) {
+    return name == kOldOutlineInk || name == kOldOutlineSticks || name == kOldOutlineMachines ||
+           name == kOldOutlineNature;
 }
 
-// The outlines' settings. A file of v0.4.0 that says `outline_ink = off` gives the ink's width of 0, what it was (the
-// file has the width before it). Whether the name was one of them.
+// The outlines' settings. Whether the name was one of them.
 inline bool readOutlines(std::string_view name, std::string_view value, Settings &settings) {
     if (name == kOutlineInk) {
         readNumber(value, kLeastOutline, kMostOutline, settings.outlineInk);
@@ -449,9 +436,44 @@ inline bool readOutlines(std::string_view name, std::string_view value, Settings
     } else if (name == kOutlineColour) {
         readNumber(value, kLeastOutline, kMostOutline, settings.outlineColour);
     } else {
-        return readOldOutline(name, value, settings);
+        return isOldOutline(name);
     }
     return true;
+}
+
+// The black ink of a file of an earlier version, read whole (review of 2026-12-23). Before sprint 15's widths by type,
+// the ink's one width, `outline_width`, was every type's: machines, the ground and nature, and grade sticks take it.
+// The boxes of sprint 15 left a type out with "off", its width of 0; and v0.4.0's `outline_ink = off` had no ink at
+// all: every type's width is 0.
+inline void olderOutlines(const std::string &text, Settings &settings) {
+    bool byType = false;
+    std::array<bool, 3> leftOut{};  // grade sticks, machines, the ground and nature
+    bool noInk = false;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t equals = line.find('=');
+        if (equals == std::string::npos) {
+            continue;
+        }
+        const std::string_view name = trimmed(std::string_view(line).substr(0, equals));
+        const bool off = trimmed(std::string_view(line).substr(equals + 1)) == kOff;
+        byType = byType || name == kOutlineSticks || name == kOutlineMachines || name == kOutlineNature;
+        noInk = noInk || (name == kOldOutlineInk && off);
+        leftOut[0] = leftOut[0] || (name == kOldOutlineSticks && off);
+        leftOut[1] = leftOut[1] || (name == kOldOutlineMachines && off);
+        leftOut[2] = leftOut[2] || (name == kOldOutlineNature && off);
+    }
+    if (!byType) {
+        settings.outlineSticks = leftOut[0] ? 0 : settings.outlineInk;
+        settings.outlineMachines = leftOut[1] ? 0 : settings.outlineInk;
+        settings.outlineNature = leftOut[2] ? 0 : settings.outlineInk;
+    }
+    if (noInk) {
+        settings.outlineInk = 0;
+        settings.outlineSticks = 0;
+        settings.outlineMachines = 0;
+        settings.outlineNature = 0;
+    }
 }
 
 // The settings of the eyes' picture. Whether the name was one of them.
@@ -536,6 +558,7 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readModKey(name, value, settings.keys);
         }
     }
+    settings_text::olderOutlines(text, settings);
     return settings;
 }
 
