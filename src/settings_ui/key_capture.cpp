@@ -1,12 +1,12 @@
 // key_capture.cpp - from Dear ImGui's gamepad buttons to the mod's: both name where a button is.
-#include "launcher/key_capture.h"
+#include "settings_ui/key_capture.h"
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <imgui.h>
 #include "common/keys.h"
 
-namespace dtvr::launcher {
+namespace dtvr::settings_ui {
 namespace {
 
 // Dear ImGui's gamepad buttons, by SDL's numbers for them (src/common/keys.h): the Guide button has none.
@@ -52,4 +52,4 @@ bool escapePressed() {
     return ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 }
 
-}  // namespace dtvr::launcher
+}  // namespace dtvr::settings_ui

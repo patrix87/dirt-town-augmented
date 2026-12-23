@@ -1,0 +1,47 @@
+// settings_tabs.h - the mod's settings in three tabs, Comfort, Graphics and Controls: what the launcher's window shows
+// between its checklist and its buttons. Needs a current Dear ImGui context; knows nothing of what it is drawn in.
+#pragma once
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include "common/keys.h"
+#include "common/pad_capture.h"
+#include "common/settings.h"
+#include "common/texts.h"
+#include "common/upscalers.h"
+
+namespace dtvr::settings_ui {
+
+enum class SettingsTab : std::uint8_t {
+    comfort,   // how the player sits, looks and walks in the headset
+    graphics,  // what the picture is made of
+    keybinds,  // the mod's keys and gamepad buttons
+};
+
+// What is printed on keys of the player's keyboard, by the mod's code of the key (where it is): the letters, digits and
+// signs, which move between layouts. Keys without one are shown by their name in the settings file.
+using KeyLabels = std::map<int, std::string>;
+
+struct SettingsView {
+    Settings settings;                     // the player changes them here
+    std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for
+    bool choosingPad = false;              // gamepad buttons
+    PadCapture padCapture;
+    std::optional<KeyCombo> keyPressed;  // in this frame, by where the key is, with the modifiers held
+    KeyLabels keyLabels;                 // empty: the names of the settings file
+    // Why DLAA and DLSS, and AMD FSR, cannot run on this PC; nothing until that is known, when every choice can be
+    // picked.
+    std::optional<UpscalerSupport> upscalers;
+    Texts texts;                             // in the player's language
+    SettingsTab tab = SettingsTab::comfort;  // the one shown
+    bool tabScrolls = false;                 // it does not fit in its room, as drawn last: for the tests
+};
+
+// The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it.
+void drawTabNames(SettingsView &view);
+
+// The tab shown. Whether the player changed a setting.
+bool drawTab(SettingsView &view);
+
+}  // namespace dtvr::settings_ui

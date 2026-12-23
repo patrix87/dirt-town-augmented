@@ -8,6 +8,7 @@
 #include <imgui.h>
 #include "common/keys.h"
 #include "launcher/launcher_view.h"
+#include "settings_ui/style.h"
 
 namespace dtvr::launcher {
 namespace {
@@ -80,7 +81,7 @@ bool LauncherWindow::open(const char *title) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;  // nothing to remember between runs
-    applyStyle(scale);
+    settings_ui::applyStyle(scale);
     ImGui_ImplSDL3_InitForSDLRenderer(window_.get(), renderer_.get());
     ImGui_ImplSDLRenderer3_Init(renderer_.get());
     imguiReady_ = true;

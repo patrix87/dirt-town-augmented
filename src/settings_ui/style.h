@@ -1,0 +1,38 @@
+// style.h - the look of the launcher's window and of the mod's settings: dark earth with the yellow of the machines.
+// Needs a current Dear ImGui context.
+#pragma once
+#include <string>
+#include <imgui.h>
+
+namespace dtvr::settings_ui {
+
+// Sizes in pixels at a display scale of 100 %.
+constexpr float kPadding = 24.0f;
+constexpr float kTallPadding = 8.0f;  // above and below the text of the larger buttons and of the tabs' names
+
+constexpr ImVec4 kBackground{0.11f, 0.10f, 0.09f, 1.0f};
+constexpr ImVec4 kRaised{0.18f, 0.17f, 0.15f, 1.0f};
+constexpr ImVec4 kButton{0.27f, 0.25f, 0.22f, 1.0f};  // the plain buttons, lighter than the boxes
+constexpr ImVec4 kButtonHovered{0.36f, 0.33f, 0.29f, 1.0f};
+constexpr ImVec4 kText{0.93f, 0.91f, 0.87f, 1.0f};
+constexpr ImVec4 kFaintText{0.60f, 0.57f, 0.52f, 1.0f};
+constexpr ImVec4 kYellow{0.95f, 0.70f, 0.13f, 1.0f};
+constexpr ImVec4 kYellowHovered{1.0f, 0.78f, 0.27f, 1.0f};
+constexpr ImVec4 kYellowPressed{0.82f, 0.58f, 0.07f, 1.0f};
+constexpr ImVec4 kGreen{0.45f, 0.75f, 0.35f, 1.0f};
+constexpr ImVec4 kRed{0.90f, 0.40f, 0.30f, 1.0f};
+
+// Sets the font and the colours, once, for this display scale (1 = 100 %). Reads Windows' interface font from its
+// file, or takes Dear ImGui's own.
+void applyStyle(float displayScale);
+
+// A size at the display scale.
+float scaled(float size);
+
+// A button that looks like text, for the smaller actions. Whether it was pressed.
+bool drawLink(const char *label, const ImVec4 &colour);
+
+// A heading over a group of options, in the machines' yellow.
+void drawHeading(const std::string &text);
+
+}  // namespace dtvr::settings_ui

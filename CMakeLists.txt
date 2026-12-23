@@ -66,6 +66,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/graphics_parts.h"
     "${SRC}/common/log_line.h"
     "${SRC}/common/live_settings.h"
+    "${SRC}/common/pad_capture.h"
     "${SRC}/common/panel.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"
@@ -162,9 +163,7 @@ add_library(dtvr_launcher_core STATIC
     "${SRC}/launcher/release_check.h"
     "${SRC}/launcher/release_check.cpp"
     "${SRC}/launcher/language_files.h"
-    "${SRC}/launcher/language_files.cpp"
-    "${SRC}/launcher/pad_capture.h"
-    "${SRC}/launcher/pad_capture.cpp")
+    "${SRC}/launcher/language_files.cpp")
 if(WIN32)
     target_sources(dtvr_launcher_core PRIVATE
         "${SRC}/launcher/windows_steam.h"
@@ -304,17 +303,30 @@ if(WIN32)
         IMPORTED_IMPLIB "${sdl3_SOURCE_DIR}/lib/x64/SDL3.lib"
         INTERFACE_INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
 
-    # Not our code: built without our warning level, and its headers count as system headers.
-    add_library(imgui STATIC
+    # Not our code: built without our warning level, and its headers count as system headers. Its core needs no SDL,
+    # for the mod, which never links SDL (it calls the game's); its backends do, for the launcher and the tests.
+    add_library(imgui_core STATIC
         "${imgui_SOURCE_DIR}/imgui.cpp"
         "${imgui_SOURCE_DIR}/imgui_draw.cpp"
         "${imgui_SOURCE_DIR}/imgui_tables.cpp"
-        "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+        "${imgui_SOURCE_DIR}/imgui_widgets.cpp")
+    target_include_directories(imgui_core SYSTEM PUBLIC "${imgui_SOURCE_DIR}")
+    add_library(imgui STATIC
         "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
         "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp"
         "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
-    target_include_directories(imgui SYSTEM PUBLIC "${imgui_SOURCE_DIR}")
-    target_link_libraries(imgui PUBLIC sdl3_dll)
+    target_link_libraries(imgui PUBLIC imgui_core sdl3_dll)
+
+    # The settings' tabs (src/settings_ui), drawn by the launcher and by the mod's in-game menu: Dear ImGui's core only.
+    add_library(dtvr_settings_ui STATIC
+        "${SRC}/settings_ui/style.h"
+        "${SRC}/settings_ui/style.cpp"
+        "${SRC}/settings_ui/settings_tabs.h"
+        "${SRC}/settings_ui/settings_tabs.cpp"
+        "${SRC}/settings_ui/key_capture.h"
+        "${SRC}/settings_ui/key_capture.cpp")
+    target_link_libraries(dtvr_settings_ui PUBLIC dtvr_common imgui_core)
+    dtvr_defaults(dtvr_settings_ui)
 
     # The mod (src/mod): DirtTownVR.dll, with SDL3.dll beside it, in build/<config>/mod/.
     add_library(dtvr_mod SHARED
@@ -448,10 +460,8 @@ if(WIN32)
     # What the launcher's window shows, apart from the window, so the preview can draw it too.
     add_library(dtvr_launcher_view STATIC
         "${SRC}/launcher/launcher_view.h"
-        "${SRC}/launcher/launcher_view.cpp"
-        "${SRC}/launcher/key_capture.h"
-        "${SRC}/launcher/key_capture.cpp")
-    target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core imgui)
+        "${SRC}/launcher/launcher_view.cpp")
+    target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core dtvr_settings_ui imgui)
     dtvr_defaults(dtvr_launcher_view)
 
     # The launcher: "Dirt Town VR.exe", with its own SDL3.dll beside it and the mod in mod/, in build/<config>/.

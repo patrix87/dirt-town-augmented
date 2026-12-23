@@ -17,7 +17,7 @@
 #include "launcher/game_start.h"
 #include "launcher/key_values.h"
 #include "launcher/language_files.h"
-#include "launcher/pad_capture.h"
+#include "common/pad_capture.h"
 #include "launcher/launcher_status.h"
 #include "launcher/release_check.h"
 #include "launcher/report.h"
@@ -186,7 +186,7 @@ TEST(language_chosen_by_player_then_windows) {
 }
 
 TEST(pad_combo_chosen_when_the_buttons_are_let_go) {
-    dtvr::launcher::PadCapture capture;
+    dtvr::PadCapture capture;
     constexpr std::uint32_t kView = dtvr::mod_input::bit(dtvr::pad::kView);
     constexpr std::uint32_t kUp = dtvr::mod_input::bit(dtvr::pad::kDPadUp);
     CHECK(!capture.update(kView));        // held: maybe for a combo

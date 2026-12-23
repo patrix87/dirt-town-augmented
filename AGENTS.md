@@ -126,6 +126,7 @@ build.
 | `src/ui` | the game's interface and the mouse cursor in the headset |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
+| `src/settings_ui` | the settings' tabs, drawn by the launcher and by the mod's in-game menu, with Dear ImGui |
 | `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks |

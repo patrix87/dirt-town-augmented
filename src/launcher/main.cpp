@@ -85,7 +85,8 @@ void chooseTexts(LauncherView &view, const std::filesystem::path &languageFolder
     for (const LanguageFile &file : view.languages) {
         codes.push_back(file.code);
     }
-    view.texts = loadTexts(languageFolder, dtvr::chosenLanguage(view.settings.language, windowsLanguage(), codes));
+    view.tabs.texts =
+        loadTexts(languageFolder, dtvr::chosenLanguage(view.tabs.settings.language, windowsLanguage(), codes));
 }
 
 // Starts the game; false when it did not start (view.problem says why).
@@ -97,7 +98,7 @@ bool start(LauncherView &view, const std::filesystem::path &modDll, std::optiona
     }
     stopBucketFollowing(gameDataFolder());
     const std::string why = startGame(planStart(view.status.game->folder, modDll, flat), game);
-    view.problem = why.empty() ? why : view.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
+    view.problem = why.empty() ? why : view.tabs.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
     return why.empty();
 }
 
@@ -149,13 +150,13 @@ struct Session {
             }
         }
         if (upscalers && upscalers->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            view.upscalers = upscalers->get();
+            view.tabs.upscalers = upscalers->get();
             upscalers.reset();
         }
         if (game && !game->running()) {
             game.reset();
             view.gameRunning = false;
-            view.settings = dtvr::loadSettings(settingsFile);  // the game may have changed some (F6, F7, the eyes)
+            view.tabs.settings = dtvr::loadSettings(settingsFile);  // the game may have changed some (F6, F7, the eyes)
             window.restore();
         }
     }
@@ -170,22 +171,22 @@ struct Session {
                 break;
             case LauncherAction::SaveSettings: {
                 const dtvr::Settings written = dtvr::loadSettings(settingsFile);  // the mod may have written them since
-                view.settings.eyes = written.eyes;
-                view.settings.mirrors = written.mirrors;
+                view.tabs.settings.eyes = written.eyes;
+                view.tabs.settings.mirrors = written.mirrors;
                 chooseTexts(view, modDll.parent_path() / dtvr::kLanguageFolder);  // the player may have chosen another
-                view.problem = dtvr::saveSettings(settingsFile, view.settings)
+                view.problem = dtvr::saveSettings(settingsFile, view.tabs.settings)
                                    ? std::string()
-                                   : view.texts.of(dtvr::Text::couldNotWrite,
-                                                   {{.name = "file", .value = dtvr::utf8(settingsFile)}});
+                                   : view.tabs.texts.of(dtvr::Text::couldNotWrite,
+                                                        {{.name = "file", .value = dtvr::utf8(settingsFile)}});
                 break;
             }
             case LauncherAction::SaveReport:
-                view.problem = saveReport(view.status, modDll, view.texts);
+                view.problem = saveReport(view.status, modDll, view.tabs.texts);
                 break;
             case LauncherAction::Start:
             case LauncherAction::StartFlat:
                 if (!game && start(view, modDll, game, action == LauncherAction::StartFlat)) {
-                    if (!view.settings.launcherStaysOpen) {
+                    if (!view.tabs.settings.launcherStaysOpen) {
                         return false;
                     }
                     view.gameRunning = true;
@@ -204,10 +205,10 @@ struct Session {
 // What is printed on the keys of the player's keyboard that move between layouts: letters and signs, and the
 // extra key of ISO keyboards. SDL tells it from the layout Windows has now; a key it names as the mod does, or not
 // at all, keeps the mod's name.
-KeyLabels keyLabels() {
+dtvr::settings_ui::KeyLabels keyLabels() {
     // SDL's scancodes: the letters, the signs, the ISO key. Not the digits: AZERTY's type signs without Shift.
     constexpr std::array<std::pair<int, int>, 3> kRanges{{{4, 29}, {45, 56}, {100, 100}}};
-    KeyLabels labels;
+    dtvr::settings_ui::KeyLabels labels;
     for (const auto &[first, last] : kRanges) {
         for (int code = first; code <= last; code++) {
             const SDL_Keycode key = SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(code), SDL_KMOD_NONE, false);
@@ -225,33 +226,27 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
     Session session{.modDll = modDll,
                     .settingsFile = settingsFile,
                     .view = {.status = currentStatus(modDll),
-                             .settings = dtvr::loadSettings(settingsFile),
+                             .tabs = {},
                              .version = DTVR_VERSION_TEXT,
                              .problem = {},
                              .gameRunning = false,
-                             .choosingKey = {},
-                             .choosingPad = false,
-                             .padCapture = {},
-                             .keyPressed = {},
-                             .keyLabels = {},
                              .update = {},
-                             .upscalers = {},
-                             .texts = {},
                              .languages = {}},
                     .latest = askLatestRelease(),
                     .upscalers = askUpscalers(modDll.parent_path()),
                     .game = {},
                     .checked = SDL_GetTicks()};
+    session.view.tabs.settings = dtvr::loadSettings(settingsFile);
     chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);
     LauncherAction action = LauncherAction::None;
-    session.view.keyLabels = keyLabels();
+    session.view.tabs.keyLabels = keyLabels();
     const auto pressed = [&session](int code, std::uint8_t modifiers) {
         if (const std::optional<dtvr::KeyCombo> combo = dtvr::chosenKey(code, modifiers)) {
-            session.view.keyPressed = combo;
+            session.view.tabs.keyPressed = combo;
         }
     };
     while (window.frame([&] { action = drawLauncher(session.view); }, pressed)) {
-        session.view.keyPressed.reset();
+        session.view.tabs.keyPressed.reset();
         session.update(window);
         if (!session.act(action, window)) {
             return;

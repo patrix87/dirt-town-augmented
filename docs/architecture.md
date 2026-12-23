@@ -765,7 +765,8 @@ person on foot,
   milliseconds): no device is made and neither vendor's library is loaded in the launcher, as NVIDIA's takes two to
   three seconds to start and loads 59 MB, for a rare answer the name gives too (only an RTX card has the tensor cores
   DLSS needs); a driver too old for DLSS is told by the mod's log, and F4 skips it. Its logic is portable and unit
-  tested; the registry, DXGI, the process start and the window are platform code.
+  tested; the registry, DXGI, the process start and the window are platform code. Its settings' tabs are a module of
+  their own (`src/settings_ui`, built on Dear ImGui's core alone, without SDL), which the mod's in-game menu draws too.
 - **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
   `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
   text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
@@ -867,6 +868,7 @@ person on foot,
 | `src/common/aim_spot.h` | the spot where the tools on foot aim: which tools have one, and its size beside the drill's (unit tested) |
 | `src/common/walk_way.h` | the head's turn from the game's camera, and the walk's two controls turned by it (unit tested) |
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
+| `src/common/pad_capture.h` | a gamepad combo from the buttons pressed and let go (unit tested) |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab (unit tested) |
 | `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
@@ -890,12 +892,13 @@ person on foot,
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
-| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's look: title and version, the checklist in one line when ready, the options in three tabs (Comfort, Graphics, Controls), under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
+| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's window: title and version, the checklist in one line when ready, the settings' tabs, under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
+| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in three tabs, Comfort, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu |
+| `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the font, the colours, and the small widgets both draw (a link, a heading) |
+| `src/settings_ui/key_capture.h`, `src/settings_ui/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
 | `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
-| `src/launcher/key_capture.h`, `src/launcher/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
-| `src/launcher/pad_capture.h`, `src/launcher/pad_capture.cpp` | a gamepad combo from the buttons pressed and let go (unit tested) |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3 |
 | `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |

@@ -13,11 +13,12 @@
 #include <imgui.h>
 #include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
+#include "settings_ui/style.h"
 
 namespace {
 
-using dtvr::launcher::LauncherTab;
 using dtvr::launcher::LauncherView;
+using dtvr::settings_ui::SettingsTab;
 
 constexpr int kScale = 2;                   // drawn as on a 200 % display, to judge the details
 constexpr int kFrames = 3;                  // Dear ImGui settles its layout in the first frames
@@ -50,7 +51,7 @@ bool savePreview(LauncherView view, const char *file) {
     input.IniFilename = nullptr;
     input.DisplaySize = {static_cast<float>(width), static_cast<float>(height)};
     input.DeltaTime = kFrameTime;
-    dtvr::launcher::applyStyle(static_cast<float>(kScale));
+    dtvr::settings_ui::applyStyle(static_cast<float>(kScale));
     ImGui_ImplSDLRenderer3_Init(renderer.get());
     for (int i = 0; i < kFrames; i++) {
         ImGui_ImplSDLRenderer3_NewFrame();
@@ -62,7 +63,7 @@ bool savePreview(LauncherView view, const char *file) {
     }
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui::DestroyContext();
-    if (view.tabScrolls) {
+    if (view.tabs.tabScrolls) {
         return SDL_SetError("a tab does not fit in the window and scrolls (%s)", file != nullptr ? file : "not ready");
     }
     return file == nullptr || SDL_SavePNG(surface.get(), file);
@@ -72,27 +73,41 @@ bool savePreview(LauncherView view, const char *file) {
 // named code; and the tallest tab under the longest checklist, which must fit too. shown: the Graphics tab.
 bool saveTranslation(LauncherView ready, const LauncherView &keys, const LauncherView &shown,
                      const LauncherView &notReady, const std::filesystem::path &folder, const std::string &code) {
-    ready.texts = dtvr::launcher::loadTexts(folder, code);
+    ready.tabs.texts = dtvr::launcher::loadTexts(folder, code);
     LauncherView tallest = notReady;
-    tallest.texts = ready.texts;
-    tallest.settings = keys.settings;
-    tallest.tab = LauncherTab::keybinds;
-    tallest.choosingKey = dtvr::KeyAction::eyesDown;
-    tallest.choosingPad = true;
+    tallest.tabs.texts = ready.tabs.texts;
+    tallest.tabs.settings = keys.tabs.settings;
+    tallest.tabs.tab = SettingsTab::keybinds;
+    tallest.tabs.choosingKey = dtvr::KeyAction::eyesDown;
+    tallest.tabs.choosingPad = true;
     if (!savePreview(tallest, nullptr)) {
         return false;
     }
     LauncherView graphics = shown;
-    graphics.texts = ready.texts;
+    graphics.tabs.texts = ready.tabs.texts;
     LauncherView clash = keys;
-    clash.texts = ready.texts;
+    clash.tabs.texts = ready.tabs.texts;
     LauncherView choosing = clash;
-    choosing.choosingKey = dtvr::KeyAction::eyesDown;
-    choosing.choosingPad = true;
+    choosing.tabs.choosingKey = dtvr::KeyAction::eyesDown;
+    choosing.tabs.choosingPad = true;
     return savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
            savePreview(graphics, ("launcher_graphics_" + code + ".png").c_str()) &&
            savePreview(clash, ("launcher_keys_" + code + ".png").c_str()) &&
            savePreview(choosing, ("launcher_choosing_" + code + ".png").c_str());
+}
+
+// The Comfort tab, in English, with the horizon level.
+dtvr::settings_ui::SettingsView comfortTab() {
+    return {.settings = {.levelHorizon = true, .seatTravel = false},
+            .choosingKey = {},
+            .choosingPad = false,
+            .padCapture = {},
+            .keyPressed = {},
+            .keyLabels = {},
+            .upscalers = {},
+            .texts = dtvr::launcher::englishTexts(),
+            .tab = SettingsTab::comfort,
+            .tabScrolls = false};
 }
 
 // languageFolder: the language files to draw too, or empty for English only.
@@ -101,53 +116,38 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                         .steamRunning = true,
                                         .modPresent = true,
                                         .vrRuntime = "SteamVR"},
-                             .settings = {.levelHorizon = true, .seatTravel = false},
+                             .tabs = comfortTab(),
                              .version = "1.2.3",
                              .problem = {},
                              .gameRunning = false,
-                             .choosingKey = {},
-                             .choosingPad = false,
-                             .padCapture = {},
-                             .keyPressed = {},
-                             .keyLabels = {},
                              .update = {},
-                             .upscalers = {},
-                             .texts = dtvr::launcher::englishTexts(),
-                             .languages = {{.code = "en", .name = "English"}},
-                             .tab = LauncherTab::comfort};
+                             .languages = {{.code = "en", .name = "English"}}};
     const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = true, .vrRuntime = {}},
-                                .settings = {.levelHorizon = true, .seatTravel = false},
+                                .tabs = comfortTab(),
                                 .version = "1.2.3",
                                 .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
                                 .gameRunning = false,
-                                .choosingKey = {},
-                                .choosingPad = false,
-                                .padCapture = {},
-                                .keyPressed = {},
-                                .keyLabels = {},
                                 .update = {},
-                                .upscalers = {},
-                                .texts = dtvr::launcher::englishTexts(),
-                                .languages = {},
-                                .tab = LauncherTab::comfort};
+                                .languages = {}};
     LauncherView keys = ready;
-    keys.tab = LauncherTab::keybinds;
-    keys.settings.smoothing = dtvr::Smoothing::dlssPerformance;  // the longest of the choices, to see that it fits
-    keys.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
-    keys.settings.keys.set(dtvr::KeyAction::horizon, dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
-    keys.settings.keys.set(dtvr::KeyAction::recenter,
-                           dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
-    keys.settings.keys.set(dtvr::KeyAction::firstPerson, dtvr::PadCombo{.button = dtvr::pad::kLeftStick});
+    keys.tabs.tab = SettingsTab::keybinds;
+    keys.tabs.settings.smoothing = dtvr::Smoothing::dlssPerformance;  // the longest of the choices, to see that it fits
+    keys.tabs.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
+    keys.tabs.settings.keys.set(dtvr::KeyAction::horizon,
+                                dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
+    keys.tabs.settings.keys.set(dtvr::KeyAction::recenter,
+                                dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
+    keys.tabs.settings.keys.set(dtvr::KeyAction::firstPerson, dtvr::PadCombo{.button = dtvr::pad::kLeftStick});
     keys.gameRunning = true;
     keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
     LauncherView graphics = keys;
-    graphics.tab = LauncherTab::graphics;
-    graphics.settings.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
-    graphics.settings.outlineColour = 0;
-    graphics.settings.outlineSticks = 0;
-    graphics.settings.outlineMachines = dtvr::kLeastOutline;
+    graphics.tabs.tab = SettingsTab::graphics;
+    graphics.tabs.settings.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
+    graphics.tabs.settings.outlineColour = 0;
+    graphics.tabs.settings.outlineSticks = 0;
+    graphics.tabs.settings.outlineMachines = dtvr::kLeastOutline;
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
-    graphics.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
+    graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
         !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png")) {
         return false;
