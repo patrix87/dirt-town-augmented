@@ -12,7 +12,8 @@
   ci      actionlint on the GitHub Actions workflows in .github/workflows.
   docs    pymarkdown (.pymarkdown.json) on every Markdown file.
   tidy    clang-tidy (.clang-tidy) on every source file, through the compile commands of a Ninja build in build-lint/
-          (configured on the first run and whenever a source file is missing from it; needs Visual Studio on Windows).
+          (configured on the first run, whenever a source file is missing from it and whenever CMakeLists.txt changed;
+          needs Visual Studio on Windows).
 
 Tools: python -m pip install -r tools/requirements-lint.txt
 """
@@ -183,12 +184,18 @@ def vcvars():
 
 
 def configure_lint_build():
-    """Configure build-lint, again whenever a source file is missing from its compile commands: CMake globs tests/*.cpp
-    at configure time, so a new file would otherwise never be linted here (CI configures from scratch and would)."""
+    """Configure build-lint, again whenever a source file is missing from its compile commands, or CMakeLists.txt
+    changed since: CMake globs tests/*.cpp and writes the generated headers at configure time, so a new file would
+    otherwise never be linted here, and a new definition never seen (CI configures from scratch and would)."""
     database = LINT_BUILD / "compile_commands.json"
     sources = {p.resolve() for p in cpp_files() if p.suffix == ".cpp"}
     generated = [LINT_BUILD / "generated" / name for name in ("dtvr_version.h", "dtvr_english.h")]  # by CMake
-    if database.exists() and all(p.exists() for p in generated):
+    cmake_lists = ROOT / "CMakeLists.txt"
+    if (
+        database.exists()
+        and all(p.exists() for p in generated)
+        and cmake_lists.stat().st_mtime <= database.stat().st_mtime
+    ):
         compiled = {pathlib.Path(e["file"]).resolve() for e in json.loads(database.read_text(encoding="utf-8"))}
         if sources <= compiled:
             return database
@@ -204,6 +211,7 @@ def configure_lint_build():
     if result.returncode != 0 or not database.exists():
         print(result.stdout[-3000:], result.stderr[-3000:])
         fatal("lint: configuring build-lint failed")
+    database.touch()  # CMake leaves a file that has not changed as it was: this configure saw CMakeLists.txt as it is
     return database
 
 
