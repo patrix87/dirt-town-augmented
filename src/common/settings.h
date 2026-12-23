@@ -13,7 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "common/eye_offsets.h"
+#include "common/machine_values.h"
 #include "common/keys.h"
 #include "common/text_file.h"
 
@@ -117,6 +117,9 @@ inline float mirrorWidth(float gameWidth, int percent) {
     return std::max(1.0f + (gameWidth - 1.0f) * share, 1.0f);
 }
 
+// The farthest the player can move the view in a cab, either way, in the settings file: farther than anything in it.
+constexpr double kFarthestEyes = 5.0;  // metres
+
 struct Settings {
     bool levelHorizon = false;  // the view does not lean with the machine or the ground
     bool seatTravel = false;    // the driver's seat bounces, as in the game
@@ -159,7 +162,7 @@ struct Settings {
     int mirrorView = kDefaultMirrorView;  // percent of the game's widening of its mirrors
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
-    EyeOffsets eyes{};       // where the player has moved the view in each cab
+    MachineValues eyes{"eyes ", kFarthestEyes};  // where the player has moved the view in each cab
 };
 
 constexpr int kLeastResolution = 40;  // percent

@@ -58,7 +58,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/aim_ray.h"
     "${SRC}/common/aim_spot.h"
     "${SRC}/common/eye_view.h"
-    "${SRC}/common/eye_offsets.h"
+    "${SRC}/common/machine_values.h"
     "${SRC}/common/keys.h"
     "${SRC}/common/mod_input.h"
     "${SRC}/common/frame_times.h"

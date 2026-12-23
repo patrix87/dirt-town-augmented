@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include "common/eye_offsets.h"
+#include "common/machine_values.h"
 #include "common/frame_times.h"
 #include "common/settings.h"
 #include "common/log_line.h"

@@ -428,7 +428,7 @@ each part is built:
     (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod. The large loader's half
     turn to the side is in the game's code and stays, but the view does not follow it.
   - *The player* can move the view from there with the six keys above the arrows, and put it back by holding F5
-    (`src/stereo/eye_mover.cpp`). It is kept for each kind of machine (`src/common/eye_offsets.h`), known by the name
+    (`src/stereo/eye_mover.cpp`). It is kept for each kind of machine (`src/common/machine_values.h`), known by the name
     of the machine the player controls in the game's world (`src/gamedata/player_machine.cpp`): `large_loader_2` is a
     `large_loader`, as the game's F8 dump says. The game's own check whether the player walks reads that from the world
     the renderer is given; the mod finds that check in the game's code (`src/gamedata/player_places.cpp`), so the places
@@ -696,7 +696,7 @@ each part is built:
 | `src/common/walk_way.h` | the head's turn from the game's camera, and the walk's two controls turned by it (unit tested) |
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/panel.h` | a flat picture that hangs in the room |
-| `src/common/eye_offsets.h` | how far the player has moved the view in each machine's cab (unit tested) |
+| `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab (unit tested) |
 | `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
 | `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
