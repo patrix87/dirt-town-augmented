@@ -52,6 +52,34 @@ void SDLCALL bindVertexBuffers(SDL_GPURenderPass *pass, Uint32 first, const SDL_
     state().next.SDL_BindGPUVertexBuffers(pass, first, bindings, count);
 }
 
+void SDLCALL setViewport(SDL_GPURenderPass *pass, const SDL_GPUViewport *viewport) {
+    const SdlTime time(census());
+    state().next.SDL_SetGPUViewport(pass, viewport);
+}
+
+void SDLCALL setScissor(SDL_GPURenderPass *pass, const SDL_Rect *scissor) {
+    const SdlTime time(census());
+    state().next.SDL_SetGPUScissor(pass, scissor);
+}
+
+void SDLCALL setBlendConstants(SDL_GPURenderPass *pass, SDL_FColor constants) {
+    const SdlTime time(census());
+    state().next.SDL_SetGPUBlendConstants(pass, constants);
+}
+
+void SDLCALL setStencilReference(SDL_GPURenderPass *pass, Uint8 reference) {
+    const SdlTime time(census());
+    state().next.SDL_SetGPUStencilReference(pass, reference);
+}
+
+// The calls that bind storage buffers, for the vertex and pixel shaders.
+template <void (SDLCALL *SdlTable::*kFunction)(SDL_GPURenderPass *, Uint32, SDL_GPUBuffer *const *, Uint32)>
+void SDLCALL bindStorageBuffers(SDL_GPURenderPass *pass, Uint32 first, SDL_GPUBuffer *const *buffers, Uint32 count) {
+    const SdlTime time(census());
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the table is filled before anything calls this hook
+    (state().next.*kFunction)(pass, first, buffers, count);
+}
+
 void SDLCALL bindIndexBuffer(SDL_GPURenderPass *pass, const SDL_GPUBufferBinding *binding,
                              SDL_GPUIndexElementSize size) {
     const SdlTime time(census());
@@ -142,6 +170,14 @@ void installRecordHooks() {
     std::atomic_ref(game.SDL_BindGPUGraphicsPipeline).store(&bindPipeline);
     std::atomic_ref(game.SDL_BindGPUVertexBuffers).store(&bindVertexBuffers);
     std::atomic_ref(game.SDL_BindGPUIndexBuffer).store(&bindIndexBuffer);
+    std::atomic_ref(game.SDL_SetGPUViewport).store(&setViewport);
+    std::atomic_ref(game.SDL_SetGPUScissor).store(&setScissor);
+    std::atomic_ref(game.SDL_SetGPUBlendConstants).store(&setBlendConstants);
+    std::atomic_ref(game.SDL_SetGPUStencilReference).store(&setStencilReference);
+    std::atomic_ref(game.SDL_BindGPUVertexStorageBuffers)
+        .store(&bindStorageBuffers<&SdlTable::SDL_BindGPUVertexStorageBuffers>);
+    std::atomic_ref(game.SDL_BindGPUFragmentStorageBuffers)
+        .store(&bindStorageBuffers<&SdlTable::SDL_BindGPUFragmentStorageBuffers>);
     std::atomic_ref(game.SDL_BindGPUVertexSamplers)
         .store(&bindSamplers<SDL_GPURenderPass, &SdlTable::SDL_BindGPUVertexSamplers>);
     std::atomic_ref(game.SDL_BindGPUFragmentSamplers)

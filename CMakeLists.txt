@@ -138,6 +138,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/mirror_pass.cpp"
     "${SRC}/stereo/eye_passes.h"
     "${SRC}/stereo/eye_passes.cpp"
+    "${SRC}/stereo/pass_recorder.h"
+    "${SRC}/stereo/pass_recorder.cpp"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)

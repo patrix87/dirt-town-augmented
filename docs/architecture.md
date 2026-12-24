@@ -930,20 +930,27 @@ as each part is built:
   middle; the fake headset's eyes 106 degrees and 24 mm (its log). The game then works out its shadow maps, its culling
   and its level of detail once, the same for both eyes: the product owner saw the right eye's sharp shadows reach
   farther than the left's (the game fits its sun map ahead of each camera it is given). Each eye keeps its own picture:
-  the game's shaders get places relative to the camera it was given, so the eye's view takes them on by the eye's
-  offset from it, `drawnFrom` (`eyeMatrices`: the view R⁻¹ T(-d), its inverse T(d) R P⁻¹, so the view at float 48 of
-  the view block is no longer a rotation alone), and a place on the screen is where it is from the eye's own camera
-  (the clip positions equal, in the tests; the fake game's `samecam` run shows each eye exactly as its `pair` run, which
-  draws each eye from its own place: 0 pixels apart). What is not the eye's own any more: what the game works out from
-  its camera's place in its shaders (the light on water, specular highlights: from 18 to 35 mm off), the level of
-  detail, which may change with the wide view (to look at in the headset), and the mirrors, which the game draws from
-  that camera's reflection, so both eyes see the same picture in them: no depth in the mirrors until they are drawn
-  for each eye. Where the mod needs the eye's own place (TAA's, DLSS's and FSR's motion, the mirrors' places) it takes
+  the game's shaders get places relative to the camera it was given, so the eye's view takes them on by the eye's offset
+  from it, `drawnFrom` (`eyeMatrices`: the view R⁻¹ T(-d), its inverse T(d) R P⁻¹, so the view at float 48 of the view
+  block is no longer a rotation alone), and a place on the screen is where it is from the eye's own camera (the clip
+  positions equal, in the tests; the fake game's `samecam` run shows each eye exactly as its `pair` run, which draws
+  each eye from its own place: 0 pixels apart). What is not the eye's own any more: what the game works out from its
+  camera's place in its shaders (the light on water, specular highlights: from 18 to 35 mm off), the level of detail,
+  which may change with the wide view (to look at in the headset), and the mirrors, which the game draws from that
+  camera's reflection, so both eyes see the same picture in them: no depth in the mirrors until they are drawn for each
+  eye. Where the mod needs the eye's own place (TAA's, DLSS's and FSR's motion, the mirrors' places) it takes
   `eyePlace`, the camera's place and `drawnFrom`. **One Run** (`one_run`): not built yet, drawn as Same Camera, which
-  the log says once. The log says which, as it changes, with the camera's distance behind the eyes and its field of
-  view. **Cost:** Same Camera, on the processor a few hundred sums a frame for the camera; on the graphics card, in the
-  game, each eye's run draws what the wider camera sees, the other eye's part too (estimated 0.1 to 0.4 ms a frame),
-  and the same shadows; in the bench, nothing told apart (the fake game's scene leaves nothing out).
+  the log says once. What it will play again is kept by `src/stereo/pass_recorder.h` (unit tested): one pass's calls,
+  each a code and its bytes, in an arena that keeps its largest size (recording the same pass again allocates nothing),
+  at most 64 MB a pass, the pass's targets first, then the constants each stage and slot had as the pass began (SDL
+  keeps them from one pass to the next in a command buffer), and each slot's constants as the game gave them and as SDL
+  got them for the eye drawn, to give again after the other eye's pass. The calls it needs that no other hook of the mod
+  sees, every call that sets a pass's state, are hooked in `src/mod/record_hooks.cpp`, put into the game's table the
+  first time One Run is chosen (or at start with the debug setting, for the census). The log says which, as it changes,
+  with the camera's distance behind the eyes and its field of view. **Cost:** Same Camera, on the processor a few
+  hundred sums a frame for the camera; on the graphics card, in the game, each eye's run draws what the wider camera
+  sees, the other eye's part too (estimated 0.1 to 0.4 ms a frame), and the same shadows; in the bench, nothing told
+  apart (the fake game's scene leaves nothing out).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -1009,7 +1016,7 @@ as each part is built:
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
 | `src/mod/sdl_table.h` | the game's table of SDL functions |
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |
-| `src/mod/record_hooks.h`, `src/mod/record_hooks.cpp` | the game's calls inside its renderer only the census of a run needs: the end of a pass, its binds, compute passes, copies and mipmaps; in the game's table only when needed |
+| `src/mod/record_hooks.h`, `src/mod/record_hooks.cpp` | the game's calls inside its renderer only the census of a run and One Run need: the end of a pass, every call that sets its state, compute passes, copies and mipmaps; in the game's table only when needed |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
 | `src/mod/game_clock.h`, `src/mod/game_clock.cpp` | the Steady Game Clock: the game's three SDL clocks hooked in its table while the setting is on, moved on by the headset's display step at each frame's start, and what the log says of them |
 | `src/mod/hook_clock.h`, `src/mod/hook_clock.cpp` | how long the mod's hooks on the game's many short calls take, by the processor's counter of cycles, with the debug setting or while the performance view is shown |
@@ -1034,6 +1041,7 @@ as each part is built:
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |
 | `src/stereo/run_census.h`, `src/stereo/run_census.cpp` | with the debug setting, what one run of the game's renderer does (passes, compute, copies, constants, time in SDL), logged for each new kind of run |
+| `src/stereo/pass_recorder.h`, `src/stereo/pass_recorder.cpp` | one pass's calls and each slot's constants, kept in arenas that keep their largest size, to be played again for the other eye (unit tested) |
 | `src/stereo/eye_passes.h`, `src/stereo/eye_passes.cpp` | which passes of a run draw the eye's own picture, a mirror's, or what both eyes share, by their images' sizes (unit tested) |
 | `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it |
 | `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hooks on the game's renderer and its resize function |
@@ -1152,6 +1160,8 @@ as each part is built:
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
 | `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |
 | `tests/taa_test.cpp` | the unit tests of the sums of the mod's own smoothing over frames, which its shader reads from the same file |
+| `tests/pair_camera_test.cpp` | the unit tests of the one camera both eyes are drawn from: it sees all of both eyes, and each eye's picture through it is the eye's own |
+| `tests/pass_recorder_test.cpp` | the unit tests of keeping one pass's calls and each slot's constants, and of allocating nothing the second time |
 | `tests/eye_passes_test.cpp` | the unit tests of telling the eye's passes from the shared ones by their images' sizes |
 | `tests/shadow_probe_test.cpp` | the unit tests of reading the game's shadow maps from its view block |
 | `tests/steady_clock_test.cpp` | the unit tests of the steady game clock's steps |

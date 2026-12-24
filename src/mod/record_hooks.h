@@ -1,7 +1,9 @@
 // record_hooks.h - the hooks on the game's SDL calls inside its renderer that the mod's other hooks leave alone: the
-// end of a pass, the binds of a pass's pipeline, buffers and textures, the compute passes, copies and mipmaps. They
-// tell the stereo view, for the census of a run with the debug setting (src/stereo/run_census.h). Put into the game's
-// table of SDL functions only when needed: without the debug setting the game's calls go straight to SDL.
+// end of a pass, every call that sets a pass's state (its pipeline, viewport, scissor, blend constants, stencil
+// reference, buffers and textures), the compute passes, copies and mipmaps. They tell the stereo view, for the census
+// of a run with the debug setting (src/stereo/run_census.h), and for drawing both eyes from one run (Eye Drawing: One
+// Run). Put into the game's table of SDL functions only when needed: at start with the debug setting, else when One
+// Run is first chosen; until then the game's calls go straight to SDL.
 #pragma once
 #include "mod/sdl_table.h"
 

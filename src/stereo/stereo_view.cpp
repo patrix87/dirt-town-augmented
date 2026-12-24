@@ -14,6 +14,7 @@
 #include "mod/game_clock.h"
 #include "mod/game_gpu.h"
 #include "mod/log.h"
+#include "mod/record_hooks.h"
 #include "common/aim_ray.h"
 #include "common/walk_way.h"
 #include "gamedata/aim_hook.h"
@@ -1815,6 +1816,7 @@ std::optional<std::array<EyeCamera, 2>> StereoView::eyeCameras(const GameCamera 
     const std::array<EyeCamera, 2> own{eyeCamera(camera, *origin_, views[0], aspect),
                                        eyeCamera(camera, *origin_, views[1], aspect)};
     if (settings_.eyeDrawing == EyeDrawing::oneRun && !std::exchange(oneRunLogged_, true)) {
+        installRecordHooks();  // once, the first time One Run is chosen: the calls it records
         log::write("stereo: One Run is not built yet; both eyes are drawn as with Same Camera");
     }
     const bool paired = settings_.eyeDrawing != EyeDrawing::twoRuns;
