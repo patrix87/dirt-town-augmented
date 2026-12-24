@@ -48,7 +48,7 @@ changed in each version is on the [releases page](https://github.com/patrix87/di
 - **Anti-Aliasing & Upscaling** in the place of the game's FXAA, which blurs more: **SMAA**, the mod's own **TAA**
   (any graphics card), **NVIDIA DLAA** and **DLSS** (RTX cards), **AMD FSR** Native AA and upscaling (any graphics
   card). **F4** cycles through them in play, to compare.
-- **Outline Width** by type: thinner, or none, for General, Vehicles, Terrain & Foliage and Grade Sticks, and the
+- **Outline Width** by type: thinner, or none, for Vehicles, Terrain & Foliage, Grade Sticks and Everything Else, and the
   Interaction and Colored Highlights.
 - **Anisotropic Filtering** (16x) keeps the ground ahead sharp.
 
@@ -151,7 +151,7 @@ The launcher has its settings in three tabs, and the game's settings menu (F3) h
   mouse and the gamepad; Hide Driver Body; Seat Motion, the driver's seat bouncing; your Dominant Eye, which the
   monitor shows and the tools aim from (the right one by default).
 - **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Hidden Area Mesh; Spectator View, what the
-  monitor shows; Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of View; Outline Width for General,
+  monitor shows; Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of View; Outline Width for Everything Else,
   Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and the Colored Highlights.
 - **Controls:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any layout
@@ -179,10 +179,9 @@ In a cab, or on foot in first person, the Comfort tab also shows where you are, 
 mirrors' turns, with **Reset Camera Offset** and **Reset Mirrors**.
 
 What you change applies at once, except what the game can only take as it starts, marked "(after restart)": Seat
-Motion, Anisotropic Filtering, Enhanced Mirrors and their Mirror Field of View, and a width of its own for Vehicles or
-Terrain & Foliage when they had none when the game started. The settings are saved when the menu closes. While it is
-open the game does not see your keys, mouse or gamepad, and in VR the game's cursor is hidden. While the game runs, the
-launcher's tabs are read-only and say to change them in the game.
+Motion, Anisotropic Filtering, and Enhanced Mirrors and their Mirror Field of View. The settings are saved when the menu
+closes. While it is open the game does not see your keys, mouse or gamepad, and in VR the game's cursor is hidden. While
+the game runs, the launcher's tabs are read-only and say to change them in the game.
 
 </details>
 
@@ -280,10 +279,12 @@ pixels and they fill the window. TAA, DLAA, DLSS and FSR show each picture a fra
 <details>
 <summary>Outline Width</summary>
 
-The game's outlines, by type: the **Outline Width** of the dark lines along the edges of things, for **General**
-(everything else), **Vehicles**, **Terrain & Foliage** (the ground, trees, rocks, grass, water) and **Grade Sticks**
-(and pickets, and the round spot your tool aims at); the **Interaction Highlight**, the white edge of what you are about
-to use (a truck, a button); and the **Colored Highlights**.
+The game's outlines, by type, each slider for its own lines alone (hover a row for what it covers): the **Outline
+Width** of the dark lines along the edges of things, for **Vehicles** (their parts, paint and glass), **Terrain &
+Foliage** (the ground, soil, rocks, trees, grass, water), **Grade Sticks** (the dark ring around them, pickets and the
+round spot your tool aims at) and **Everything Else** (buildings, objects, pipes, people, tools); the **Interaction
+Highlight**, the white edge of what you are about to use (a truck, a button); and the **Colored Highlights**. All of
+them change at once in the in-game menu.
 
 Each width is a share of the game's width on a monitor, drawn on whole pixels, which keeps grade sticks and pickets
 outlined whole far away, where the game alone draws two lines beside them: a line thinner than a pixel is drawn a pixel
@@ -293,9 +294,9 @@ where the width is rounded up. **0 % draws none of that type**: with all four Ou
 dark lines at all, and the highlights stay. An Outline Width at 0 also leaves the edges against its type without a line;
 the dark ring the game draws on the ground around the spot your tool aims at stays.
 
-All start at 80 %. The widths of General, Vehicles and Terrain & Foliage cost nothing more; a width of Grade Sticks, the
-Interaction Highlight or the Colored Highlights that differs from the others costs the graphics card a little more;
-everything else costs what the game's own outlines do, or less.
+All start at 80 %. The widths of Vehicles, Terrain & Foliage and Everything Else cost nothing more; a width of Grade
+Sticks, the Interaction Highlight or the Colored Highlights that differs from the others costs the graphics card a
+little more; everything else costs what the game's own outlines do, or less.
 
 </details>
 

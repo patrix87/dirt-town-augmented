@@ -223,16 +223,6 @@ struct Settings {
     MachineValues mirrors{"mirrors ", kFarthestMirrors};
 };
 
-// Whether the black ink on machines, or on the ground and nature, has a width of its own, other than the ink's on
-// everything else: the game's pipelines that draw them are then tagged as it loads (src/stereo/outline_tags.h).
-inline bool ownMachineInk(const Settings &settings) {
-    return settings.outlineMachines != settings.outlineInk;
-}
-
-inline bool ownNatureInk(const Settings &settings) {
-    return settings.outlineNature != settings.outlineInk;
-}
-
 constexpr int kLeastResolution = 40;  // percent
 constexpr int kMostResolution = 150;
 

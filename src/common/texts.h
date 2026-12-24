@@ -54,6 +54,12 @@ enum class Text : std::uint8_t {
     outlineInkMachines,
     outlineInkNature,
     outlineInkSticks,
+    outlineInkOtherTip,  // what each type of outline covers, in a tooltip over its row
+    outlineInkMachinesTip,
+    outlineInkNatureTip,
+    outlineInkSticksTip,
+    outlineWhiteTip,
+    outlineColourTip,
     anisotropic,
     improvedMirrors,
     mirrorView,
@@ -145,7 +151,7 @@ enum class Text : std::uint8_t {
     messageSmoothingDlss,
     messageSmoothingOff,
 };
-constexpr std::size_t kTexts = 129;
+constexpr std::size_t kTexts = 135;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -188,6 +194,12 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "outline_ink_machines",
     "outline_ink_nature",
     "outline_ink_sticks",
+    "outline_ink_other_tip",
+    "outline_ink_machines_tip",
+    "outline_ink_nature_tip",
+    "outline_ink_sticks_tip",
+    "outline_white_tip",
+    "outline_colour_tip",
     "anisotropic",
     "improved_mirrors",
     "mirror_view",

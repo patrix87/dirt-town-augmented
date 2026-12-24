@@ -25,7 +25,8 @@ into float pictures, with the game's own vertex shader:
   tagged as machines or as the ground and nature (a machine's normals 64 times as short, the others' depth negated),
   with no ink of their type
   no ink but the lines around marked things, their marks as before, and nothing changed beyond the reach of the ink;
-  with a width of their own, the ink on them as on untagged things at that width; each type at a quarter and at half
+  with a width of their own, the ink on them as on untagged things at that width, and with the same width as the rest
+  no pixel changed, with either sampler (they are always tagged); each type at a quarter and at half
   of its strength (a width below a pixel), every pixel of it that share of the way from the picture to the line in
   full, every other pixel as before. Copies of outline.hlsl with one change each in those parts must fail these
   checks.
@@ -1185,6 +1186,22 @@ class Choices:
             self.say(f"  {name} 2 pixels wide: {inked} pixels of ink on them as at that width elsewhere")
         return good
 
+    def same_width(self, scenes: list[Scene]) -> bool:
+        """Machines, and the ground and nature, are always tagged: with the same width as everything else, the picture
+        is the same as untagged, with either sampler (a filtered read between a tagged thing and its neighbour would
+        show along their border)."""
+        changed = 0
+        for sampler in self.gpu.samplers:
+            for machine in (True, False):
+                for scene in scenes:
+                    show(self.gpu, scene)
+                    before = self.gpu.draw(self.shader, sampler, chosen(self.view, w(1, 1, 1)))
+                    show(self.gpu, self.tagged_half(scene, machine))
+                    after = self.gpu.draw(self.shader, sampler, chosen(self.view, w(1, 1, 1), tagged=True))
+                    changed += sum(differs(after, before, x, y) for x, y in everywhere())
+        self.say(f"  tagged at the same width as the rest, both samplers: {changed} pixels changed")
+        return changed == 0
+
     def no_sticks(self, scenes: list[Scene]) -> bool:
         """Without the black ink around grade sticks nothing is drawn on them or beside them, in front of a wall; in
         the other pictures every pixel that changes is next to a grade stick (within the farthest the ink looks, 4
@@ -1265,6 +1282,7 @@ class Choices:
         good = self.rings(scenes) and good
         good = self.strengths(scenes) and good
         good = self.tagged(scenes) and good
+        good = self.same_width(scenes) and good
         return self.no_sticks(scenes) and good
 
 

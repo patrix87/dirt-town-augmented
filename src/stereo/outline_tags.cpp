@@ -46,16 +46,4 @@ OutlineTag outlineTagOf(std::string_view entry) {
     return OutlineTag::none;
 }
 
-bool tags(OutlineTag tag, const Settings &settings) {
-    switch (tag) {
-        case OutlineTag::machine:
-            return ownMachineInk(settings);
-        case OutlineTag::nature:
-            return ownNatureInk(settings);
-        case OutlineTag::none:
-            return false;
-    }
-    return false;
-}
-
 }  // namespace dtvr::stereo

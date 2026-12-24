@@ -10,7 +10,6 @@
 #include <utility>
 #include <imgui.h>
 #include "common/keys.h"
-#include "common/live_settings.h"
 #include "settings_ui/key_capture.h"
 #include "settings_ui/style.h"
 
@@ -40,9 +39,10 @@ std::string withKey(const Texts &texts, Text text, const Settings &settings, con
     return texts.of(text, {{.name = "key", .value = keyOf(settings, labels, action)}});
 }
 
-// In the running game, after a row of a setting the game takes only as it starts: a faint note that says so.
-void drawLaterNote(const SettingsView &view, StartSetting setting) {
-    if (view.started && waitsForRestart(setting, *view.started)) {
+// In the running game, after a row of a setting the game takes only as it starts (src/common/live_settings.h): a
+// faint note that says so.
+void drawLaterNote(const SettingsView &view) {
+    if (view.started) {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::afterRestart).c_str());
@@ -66,7 +66,7 @@ bool drawViewOptions(SettingsView &view) {
     changed = ImGui::Checkbox(texts.of(Text::mouseLook).c_str(), &settings.mouseLook) || changed;
     changed = ImGui::Checkbox(texts.of(Text::hideDriver).c_str(), &settings.hideDriver) || changed;
     changed = ImGui::Checkbox(texts.of(Text::seatBounces).c_str(), &settings.seatTravel) || changed;
-    drawLaterNote(view, StartSetting::seatTravel);
+    drawLaterNote(view);
     return changed;
 }
 
@@ -360,19 +360,28 @@ bool drawSmoothing(SettingsView &view) {
     return changed;
 }
 
-// One type of the game's outlines: its name and its width. Whether the player changed it.
-bool drawOutlineWidth(const Texts &texts, Text name, int &percent) {
+// One type of the game's outlines: its name and its width, with what it covers in a tooltip over either. Whether the
+// player changed it.
+bool drawOutlineWidth(const Texts &texts, Text name, Text covers, int &percent) {
     ImGui::PushID(static_cast<int>(name));
     drawName(texts.of(name));
+    const std::string &tip = texts.of(covers);
+    // The name was drawn before drawName set the slider's width, so it is the item before last: its own tooltip.
+    const bool nameHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip);
     const bool changed =
         ImGui::SliderInt("##width", &percent, kLeastOutline, kMostOutline, "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    if (nameHovered) {
+        ImGui::SetTooltip("%s", tip.c_str());
+    }
+    ImGui::SetItemTooltip("%s", tip.c_str());
     ImGui::PopID();
     return changed;
 }
 
-// The game's outlines by type: the black ink along the edges of things, with a width for everything else, machines,
-// the ground and nature, and around grade sticks, under its name; the white edge of what the player is about to use;
-// the game's coloured highlights. Whether the player changed one.
+// The game's outlines by type, each slider for one type alone (product owner, 2026-12-23): the black ink along the
+// edges of things, with a width for machines, the ground and nature, around grade sticks and everything else, under
+// its name; the white edge of what the player is about to use; the game's coloured highlights. Whether the player
+// changed one.
 bool drawOutlines(SettingsView &view) {
     Settings &settings = view.settings;
     const Texts &texts = view.texts;
@@ -381,15 +390,16 @@ bool drawOutlines(SettingsView &view) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(texts.of(Text::outlineInk).c_str());
     ImGui::Indent(scaled(kInkIndent));
-    bool changed = drawOutlineWidth(texts, Text::outlineInkOther, settings.outlineInk);
-    changed = drawOutlineWidth(texts, Text::outlineInkMachines, settings.outlineMachines) || changed;
-    drawLaterNote(view, StartSetting::machineInk);
-    changed = drawOutlineWidth(texts, Text::outlineInkNature, settings.outlineNature) || changed;
-    drawLaterNote(view, StartSetting::natureInk);
-    changed = drawOutlineWidth(texts, Text::outlineInkSticks, settings.outlineSticks) || changed;
+    bool changed =
+        drawOutlineWidth(texts, Text::outlineInkMachines, Text::outlineInkMachinesTip, settings.outlineMachines);
+    changed =
+        drawOutlineWidth(texts, Text::outlineInkNature, Text::outlineInkNatureTip, settings.outlineNature) || changed;
+    changed =
+        drawOutlineWidth(texts, Text::outlineInkSticks, Text::outlineInkSticksTip, settings.outlineSticks) || changed;
+    changed = drawOutlineWidth(texts, Text::outlineInkOther, Text::outlineInkOtherTip, settings.outlineInk) || changed;
     ImGui::Unindent(scaled(kInkIndent));
-    changed = drawOutlineWidth(texts, Text::outlineWhite, settings.outlineWhite) || changed;
-    changed = drawOutlineWidth(texts, Text::outlineColour, settings.outlineColour) || changed;
+    changed = drawOutlineWidth(texts, Text::outlineWhite, Text::outlineWhiteTip, settings.outlineWhite) || changed;
+    changed = drawOutlineWidth(texts, Text::outlineColour, Text::outlineColourTip, settings.outlineColour) || changed;
     return changed;
 }
 
@@ -420,16 +430,16 @@ bool drawGraphics(SettingsView &view) {
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
     changed = drawMonitorView(settings, texts) || changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
-    drawLaterNote(view, StartSetting::anisotropic);
+    drawLaterNote(view);
     changed = ImGui::Checkbox(texts.of(Text::improvedMirrors).c_str(), &settings.improvedMirrors) || changed;
-    drawLaterNote(view, StartSetting::improvedMirrors);
+    drawLaterNote(view);
     ImGui::BeginDisabled(!settings.improvedMirrors);  // the game's own mirrors have the game's own width
     drawName(texts.of(Text::mirrorView));
     changed = ImGui::SliderInt("##mirrors", &settings.mirrorView, kLeastMirrorView, kMostMirrorView, "%d %%",
                                ImGuiSliderFlags_AlwaysClamp) ||
               changed;
     ImGui::EndDisabled();
-    drawLaterNote(view, StartSetting::mirrorView);
+    drawLaterNote(view);
     changed = drawOutlines(view) || changed;
     return changed;
 }

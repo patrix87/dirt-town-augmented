@@ -70,9 +70,7 @@ TEST(live_settings_take_every_line_but_the_start_ones) {
     // What a running game cannot take, by its name in the file; every other line is taken at once.
     constexpr std::array<std::string_view, 7> kAtStart{
         "seat_travel", "anisotropic", "improved_mirrors", "mirror_view", "debug", "language", "launcher_stays_open"};
-    dtvr::Settings started;
-    started.outlineMachines = 1;  // a width of its own on machines and on nature: changes to them are live
-    started.outlineNature = 2;
+    const dtvr::Settings started;
     const dtvr::Settings wanted = everyOther();
     const auto startLines = linesOf(started);
     const auto wantedLines = linesOf(wanted);
@@ -90,16 +88,12 @@ TEST(live_settings_take_every_line_but_the_start_ones) {
     }
 }
 
-TEST(live_settings_draw_untagged_ink_as_the_ink) {
-    const dtvr::Settings started;  // the ink as wide on everything: nothing tagged as the game loads
+TEST(live_settings_take_each_outline_type_alone) {
+    // Each slider moves its own type of outline, whatever the widths the game started with: the pipelines of
+    // machines and of the ground and nature are always tagged (product owner, 2026-12-23).
+    const dtvr::Settings started;  // the ink as wide on everything
     const dtvr::Settings wanted = everyOther();
     const dtvr::Settings running = dtvr::runningSettings(started, wanted);
-    CHECK(running.outlineMachines == wanted.outlineInk && running.outlineNature == wanted.outlineInk);
+    CHECK(running.outlineMachines == wanted.outlineMachines && running.outlineNature == wanted.outlineNature);
     CHECK(running.outlineSticks == wanted.outlineSticks && running.outlineInk == wanted.outlineInk);
-    CHECK(dtvr::waitsForRestart(dtvr::StartSetting::machineInk, started));
-    CHECK(dtvr::waitsForRestart(dtvr::StartSetting::natureInk, started));
-    CHECK(!dtvr::waitsForRestart(dtvr::StartSetting::machineInk, wanted));
-    CHECK(!dtvr::waitsForRestart(dtvr::StartSetting::natureInk, wanted));
-    CHECK(dtvr::waitsForRestart(dtvr::StartSetting::seatTravel, wanted));
-    CHECK(dtvr::waitsForRestart(dtvr::StartSetting::mirrorView, started));
 }

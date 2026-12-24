@@ -187,7 +187,7 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_two_numbers) {
     constexpr float kNext = 16.0f;
     constexpr float kTagged = 1048576.0f;
     constexpr float kMostWidth = 15.0f;  // pixels: a width has 4 bits
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f);
+    CHECK(dtvr::stereo::outlineChoices(widths, false) == kMark + 1.0f + kNext * 2.0f);
     constexpr double kSticks = 3.0;  // pixels
     constexpr double kMachines = 4.0;
     constexpr double kNature = 5.0;
@@ -197,23 +197,15 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_two_numbers) {
                                                 .nature = {.pixels = kNature, .strength = 1.0},
                                                 .white = {.pixels = 2.0 * kMostWidth, .strength = 1.0},
                                                 .colour = {}};
-    CHECK(dtvr::stereo::outlineChoices(kEach, settings) ==
+    CHECK(dtvr::stereo::outlineChoices(kEach, false) ==
           kMark + kMostWidth + kNext * kNext * static_cast<float>(kSticks + kNext * (kMachines + kNext * kNature)));
-    // Things tagged, machines or the ground and nature, when their ink has another width than everything else's.
-    settings.outlineInk = kLittle;
-    settings.outlineMachines = kLittle;
-    settings.outlineNature = kLittle;
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f);
-    settings.outlineNature = 0;
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f + kTagged);
-    settings.outlineNature = kLittle;
-    settings.outlineMachines = dtvr::kMostOutline;
-    CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f + kTagged);
+    // Machines tagged: the game made a pipeline that scales their normals, whatever the widths.
+    CHECK(dtvr::stereo::outlineChoices(widths, true) == kMark + 1.0f + kNext * 2.0f + kTagged);
     // The largest number is whole in a float.
     constexpr dtvr::stereo::OutlineWidth kWidest{.pixels = kMostWidth, .strength = 1.0};
     constexpr dtvr::stereo::OutlineWidths kMost{
         .ink = kWidest, .sticks = kWidest, .machines = kWidest, .nature = kWidest, .white = kWidest, .colour = kWidest};
-    const float most = dtvr::stereo::outlineChoices(kMost, settings);
+    const float most = dtvr::stereo::outlineChoices(kMost, true);
     constexpr float kWholeUpTo = 16777216.0f;  // 2^24: every whole number below it is a float
     CHECK(most < kWholeUpTo && most == std::floor(most));
 
@@ -382,13 +374,6 @@ TEST(the_games_draws_are_told_by_their_pixel_shader) {
     CHECK(dtvr::stereo::outlineTagOf("part_vs") == OutlineTag::none);
     CHECK(dtvr::stereo::outlineTagOf("") == OutlineTag::none);
 
-    dtvr::Settings settings;  // the ink as wide on everything
-    CHECK(!dtvr::stereo::tags(OutlineTag::machine, settings) && !dtvr::stereo::tags(OutlineTag::nature, settings));
-    constexpr int kOther = 40;  // percent
-    settings.outlineMachines = kOther;
-    CHECK(dtvr::stereo::tags(OutlineTag::machine, settings) && !dtvr::stereo::tags(OutlineTag::nature, settings));
-    settings.outlineNature = 0;
-    CHECK(dtvr::stereo::tags(OutlineTag::nature, settings) && !dtvr::stereo::tags(OutlineTag::none, settings));
     // outline.hlsl makes a machine's normal whole again: kMachineScale there; exact in a float.
     constexpr float kMachineWhole = 64.0f;
     CHECK(dtvr::stereo::kMachineScale * kMachineWhole == 1.0f);

@@ -2,7 +2,6 @@
 #include "stereo/outline_choices.h"
 #include <algorithm>
 #include <cmath>
-#include "stereo/outline_tags.h"
 
 namespace dtvr::stereo {
 namespace {
@@ -11,7 +10,7 @@ namespace {
 constexpr double kChoicesMark = 8388608.0;  // 2^23: more than any constant of the game's there
 constexpr double kMostWidth = 15.0;         // pixels: a width has 4 bits
 constexpr double kNextWidth = 16.0;         // each width after the last
-constexpr double kTagged = 1048576.0;       // 2^20, after five widths: some things tagged
+constexpr double kTagged = 1048576.0;       // 2^20, after five widths: machines tagged
 constexpr double kSixteenths = 16.0;        // a strength has 4 bits: 16 less that many sixteenths of the line
 
 }  // namespace
@@ -52,15 +51,14 @@ OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Setting
             .colour = width(settings.outlineColour)};
 }
 
-float outlineChoices(const OutlineWidths &widths, const Settings &settings) {
+float outlineChoices(const OutlineWidths &widths, bool machinesTagged) {
     double number = 0.0;
     double place = 1.0;
     for (const OutlineWidth &width : {widths.white, widths.colour, widths.sticks, widths.machines, widths.nature}) {
         number += place * std::clamp(width.pixels, 0.0, kMostWidth);
         place *= kNextWidth;
     }
-    const bool tagged = tags(OutlineTag::machine, settings) || tags(OutlineTag::nature, settings);
-    return static_cast<float>(kChoicesMark + number + (tagged ? kTagged : 0.0));
+    return static_cast<float>(kChoicesMark + number + (machinesTagged ? kTagged : 0.0));
 }
 
 float outlineStrengths(const OutlineWidths &widths) {

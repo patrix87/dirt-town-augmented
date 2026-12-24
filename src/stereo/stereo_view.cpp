@@ -864,8 +864,7 @@ void StereoView::writeOutlines(std::span<float> copy) {
     outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_, settings_);
     copy[kOutlineWidthAt] = static_cast<float>(outlineWidths_.ink.pixels);
     if (ownOutlineShader_.load(std::memory_order_relaxed)) {
-        // What is tagged is what the game started with.
-        copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, started_);
+        copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, machinesTagged_.load(std::memory_order_relaxed));
         copy[kOutlineStrengthsAt] = outlineStrengths(outlineWidths_);
     }
 }

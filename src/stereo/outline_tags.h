@@ -1,9 +1,10 @@
 // outline_tags.h - which of the game's draws are machines and which the ground and nature, by the pixel shader they are
 // drawn with, so that the player can give the black ink on each a width of its own. Pure code, no graphics calls.
+// Their pipelines are always tagged as the game makes them, whatever the widths, so that each slider covers its own
+// type alone, also when the player changes them in play (product owner, 2026-12-23).
 #pragma once
 #include <cstdint>
 #include <string_view>
-#include "common/settings.h"
 
 namespace dtvr::stereo {
 
@@ -16,9 +17,6 @@ enum class OutlineTag : std::uint8_t {
 // By the entry point of the pixel shader the game makes a pipeline with, as it names it (shaders/*.dxil, build
 // 27535554). What each draws is a guess from its name and its inputs, to be checked in the game.
 OutlineTag outlineTagOf(std::string_view entry);
-
-// Whether the black ink on things of this tag has a width of its own: another than the ink's on everything else.
-bool tags(OutlineTag tag, const Settings &settings);
 
 // How a tagged draw marks what it draws in the normals image, for outline.hlsl (kMachineScale there): a machine's
 // normal 64 times as short, by the blend constant of the eyes' scene passes; the ground's and nature's depth negated,

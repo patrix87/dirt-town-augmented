@@ -80,7 +80,7 @@ as each part is built:
      about a pixel, the share is the line's strength and every percent shows (rounded alone, 1 % and 100 % were the
      same line: product owner, 2026-12-23); rounded down, as 1 to 1.5 pixels are, the line is all of its pixel. The
      player sets each type of outline's width (0 to 100 %, 80 % by default: the outside tester's best, in DirtTownVR
-     whose percent is ours): the black ink, **Outline Width** in the launcher, on everything else (**General**,
+     whose percent is ours): the black ink, **Outline Width** in the launcher, on everything else (**Everything Else**,
      `outline_width`), on machines (**Vehicles**, `outline_machines_width`), on the ground and nature (**Terrain &
      Foliage**, `outline_nature_width`) and around grade sticks (**Grade Sticks**, `outline_sticks_width`); the white
      edge of what the player is about to use (**Interaction Highlight**, `outline_white_width`) and the coloured
@@ -116,7 +116,7 @@ as each part is built:
      rest is one number in a float of the view block that no shader of the game reads, the fourth of `toolRing`, at
      float 471 (looked for with `dxc -dumpbin` in the 63 shaders that have the block): a mark (2^23) that says the
      number is the mod's, 4 bits each for the widths of the white edge, the coloured highlights, and the black ink
-     around grade sticks, on machines and on the ground and nature, and a bit for things tagged: under 2^24, so a float
+     around grade sticks, on machines and on the ground and nature, and a bit for machines tagged: under 2^24, so a float
      holds it exactly (`src/stereo/outline_choices.h`). The strength of each type's line is in the fourth float of
      `gateRing`, at 475, which no shader of the game reads either: 4 bits each for the six types, 16 less sixteenths
      of the line, so 0 is all of it. The mod writes both with the constants it replaces anyway, only when the game got
@@ -134,8 +134,10 @@ as each part is built:
      normal of length 1 in the image it reads. The mod tells them by the pixel shader they are drawn with
      (`src/stereo/outline_tags.cpp`: `part_fs` and the meshes with a machine's paint and glass; the terrain, the soil,
      the trees, the rocks, the grass and the water), notes those shaders as the game makes them (and forgets each as
-     the game releases it, so that a later shader at the same address is not taken for it), and, when their black
-     ink has another width than everything else's, makes their pipelines mark what they draw in that image
+     the game releases it, so that a later shader at the same address is not taken for it), and always, whatever the
+     widths, makes their pipelines mark what they draw in that image, so that each slider covers its own type alone,
+     also when the player changes it in play (product owner, 2026-12-23: tagged only when a width differed at start,
+     those types followed Everything Else's slider until the next start)
      (`src/mod/sdl_hooks.cpp`): a machine's normal scaled by the blend constant, the depth as it is; the ground's and
      nature's depth negated (a reverse subtract of the alpha), the normal as it is. SDL sets the constant to 1 as each
      pass begins; in the eyes' scene passes, and only when the game got the mod's outline shader and a machine's
@@ -156,9 +158,11 @@ as each part is built:
      makes it whole again, so its marks are as before (the white edge of the truck about to be used), and gives it its
      type's width. Why not a second scale for the ground and nature: anything under 0.3 long is a thing without a
      normal, and a machine's without one, scaled, falls under 0.005, where a second scale's things would be; a depth is
-     never below 0. With every type of the black ink as wide, nothing is changed; else the pipelines are made once as
-     the game loads, and in a frame one call a scene pass and a blend where those things are drawn (not measured; the
-     fake game has no such pipelines).
+     never below 0. With a type as wide as everything else, its tagged things are drawn as untagged ones are, with
+     either sampler (`tools/outline_check.py`). The pipelines are made once as the game loads, and in a frame one call
+     a scene pass and a blend where those things are drawn, the ground, nature and machines being most of the picture
+     (not measured; the fake game has no such pipelines), and the outline pass's test of each read for a machine's
+     normal (0.28 ms with machines tagged as without, `outline_check.py --time`).
      *Checked* by `tools/outline_check.py`, where the game is installed (the game's file is not ours to ship, so not on
      CI): it compiles `outline.hlsl` with the game's diagonals and without the player's choices, and draws it and the
      game's own shader with Direct3D 12 into float pictures, over made-up images with every kind of mark, sticks one and
@@ -724,25 +728,23 @@ as each part is built:
   the render thread): the settings the game started with, those the player wants now, which the file gets, and those it
   runs with, the wanted ones but what a running game cannot take (`runningSettings` in `src/common/live_settings.h`,
   unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors and their
-  field of view, which the game takes as it loads, and the launcher's own options. The black ink on machines, or on the
-  ground and nature, gets a width of its own in play only when it had one at start, as the game tags their pipelines as
-  it loads; without, it is drawn with the ink's. `StereoView::applySettings` takes the wanted ones between frames: the
-  smoothing through `chooseSmoothing`, the path of its key, which keeps the one before when the new one cannot run; the
-  aim and the walk on foot hooked the first time they are on (`hookOnFoot`), passing through while off; the keys
-  published under a lock for the keyboard's readers on other threads (`StereoView::modKeys`, read by the mirror keys'
-  check in `src/mod/sdl_hooks.cpp` only while mirrors can turn). Nothing of it runs in a frame: only when the player
-  changes a setting. The mod's keys are kept there by their place on the keyboard, as SDL's scancodes name them
-  (`src/common/keys.h`), so they mean the same on every layout, each with the Ctrl, Shift or Alt held for it. Every key
-  of a US, ISO (European) or Japanese keyboard has a name, US-style by its place (`NonUSBackslash` is the ISO key beside
-  the left Shift); the launcher takes the key pressed from SDL's events by its scancode, not from Dear ImGui, which
-  knows some keys by what they type on the layout and has no names for others (`src/launcher/launcher_window.cpp`), and
-  shows a letter or sign as printed on the player's own layout, from SDL's keymap (`keyLabels` in
-  `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod reads them from SDL's
-  keyboard state, which the game's window fills, with no call to Windows in a frame. Each action can also have gamepad
-  buttons, none by default: one, or one held and another pressed. The mod reads them on the gamepad the game reads
-  (`src/mod/pad_buttons.cpp`), only when the player gave some, and tells the game a combo's second button is up while
-  its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the most modifiers
-  or a held button wins, so a plain key still works with Shift held to run.
+  field of view, which the game takes as it loads, and the launcher's own options. `StereoView::applySettings` takes the
+  wanted ones between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the one before
+  when the new one cannot run; the aim and the walk on foot hooked the first time they are on (`hookOnFoot`), passing
+  through while off; the keys published under a lock for the keyboard's readers on other threads (`StereoView::modKeys`,
+  read by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn). Nothing of it runs in a frame:
+  only when the player changes a setting. The mod's keys are kept there by their place on the keyboard, as SDL's
+  scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the Ctrl, Shift or Alt
+  held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its place
+  (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events by its
+  scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names for others
+  (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout, from SDL's
+  keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod
+  reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each action
+  can also have gamepad buttons, none by default: one, or one held and another pressed. The mod reads them on the
+  gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave some, and tells the game a combo's
+  second button is up while its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo
+  with the most modifiers or a held button wins, so a plain key still works with Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
   opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The
   mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy of Dear

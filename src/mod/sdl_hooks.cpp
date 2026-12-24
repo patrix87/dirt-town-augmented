@@ -410,28 +410,23 @@ SDL_GPUSampler *SDLCALL createSampler(SDL_GPUDevice *device, const SDL_GPUSample
 // sticks get an outline and not lines beside them, and each type of outline as the player chose. The game's own when
 // it is not the file the copy was written from: every outline then has the ink's width. Nothing in a frame, and the
 // same pass on the graphics card.
-// Whether the black ink on machines, or on the ground and nature, has a width of its own: then their pipelines are
-// tagged.
-bool anyTagged() {
-    const Settings &settings = state().settings;
-    return stereo::tags(stereo::OutlineTag::machine, settings) || stereo::tags(stereo::OutlineTag::nature, settings);
-}
-
-// Any thread: a pixel shader of things whose black ink has a width of its own, with a headset.
+// Any thread: a pixel shader of machines, or of the ground and nature, whose black ink has a width of its own. Always
+// noted, whatever the widths, so that each slider covers its own type alone, also when the player changes them in
+// play (product owner, 2026-12-23).
 void noteTaggedShader(const SDL_GPUShaderCreateInfo &info, const SDL_GPUShader *shader) {
     if (shader == nullptr || state().device == nullptr || info.stage != SDL_GPU_SHADERSTAGE_FRAGMENT ||
         info.entrypoint == nullptr) {
         return;
     }
     const stereo::OutlineTag tag = stereo::outlineTagOf(info.entrypoint);
-    if (stereo::tags(tag, state().settings)) {
+    if (tag != stereo::OutlineTag::none) {
         const std::scoped_lock lock(state().tagLock);
         state().taggedShaders.emplace_back(shader, tag);
     }
 }
 
 SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCreateInfo *info) {
-    if (info != nullptr && anyTagged() &&
+    if (info != nullptr &&
         (info->entrypoint == nullptr || std::string_view(info->entrypoint) != stereo::kOutlineShaderEntry)) {
         SDL_GPUShader *const shader = state().sdl.SDL_CreateGPUShader(device, info);
         noteTaggedShader(*info, shader);
@@ -476,7 +471,7 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
 }
 
 // A shader the game is done with: its tag is forgotten, so that a shader made later at the same address is not taken
-// for it (review of 2026-12-23). Only installed when some type is tagged; the game releases its shaders as it loads.
+// for it (review of 2026-12-23). The game releases its shaders as it loads.
 void SDLCALL releaseShader(SDL_GPUDevice *device, SDL_GPUShader *shader) {
     {
         const std::scoped_lock lock(state().tagLock);
@@ -680,9 +675,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_CreateGPUGraphicsPipeline = &createPipeline;
     game.SDL_CreateGPUSampler = &createSampler;
     game.SDL_CreateGPUShader = &createShader;
-    if (anyTagged()) {
-        game.SDL_ReleaseGPUShader = &releaseShader;
-    }
+    game.SDL_ReleaseGPUShader = &releaseShader;
     game.SDL_DrawGPUPrimitives = &draw;
     game.SDL_DrawGPUIndexedPrimitives = &drawIndexed;
     game.SDL_DrawGPUPrimitivesIndirect = &drawIndirect;

@@ -41,9 +41,10 @@ OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Setting
 
 // The number the mod's outline shader takes its choices from (outline.hlsl, kChoicesMark and below): a mark that
 // says the number is the mod's, 4 bits each for the widths of the white edge, the coloured highlights and the black
-// ink around grade sticks, on machines and on the ground and nature, and a bit for things tagged
-// (src/stereo/outline_tags.h). Whole, under 2^24, so a float holds it exactly.
-float outlineChoices(const OutlineWidths &widths, const Settings &settings);
+// ink around grade sticks, on machines and on the ground and nature, and the bit of machines tagged
+// (src/stereo/outline_tags.h): without it the shader does not look for their scaled normals. Whole, under 2^24, so a
+// float holds it exactly.
+float outlineChoices(const OutlineWidths &widths, bool machinesTagged);
 
 // The number of the strengths, at kOutlineStrengthsAt: 4 bits for each type, the black ink on everything else, the
 // white edge, the coloured highlights, the black ink around grade sticks, on machines and on the ground and nature,
