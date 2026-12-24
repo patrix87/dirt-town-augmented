@@ -270,7 +270,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(byDefault.outlineInk == dtvr::kDefaultOutline && byDefault.outlineWhite == dtvr::kDefaultOutline);
     CHECK(byDefault.outlineColour == dtvr::kDefaultOutline && byDefault.outlineSticks == dtvr::kDefaultOutline);
     CHECK(byDefault.outlineMachines == dtvr::kDefaultOutline && byDefault.outlineNature == dtvr::kDefaultOutline);
-    // The boxes of earlier builds of sprint 15: "off" is no black ink of that type; "on" keeps the default.
+    // The boxes of 1.0.0's development builds: "off" is no black ink of that type; "on" keeps the default.
     const dtvr::Settings boxes =
         dtvr::parseSettings("outline_sticks = off\noutline_vehicles = on\noutline_nature = off\n");
     CHECK(boxes.outlineSticks == 0 && boxes.outlineMachines == dtvr::kDefaultOutline && boxes.outlineNature == 0);
@@ -281,7 +281,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     const dtvr::Settings noInk = dtvr::parseSettings("outline_width = 80\noutline_ink = off\n");
     CHECK(noInk.outlineInk == 0 && noInk.outlineSticks == 0 && noInk.outlineMachines == 0 && noInk.outlineNature == 0);
     CHECK(dtvr::parseSettings("outline_ink = edge").outlineInk == dtvr::kDefaultOutline);
-    // A file before the widths by type: its one ink width is every type's (review of 2026-12-23), and a sprint 15 box
+    // A file before the widths by type: its one ink width is every type's, and a box of 1.0.0's development builds
     // left off still leaves its type out.
     const dtvr::Settings older = dtvr::parseSettings("outline_width = 50\n");
     CHECK(older.outlineInk == kHalf && older.outlineSticks == kHalf && older.outlineMachines == kHalf);

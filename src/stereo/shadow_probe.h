@@ -43,7 +43,7 @@ struct ShadowMaps {
 std::optional<ShadowMaps> readShadowMaps(std::span<const float> viewBlock);
 
 // What one run of the renderer was drawn with, for the log: the game fits its maps to the camera it is given, which in
-// the headset sees much more than flat (docs/product.md, the shadows that reach further in VR).
+// the headset sees much more than flat (for the shadows that seem to reach further in VR).
 struct ShadowView {
     bool flat = false;        // the flat game's picture; else an eye's
     double fovDegrees = 0.0;  // the camera's, upright

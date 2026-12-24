@@ -32,9 +32,8 @@ venv/
 .idea/
 .cache/
 
-# Claude Code: the shared project settings are tracked, personal ones are not
-.claude/*
-!.claude/settings.json
+# AI coding tools' own files and settings (CONTRIBUTING.md, "AI coding tools"): never committed
+.claude/
 CLAUDE.local.md
 
 # Operating system

@@ -60,7 +60,7 @@ enum class Smoothing : std::uint8_t {
     fsrPerformance,
 };
 
-// What the game's window on the monitor shows while the headset is worn (for streamers, product owner's backlog).
+// What the game's window on the monitor shows while the headset is worn (for streamers).
 enum class MonitorView : std::uint8_t {
     eye,   // the dominant eye, in the window's shape: one copy of the picture
     both,  // both eyes side by side, each in half the window's shape: two copies
@@ -136,8 +136,8 @@ constexpr int kMostOutline = 100;
 
 // How much wider than a flat mirror the machines' mirrors show: percent of how much wider the game's own do, as convex
 // mirrors do (3 times outside a cab, 2 in one: its machine.mirror_wide and machine.cab_mirror_wide). 0 is flat, what
-// the mod gave until sprint 15: like looking through binoculars (product owner, 2026-12-22); and the game's own, 100,
-// is "kinda the minimum" (the same, after trying 0 to 200).
+// the mod gave before 1.0.0: like looking through binoculars, in a headset test; and the game's own, 100, is "kinda
+// the minimum" (the same test, after trying 0 to 200).
 constexpr int kLeastMirrorView = 0;
 constexpr int kGameMirrorView = 100;  // as wide as the game's own
 constexpr int kDefaultMirrorView = 200;
@@ -260,9 +260,9 @@ constexpr std::string_view kOutlineMachines = "outline_machines_width";
 constexpr std::string_view kOutlineNature = "outline_nature_width";
 constexpr std::string_view kOutlineWhite = "outline_white_width";
 constexpr std::string_view kOutlineColour = "outline_colour_width";
-// Until sprint 15 the ink could be "off", which is its width of 0 (v0.4.0 also had "around" and "edge", gone); and
-// for a few builds of sprint 15 the black ink could be left out around grade sticks, on machines and on the ground
-// and nature: "off" there is that type's width of 0.
+// Before 1.0.0 the ink could be "off", which is its width of 0 (v0.4.0 also had "around" and "edge", gone); and
+// for a few development builds of 1.0.0 the black ink could be left out around grade sticks, on machines and on the
+// ground and nature: "off" there is that type's width of 0.
 constexpr std::string_view kOldOutlineInk = "outline_ink";
 constexpr std::string_view kOldOutlineSticks = "outline_sticks";
 constexpr std::string_view kOldOutlineMachines = "outline_vehicles";
@@ -272,7 +272,7 @@ constexpr std::string_view kMirrorView = "mirror_view";
 constexpr std::string_view kImprovedMirrors = "improved_mirrors";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
-// Until sprint 15 also the view of the edges SMAA found, with the debug setting; now read as SMAA.
+// Before 1.0.0 also the view of the edges SMAA found, with the debug setting; now read as SMAA.
 constexpr std::string_view kOldEdges = "edges";
 constexpr std::string_view kTaa = "taa";
 constexpr std::string_view kDlaa = "dlaa";
@@ -451,10 +451,10 @@ inline bool readOutlines(std::string_view name, std::string_view value, Settings
     return true;
 }
 
-// The black ink of a file of an earlier version, read whole (review of 2026-12-23). Before sprint 15's widths by type,
-// the ink's one width, `outline_width`, was every type's: machines, the ground and nature, and grade sticks take it.
-// The boxes of sprint 15 left a type out with "off", its width of 0; and v0.4.0's `outline_ink = off` had no ink at
-// all: every type's width is 0.
+// The black ink of a file of an earlier version, read whole. Before the widths by type, the ink's one width,
+// `outline_width`, was every type's: machines, the ground and nature, and grade sticks take it. The boxes of 1.0.0's
+// development builds left a type out with "off", its width of 0; and v0.4.0's `outline_ink = off` had no ink at all:
+// every type's width is 0.
 inline void olderOutlines(const std::string &text, Settings &settings) {
     bool byType = false;
     std::array<bool, 3> leftOut{};  // grade sticks, machines, the ground and nature

@@ -743,7 +743,7 @@ void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count
 }
 
 // With the debug setting: the game drawing into the image the eyes were copied from, after its renderer has returned.
-// The headset cannot take an eye from that image later in the frame (sprint 12), and this tells what the game still
+// The headset cannot take an eye from that image later in the frame, and this tells what the game still
 // does to it, such as its FXAA.
 void StereoView::countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets) {
     if (!settings_.debug || eye_ != nullptr || asking_ || eyeImage_ == nullptr) {
@@ -811,9 +811,9 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     seeGlasses(floats);
     startReplacement(view);
     // With the mod's smoothing, the game's own FXAA is left out of the eyes: SMAA is made for a picture as it was
-    // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all,
-    // docs/upstream.md), and DLAA for one whose edges are still hard. The game's pass still runs, and gives the
-    // picture as it is. A flat picture the smoothing cannot read keeps the game's FXAA (review of 2026-12-23).
+    // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all), and
+    // DLAA for one whose edges are still hard. The game's pass still runs, and gives the picture as it is. A flat
+    // picture the smoothing cannot read keeps the game's FXAA.
     const bool unread = flatPicture_ && flatUnreadLogged_;
     const bool smoothed = forPixels && view && (smooths() || shift_.has_value()) && !unread;
     if (!replacement_ || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
@@ -1035,7 +1035,7 @@ void StereoView::watchShadows(std::span<const float> block, bool forPixels, cons
 // With the debug setting, every ten seconds: where the game's shadow maps lay around each eye, or the flat picture, in
 // one run of its renderer, with the camera it was given, and whether the maps were drawn with the light matrices the
 // pixels then looked the shadow up with. For the shadows that lighten around the player with the sun to the side, and
-// those that seem to reach further in VR than flat (docs/product.md).
+// those that seem to reach further in VR than flat.
 void StereoView::reportShadows() {
     const auto describe = [](std::string_view name, const ShadowMap &map) {
         return map.used
@@ -1219,7 +1219,7 @@ void StereoView::aimTools(const RenderCall &call, const GameCamera &steady, cons
 }
 
 // With the debug setting, every two seconds while the player's sight is the aim: what the game asked for and what it
-// got, to check the reading of the game's code (docs/game-memory.md) and for tools/aim_session.py.
+// got, to check the reading of the game's code (docs/game-memory.md).
 void StereoView::reportAim(const GameCamera &game, double now) {
     constexpr double kEvery = 2.0;  // seconds
     constexpr double kDegrees = 180.0 / std::numbers::pi;
@@ -1879,10 +1879,10 @@ bool StereoView::keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, co
     eyeImage_ = target_;
     finalImage_ = canStandIn(textureInfo(target_)) ? target_ : nullptr;
     // The eye drawn last stays in the game's image, which the game draws nothing more into before the headset takes it
-    // (0 passes in a frame, sprint 12): no copy of its own, one full-size copy less in each frame. Only when SDL leaves
-    // that image in the state the headset's copy expects, as for a texture that can be sampled. The image's Direct3D
-    // resource is held from here: the game may release its texture before the frame goes to the headset, as when it
-    // leaves a site for the main menu (a crash, 2026-12-20).
+    // (0 passes in a frame, counted with the debug setting): no copy of its own, one full-size copy less in each frame.
+    // Only when SDL leaves that image in the state the headset's copy expects, as for a texture that can be sampled.
+    // The image's Direct3D resource is held from here: the game may release its texture before the frame goes to the
+    // headset, as when it leaves a site for the main menu (a crash, 2026-12-20).
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const bool sampled = (textureInfo(target_).usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) != 0;
     if (index == last) {

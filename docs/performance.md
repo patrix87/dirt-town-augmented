@@ -53,7 +53,7 @@ will be nearer to it. "Bench" is the median of the bench below, for both eyes to
 DLSS is the one part that cannot be worked out, and by far the largest: 1.16 ms an eye for 9.02 million pixels shown,
 0.13 ns a pixel, nearly the same with DLAA, Quality and Balanced; Performance took 1.45 ms with NVIDIA's model for it,
 M, and takes 1.12 ms with the model of the others, K, which the mod now asks for every choice. It goes by the pixels
-shown: for the product owner's 2468 x 2740 (6.76 million) that is 0.87 ms an eye, and with the motion passes and the
+shown: for 2468 x 2740 (6.76 million) that is 0.87 ms an eye, and with the motion passes and the
 depth copies about 1.9 ms a frame for DLAA. A slower RTX card takes several times that.
 
 AMD FSR 3.1.6 on the same card (`python tools/bench.py --only dlaa,fsr_native,dlss_quality,fsr_quality,fsr_performance
@@ -85,7 +85,7 @@ takes a few tenths of a microsecond, a pass begun one to two, a command list sen
 
 | Part | Column | How often | The work | Bench |
 | --- | --- | --- | --- | --- |
-| Shader constants | `uniforms_ms` | each block of constants the game gives a shader while its renderer runs | a few numbers compared to tell a view block; in an eye, the block looked through in steps of 4 floats for the view's matrices, and copied where one is replaced. In the game some 550 blocks and 50 000 floats a frame (sprint 12): tens of microseconds expected | 0.003, 0.005 with DLSS (10 blocks a frame) |
+| Shader constants | `uniforms_ms` | each block of constants the game gives a shader while its renderer runs | a few numbers compared to tell a view block; in an eye, the block looked through in steps of 4 floats for the view's matrices, and copied where one is replaced. In the game some 550 blocks and 50 000 floats a frame: tens of microseconds expected | 0.003, 0.005 with DLSS (10 blocks a frame) |
 | Draws | `draws_ms` | each of the game's draws in the renderer | two flags read; the player's figure compared while the view is on it | 0.000 (a few draws) |
 | Passes | `passes_ms` | each pass the game begins in the renderer | two sizes compared; in a pass that clears the scene's depth, the lens mask: three SDL calls | 0.005 |
 | The mod's passes after an eye | `eye_passes_ms` | once an eye | the black corners (5 SDL calls); SMAA (15 an eye); the depth copy for DLSS (3 an eye) | 0.002, 0.016 with SMAA, 0.014 with DLSS |
@@ -233,7 +233,7 @@ Neither PIX nor Nsight has been run on the game with the mod yet.
 
 ## DLAA in the game: what the bench cannot tell
 
-In the headset, DLAA felt much heavier than off and than DLSS (product owner, 2026-12-21), while the log's timing of
+In the headset, DLAA felt much heavier than off and than DLSS (a test on 2026-12-21), while the log's timing of
 that session said 2.8 to 4.5 ms of the graphics card a frame with DLAA at 144 Hz, at 2468 x 2740 for each eye. The
 bench says what DLAA's own parts should take there: about 1.9 ms on the graphics card and 0.15 ms on the processor.
 That session's timing had one number for the whole frame; the timing now has the parts. What to look at in a session

@@ -71,7 +71,7 @@ each part is built:
      renderer, so once for each eye, with the same matrices (to vehicle parts in an 80-byte block, to terrain and
      trees in the view block, to single objects multiplied with their place). Light matrices have no perspective,
      so the mod replaces none of them: in a session's log the only places changed in a view block were 0, 16, 48
-     and the outline's width at 100 (since sprint 15 also the outlines' choices at 471, below).
+     and the outline's width at 100 (and the outlines' choices at 471, below).
      The width of the game's outlines, in pixels, is in the same constants: 1.3 pixels for every 1000 of the picture's
      height (2.91 for 2240), for the game's narrow view. It is made smaller by as much as things are smaller in the
      eye's wide view (0.35 on a Valve Index), then to a share the player chooses in the launcher, and rounded to whole
@@ -82,11 +82,10 @@ each part is built:
      ground and nature (**Terrain & Foliage**, `outline_nature_width`) and around grade sticks (**Grade Sticks**,
      `outline_sticks_width`); the white edge of what the player is about to use (**Interaction Highlight**,
      `outline_white_width`) and the coloured highlights (**Colored Highlights**, `outline_colour_width`). An older
-     settings file is read whole (`olderOutlines` in `src/common/settings.h`, review of 2026-12-23): without the widths
-     by type, its one ink width is every type's; the boxes of sprint 15's earlier builds (`outline_sticks`,
-     `outline_vehicles`, `outline_nature`) set to off leave their type at 0; v0.4.0's `outline_ink = off` had no black
-     ink at all, so every type's is 0; its `edge` and `around` are gone (sprint 15: "on the edge only makes things
-     harder to see", the product owner).
+     settings file is read whole (`olderOutlines` in `src/common/settings.h`): without the widths by type, its one ink
+     width is every type's; the boxes of 1.0.0's development builds (`outline_sticks`, `outline_vehicles`,
+     `outline_nature`) set to off leave their type at 0; v0.4.0's `outline_ink = off` had no black ink at all, so every
+     type's is 0; its `edge` and `around` are gone (the ink on the edge only made things harder to see).
      *The game's outline shader,* `outline_fs`, is one pass over the picture, with an image of normals and depth in
      which the length of a normal says what a thing is (read in its compiled code with `dxc -dumpbin`, and in `part_fs`,
      which writes it): 1 for an ordinary thing, and 1.5, 2, 2.5 or 3 for a marked thing of kind 1 to 4. A pixel that is
@@ -137,13 +136,13 @@ each part is built:
      pipeline was tagged, the mod sets it to 1/64 (`passBegun` in `src/stereo/stereo_view.cpp`). Nothing else of the
      game reads that image: of its 135 shaders only `outline_fs` has it (`dxc -dumpbin`). Only a signed float image
      with an alpha keeps a negative depth and a scaled normal: the image's format is logged once, and with another the
-     widths by type are left out (review of 2026-12-23). In a half float image the sky's depth, 100000, is kept as
+     widths by type are left out. In a half float image the sky's depth, 100000, is kept as
      infinity; a tagged pipeline's blend multiplies what was there by 0, which IEEE makes NaN where a tree or a machine
      is drawn over the sky; Direct3D 12's blend is expected to give 0 there, which is not verified: to look at in the
      game, the outline of trees and machines against the sky with their own width. The mod's shader makes a depth
      below 0 whole in any picture, also one whose block has not its choices (a mirror's, if mirrors get an outline
      pass); the ground and nature are not tagged once the game is known to use its own outline shader, which would
-     read the depth as it is, but the game may make those pipelines before that shader (review of 2026-12-23). Read
+     read the depth as it is, but the game may make those pipelines before that shader. Read
      between two pixels (if the game's sampler for that image filters, which is not known), a tagged thing's and its
      neighbour's would mix into neither: a stray line could show along their border; reading at whole pixels was
      tried and gives other pixels than the game's own nearest reads for the ring's steps, so it is left. The mod's
@@ -179,14 +178,14 @@ each part is built:
      The fake game has no outline pass, so the bench does not show it.
   3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
      last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
-     (counted with `debug = on`: 0 passes a frame, sprint 12), when SDL leaves it in the state the copy needs. The eye
+     (counted with `debug = on`: 0 passes a frame), when SDL leaves it in the state the copy needs. The eye
      drawn first cannot stay there, so the game draws it into a texture of the mod, made like the game's image: while
      the renderer runs for that eye, every SDL call of the game that names its final image gets the mod's texture in
      its place, as a target, to sample, to blit or to copy (`src/stereo/image_redirect.cpp`), so what the game draws
      and reads is one image. Which image is the final one shows only after the eye, so it is taken to be the last
      frame's, and forgotten when the game releases it. After the eye it is checked: when the game drew into another
      image, as after a change of size, that one was left alone and holds the whole eye, which is copied from there with
-     SDL's own functions, in the game's commands, as before sprint 13; the log tells each change between the two. So
+     SDL's own functions, in the game's commands; the log tells each change between the two. So
      no copy of the full size is made in the game's commands. Once the game has submitted them, both eyes are copied
      into the images of the OpenXR runtime.
   4. *The size:* the game sets the size of its scene with another function, which the renderer's caller calls just
@@ -216,84 +215,82 @@ each part is built:
   6. *Smoothing edges:* a setting, off by default (`smoothing = smaa`), as it costs the graphics card three more passes
      over each eye's picture. While it is off it costs nothing in a frame: no pass, no texture touched, and its textures
      and pipelines are only made when it first smooths. The game's renderer smooths each eye itself with FXAA, the last
-     pass of its post-processing (its Medium graphics settings and up; `docs/product.md`, Quality, says how that was
-     found). The mod's is SMAA 1x (Jimenez, Echevarria, Sousa and Gutierrez, 2012), which follows each edge along its
-     length and rebuilds the line the stair steps stand for, from one frame, so with no ghosting. It takes the place of
-     the game's FXAA in the eyes: SMAA is made for a picture as it was drawn, and DirtTownVR's own smoothing after the
-     game's FXAA showed hardly at all (`docs/upstream.md`). The game's FXAA pass always runs, and gives the picture as
-     it is when the first of the `flags` in the view block its pixels get is below 0.5; no other shader of the game
-     reads that value. So while an eye is drawn and the smoothing works, the mod gives the game's pixel shaders their
-     view block with it at 0 (`withoutFxaa` in `src/stereo/game_camera.cpp`). Once an eye's picture is kept (item 3),
-     `src/stereo/edge_smoothing.cpp` draws it again in the game's commands: the edges, where the brightness steps by
-     more than a tenth (the game's bytes are sRGB values, as SMAA wants them for that); how much of each edge pixel the
-     edge covers, with SMAA's two tables; and the picture with each edge pixel mixed with its neighbour, in linear
-     light, into a texture of the mod for that eye. Pixels beside no edge keep their bytes. The headset takes that
-     texture in the eye's place, and the game's window shows the dominant eye's, so the monitor has the smoothed picture
-     too; the game's own image is only read. The lenses' hidden area is smoothed with the rest: its edge is never seen.
-     The first two passes are the reference implementation's `SMAA.hlsl` and its tables (MIT licence,
-     [iryoku/smaa](https://github.com/iryoku/smaa)), which the build downloads, checked by their hashes; the third is
-     the mod's own, as the reference lets the sampler mix, which is only right for a texture the graphics card knows as
-     sRGB. The shaders (`src/stereo/edge_smoothing.hlsl`) take the picture's size from the texture, so no constants go
-     through the game's commands. The textures are made once for a size of picture: 14 bytes a pixel, 126 MB for two
-     eyes of 2848 x 3168. When anything fails the log says so once and the eyes are shown as the game drew them. With
-     `debug = on` the log's timing tells SMAA's own time on the graphics card, between two marks of time in the game's
-     commands (Timing, below). The smoothing key goes from off to SMAA, to TAA (item 9), to DLAA and every DLSS where
-     they run (items 7 and 8), to every AMD FSR (item 10), and back to off (`kSmoothingRound` in
-     `src/common/settings.h`). Until sprint 15 a view of the edges SMAA found was a third value, with `debug = on`; it
-     is gone (product owner, 2026-12-23: no longer needed), and `smoothing = edges` in an older file is read as SMAA.
+     pass of its post-processing (its Medium graphics settings and up). The mod's is SMAA 1x (Jimenez, Echevarria, Sousa
+     and Gutierrez, 2012), which follows each edge along its length and rebuilds the line the stair steps stand for,
+     from one frame, so with no ghosting. It takes the place of the game's FXAA in the eyes: SMAA is made for a picture
+     as it was drawn, and DirtTownVR's own smoothing after the game's FXAA showed hardly at all. The game's FXAA pass
+     always runs, and gives the picture as it is when the first of the `flags` in the view block its pixels get is below
+     0.5; no other shader of the game reads that value. So while an eye is drawn and the smoothing works, the mod gives
+     the game's pixel shaders their view block with it at 0 (`withoutFxaa` in `src/stereo/game_camera.cpp`). Once an
+     eye's picture is kept (item 3), `src/stereo/edge_smoothing.cpp` draws it again in the game's commands: the edges,
+     where the brightness steps by more than a tenth (the game's bytes are sRGB values, as SMAA wants them for that);
+     how much of each edge pixel the edge covers, with SMAA's two tables; and the picture with each edge pixel mixed
+     with its neighbour, in linear light, into a texture of the mod for that eye. Pixels beside no edge keep their
+     bytes. The headset takes that texture in the eye's place, and the game's window shows the dominant eye's, so the
+     monitor has the smoothed picture too; the game's own image is only read. The lenses' hidden area is smoothed with
+     the rest: its edge is never seen. The first two passes are the reference implementation's `SMAA.hlsl` and its
+     tables (MIT licence, [iryoku/smaa](https://github.com/iryoku/smaa)), which the build downloads, checked by their
+     hashes; the third is the mod's own, as the reference lets the sampler mix, which is only right for a texture the
+     graphics card knows as sRGB. The shaders (`src/stereo/edge_smoothing.hlsl`) take the picture's size from the
+     texture, so no constants go through the game's commands. The textures are made once for a size of picture: 14 bytes
+     a pixel, 126 MB for two eyes of 2848 x 3168. When anything fails the log says so once and the eyes are shown as the
+     game drew them. With `debug = on` the log's timing tells SMAA's own time on the graphics card, between two marks of
+     time in the game's commands (Timing, below). The smoothing key goes from off to SMAA, to TAA (item 9), to DLAA and
+     every DLSS where they run (items 7 and 8), to every AMD FSR (item 10), and back to off (`kSmoothingRound` in
+     `src/common/settings.h`). A view of the edges SMAA found, with `debug = on`, was a third value before 1.0.0; it is
+     gone, and `smoothing = edges` in an older file is read as SMAA.
   7. *Smoothing over frames:* a third choice of the same setting (`smoothing = dlaa`), off by default, on NVIDIA RTX
      graphics cards only: NVIDIA's DLSS at the picture's own size, which NVIDIA calls DLAA. SMAA cannot steady what
-     crawls and flickers while the head moves (outlines a pixel wide, most on vehicles; `docs/product.md`, Quality, item
-     1); a smoothing that keeps a history of each eye over frames can. DLSS comes with NVIDIA's DLSS SDK (release
-     310.9.16, pinned by a commit and each file's hash in `CMakeLists.txt`): NGX's library, linked into the mod, and
-     `nvngx_dlss.dll`, which goes beside the mod. Their licence (NVIDIA RTX SDKs) lets them be passed on as parts of an
-     application; `docs/product.md` quotes it, and the release has it in `licenses`. What DLSS needs of each eye and
-     where it comes from: **Colour:** the eye's finished 8-bit picture, sRGB values, as the headset would take it; DLSS
-     takes such a picture when it is not told of a high range, and works at 8 bits then. The game's FXAA is left out as
-     with SMAA (`withoutFxaa`); its outlines and bloom are in the picture. **Shift:** each frame's picture is shifted by
-     less than a pixel, another way in each of 16 frames (the Halton sequence of 2 and 3, `shiftOf` in
-     `src/stereo/eye_motion.cpp`): the mod makes each eye's matrices anyway, and makes them of a view whose edges are
-     moved (`shifted`). Only the matrices the shaders get are shifted, not the camera the game leaves things out with,
-     nor the lenses' hidden area. DLSS is told the shift as the picture's content moved, in pixels; with the other sign
-     a still wall came out blurred and unsteady in the fake game. **Depth:** the game's depth image of the scene's size
-     (32-bit float, reversed, cleared to 0), the one the last pass of an eye's renderer call drew with. Both eyes are
-     drawn into the same image, so the mod copies it after each eye, in the game's commands, into a texture of its own
-     that can be read (SDL makes such a depth texture without a format of its own, where the game's cannot be read as a
-     float). **Motion:** the game makes no image of how its pixels move. `src/stereo/motion_pass.cpp` works one out for
-     each eye, in one compute shader (`motion_pass.hlsl`): from a pixel's depth and a matrix made of the eye's camera in
-     this frame and the one before (`motionMatrix`, in doubles, as the motion is a small difference of two places far
-     from the world's middle), where the same point of the world was in the last picture, in pixels, without the two
-     frames' shifts. That is right for all that stands still. What moves with the player is the hard case: with the view
-     fixed to a cab's seat, the cab's inside keeps its place in the picture while the world goes by. The mod knows the
-     seat's place and turn in both frames, so pixels nearer than 2.5 m then get a second matrix, which takes a point as
-     fixed to the seat (a guess of what is the cab's inside, by depth alone: a long bonnet is beyond it, the ground
-     beside an open cab within it). What moves on its own (other machines, the player's machine seen from behind, a
-     boom, a bucket, the walker's hands) gets the motion of something that stands still, which is wrong; DLSS then finds
-     that the history does not fit and drops it there, which leaves those pixels unsmoothed or with a short trail. To do
-     better the mod would have to draw every moving thing again with its last place, which it does not. **History:**
-     DLSS keeps its own, one for each eye (two DLSS features). It is told to start anew (`fresh`) when an eye has no
-     frame just before it: after a frame without the eye, a quarter of a second without a picture, another kind of view
-     (fixed to the seat or not, on foot or not), or a jump of the camera by more than 3 m or over a quarter turn
-     (`isCut`). **Exposure:** none; the picture is as shown. When it runs: both eyes are smoothed once the game has sent
-     its commands to the graphics card, just before the headset's copy, in one command list of the mod's own on the
-     game's queue (`src/stereo/frame_smoothing.cpp`, with `src/xr/queue_commands.cpp`, which the headset's copy uses
-     too). DLSS changes the list's state as it likes, which rules out the game's own commands. For each eye the list
-     has: the picture, the depth copy and the smoothed picture taken from the state SDL leaves them in
-     (ALL_SHADER_RESOURCE, as they can be sampled) to the ones a compute shader reads and writes; the motion pass; DLSS
-     (`src/stereo/dlss.cpp`); and the states back. The headset then takes the smoothed pictures. The game's window is
-     drawn before that list runs, so it shows the dominant eye's smoothed picture of the frame before. Cost: nothing
-     while it is off, and until the setting or its key first asks for it: NGX is not started, nothing is made, no
-     picture is shifted. When DLAA is the player's choice, NGX starts with the game (2.5 s, it loads and checks 59 MB;
-     when the key first gets to it in play, the picture stands still that long, once), and DLSS is made at the first
-     frame (0.1 s). In a frame, measured in the fake game at a Valve Index's 2848 x 3168 for each eye on an RTX 4090
-     (`DTVR_FAKE_EYE`, `AGENTS.md`): 2.4 ms of the graphics card for both eyes, with the two copies of depth and the two
-     motion passes (2.62 ms a frame against 0.26 without; SMAA 0.33), and 0.2 ms of the processor to record the list.
-     NVIDIA's own figures put older RTX cards at several times that. Memory: 663 MB that DLSS holds, and 180 MB of the
-     mod's textures (two depth copies, two smoothed pictures, one image of motion). They stay once made, also while the
-     key has switched it off. When anything fails (no NVIDIA card, an old driver, the DLL missing, a depth image of
-     another kind, an error of NGX) the log says so once, under `dlss:`, nothing is shifted, and the eyes are shown as
-     the game drew them, with its FXAA: as without the setting. Tested in a headset once (product owner, 2026-12-21,
-     `docs/product.md`). Drawing fewer pixels and letting DLSS enlarge the picture is item 8.
+     crawls and flickers while the head moves (outlines a pixel wide, most on vehicles); a smoothing that keeps a
+     history of each eye over frames can. DLSS comes with NVIDIA's DLSS SDK (release 310.9.16, pinned by a commit and
+     each file's hash in `CMakeLists.txt`): NGX's library, linked into the mod, and `nvngx_dlss.dll`, which goes beside
+     the mod. Their licence (NVIDIA RTX SDKs) lets them be passed on as parts of an application, and the release has it
+     in `licenses`. What DLSS needs of each eye and where it comes from: **Colour:** the eye's finished 8-bit picture,
+     sRGB values, as the headset would take it; DLSS takes such a picture when it is not told of a high range, and works
+     at 8 bits then. The game's FXAA is left out as with SMAA (`withoutFxaa`); its outlines and bloom are in the
+     picture. **Shift:** each frame's picture is shifted by less than a pixel, another way in each of 16 frames (the
+     Halton sequence of 2 and 3, `shiftOf` in `src/stereo/eye_motion.cpp`): the mod makes each eye's matrices anyway,
+     and makes them of a view whose edges are moved (`shifted`). Only the matrices the shaders get are shifted, not the
+     camera the game leaves things out with, nor the lenses' hidden area. DLSS is told the shift as the picture's
+     content moved, in pixels; with the other sign a still wall came out blurred and unsteady in the fake game.
+     **Depth:** the game's depth image of the scene's size (32-bit float, reversed, cleared to 0), the one the last pass
+     of an eye's renderer call drew with. Both eyes are drawn into the same image, so the mod copies it after each eye,
+     in the game's commands, into a texture of its own that can be read (SDL makes such a depth texture without a format
+     of its own, where the game's cannot be read as a float). **Motion:** the game makes no image of how its pixels
+     move. `src/stereo/motion_pass.cpp` works one out for each eye, in one compute shader (`motion_pass.hlsl`): from a
+     pixel's depth and a matrix made of the eye's camera in this frame and the one before (`motionMatrix`, in doubles,
+     as the motion is a small difference of two places far from the world's middle), where the same point of the world
+     was in the last picture, in pixels, without the two frames' shifts. That is right for all that stands still. What
+     moves with the player is the hard case: with the view fixed to a cab's seat, the cab's inside keeps its place in
+     the picture while the world goes by. The mod knows the seat's place and turn in both frames, so pixels nearer than
+     2.5 m then get a second matrix, which takes a point as fixed to the seat (a guess of what is the cab's inside, by
+     depth alone: a long bonnet is beyond it, the ground beside an open cab within it). What moves on its own (other
+     machines, the player's machine seen from behind, a boom, a bucket, the walker's hands) gets the motion of something
+     that stands still, which is wrong; DLSS then finds that the history does not fit and drops it there, which leaves
+     those pixels unsmoothed or with a short trail. To do better the mod would have to draw every moving thing again
+     with its last place, which it does not. **History:** DLSS keeps its own, one for each eye (two DLSS features). It
+     is told to start anew (`fresh`) when an eye has no frame just before it: after a frame without the eye, a quarter
+     of a second without a picture, another kind of view (fixed to the seat or not, on foot or not), or a jump of the
+     camera by more than 3 m or over a quarter turn (`isCut`). **Exposure:** none; the picture is as shown. When it
+     runs: both eyes are smoothed once the game has sent its commands to the graphics card, just before the headset's
+     copy, in one command list of the mod's own on the game's queue (`src/stereo/frame_smoothing.cpp`, with
+     `src/xr/queue_commands.cpp`, which the headset's copy uses too). DLSS changes the list's state as it likes, which
+     rules out the game's own commands. For each eye the list has: the picture, the depth copy and the smoothed picture
+     taken from the state SDL leaves them in (ALL_SHADER_RESOURCE, as they can be sampled) to the ones a compute shader
+     reads and writes; the motion pass; DLSS (`src/stereo/dlss.cpp`); and the states back. The headset then takes the
+     smoothed pictures. The game's window is drawn before that list runs, so it shows the dominant eye's smoothed
+     picture of the frame before. Cost: nothing while it is off, and until the setting or its key first asks for it: NGX
+     is not started, nothing is made, no picture is shifted. When DLAA is the player's choice, NGX starts with the game
+     (2.5 s, it loads and checks 59 MB; when the key first gets to it in play, the picture stands still that long,
+     once), and DLSS is made at the first frame (0.1 s). In a frame, measured in the fake game at a Valve Index's 2848 x
+     3168 for each eye on an RTX 4090 (`DTVR_FAKE_EYE`, `AGENTS.md`): 2.4 ms of the graphics card for both eyes, with
+     the two copies of depth and the two motion passes (2.62 ms a frame against 0.26 without; SMAA 0.33), and 0.2 ms of
+     the processor to record the list. NVIDIA's own figures put older RTX cards at several times that. Memory: 663 MB
+     that DLSS holds, and 180 MB of the mod's textures (two depth copies, two smoothed pictures, one image of motion).
+     They stay once made, also while the key has switched it off. When anything fails (no NVIDIA card, an old driver,
+     the DLL missing, a depth image of another kind, an error of NGX) the log says so once, under `dlss:`, nothing is
+     shifted, and the eyes are shown as the game drew them, with its FXAA: as without the setting. Drawing fewer pixels
+     and letting DLSS enlarge the picture is item 8.
   8. *Fewer pixels, enlarged:* four more choices of the same setting (`smoothing = dlss_ultra`, `dlss_quality`,
      `dlss_balanced`, `dlss_performance`), on NVIDIA RTX graphics cards only: NVIDIA's DLSS as it is known from flat
      games, and Ultra Quality at 0.77 of each side, a size of the mod's own (`Dlss::bestSize`); after DLAA the key goes
@@ -435,7 +432,7 @@ each part is built:
      depth tells distance (`describeCamera`), the angle the view spans upright, and the time since the eye's last
      picture. One FSR context for each eye, each with its own history, made at the first picture and again for another
      size or mode, once the frame smoothing has waited for the graphics card; a change of the far plane alone keeps
-     them, with the depth's kind they were made with, as nothing waited then (review of 2026-12-23). No exposure, no
+     them, with the depth's kind they were made with, as nothing waited then. No exposure, no
      sharpening, no masks for transparent things (FSR 4 needs none; FSR 3.1 may smear such things a little more). The
      textures' mip bias is NVIDIA's (item 8): AMD asks for a level finer still. In the fake game (`dtvr_fake_game_fsr`,
      FSR 3.1.6 on an RTX 4090; skipped where FSR cannot run, as on CI's software card) a striped wall that stands has
@@ -477,7 +474,7 @@ each part is built:
   (`src/ui/message_image.cpp`), and sent to the graphics card in commands of its own; the frames only show it. Its words
   are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). In the headset it is a panel
   fixed to the head, 1 m ahead and 0.21 m below the middle of the view, in front of the interface's panel, which the
-  headset copies once; 0.3 m wide: 0.8 m was far too big in the product owner's test. Flat, launched so or with the
+  headset copies once; 0.3 m wide: 0.8 m was far too big in a headset. Flat, launched so or with the
   headset off, the same picture goes on the window, over everything the game drew, its interface too
   (`src/ui/window_message.cpp`): as the game submits the commands that draw its window (`StereoView::submitting`), one
   render pass of the mod's own on the window's image, its viewport the message's place, a fifteenth of the window's
@@ -549,57 +546,53 @@ each part is built:
   a little of the graphics card's time where the textures are seen at a slant.
 - **Mirrors:** the game draws them for the camera it is given, so for each eye. All that follows, after the mirrors'
   first fix (the objects in a mirror's picture left as the game made them, which is always on), is the player's
-  **Enhanced Mirrors** (`improved_mirrors`, on by default; product owner, 2026-12-23: for players with a weaker PC):
-  off, the mod changes nothing of the game's mirrors, installs no hook on their widths, copies no block of their
-  passes, reads no glass and leaves the mirror keys to the game, so it costs nothing. Each mirror's picture is drawn in
-  a pass of its own before the scene, with a camera at c - k (c - E') (DirtTownVR's notes: c the glass's centre, E' the
-  eye's reflection in it, k one over `machine.mirror_wide`, 3 outside a cab, or `machine.cab_mirror_wide`, 2 in one),
-  looking out of the glass, which is the picture's window; then the glass looks each of its points up in that picture,
-  with the matrices of a block of its own (`MR`, 384 bytes: three view-projections, centres, normals and axes). The
-  game's wide mirror moves the camera towards the glass, so from two eyes the world in it is at a distance that changes
-  with the eye's, and moves a third as much as the head (product owner: "when I get closer to the mirror stuff looks
-  like it is going further"); flat, which the mod made them until sprint 15, they show little, as through binoculars.
-  The player's **Mirror Field of View** is a share of the game's widening, 200 % by default: the mod changes the two
-  settings as the game reads them (`src/gamedata/mirror_view.cpp`, a few times a game; at the game's own 100 % no hook).
-  The mod then changes each mirror's picture (`src/stereo/mirror_turn.h`): its view-projection M becomes M T, for a T
-  that keeps the glass's plane, so the glass still finds its points where the game expects them. T takes the camera back
-  to the eye's reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point
-  d in front of it seen at f d / (d + f) behind it, f / (d + f) as large, f such that far things look from 1 m as
-  small as in the game's mirror), and turns it by twice the player's turn of the glass about the glass's own axes
-  (exactly: the reflection in the turned glass, then back in the glass's own). Each mirror is turned on its own, with
-  four keys of its own (twelve actions in `src/common/keys.h`, after the others: the arrows with Ctrl for the left
-  mirror, Shift for the middle one and Alt for the right one by default, each a combo the player can change in the
-  Controls tab's grid; product owner, 2026-12-23: "so much more obvious and simple"), 5 degrees a second, kept for
-  each kind of machine in
-  `DirtTownVR.ini` as `mirrors <machine>_left = right up 0` (and `_centre`, `_right`), added to the mod's 10 degrees
-  out for the side mirrors. A mirror is known by where its glass is across the machine from where the view stands
-  without the head's moves (the seat's eye place in a cab; the seat's right, or the game's camera's): more than 0.6 m to
-  a side, the left or right one, else the middle one; so leaning does not make the left mirror the middle one (review of
-  2026-12-23). While a mirror's key
-  is held with its modifiers, that key is hidden from the game (`SDL_GetKeyboardState` and `SDL_PollEvent` in
-  `src/mod/sdl_hooks.cpp`) and the mod's looking around stands still: the arrows alone turn the game's camera. Only
-  while the keys turn mirrors (`mirrorKeysTurn`: improved mirrors on, in a cab with the view fixed to its seat, mirrors
-  drawn in the last frame), which the render thread tells the keyboard's readers through an atomic: elsewhere Shift,
-  the game's run key, and the arrows are the game's (review of 2026-12-23). Cost: one atomic load in each of the game's
-  keyboard reads; the twelve combos looked at only in a cab with mirrors, and a copy of its 512 keys only while a
-  mirror's key is held. The action bits are 32 now, for the 22 actions. The game cuts off what is behind
-  its glass's plane: with a turned mirror that cut a wedge of the world away (grey, and the ground behind the truck
-  missing, product owner, 2026-12-23), so T also maps the turned glass's plane onto the glass's: a map I + E' s with
-  s.E' = 0, which moves no point off its line from E', so the picture stays (as an oblique near plane does). And the
-  game draws only what its own mirror's camera sees: it draws each mirror 5 times as wide as shown (`kMirrorDrawnWider`,
+  **Enhanced Mirrors** (`improved_mirrors`, on by default; off for players with a weaker PC): off, the mod changes
+  nothing of the game's mirrors, installs no hook on their widths, copies no block of their passes, reads no glass and
+  leaves the mirror keys to the game, so it costs nothing. Each mirror's picture is drawn in a pass of its own before
+  the scene, with a camera at c - k (c - E') (DirtTownVR's notes: c the glass's centre, E' the eye's reflection in it, k
+  one over `machine.mirror_wide`, 3 outside a cab, or `machine.cab_mirror_wide`, 2 in one), looking out of the glass,
+  which is the picture's window; then the glass looks each of its points up in that picture, with the matrices of a
+  block of its own (`MR`, 384 bytes: three view-projections, centres, normals and axes). The game's wide mirror moves
+  the camera towards the glass, so from two eyes the world in it is at a distance that changes with the eye's, and moves
+  a third as much as the head (in a headset: "when I get closer to the mirror stuff looks like it is going further");
+  flat, which the mod made them before 1.0.0, they show little, as through binoculars. The player's **Mirror Field of
+  View** is a share of the game's widening, 200 % by default: the mod changes the two settings as the game reads them
+  (`src/gamedata/mirror_view.cpp`, a few times a game; at the game's own 100 % no hook). The mod then changes each
+  mirror's picture (`src/stereo/mirror_turn.h`): its view-projection M becomes M T, for a T that keeps the glass's
+  plane, so the glass still finds its points where the game expects them. T takes the camera back to the eye's
+  reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point d in front
+  of it seen at f d / (d + f) behind it, f / (d + f) as large, f such that far things look from 1 m as small as in the
+  game's mirror), and turns it by twice the player's turn of the glass about the glass's own axes (exactly: the
+  reflection in the turned glass, then back in the glass's own). Each mirror is turned on its own, with four keys of its
+  own (twelve actions in `src/common/keys.h`, after the others: the arrows with Ctrl for the left mirror, Shift for the
+  middle one and Alt for the right one by default, each a combo the player can change in the Controls tab's grid), 5
+  degrees a second, kept for each kind of machine in `DirtTownVR.ini` as `mirrors <machine>_left = right up 0` (and
+  `_centre`, `_right`), added to the mod's 10 degrees out for the side mirrors. A mirror is known by where its glass is
+  across the machine from where the view stands without the head's moves (the seat's eye place in a cab; the seat's
+  right, or the game's camera's): more than 0.6 m to a side, the left or right one, else the middle one; so leaning does
+  not make the left mirror the middle one. While a mirror's key is held with its modifiers, that key is hidden from the
+  game (`SDL_GetKeyboardState` and `SDL_PollEvent` in `src/mod/sdl_hooks.cpp`) and the mod's looking around stands
+  still: the arrows alone turn the game's camera. Only while the keys turn mirrors (`mirrorKeysTurn`: improved mirrors
+  on, in a cab with the view fixed to its seat, mirrors drawn in the last frame), which the render thread tells the
+  keyboard's readers through an atomic: elsewhere Shift, the game's run key, and the arrows are the game's. Cost: one
+  atomic load in each of the game's keyboard reads; the twelve combos looked at only in a cab with mirrors, and a copy
+  of its 512 keys only while a mirror's key is held. The action bits are 32 now, for the 22 actions. The game cuts off
+  what is behind its glass's plane: with a turned mirror that cut a wedge of the world away (grey, and the ground behind
+  the truck missing), so T also maps the turned glass's plane onto the glass's: a map I + E' s with s.E' = 0, which
+  moves no point off its line from E', so the picture stays (as an oblique near plane does). And the game draws only
+  what its own mirror's camera sees: it draws each mirror 5 times as wide as shown (`kMirrorDrawnWider`,
   `src/common/settings.h`), so what a turned mirror shows has been drawn; T undoes that width, which costs nothing, but
   the game draws more of the world in each mirror's pass, on the graphics card: not measured yet. Which mirror a pass
   draws is told by its view blocks, each of which starts a mirror, as a pass may draw more than one: the glass whose own
   view-projection, in the eye's last scene, is nearly the same matrix (5 % of its largest value), among those that look
   out the same way (`mirrorOf` in `src/stereo/mirror_turn.cpp`, `src/stereo/mirror_pictures.cpp`). The matrix holds
   where the glass is: by the way alone, the pickup's left mirror was taken for its inside one, which looks out nearly
-  the same way. In the pass every block gets the change
-  (`src/stereo/mirror_pass.cpp`): the view block's matrix and its inverse, the machine parts' block with the matrix
-  alone, and single objects' matrix times their place, told by the matrix's inverse (`otherPicture_` in
-  `src/stereo/stereo_view.cpp`); the eye's own correction of such products stays out of a mirror's picture
-  (`Picture` in `src/stereo/game_camera.h`). Cost: on the processor, each block of a mirror's pass copied and looked
-  through, a few hundred small blocks a frame; the turns read once a frame. Where no glass matches, the log says so
-  once, with the way the picture looks, and the picture is the game's.
+  the same way. In the pass every block gets the change (`src/stereo/mirror_pass.cpp`): the view block's matrix and its
+  inverse, the machine parts' block with the matrix alone, and single objects' matrix times their place, told by the
+  matrix's inverse (`otherPicture_` in `src/stereo/stereo_view.cpp`); the eye's own correction of such products stays
+  out of a mirror's picture (`Picture` in `src/stereo/game_camera.h`). Cost: on the processor, each block of a mirror's
+  pass copied and looked through, a few hundred small blocks a frame; the turns read once a frame. Where no glass
+  matches, the log says so once, with the way the picture looks, and the picture is the game's.
 - **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
@@ -607,7 +600,7 @@ each part is built:
   sideways, learned while the mouse moves sideways (`src/stereo/foot_look.cpp`). Also while a mouse button is held, as
   the player paints and digs while looking around (in a cab a held button works a control, and the mouse does not look
   then). Not from the game's camera, which tilts by itself, down over a hill behind the walker, and stops at its own
-  limits (product owner's tests, 2026-12-21). While the game's action wheel, its circular menu, is open, the mouse, the
+  limits. While the game's action wheel, its circular menu, is open, the mouse, the
   stick, the d-pad and the arrows move on the wheel and the game's camera stands still: the view then stands still
   too, on foot and in a cab (`LookInput::still`). SDL does not tell, as the cursor stays hidden; the game's memory
   does: the wheel is a local variable of the game's play screen, whose stack frame the mod finds among the callers of
@@ -627,8 +620,7 @@ each part is built:
   or, where that record is not found or not as expected, presses the game's key to change the view, C, once. Behind a
   machine the renderer is not asked for anything: seated, the walker is not looked for, and the seat only in the cab
   view.
-- **Aiming on foot**, as an option, on by default since 2026-12-23 (`aim_from_eye`): in first person the game's tools
-aim along the
+- **Aiming on foot**, as an option, on by default (`aim_from_eye`): in first person the game's tools aim along the
   player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
   player walks, from its camera's place along its camera's direction: the camera behind the walker, not the walker's
   eyes the player sees from. The game's function that sets the ray is found by its beginning (`findAimSetter` in
@@ -641,8 +633,7 @@ aim along the
   from the camera the game aims with (`src/common/aim_ray.h`). The render thread writes it and the game's thread reads
   it under a lock, for a few copies. It counts for a quarter of a second at most, and not in third person, in a machine
   or in a menu's scene: there, and where the function is not found (the log says so once), the game aims as it always
-  does. With `debug = on` the log says every two seconds what the game asked for and what it got (`tools/aim_session.py`
-  reads that in a spoken session).
+  does. With `debug = on` the log says every two seconds what the game asked for and what it got.
 - **The spot where the tools aim**, with the same option. The game's own crosshair is part of its interface, on the
   panel, which hangs still in the room, and does not show where the tools aim. But the game draws a round spot in the
   world where its drill would be set up: its renderer asks one function where the spot is and whether it is a good
@@ -661,8 +652,7 @@ aim along the
   of the world (the tool, the aim's byte, four doubles, one float): no picture is read, no panel is shown and nothing
   is drawn by the mod. With `debug = on` the log's `aim spot:` line says every two seconds how often the renderer
   asked and what it was given.
-- **Walking where the player looks**, as an option, on by default since 2026-12-23 (`walk_where_you_look`): in first
-person on foot,
+- **Walking where the player looks**, as an option, on by default (`walk_where_you_look`): in first person on foot,
   forward is where the player's head looks, seen from above, and the mouse and the stick turn the walker as before.
   The game turns the two walk controls, ahead and right, into a direction of the world with its camera's yaw, in the
   middle of its play screen (`docs/game-memory.md`, "The walk on foot"), so the walker goes where the game's camera
@@ -1010,7 +1000,6 @@ person on foot,
 | `tools/profile_session.py` | a spoken session that measures each frame while the player sits, turns, digs and walks, and sums each step up, part by part; or sums the frames up by the smoothing that ran |
 | `tools/bench.py` | a bench of the mod's cost, part by part, that repeats: the fake game at a real headset's size, once for each choice of the smoothing, with the graphics card's clock held still (`docs/performance.md`) |
 | `tools/pointer_path.py` | a spoken session that finds the pointers from the player's machine or the world to the seat and the walker |
-| `tools/aim_session.py` | a spoken session that checks aiming on foot along the player's sight, from the mod's log (`tools/test_aim_session.py`) |
 | `tools/outline_check.py` | draws the mod's outline shader beside the game's and compares every pixel, where the game is installed; checks that it would catch a fault, and what each of the player's choices does to each type of outline; `--time` measures the pass with each choice; `--write` compiles `outline.hlsl` into `src/stereo/outline_shaders.cpp` |
 | `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
 | `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
@@ -1019,6 +1008,6 @@ person on foot,
 | `tools/build_installer.py` | builds the Windows installer with Inno Setup 6 from a fresh release layout, with the product's name and version from the build |
 | `tools/installer_test.py` | updates an older version it builds, uninstalls and installs the installer again, silently in a scratch folder, and checks what is where each time; run by CI |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
-| `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
+| `tools/hooks/` | the git pre-commit hook: the lint without clang-tidy |
 | `.github/workflows/build.yml` | CI: Windows build and tests, the installer built and tested, Linux tests, lint; also run by the release |
 | `.github/workflows/release.yml` | continuous delivery: every merged pull request is tagged and released, with the installer and the zip |

@@ -195,7 +195,7 @@ dtvr_defaults(dtvr_launcher_core)
 
 if(WIN32)
     # SDL's official Windows build, checked by its hash. The mod hands the game's SDL calls to it, and the launcher's
-    # window uses it. It is the release the game's own SDL is built from, 3.4.16 (found by its strings, docs/product.md):
+    # window uses it. It is the release the game's own SDL is built from, 3.4.16 (found by its strings):
     # another one numbers some controllers' axes otherwise, so the game's saved bindings point at other axes (3.4.0),
     # or crashes the game at start-up where it looks up its graphics adapter (3.4.22, 2026-12-14).
     include(FetchContent)

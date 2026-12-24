@@ -1,6 +1,6 @@
 # clang-format configuration. Every C++ file is formatted with it; tools/lint.py fails on any difference and
-# `python tools/lint.py --fix` applies it. Editors format on save (.vscode/settings.json), the Claude Code hook formats
-# every file an agent edits, and the pre-commit hook (tools/hooks) checks staged files.
+# `python tools/lint.py --fix` applies it. Editors format on save (.vscode/settings.json), and the pre-commit hook
+# (tools/hooks) checks staged files.
 BasedOnStyle: LLVM
 Language: Cpp
 Standard: c++20

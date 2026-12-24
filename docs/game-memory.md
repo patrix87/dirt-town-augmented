@@ -71,7 +71,7 @@ To find it again: `disasm` the old build's check, `find` its first bytes with th
 the world, `0x15500` in build 27366926, 0x10 after controls. It holds the player's machine index plus one in the cab
 view, and 0 in the chase view; the mod reads it only in a machine, and stops when it holds anything else.
 
-How it was found: `tools/memory_watch.py` while the product owner pressed C six times in a large loader (index 1): the
+How it was found: `tools/memory_watch.py` while a player pressed C six times in a large loader (index 1): the
 place took 2 and 0 in turn, once at each press, and nothing else in the world did. `find "?? ?? 00 55 01 00"` then
 showed what reads and writes it (31 places); the code that gets the player into a machine loads it, takes one off and
 jumps when below zero (`8B 96 [view] 83 EA 01 0F 88`, at `0x1047694`), and no other load of that shape has a place so
@@ -119,7 +119,7 @@ four doubles at world +0x35cc0, the direction is made by `0x939bc0` from the flo
 yaw and a pitch. That is the layout of the camera the renderer is given (`GameCamera` in
 `src/stereo/game_camera.h`: the place, then yaw and pitch 0x20 and 0x24 after it): the game's camera, kept in the
 world. On foot it is behind the walker, so the game aims from behind the walker through the middle of its picture,
-as DirtTownVR found by trying (`docs/upstream.md`). The mouse's place is not read for it.
+as DirtTownVR found by trying. The mouse's place is not read for it.
 
 The other caller, `0xfac0e0` at `0xfb03fd`, applies recorded actions at a tick (`shoot`, `[[belt]]`, `[[bore]]`): its
 ray starts at the walker's place plus 0.9 times the float at world +0x13884 upwards, towards a point of the action.
@@ -151,10 +151,9 @@ To find it again after an update: the middle of it alone, `C5 FE 6F 12 C5 FE 7F 
 +0xaa0 (`refs`), then the function that copies 0xb4 bytes there (`find "C5 FE 7F 83 A0 0A 00 00"`), then `refs` of
 that function for the play screen's call.
 
-What is sure: the code above. What is not, and what the log's `aim:` lines with `debug = on` tell
-(`tools/aim_session.py` sums them up): that the play screen calls it once in every frame, and on which thread;
-that the camera at world +0x35cc0 is the one the renderer gets (the game's ray then starts 0.000 m from it); and,
-for the product owner's eyes only, that no tool reads the camera by another way.
+What is sure: the code above. What is not, and what the log's `aim:` lines with `debug = on` tell: that the play screen
+calls it once in every frame, and on which thread; that the camera at world +0x35cc0 is the one the renderer gets (the
+game's ray then starts 0.000 m from it); and, for a player's eyes only, that no tool reads the camera by another way.
 
 **The walker's camera** has settings of its own, which the function at `0x65e9a0` reads with the reader at
 `0x657670` (`void f(table, name, float *value)`) into the figure's settings: `camera.distance` at +0x660,
@@ -231,7 +230,7 @@ it stores them; or `refs` of the function behind the F8 dump's `drill_spot valid
 called by the renderer is this one.
 
 What is sure: the code above. What is not, and what the log's `aim spot:` line with `debug = on` tells: that the
-renderer asks in every run on foot (its byte at +0xa28), and on the render thread. For the product owner's eyes only:
+renderer asks in every run on foot (its byte at +0xa28), and on the render thread. For a player's eyes only:
 which surfaces the game's shaders draw the spot on (the ground, rock, machines, trees), and how it looks on them.
 
 ### The walk on foot
@@ -293,12 +292,12 @@ call one function three times with `r8d` 0, 1 and 2 and add the results.
 What is sure: the code above. What is not, and what the log's `walk:` line with `debug = on` tells: that the play
 screen reads the two controls once in every frame on foot, and on which thread; that reading a control twice in a
 frame changes nothing (the reader's own writes seen are into its caller's buffers; the functions below it were not
-all read); and, for the product owner's feet only, that left is left.
+all read); and, for a player's feet only, that left is left.
 
 ### The action wheel
 
 `findActionWheel` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/play_screen.cpp` reads it, so that the
-view stands still while the game's circular menu is open (product owner, 2026-12-22: in first person on foot the view
+view stands still while the game's circular menu is open (in first person on foot the view
 still tilted with the mouse while that menu was open, where the game's camera does not turn). Read in the exe of build
 27535554 on 2026-12-22, code only: not seen at work in the game yet.
 
@@ -361,6 +360,24 @@ thread, below it (`the game's play screen calls its renderer, its stack frame at
 wheel (with `debug = on`: `stereo: the game's action wheel is open` at each opening and `closed` at each closing).
 Not decoded: which other controls open the wheel (the tool belt's menu, `player.belt`, may be the same wheel), and
 whether the game lets the walker walk while it is open.
+
+### The game's SDL
+
+The game's SDL calls go to the SDL the mod ships (`SDL3_DYNAMIC_API` names the mod's DLL), so that one must be the
+release the game's own is built from: another numbers some controllers' axes otherwise, and the game's saved bindings
+then point at other axes (with SDL 3.4.0 a tester's pedals were "pedal x" and "pedal y" where the game without the mod
+names them "pedal y" and "pedal axis3"), or crashes the game at start-up where it looks up its graphics adapter
+(3.4.22). The game's own SDL is inside the exe, which exports nothing, so the mod cannot pass the calls to it.
+
+The exe says "SDL-vendored" and has no version text; its strings tell the release. In build 27535554 it has every
+string that SDL's releases up to 3.4.16 added, such as the hint `SDL_ENABLE_STEAM_SCREEN_KEYBOARD` (3.4.12) and the
+"ZUIKI EVOTOP AXIS" controller (3.4.16), none that 3.4.18 added, and the ones 3.4.18 removed, such as
+`SDL_JOYSTICK_CHECK_EZFRD64`: SDL 3.4.16, which `CMakeLists.txt` downloads.
+
+To check it again after an update: `strings` for the hints and controller names that SDL's release notes and its
+`SDL_hints.h` and controller database add and remove from one release to the next, the newest found and the oldest
+missing; then the same release in `CMakeLists.txt`, with its hash. The mod reads SDL's Direct3D 12 structures as 3.4.16
+has them (`src/mod/game_gpu.cpp`): a newer release is checked for a change in the fields it reads.
 
 ## Leads
 

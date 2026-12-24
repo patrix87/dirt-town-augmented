@@ -1,25 +1,23 @@
 # AGENTS.md
 
-How to work on this repository, for AI coding agents and for people. `docs/product.md` says what we build and in which
-order, `docs/architecture.md` how it works; this file sets the rules for changing it.
+How to work on this repository: the rules every change follows, whoever writes it. `README.md` says what the mod
+does for players, `docs/architecture.md` how it works; `CONTRIBUTING.md` is the short version of this file, with how
+to set up a PC.
 
 ## How we work
 
-- The product owner sets the Product Goal and orders the Product Backlog in `docs/product.md`.
-- An AI agent working with the product owner orchestrates (product owner, 2026-12-23): it delegates the work on the mod
-  (code, builds, tests, the documentation of a change) to sub-agents with a complete brief, one at a time on the same
-  files, reviews what they return, and stays available to take the product owner's feedback from the headset, answer,
-  and keep the backlog true.
-- A session is a sprint: it has one sprint goal and ends with one increment that meets the Definition of Done in
-  `docs/product.md`. Start, or resume after an interruption, by reading that file: its "Current sprint" section says
-  the goal, the decisions and what is done. Update it with every step.
-- An earlier mod is the reference: Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR). Learn from it how
-  something can be done, then implement it cleanly to the rules below. Never copy its code as-is. ecke101's
-  [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) was one too until 2026-12-23, when the product owner
-  dropped it: too far behind to compare with. What it taught us stays in `docs/upstream.md` and the credits.
-- It is still developed. At the start of each session, look at what is new in it and note it in `docs/upstream.md`
-  (how is written there). Before starting a backlog item, read its notes and the mod's current solution, and judge
-  them: theirs is not always better than ours, and ours is not always better than theirs.
+- Work comes in increments: one change players or contributors can use, developed on its own branch and merged into
+  `main` as one squashed commit, which releases it ("Branches and releases", below).
+- An increment is done when:
+  - it builds with warnings as errors, `ctest` passes, the smoke test passes, and CI is green on its branch;
+  - `python tools/lint.py` finds nothing;
+  - its pure logic has unit tests where they pay off; a change players can see or feel has been tried in the game,
+    in a headset where it touches VR, and what was not tried is said;
+  - its cost on the processor and the graphics card is stated, and benched when it changes what runs in a frame;
+  - its documentation is in the same commit, and it leaves no dead code;
+  - its pull request tells players what changed.
+- Another VR mod for this game, Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR), shows how some things can
+  be done: learn from it, then implement it cleanly to the rules below. Never copy its code as-is.
 
 ## Set up once
 
@@ -29,8 +27,7 @@ git config core.hooksPath tools/hooks                  # pre-commit hook: format
 ```
 
 Editors format on save: VS Code through `.vscode/settings.json` (C++ with clang-format, Python with ruff; it also shows
-clang-tidy and Pylance findings), every editor through `.editorconfig` and `.clang-format`. Claude Code formats every
-C++ and Python file it edits through the hook in `.claude/settings.json`.
+clang-tidy and Pylance findings), every editor through `.editorconfig` and `.clang-format`.
 
 ## Build and test
 
@@ -115,14 +112,14 @@ repeat to a few thousandths of a millisecond, so the cost of a change can be tol
 `docs/performance.md` has the cost model of every part of the mod, the last bench, what cannot be measured and how to
 profile the real game. A change to what runs in a frame is benched, and the document's numbers are kept true.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
-`python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
+`python tools/run_game.py` starts the game with the mod from the build folder, for a test in the game.
 The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of
-the product owner's last game in `build/Release/mod`.
+your last game in `build/Release/mod`.
 `tools/installer_test.py` tests the installer silently: its pages, the question it asks at uninstall and Windows
 SmartScreen's warning are tested by hand only.
 
 CI cannot run the game or a headset. When a change touches what players see or feel, say plainly that it was not tested
-in a headset, list what the product owner should test, and never claim behaviour is unchanged on the strength of a
+in a headset, list what should be tested in the game, and never claim behaviour is unchanged on the strength of a
 build.
 
 ## Source layout
@@ -141,7 +138,7 @@ build.
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
 | `tools` | the lint, the repository checks, the hooks, the installer's build and test |
 | `installer` | the Windows installer's script, for Inno Setup 6, built from the release layout |
-| `docs` | the README's pictures (`docs/images/`), the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
+| `docs` | the README's pictures (`docs/images/`), the architecture (`docs/architecture.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
 each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of
@@ -186,14 +183,13 @@ predictability matter more than cleverness.
 - **Named constants** with their unit and where the value came from. No assumed frame rate: headsets run at 72 to
   144 Hz.
 - **Types say what they mean:** `const` wherever possible, named casts, explicit comparisons, every variable
-initialised,
-  one declaration per line, `std::size_t` for sizes.
+  initialised, one declaration per line, `std::size_t` for sizes.
 - **Checked input:** numbers from files, the network or the user are parsed with checks, never `atoi` or `sscanf`.
 - **RAII:** no raw `new` or `delete`; COM objects, handles and SDL objects are released on every path.
 - **Never take the game down:** check every SDL, D3D12, OpenXR and Win32 result; on failure log once and turn the
   feature off. No exceptions, no asserts that fire in release builds.
 - **Per-frame code stays cheap** (no allocation, file I/O or unbounded logging), and logging is rate-limited.
-- **Performance first** (product owner, 2026-12-21): in VR a late frame is felt at once, and the other VR mods for
+- **Performance first:** in VR a late frame is felt at once, and the other VR mods for
   this game perform very well. Every change is chosen by its cost per frame first, and says it (CPU and GPU) in its
   commit message and, where it matters, in `docs/architecture.md`. Read what the mod needs from the game's memory
   rather than working it out from what the game draws; do not touch the frame buffer (no depth reads, no passes over
@@ -213,13 +209,13 @@ initialised,
 
 Continuous integration and delivery:
 
-- Each increment is developed on its own branch and reaches `main` as one squashed commit, through a pull request or,
-  when the product owner asks, merged by the development team once CI has passed on the branch.
-- CI runs on every push to the branch. The product owner reviews the pull request and merges it once CI passes.
-- **Merging is releasing**, once the product owner switches releases on (the repository variable `DTVR_RELEASES` set
-  to `on`, since the first beta on 2026-12-18). `.github/workflows/release.yml` runs every check again,
-  builds with the new version, tags the merge commit `vX.Y.Z` and publishes a GitHub release with the installer
-  (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip (`dirt-town-augmented-vX.Y.Z.zip`).
+- Each increment is developed on its own branch and reaches `main` as one squashed commit, through a pull request that
+  the maintainer reviews and merges once CI passes.
+- CI runs on every push to the branch.
+- **Merging is releasing**, while releases are switched on (the repository variable `DTVR_RELEASES` set to `on`).
+  `.github/workflows/release.yml` runs every check again, builds with the new version, tags the merge commit `vX.Y.Z`
+  and publishes a GitHub release with the installer (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip
+  (`dirt-town-augmented-vX.Y.Z.zip`).
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
   `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
 - A merge pushed without a pull request is released by hand: Actions > Release > Run workflow on `main`, with the bump,
@@ -231,6 +227,6 @@ Continuous integration and delivery:
 On the branch:
 
 - One concern per commit, with a message that says what changed and why; refactors apart from behaviour changes.
-- No AI attribution anywhere: no `Co-Authored-By` trailers or "generated with" lines in commits, pull requests or files.
-- Push sprint branches freely, so CI runs on them. Open pull requests, merge or push to `main` only when the product
-  owner asks.
+- No co-author trailers or "generated with" lines in commits, pull requests or files: whoever sends a change is its
+  author (`CONTRIBUTING.md`).
+- Push branches freely, so CI runs on them. Only the maintainer merges into `main` or pushes to it.

@@ -26,8 +26,6 @@ DOCS_WITH_PATHS = (
     "README.md",
     "docs/architecture.md",
     "docs/performance.md",
-    "docs/product.md",
-    "docs/upstream.md",
 )
 LANGUAGES = ROOT / "lang"  # the launcher's text, one file per language; en.txt is the model
 PLACEHOLDER = re.compile(r"\{[a-z_]+\}")  # words the launcher fills in, such as {key}
