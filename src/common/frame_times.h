@@ -33,18 +33,19 @@ class FrameTimes {
         smoothing,  // the commands of both eyes' motion pass and DLSS recorded and sent
         copies,     // the headset's images acquired, the pictures copied into them, the images released
         submit,     // the frame handed to the headset
+        replay,     // in the renderer, One Run: the eye's passes played again for the other eye
         measuring,  // the reading of the clock in the hooks, which is in the parts above
     };
 
-    static constexpr std::size_t kParts = 14;
+    static constexpr std::size_t kParts = 15;
 
     // The mod's own work on the processor, for the performance view: its hooks in the game's renderer and outside
     // it, its passes after each eye, the interface's panel, the smoothing's commands, the copies into the headset's
     // images and the frame handed to the headset. The game's renderer itself, also when it is asked for the seat, is
     // the game's; the measuring is in the parts it measures.
-    static constexpr std::array<Part, 9> kModParts{Part::uniforms,  Part::draws,   Part::passes,
-                                                   Part::eyePasses, Part::outside, Part::panels,
-                                                   Part::smoothing, Part::copies,  Part::submit};
+    static constexpr std::array<Part, 10> kModParts{Part::uniforms, Part::draws,  Part::passes,    Part::eyePasses,
+                                                    Part::outside,  Part::panels, Part::smoothing, Part::copies,
+                                                    Part::submit,   Part::replay};
 
     struct Name {
         std::string_view column;  // in the table of frames
@@ -65,6 +66,7 @@ class FrameTimes {
         {"smoothing", "DLSS's commands"},
         {"copies", "the copies into the headset's images"},
         {"submit", "handing the frame to the headset"},
+        {"replay", "the eye's passes played again"},
         {"measuring", "the measuring itself"},
     }};
 

@@ -746,7 +746,8 @@ as each part is built:
   image is waited for on the queue (V-Sync), that wait is in the game's part before the eyes (4.1 of a 4.2 ms frame in
   the fake game, flat). **The processor,** on the game's render thread: the
   waits for the headset and the window; the game's renderer for both eyes and for the seat; in them, the mod's hooks on
-  the game's shader constants, draws and passes; the mod's own passes after each eye; the interface repeated for its
+  the game's shader constants, draws and passes, and in One Run the eye's passes played again for the other eye
+  (`replay_ms`); the mod's own passes after each eye; the interface repeated for its
   panel; DLSS's commands; the copies into the headset's images; handing the frame to the headset. The long parts are
   timed with Windows' clock; the hooks on the game's many short calls with the processor's counter of cycles
   (`src/mod/hook_clock.h`), as such a call takes less than a tick of that clock, and the reading's own share is taken

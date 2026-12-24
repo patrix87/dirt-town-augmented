@@ -382,11 +382,12 @@ TEST(frame_times_keep_each_frame_as_a_row) {
         static_cast<void>(times.endFrame(i * kPeriod, kPeriod, kDay + i * kPeriod));
     }
     const std::string rows = times.takeRows();
-    // The day, the frame, the processor's share, 14 parts of the processor, the graphics card's whole time and its
+    // The day, the frame, the processor's share, 15 parts of the processor, the graphics card's whole time and its
     // wait, and its 18 parts.
     const std::string zeros = ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000") +
                               ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000\n";
-    const std::string parts = ",3.000,0.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
+    const std::string parts =
+        ",3.000,0.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
     CHECK(rows == "1700000000010,10.000,7.000" + parts + zeros + "1700000000020,10.000,7.000" + parts + zeros);
     CHECK(times.takeRows().empty());
     const std::string header = dtvr::FrameTimes::rowsHeader();

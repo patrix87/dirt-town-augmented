@@ -91,6 +91,7 @@ takes a few tenths of a microsecond, a pass begun one to two, a command list sen
 | Draws | `draws_ms` | each of the game's draws in the renderer | two flags read; the player's figure compared while the view is on it | 0.000 (a few draws) |
 | Passes | `passes_ms` | each pass the game begins in the renderer | two sizes compared; in a pass that clears the scene's depth, the lens mask: three SDL calls | 0.005 |
 | The mod's passes after an eye | `eye_passes_ms` | once an eye | the black corners (5 SDL calls); SMAA (15 an eye); the depth copy for DLSS (3 an eye) | 0.002, 0.016 with SMAA, 0.014 with DLSS |
+| One Run's replay | `replay_ms`, in `drawing_ms` | each pass of the eye, with Eye Drawing on One Run | its calls made again with SDL for the other eye: the pass begun into the twins, the lens mask, every bind and draw, each constants block made the other eye's, every slot's constants given back | 0.000 in the fake game (one pass of one draw); in the game SDL's own share of the eye's passes, which the census of a run tells |
 | The same hooks elsewhere | `outside_ms` | each block, draw and pass of the game outside its scene's renderer | as above, without the scan | 0.000 |
 | The interface's panel | `panels_ms` | each SDL call the game draws with, and those of its interface twice | a comparison in each call; the interface's calls made again; one SDL command buffer acquired and sent | 0.027 |
 | DLSS's commands | `smoothing_ms` | once a frame | one Direct3D 12 list: 12 changes of state, 2 dispatches, NVIDIA's 2 evaluations; sent, and a fence signalled | 0.15 to 0.19 |
@@ -102,8 +103,8 @@ takes a few tenths of a microsecond, a pass begun one to two, a command list sen
 | The Steady Game Clock | not apart | off: once a frame; on: each of the game's readings of SDL's clocks, and once a frame | off: one branch, and the game's clocks are SDL's own (the hooks are not in its table); on: in each reading SDL's own and a relaxed load, an atomic add and a compare-exchange, some 10 to 20 ns more, a few microseconds a frame at the game's some 150 readings (DirtTownVR's count); at each frame's start three readings of SDL's clocks and a few stores | `steady_clock` within the noise of `off` (processor 0.300 against 0.303, graphics card sum 0.298 both, 2026-12-24; the fake game reads three clocks a frame) |
 | Waiting for the window | `window_ms` | once a frame | the game's wait for its window image: not a cost; in the bench, the wait for the graphics card | |
 
-`drawing_ms` is the game's renderer for both eyes with the first four parts in it, `seat_ms` the renderer asked where
-the seat is, which runs only until the mod has found the seat in the game's memory.
+`drawing_ms` is the game's renderer for both eyes with the first four parts and `replay_ms` in it, `seat_ms` the
+renderer asked where the seat is, which runs only until the mod has found the seat in the game's memory.
 
 **Once, or on a change,** never in a frame: NVIDIA's NGX starts in 2.2 s, with the game when DLAA or DLSS is the
 setting; DLSS is made for a size of picture in 0.1 s; the textures of SMAA, of DLSS and of the eyes are made at the

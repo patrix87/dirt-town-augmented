@@ -180,7 +180,9 @@ class StereoView {
     // The game has ended a pass: in One Run, a pass of the eye is played again for the other eye now.
     void passEnded() {
         if (replay_.running()) {
+            const double before = timingNow();
             replay_.passEnded(replayEye_);
+            timed(FrameTimes::Part::replay, before);
         }
     }
 
