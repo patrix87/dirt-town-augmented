@@ -808,7 +808,10 @@ as each part is built:
   unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors (not their
   field of view, which the mod shows itself), and the launcher's own options. When it writes the file, those
   options are taken from the file as it is (`settingsToSave`): the launcher lets them change while the game runs, and
-  the mod's copy of them, from the start, put back what the player had just changed there. `StereoView::applySettings`
+  the mod's copy of them, from the start, put back what the player had just changed there. The launcher, the other way,
+  writes only the lines the player changed in it since it last read the file, over the file as it is
+  (`launcherChanges`): the mod may have written it meanwhile, also in a game the launcher did not start (one started
+  from another launcher, which closed), and written whole, the launcher's copy put back what the game's menu changed. `StereoView::applySettings`
   takes the wanted ones between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the
   one before when the new one cannot run; the keys published under a lock for the keyboard's readers on other threads
   (`StereoView::modKeys`, read by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn).
@@ -1195,7 +1198,7 @@ as each part is built:
 | `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab, how far its mirrors are turned (unit tested) |
 | `src/common/play_mode.h` | VR or the desktop, and a value the player keeps for each of them (unit tested) |
 | `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
-| `src/common/live_settings.h` | which settings the running mod takes at once and which at the next start (unit tested) |
+| `src/common/live_settings.h` | which settings the running mod takes at once and which at the next start, and what the mod and the launcher each write to the settings file (unit tested) |
 | `src/common/menu_input.h` | what the game still gets of the player's input while the menu is open, and the menu's pointer (unit tested) |
 | `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |

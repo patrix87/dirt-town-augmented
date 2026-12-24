@@ -12,6 +12,7 @@
 #include <vector>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include "common/live_settings.h"
 #include "common/settings.h"
 #include "common/text_file.h"
 #include "common/texts.h"
@@ -136,6 +137,13 @@ struct Session {
     std::optional<std::future<dtvr::UpscalerSupport>> upscalers;
     std::optional<GameProcess> game;
     Uint64 checked = 0;
+    dtvr::Settings loaded;  // the file as the launcher last read or wrote it: what the player changed is told from it
+
+    // The file into the tabs, as it is now.
+    void reload() {
+        loaded = dtvr::loadSettings(settingsFile);
+        view.tabs.settings = loaded;
+    }
 
     // Once a frame: the checklist, the answers about the latest release and the graphics cards, the game's end.
     void update(LauncherWindow &window) {
@@ -143,8 +151,7 @@ struct Session {
             view.status = currentStatus(modDll);
             checked = SDL_GetTicks();
             if (game) {
-                view.tabs.settings =
-                    dtvr::loadSettings(settingsFile);  // as the game's menu leaves them, read-only here
+                reload();  // as the game's menu leaves them, read-only here
             }
         }
         if (latest && latest->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -161,7 +168,7 @@ struct Session {
         if (game && !game->running()) {
             game.reset();
             view.gameRunning = false;
-            view.tabs.settings = dtvr::loadSettings(settingsFile);  // the game may have changed some (F6, F7, the eyes)
+            reload();  // the game may have changed some (F6, F7, the eyes)
             window.restore();
         }
     }
@@ -175,21 +182,19 @@ struct Session {
                 }
                 break;
             case LauncherAction::SaveSettings: {
-                dtvr::Settings written = dtvr::loadSettings(settingsFile);  // the mod may have written them since
-                if (view.gameRunning) {
-                    // Only the launcher's own options: the game's menu has the rest.
-                    written.language = view.tabs.settings.language;
-                    written.launcherStaysOpen = view.tabs.settings.launcherStaysOpen;
-                    written.debug = view.tabs.settings.debug;
-                    view.tabs.settings = written;
-                }
-                view.tabs.settings.eyes = written.eyes;
-                view.tabs.settings.mirrors = written.mirrors;
+                // Only what the player changed here, over the file as it is now: the mod may have written it since,
+                // also in a game this launcher did not start. While the game runs, only the launcher's own options
+                // can change here: the game's menu has the rest.
+                view.tabs.settings =
+                    dtvr::launcherChanges(loaded, view.tabs.settings, dtvr::loadSettings(settingsFile));
                 chooseTexts(view, modDll.parent_path() / dtvr::kLanguageFolder);  // the player may have chosen another
-                view.problem = dtvr::saveSettings(settingsFile, view.tabs.settings)
-                                   ? std::string()
-                                   : view.tabs.texts.of(dtvr::Text::couldNotWrite,
-                                                        {{.name = "file", .value = dtvr::utf8(settingsFile)}});
+                const bool saved = dtvr::saveSettings(settingsFile, view.tabs.settings);
+                if (saved) {
+                    loaded = view.tabs.settings;  // else the change is tried again with the next one
+                }
+                view.problem = saved ? std::string()
+                                     : view.tabs.texts.of(dtvr::Text::couldNotWrite,
+                                                          {{.name = "file", .value = dtvr::utf8(settingsFile)}});
                 break;
             }
             case LauncherAction::SaveReport:
@@ -235,8 +240,9 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                     .latest = askLatestRelease(),
                     .upscalers = askUpscalers(modDll.parent_path()),
                     .game = {},
-                    .checked = SDL_GetTicks()};
-    session.view.tabs.settings = dtvr::loadSettings(settingsFile);
+                    .checked = SDL_GetTicks(),
+                    .loaded = {}};
+    session.reload();
     chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);
     LauncherAction action = LauncherAction::None;
     session.view.tabs.keyLabels = keyLabels();

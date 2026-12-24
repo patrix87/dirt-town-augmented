@@ -116,6 +116,35 @@ TEST(the_running_mod_keeps_the_launchers_own_options_from_the_file) {
     CHECK(saved.improvedMirrors == wanted.improvedMirrors && saved.mirrorView == wanted.mirrorView);
 }
 
+TEST(the_launcher_writes_only_what_the_player_changed_in_it) {
+    // The launcher read the file; then the game's menu turned Enhanced Mirrors off and a mirror was turned, in a game
+    // the launcher may not know of; then the player changed the language and the resolution in the launcher.
+    constexpr int kResolution = 80;
+    constexpr dtvr::Vector3 kTurned{4.0, -1.0, 0.0};
+    const dtvr::Settings before;
+    dtvr::Settings inFile = before;
+    inFile.improvedMirrors = false;
+    inFile.mirrors[dtvr::PlayMode::vr].set("truck_left", kTurned);
+    dtvr::Settings after = before;
+    after.language = "fr";
+    after.resolution = kResolution;
+    const dtvr::Settings saved = dtvr::launcherChanges(before, after, inFile);
+    CHECK(!saved.improvedMirrors);  // the game's change stays
+    CHECK(saved.mirrors[dtvr::PlayMode::vr].at("truck_left").x == kTurned.x);
+    CHECK(saved.language == "fr" && saved.resolution == kResolution);  // and the launcher's are in
+    CHECK(linesOf(saved) == linesOf([&] {
+              dtvr::Settings all = inFile;
+              all.language = "fr";
+              all.resolution = kResolution;
+              return all;
+          }()));
+    // A line the launcher took away goes; nothing changed there, the file stays as it is.
+    dtvr::Settings offset = before;
+    offset.eyes.set("truck", kTurned);
+    CHECK(!dtvr::launcherChanges(offset, before, offset).eyes.has("truck"));
+    CHECK(linesOf(dtvr::launcherChanges(before, before, inFile)) == linesOf(inFile));
+}
+
 TEST(the_wait_at_frame_end_is_off_by_default_saved_and_taken_in_play) {
     CHECK(!dtvr::Settings{}.waitAtFrameEnd);
     dtvr::Settings atEnd;
