@@ -147,7 +147,7 @@ and gives them gamepad buttons.
 The launcher has its settings in three tabs, and the game's settings menu (F3) has the same ones.
 
 - **Comfort:** First Person View, also on foot (on by default); Vertical Look on Foot, with the mouse and the stick;
-  Head-Based Aiming and Head-Based Movement on foot (both on by default); Horizon Lock; Free Look in Cab, with the
+  Horizon Lock; Free Look in Cab, with the
   mouse and the gamepad; Hide Driver Body; Seat Motion, the driver's seat bouncing; your Dominant Eye, which the
   monitor shows and the tools aim from (the right one by default).
 - **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Hidden Area Mesh; Spectator View, what the
@@ -219,15 +219,13 @@ the game runs, the launcher's tabs are read-only and say to change them in the g
   the mod sets the game's view for you, whatever key changes it. Only if a game update stops that, the log says so and
   the mod presses the game's key instead: if you gave that key another letter, set it as `view_key` in
   `DirtTownAugmented.ini`, beside the mod. On the desktop, the mouse and the stick look around, up and down too.
-- **Head-Based Aiming**, on foot in first person: the spray can, the grade sticks, the drill and the others aim along a
-  line from your dominant eye, straight ahead of your head, instead of from the game's own camera behind your character;
-  on the desktop, where the middle of the screen looks. A small round spot in the world shows where the tool in your
-  hand would hit the ground or an object within your reach, as the game shows for its drill, a little smaller. In VR the
-  game's own crosshair, on the panel of the HUD, does not show that spot. On by default; untick it to aim as the game
-  does.
-- **Head-Based Movement**, on foot in first person: forward is where your head points, as in most VR games, or on the
-  desktop where the camera looks. The mouse and the stick still turn you. On by default too. Both can be chosen with
-  first person off at the start, as F7 turns it on in play.
+- **Aiming with your head**, on foot in first person: the spray can, the grade sticks, the drill and the others aim
+  along a line from your dominant eye, straight ahead of your head, instead of from the game's own camera behind your
+  character; on the desktop, where the middle of the screen looks. A small round spot in the world shows where the tool
+  in your hand would hit the ground or an object within your reach, as the game shows for its drill, a little smaller.
+  In VR the game's own crosshair, on the panel of the HUD, does not show that spot.
+- **Walking where you look**, on foot in first person: forward is where your head points, as in most VR games, or on
+  the desktop where the camera looks. The mouse and the stick still turn you.
 - **The action wheel:** while the game's action wheel is open, the view stands still: the mouse and the stick pick on
   the wheel, as in the game.
 - **The bucket:** the view does not follow it. The launcher switches off the game's options "Cab follows the bucket"

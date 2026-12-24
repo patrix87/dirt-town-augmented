@@ -58,8 +58,6 @@ bool drawViewOptions(SettingsView &view) {
     bool changed = ImGui::Checkbox(
         withKey(texts, Text::firstPersonView, settings, labels, KeyAction::firstPerson).c_str(), &settings.firstPerson);
     changed = ImGui::Checkbox(texts.of(Text::lookUpOnFoot).c_str(), &settings.lookUpOnFoot) || changed;
-    changed = ImGui::Checkbox(texts.of(Text::aimFromEye).c_str(), &settings.aimFromEye) || changed;
-    changed = ImGui::Checkbox(texts.of(Text::walkWhereYouLook).c_str(), &settings.walkWhereYouLook) || changed;
     changed = ImGui::Checkbox(withKey(texts, Text::horizonLock, settings, labels, KeyAction::horizon).c_str(),
                               &settings.levelHorizon) ||
               changed;

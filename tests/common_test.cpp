@@ -248,14 +248,12 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     constexpr int kMirrors = 150;
     changed.mirrorView = kMirrors;
     changed.improvedMirrors = false;
-    changed.aimFromEye = false;
-    changed.walkWhereYouLook = false;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
     CHECK(read.keys == changed.keys);
     CHECK(read.keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);  // unchanged
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
-    CHECK(!read.lensMask && !read.aimFromEye);
+    CHECK(!read.lensMask);
     CHECK(!read.anisotropic && read.mirrorView == kMirrors && !read.improvedMirrors);
     CHECK(read.monitorView == dtvr::MonitorView::both);
     CHECK(dtvr::parseSettings("").monitorView == dtvr::MonitorView::eye);
@@ -291,11 +289,12 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     // A file with the widths by type keeps them as they are.
     CHECK(dtvr::parseSettings("outline_width = 50\noutline_machines_width = 20\n").outlineNature ==
           dtvr::kDefaultOutline);
-    CHECK(dtvr::parseSettings("").aimFromEye);                                  // on since the headset test
-    CHECK(!read.walkWhereYouLook && dtvr::parseSettings("").walkWhereYouLook);  // the same
-    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());      // "auto"
-    CHECK(dtvr::parseSettings("language = ../../x").language.empty());          // not a language's code
-    CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);         // not a value: the default
+    // The aim and the walk on foot follow the head always: an older file's lines for them are left out.
+    CHECK(dtvr::formatSettings(dtvr::parseSettings("aim_from_eye = off\nwalk_where_you_look = off\n"))
+              .find("aim_from_eye") == std::string::npos);
+    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).language.empty());  // "auto"
+    CHECK(dtvr::parseSettings("language = ../../x").language.empty());      // not a language's code
+    CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);     // not a value: the default
     // An unknown name keeps the key it had; a file of an older version has none and keeps the defaults.
     CHECK(dtvr::parseSettings("key_horizon = Escape").keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);
     CHECK(dtvr::parseSettings("").keys.of(dtvr::KeyAction::firstPerson).key == dtvr::key::kF7);

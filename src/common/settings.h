@@ -186,12 +186,6 @@ struct Settings {
     // The player's dominant eye: the game's window shows it, and aiming on foot comes from it. OpenXR cannot tell
     // it; most players' is the right one.
     bool rightEyeDominant = true;
-    // In first person on foot the game's tools aim where the player looks, from the dominant eye, instead of from the
-    // game's camera behind the walker. On since the product owner's headset test (2026-12-23: "good enough for 1.0").
-    bool aimFromEye = true;
-    // In first person on foot the walker walks where the player's head looks, seen from above, instead of where the
-    // game's camera does; the mouse and the stick still turn both. On since the same test.
-    bool walkWhereYouLook = true;
     // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
     // monitor shows it black.
     bool lensMask = true;
@@ -281,8 +275,6 @@ constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kDominantEye = "dominant_eye";
-constexpr std::string_view kAimFromEye = "aim_from_eye";
-constexpr std::string_view kWalkWhereYouLook = "walk_where_you_look";
 constexpr std::string_view kRight = "right";
 constexpr std::string_view kLeft = "left";
 constexpr std::string_view kLanguage = "language";
@@ -498,18 +490,14 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
     return true;
 }
 
-// The switches of first person on foot. Whether the name was one of them.
+// The switch of first person on foot. Whether the name was it. The aim and the walk on foot follow the head always
+// (product owner, 2026-12-23): an older file's aim_from_eye and walk_where_you_look lines are left out.
 inline bool readOnFoot(std::string_view name, std::string_view value, Settings &settings) {
     if (name == kLookUpOnFoot) {
         readSwitch(value, settings.lookUpOnFoot);
-    } else if (name == kAimFromEye) {
-        readSwitch(value, settings.aimFromEye);
-    } else if (name == kWalkWhereYouLook) {
-        readSwitch(value, settings.walkWhereYouLook);
-    } else {
-        return false;
+        return true;
     }
-    return true;
+    return false;
 }
 
 }  // namespace settings_text
@@ -591,8 +579,6 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kMonitorView, std::string(settings_text::monitorViewText(settings.monitorView))) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
-           line(settings_text::kAimFromEye, settings.aimFromEye) +
-           line(settings_text::kWalkWhereYouLook, settings.walkWhereYouLook) +
            text(settings_text::kLanguage,
                 settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
            settings_text::modKeysText(settings.keys) + settings.eyes.text() + settings.mirrors.text();

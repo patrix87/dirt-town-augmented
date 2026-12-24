@@ -42,8 +42,6 @@ dtvr::Settings everyOther() {
                          .lookUpOnFoot = true,
                          .launcherStaysOpen = true,
                          .rightEyeDominant = false,
-                         .aimFromEye = false,
-                         .walkWhereYouLook = false,
                          .lensMask = false,
                          .smoothing = dtvr::Smoothing::taa,
                          .monitorView = dtvr::MonitorView::both,

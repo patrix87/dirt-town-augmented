@@ -422,8 +422,6 @@ class StereoView {
     bool flatUnreadLogged_ = false;             // the log says the flat picture cannot be smoothed
     bool flatShiftLogged_ = false;              // and that it is shifted for the smoothing over frames
     bool blackWindow_ = false;                  // this frame's window shows nothing: Spectator View Off
-    bool aimHookTried_ = false;                 // the aim's hook, once a game, when its setting is first on
-    bool walkHookTried_ = false;                // the walk's
     bool menuChanged_ = false;                  // the player changed a setting since the menu opened
     Hotkey menuKey_;                            // here, with the flags, where it adds no padding
 

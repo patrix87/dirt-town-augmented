@@ -100,8 +100,8 @@ the cab's following of the bucket (`src/gamedata/bucket_follow.cpp`). `docs/arch
 
 ### The aim on foot
 
-`findAimSetter` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_hook.cpp` hooks it, for the setting
-`aim_from_eye`. Read in the exe of build 27535554 on 2026-12-20, code only: not seen at work in the game yet.
+`findAimSetter` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_hook.cpp` hooks it, for the aim on
+foot. Read in the exe of build 27535554 on 2026-12-20, code only: not seen at work in the game yet.
 
 **One ray for every tool.** The world keeps the ray the player's tools on foot aim along: a byte at world +0x249d8
 that says there is one, its origin as four doubles at +0x249e0 (x, y, z in the world, metres, and one more) and its
@@ -162,8 +162,8 @@ game's ray then starts 0.000 m from it); and, for a player's eyes only, that no 
 
 ### The drill's spot
 
-`findAimSpot` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_spot_hook.cpp` hooks it, for the setting
-`aim_from_eye`: the spot the game draws for its drill, for the other tools on foot too. Read in the exe of build
+`findAimSpot` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_spot_hook.cpp` hooks it, for the aim
+on foot: the spot the game draws for its drill, for the other tools on foot too. Read in the exe of build
 27535554 on 2026-12-21, code only: not seen at work in the game yet.
 
 **The tool in the hand** is an int32 at world +0xa88, in the order of the game's own list (the message for a wrong
@@ -236,7 +236,7 @@ which surfaces the game's shaders draw the spot on (the ground, rock, machines, 
 ### The walk on foot
 
 `findWalkControls` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/walk_hook.cpp` hooks it, for the
-setting `walk_where_you_look`. Read in the exe of build 27535554 on 2026-12-21, code only: not seen at work in the
+walk on foot. Read in the exe of build 27535554 on 2026-12-21, code only: not seen at work in the
 game yet.
 
 **The play screen makes the walk's direction, from its camera's yaw.** Where the player is on foot (a branch of the

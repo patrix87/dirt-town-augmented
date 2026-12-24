@@ -637,7 +637,8 @@ as each part is built:
   or, where that record is not found or not as expected, presses the game's key to change the view, C, once. Behind a
   machine the renderer is not asked for anything: seated, the walker is not looked for, and the seat only in the cab
   view.
-- **Aiming on foot**, as an option, on by default (`aim_from_eye`): in first person the game's tools aim along the
+- **Aiming on foot**, always (its setting `aim_from_eye` is gone: product owner, 2026-12-23, after the headset test;
+  an older file's line is left out): in first person the game's tools aim along the
   player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
   player walks, from its camera's place along its camera's direction: the camera behind the walker, not the walker's
   eyes the player sees from. The game's function that sets the ray is found by its beginning (`findAimSetter` in
@@ -669,7 +670,8 @@ as each part is built:
   of the world (the tool, the aim's byte, four doubles, one float): no picture is read, no panel is shown and nothing
   is drawn by the mod. With `debug = on` the log's `aim spot:` line says every two seconds how often the renderer
   asked and what it was given.
-- **Walking where the player looks**, as an option, on by default (`walk_where_you_look`): in first person on foot,
+- **Walking where the player looks**, always (its setting `walk_where_you_look` is gone, as `aim_from_eye`): in
+  first person on foot,
   forward is where the player's head looks, seen from above, and the mouse and the stick turn the walker as before.
   The game turns the two walk controls, ahead and right, into a direction of the world with its camera's yaw, in the
   middle of its play screen (`docs/game-memory.md`, "The walk on foot"), so the walker goes where the game's camera
@@ -741,8 +743,7 @@ as each part is built:
   unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors and their
   field of view, which the game takes as it loads, and the launcher's own options. `StereoView::applySettings` takes the
   wanted ones between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the one before
-  when the new one cannot run; the aim and the walk on foot hooked the first time they are on (`hookOnFoot`), passing
-  through while off; the keys published under a lock for the keyboard's readers on other threads (`StereoView::modKeys`,
+  when the new one cannot run; the keys published under a lock for the keyboard's readers on other threads (`StereoView::modKeys`,
   read by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn). Nothing of it runs in a frame:
   only when the player changes a setting. The mod's keys are kept there by their place on the keyboard, as SDL's
   scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the Ctrl, Shift or Alt

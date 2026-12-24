@@ -379,19 +379,15 @@ void StereoView::applySettings(const Settings &wanted) {
         const std::scoped_lock lock(keysLock_);
         sharedKeys_ = settings_.keys;
     }
-    hookOnFoot();
 }
 
-// The game's aim and walk on foot are hooked the first time their setting is on, at start or in play, and pass through
-// while it is off (aimTools, steerWalk). Each search of the game's code a few milliseconds, once.
+// The game's aim and walk on foot are hooked as the game starts: in first person on foot they follow the head, always
+// (product owner, 2026-12-23), and pass through elsewhere (aimTools, steerWalk). Each search of the game's code a few
+// milliseconds, once.
 void StereoView::hookOnFoot() {
-    if (settings_.aimFromEye && !std::exchange(aimHookTried_, true)) {
-        aims_ = gamedata::hookAim();
-        spots_ = aims_ && gamedata::hookAimSpot();
-    }
-    if (settings_.walkWhereYouLook && !std::exchange(walkHookTried_, true)) {
-        walks_ = gamedata::hookWalk();
-    }
+    aims_ = gamedata::hookAim();
+    spots_ = aims_ && gamedata::hookAimSpot();
+    walks_ = gamedata::hookWalk();
 }
 
 // The menu's key opens and closes the mod's settings menu, but while the player chooses a key in it. While it is open
@@ -1204,7 +1200,7 @@ void StereoView::aimFlat(const RenderCall &call, const GameCamera &steady) {
     if (!aims_) {
         return;
     }
-    if (!walkView_.walker() || !settings_.aimFromEye) {
+    if (!walkView_.walker()) {
         gamedata::aimAsGame();
         return;
     }
@@ -1218,7 +1214,7 @@ void StereoView::aimTools(const RenderCall &call, const GameCamera &steady, cons
     if (!aims_) {
         return;
     }
-    if (!walkView_.walker() || !origin_ || !settings_.aimFromEye) {
+    if (!walkView_.walker() || !origin_) {
         gamedata::aimAsGame();
         return;
     }
@@ -1286,7 +1282,7 @@ void StereoView::steerWalk(const RenderCall &call, const GameCamera &steady, con
         return;
     }
     std::optional<double> turn;
-    if (walkView_.walker() && origin_ && settings_.walkWhereYouLook) {
+    if (walkView_.walker() && origin_) {
         const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
         const AimRay sight = sightRay(eyeCamera(steady, *origin_, views.at(0), aspect),
                                       eyeCamera(steady, *origin_, views.at(1), aspect));
