@@ -54,6 +54,7 @@ dtvr::Settings everyOther() {
                          .anisotropic = false,
                          .improvedMirrors = false,
                          .mirrorView = kMirrorView,
+                         .steadyClock = true,
                          .language = "fr"};
     other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kF7, .modifiers = 0});
     other.keys.set(dtvr::KeyAction::recenter, dtvr::PadCombo{.held = dtvr::pad::kNone, .button = dtvr::pad::kButtonY});

@@ -19,6 +19,7 @@
 #include "gamedata/bucket_follow.h"
 #include "gamedata/driver_seat.h"
 #include "gamedata/mirror_view.h"
+#include "mod/game_clock.h"
 #include "mod/game_gpu.h"
 #include "mod/input_hiding.h"
 #include "mod/log.h"
@@ -673,6 +674,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     stereo::installImageRedirect(game);
     installInputHiding(game, [] { return state().view.menuOpen(); });
     hooks.sdl = game;
+    game_clock::prepare(game);  // its hooks go in only with the Steady Game Clock setting, in the headset
     game.SDL_PollEvent = &pollEvent;
     game.SDL_GetKeyboardState = &getKeyboardState;
     game.SDL_GetGamepadAxis = &getGamepadAxis;

@@ -109,6 +109,12 @@ class Headset {
         return displayTime_;
     }
 
+    // When the frame begun last will be shown, while the headset shows it (xrWaitFrame's shouldRender): nanoseconds of
+    // OpenXR's clock; none when it shows none, or no frame is begun.
+    std::optional<std::int64_t> shownAt() const {
+        return inFrame_ ? std::optional(static_cast<std::int64_t>(displayTime_)) : std::nullopt;
+    }
+
     // The part of an eye's picture (0 left, 1 right) that its lens never shows, as triangles of three points each.
     // Empty when the runtime tells none.
     std::span<const ViewPoint> hiddenArea(std::size_t eye) const {

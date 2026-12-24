@@ -83,6 +83,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/pad_capture.h"
     "${SRC}/common/panel.h"
     "${SRC}/common/performance_stats.h"
+    "${SRC}/common/steady_clock.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"
     "${SRC}/common/text_file.h"
@@ -367,6 +368,8 @@ if(WIN32)
         "${SRC}/mod/game_gpu.cpp"
         "${SRC}/mod/hook_clock.h"
         "${SRC}/mod/hook_clock.cpp"
+        "${SRC}/mod/game_clock.h"
+        "${SRC}/mod/game_clock.cpp"
         "${SRC}/mod/input_hiding.h"
         "${SRC}/mod/input_hiding.cpp"
         "${SRC}/mod/mod_texts.h"
@@ -571,8 +574,8 @@ if(DTVR_BUILD_TESTS)
         # over frames (taa), once with it and NVIDIA's DLAA (dlaa), once with it and NVIDIA's DLSS (dlss), once flat
         # with the mod's TAA (flattaa), once with the fake headset and AMD's FSR Native AA (fsr), once flat with the
         # mod's settings menu opened, used and closed (menu), once the same with the fake headset (vrmenu), and with
-        # the performance view, flat (perf) and with the fake headset (vrperf). None needs a headset nor starts
-        # SteamVR.
+        # the performance view, flat (perf) and with the fake headset (vrperf), and with the fake headset in real time
+        # and the Steady Game Clock (vrclock). None needs a headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -617,7 +620,9 @@ if(DTVR_BUILD_TESTS)
         # Flat, with the performance view shown, then hidden by its key; and the same with the fake headset.
         set(DTVR_RUNTIME_perf "${DTVR_RUNTIME_flat}")
         set(DTVR_RUNTIME_vrperf "${DTVR_RUNTIME_vr}")
-        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf)
+        # With the fake headset at 90 Hz in real time, and the game's clock in its rhythm (Steady Game Clock).
+        set(DTVR_RUNTIME_vrclock "${DTVR_RUNTIME_vr}")
+        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"

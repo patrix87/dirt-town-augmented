@@ -408,6 +408,15 @@ bool drawOutlines(SettingsView &view) {
     return changed;
 }
 
+// The experiments of frame timing (product owner, 2026-12-23), to compare in the headset with the performance view:
+// each a switch the game takes at once, VR only, which its tooltip says. Whether the player changed one.
+bool drawFrameTiming(Settings &settings, const Texts &texts) {
+    drawHeading(texts.of(Text::headingFrameTiming));
+    const bool changed = ImGui::Checkbox(texts.of(Text::steadyClock).c_str(), &settings.steadyClock);
+    ImGui::SetItemTooltip("%s", texts.of(Text::steadyClockTip).c_str());
+    return changed;
+}
+
 // The player's dominant eye: the monitor shows it, and aiming on foot comes from it. Whether the player chose the
 // other.
 bool drawDominantEye(Settings &settings, const Texts &texts) {
@@ -451,6 +460,7 @@ bool drawGraphics(SettingsView &view) {
     ImGui::EndDisabled();
     drawLaterNote(view);
     changed = drawOutlines(view) || changed;
+    changed = drawFrameTiming(settings, texts) || changed;
     return changed;
 }
 

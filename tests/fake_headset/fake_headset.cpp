@@ -197,6 +197,37 @@ XrResult XRAPI_CALL createSpace(XrSession /*session*/, const XrReferenceSpaceCre
     return XR_SUCCESS;
 }
 
+// The processor's clock, nanoseconds.
+XrTime clockNs() {
+    constexpr std::int64_t kNsPerSecond = 1'000'000'000;
+    LARGE_INTEGER ticks{};
+    LARGE_INTEGER perSecond{};
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&perSecond);
+    return static_cast<XrTime>(static_cast<double>(ticks.QuadPart) * kNsPerSecond /
+                               static_cast<double>(perSecond.QuadPart));
+}
+
+// Until the processor's clock says `when`: a timer of Windows' that wakes within a fraction of a millisecond, then
+// the rest held, as a headset's runtime wakes the game a little off its refresh.
+void waitUntil(XrTime when) {
+    constexpr std::int64_t kNsPerTick = 100;  // the timer's unit
+    static void *const timer =                // a HANDLE, which is never closed: the process ends with the test
+        CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    const XrTime now = clockNs();
+    if (when <= now) {
+        return;
+    }
+    LARGE_INTEGER due{};
+    due.QuadPart = -(when - now) / kNsPerTick;  // relative
+    if (timer != nullptr && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE) != FALSE) {
+        WaitForSingleObject(timer, INFINITE);
+    }
+    while (clockNs() < when) {
+        YieldProcessor();
+    }
+}
+
 XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*info*/, XrFrameState *frame) {
     // Twice without xrBeginFrame between: a runtime would hold the second call until the frame is begun, which here
     // never comes.
@@ -210,9 +241,19 @@ XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*i
         runtime().time += kDropped;
         runtime().dropped += kDropped;
     }
-    // The display times of a 90 Hz headset, one period for each step of the count.
+    // The display times of a 90 Hz headset, one period for each step of the count. With DTVR_FAKE_PACED in the
+    // environment, a 90 Hz display in real time: the wait ends at its next refresh, the frame is shown a period later,
+    // and a frame that took longer than a period skips refreshes, as a headset drops frames.
     constexpr XrDuration kPeriod = 11'111'111;  // nanoseconds
-    frame->predictedDisplayTime = runtime().time++ * kPeriod;
+    static const bool paced = GetEnvironmentVariableA("DTVR_FAKE_PACED", nullptr, 0) != 0;
+    if (paced) {
+        const XrTime refresh = (clockNs() / kPeriod + 1) * kPeriod;
+        waitUntil(refresh);
+        frame->predictedDisplayTime = refresh + kPeriod;
+        runtime().time++;
+    } else {
+        frame->predictedDisplayTime = runtime().time++ * kPeriod;
+    }
     frame->predictedDisplayPeriod = kPeriod;
     frame->shouldRender = runtime().time > kPutOnAt ? XR_TRUE : XR_FALSE;
     runtime().wanted += frame->shouldRender == XR_TRUE ? 1 : 0;

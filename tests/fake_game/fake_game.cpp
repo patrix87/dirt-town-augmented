@@ -5,7 +5,7 @@
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
 // mod's smoothing of edges. Usage:
-// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf <the mod's log>
+// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -29,6 +29,10 @@
 //   vrperf  with the fake headset, which skips two display periods every 40 frames once it is put on: F2 must show the
 //           view, on a panel fixed to the head low in the left, which must count exactly the frames dropped while
 //           shown, and F2 hide it again
+//   vrclock with the fake headset at 90 Hz in real time and the Steady Game Clock setting: the game's clocks, read as a
+//           game reads its frame timer, must never go back nor stray more than the mod's limit from SDL's, the frames
+//           the headset shows must step the game's clock steadily, and the log must say so. In every other run the
+//           game's clocks must be SDL's own
 // In every other run the performance view is not shown, and nothing of it is made. In every run with the fake headset,
 // the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
@@ -48,6 +52,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -104,6 +109,7 @@ enum class Mode : std::uint8_t {
     vrMenu,   // the same with the fake headset: the menu on a panel of its own
     perf,     // flat, with the performance view shown, then hidden by its key
     vrPerf,   // the same with the fake headset: the view on a panel fixed to the head
+    vrClock,  // with the fake headset in real time, and the game's clock in its rhythm
 };
 
 // Whether a run shows the performance view.
@@ -253,6 +259,13 @@ struct Game {
     bool viewPanelShown = false;
     int droppedAtShow = -1;
     int droppedAtHide = -1;
+    // The game's clocks as it read them at the start of each frame, as its frame timer: the last readings, whether one
+    // went back, how far SDL's counter was from Windows' at most (milliseconds), and in the vrclock run the steps of
+    // the counter once the headset is on, milliseconds.
+    std::array<Uint64, 3> clocks{};
+    bool clockWentBack = false;
+    double farthestClockMs = 0.0;
+    std::vector<double> timerSteps;
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -708,7 +721,27 @@ void playMenu(Game &game) {
     }
 }
 
+// At the start of each frame, as a game reads its frame timer: SDL's three clocks, through the mod's hooks when it has
+// put them into the game's table, and Windows' own counter beside SDL's, which on Windows is the same one.
+void readClocks(Game &game) {
+    constexpr int kSteadyFrom = 230;  // frames, well after the fake headset is put on
+    LARGE_INTEGER windows{};
+    QueryPerformanceCounter(&windows);
+    const std::array<Uint64, 3> now{SDL_GetTicksNS(), SDL_GetTicks(), SDL_GetPerformanceCounter()};
+    for (std::size_t i = 0; i < now.size(); i++) {
+        game.clockWentBack = game.clockWentBack || now.at(i) < game.clocks.at(i);
+    }
+    const double perMs = static_cast<double>(SDL_GetPerformanceFrequency()) / SDL_MS_PER_SECOND;
+    const double apartMs = (static_cast<double>(now[2]) - static_cast<double>(windows.QuadPart)) / perMs;
+    game.farthestClockMs = std::max(game.farthestClockMs, std::abs(apartMs));
+    if (game.mode == Mode::vrClock && game.frame >= kSteadyFrom) {
+        game.timerSteps.push_back(static_cast<double>(now[2] - game.clocks[2]) / perMs);
+    }
+    game.clocks = now;
+}
+
 bool drawFrame(Game &game) {
+    readClocks(game);
     if (opensMenu(game.mode)) {
         playMenu(game);
     }
@@ -1179,6 +1212,8 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = "mirror_view = 50\n";  // another share of the game's widening (mirrorsAreRight)
     } else if (mode == Mode::perf) {
         settings = "performance_view = on\n";
+    } else if (mode == Mode::vrClock) {
+        settings = "steady_game_clock = on\n";
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
@@ -1356,6 +1391,45 @@ bool menuWasRight(const Game &game, const char *logFile) {
            file.find("first_person = off\n") != std::string::npos && file.find("key_menu = F3\n") != std::string::npos;
 }
 
+// The game's clocks as it read them: never back, and SDL's counter Windows' own, or in the vrclock run within the mod's
+// limit of it (src/common/steady_clock.h: 30 ms, and a millisecond for the readings between); the log says what the
+// clock did, and in the vrclock run that the frames the headset showed stepped it steadily. The steps of the game's
+// frame timer are printed, to look at: the fake game reads it before the frame the mod waits for the headset in.
+bool clockWasRight(const Game &game, const std::string &log) {
+    constexpr double kWithinMs = 1.0;
+    constexpr double kMostOffsetMs = 30.0;
+    constexpr int kLeastSteady = 100;  // of some 170 frames shown
+    const bool steady = game.mode == Mode::vrClock;
+    const double mostMs = (steady ? kMostOffsetMs : 0.0) + kWithinMs;
+    if (!game.timerSteps.empty()) {
+        std::vector<double> steps = game.timerSteps;
+        const auto middle = steps.begin() + static_cast<std::ptrdiff_t>(steps.size() / 2);
+        std::nth_element(steps.begin(), middle, steps.end());
+        const auto [least, most] = std::ranges::minmax(game.timerSteps);
+        std::printf(
+            "fake_game: the game's frame timer stepped %.3f ms by the median, from %.3f to %.3f, in %zu frames\n",
+            *middle, least, most, steps.size());
+    }
+    std::printf("fake_game: the game's clocks went back: %s; SDL's counter at most %.3f ms from Windows'\n",
+                game.clockWentBack ? "yes" : "no", game.farthestClockMs);
+    const std::size_t line = log.find("game clock: in ");
+    int steadySteps = 0;
+    if (line != std::string::npos) {
+        const std::size_t count = log.find(", ", line);
+        if (count != std::string::npos) {
+            std::from_chars(log.data() + count + 2, log.data() + log.size(), steadySteps);
+        }
+    }
+    const bool logRight = steady ? log.find("game clock: steady (Steady Game Clock on)") != std::string::npos &&
+                                       steadySteps >= kLeastSteady
+                                 : log.find("game clock") == std::string::npos;
+    if (!logRight) {
+        std::printf("fake_game: FAILED: the log's lines on the game's clock are not as they should be (%d steady)\n",
+                    steadySteps);
+    }
+    return !game.clockWentBack && game.farthestClockMs <= mostMs && logRight;
+}
+
 // After the last frame: what the headset was shown, what the game's readers were given and what the mod logged. The
 // run's exit code.
 int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
@@ -1388,7 +1462,7 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     close(game);
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
-    const bool right = shown && logIsRight(log, mode, dlssRuns);
+    const bool right = shown && logIsRight(log, mode, dlssRuns) && clockWasRight(game, log);
     if (right && overFrames(mode) && !smoothed) {
         // The line of the mod's log that says why.
         const std::size_t why = log.find(vendor.notThere);
@@ -1406,6 +1480,9 @@ int play(Mode mode, const char *name, const char *logFile) {
     writeSettings(logFile, mode);
     if (mode == Mode::vrPerf) {
         SetEnvironmentVariableA("DTVR_FAKE_DROPS", "1");  // read by the fake headset, in this process
+    }
+    if (mode == Mode::vrClock) {
+        SetEnvironmentVariableA("DTVR_FAKE_PACED", "1");
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return fail("SDL_Init");
@@ -1453,8 +1530,9 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 12> kModes{"flat", "vr",   "smooth", "dlaa", "dlss",  "taa", "flattaa",
-                                                          "fsr",  "menu", "vrmenu", "perf", "vrperf"};  // as Mode
+        constexpr std::array<std::string_view, 13> kModes{"flat", "vr",      "smooth", "dlaa", "dlss",
+                                                          "taa",  "flattaa", "fsr",    "menu", "vrmenu",
+                                                          "perf", "vrperf",  "vrclock"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

@@ -272,6 +272,7 @@ class StereoView {
     Picture drawnPicture() const;  // whose picture the game draws now
     std::span<const std::byte> replaceConstants(std::span<const std::byte> data, bool forPixels);
     const xr::EyeViews *beginFrame();
+    void startClockFrame();
     bool drawsPlayer() const;
     void endFrame();
     void handleKeys(const xr::EyeViews *views);

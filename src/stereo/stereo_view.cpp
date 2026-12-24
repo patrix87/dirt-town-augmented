@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include "mod/game_clock.h"
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 #include "common/aim_ray.h"
@@ -176,6 +177,7 @@ PictureSize StereoView::shownSize() const {
 }
 
 void StereoView::stop() {
+    game_clock::report();
     if (performance_.shown()) {
         showPerformance(false);  // what it saw, in the log
     }
@@ -224,6 +226,7 @@ const xr::EyeViews *StereoView::beginFrame() {
         const double before = timingNow();
         views_ = headset_.beginFrame();
         timed(FrameTimes::Part::headset, before);
+        startClockFrame();
         if (views_ != nullptr) {
             wornMs_ = nowMs();
         } else {
@@ -232,6 +235,12 @@ const xr::EyeViews *StereoView::beginFrame() {
         handleKeys(views_);
     }
     return views_;
+}
+
+// Once a frame, right after the wait for the headset: with the Steady Game Clock setting, while the headset runs, the
+// game's clock moves on by the step of the display times (src/mod/game_clock.h); else one branch.
+void StereoView::startClockFrame() {
+    game_clock::frameStarts(headsetStarted_ && settings_.steadyClock, headset_.shownAt());
 }
 
 // Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then

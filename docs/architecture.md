@@ -860,6 +860,35 @@ as each part is built:
   When the menu is open both show. **Cost:** hidden, one branch a frame in the key's handling and in each of the
   window's paths. Shown, the measuring (below) and a Dear ImGui frame of four lines and two graphs, one copy pass and
   one render pass on the graphics card, and in the headset its panel's copy (`docs/performance.md`).
+- **Frame timing** (experimental, VR only, off by default; product owner, 2026-12-23): switches under Frame Timing
+  (Experimental) in the Graphics tab, taken at once, to compare in the headset with the performance view's turn steps: a
+  machine that turns in uneven steps while no frame is late. **Steady Game Clock** (`steady_game_clock`;
+  `src/mod/game_clock.h`, its maths in `src/common/steady_clock.h`, unit tested): the game moves its machines by the
+  time its clock says its last frame took. It reads three of SDL's clocks, by DirtTownVR's count in the game (its log,
+  2026-12-23): `SDL_GetTicksNS` some 145 times a frame, `SDL_GetTicks` some 3 and `SDL_GetPerformanceCounter` once, its
+  frame timer. Every one of those calls goes through the game's table of SDL functions, which SDL's dynamic API reads
+  anew in each call (the game calls the stubs in `dirttown.exe`, which jump through the table; a pointer the game kept
+  would be a stub's too), so the hooks go into the table at the first frame with the setting in the headset
+  (`game_clock::frameStarts`, each pointer stored whole, as other threads read them), and come out again once the
+  setting is off, the game's clock has been SDL's for a whole frame and no reading handed out is later than SDL's now:
+  off, the game's clocks are SDL's own, untouched. At each frame's start, right after `xrWaitFrame`
+  (`StereoView::startClockFrame`), the game's clock, all three by the same offset, is set to where it was at the last
+  start plus the step between this frame's predicted display time and the last one's (whole periods of the headset: two
+  after a dropped frame), less 2 % of its distance from SDL's, so that it keeps SDL's speed over seconds; between two
+  starts it runs at real speed. A display step that does not move forward or is over 100 ms (a hitch, loading) is not
+  followed: the clock goes on at real speed from where it is (resynced). It is held within 30 ms of SDL's; in a frame
+  the headset does not show (taken off) it comes back to SDL's by 1 ms a frame at most; and no reading is ever below the
+  last one handed out (`neverBack`, a compare-exchange). These are Laffer's rules, but for the pull, which there was on
+  the frame's error, not on the distance: his log shows his clock 95 ms ahead after a long session. What it removes is
+  the jitter of the frame's start, the wait for the headset's own: what the game does between that start and its reading
+  of its frame timer still counts at real speed, so where that start is matters too. The log says when it starts and
+  stops, and 10 s after it starts, then every minute (30 times at most) and as the game ends: the frames, the steady and
+  resynced steps, how often the game read each clock a frame, how long after the frame's start it read its counter on
+  average (where in its frame the game reads its frame timer), and the clock's farthest distance from SDL's. **Cost:**
+  off, one branch a frame; on, in each of the game's readings SDL's own and a relaxed load, an atomic add and a
+  compare-exchange (some 10 to 20 ns more, a few microseconds a frame at the game's 150 readings, estimated: the fake
+  game reads three); at each frame's start three readings of SDL's clocks and a few stores; nothing on the graphics
+  card.
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -926,6 +955,7 @@ as each part is built:
 | `src/mod/sdl_table.h` | the game's table of SDL functions |
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
+| `src/mod/game_clock.h`, `src/mod/game_clock.cpp` | the Steady Game Clock: the game's three SDL clocks hooked in its table while the setting is on, moved on by the headset's display step at each frame's start, and what the log says of them |
 | `src/mod/hook_clock.h`, `src/mod/hook_clock.cpp` | how long the mod's hooks on the game's many short calls take, by the processor's counter of cycles, with the debug setting or while the performance view is shown |
 | `src/xr/openxr_d3d12.h` | OpenXR's headers for Direct3D 12, and owning handles for its objects |
 | `src/xr/headset.h`, `src/xr/headset.cpp` | the OpenXR session on the game's queue: connecting, following its state, ending |
@@ -1015,6 +1045,7 @@ as each part is built:
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, each part's time from the marks, and which parts are the mod's (unit tested) |
 | `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how evenly a machine turns, how each fares, the frames kept for its graph (unit tested) |
+| `src/common/steady_clock.h` | the game's clock in the headset's rhythm: each frame's step by the display times, resynced past a hitch, held near the real clock and pulled back to it, never going back (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
 | `src/common/settings.h` | what the player can choose, and the file it is kept in (unit tested) |
@@ -1064,6 +1095,7 @@ as each part is built:
 | `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |
 | `tests/taa_test.cpp` | the unit tests of the sums of the mod's own smoothing over frames, which its shader reads from the same file |
 | `tests/shadow_probe_test.cpp` | the unit tests of reading the game's shadow maps from its view block |
+| `tests/steady_clock_test.cpp` | the unit tests of the steady game clock's steps |
 | `tests/seat_test.cpp` | the unit tests of the view fixed to the driver's seat |
 | `tests/walk_test.cpp` | the unit tests of first person on foot |
 | `tests/look_around_test.cpp` | the unit tests of looking around, in a cab and outside |

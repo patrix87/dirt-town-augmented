@@ -62,6 +62,9 @@ enum class Text : std::uint8_t {
     anisotropic,
     improvedMirrors,
     mirrorView,
+    headingFrameTiming,  // the experiments of frame timing, VR only
+    steadyClock,
+    steadyClockTip,
     smoothEdges,
     smoothOff,
     smoothSmaa,
@@ -161,7 +164,7 @@ enum class Text : std::uint8_t {
     perfGraphGraphics,
     perfTurn,
 };
-constexpr std::size_t kTexts = 145;
+constexpr std::size_t kTexts = 148;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -212,6 +215,9 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "anisotropic",
     "improved_mirrors",
     "mirror_view",
+    "heading_frame_timing",
+    "steady_clock",
+    "steady_clock_tip",
     "smooth_edges",
     "smooth_off",
     "smooth_smaa",

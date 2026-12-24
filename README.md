@@ -156,7 +156,7 @@ The launcher has its settings in three tabs, and the game's settings menu (F3) h
 - **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Lens Mask; Spectator View, what the monitor
   shows; Performance View (off by default); Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of View;
   Outline Width for Everything Else, Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and the
-  Colored Highlights.
+  Colored Highlights; under **Frame Timing (Experimental)**, Steady Game Clock (off by default, VR only).
 - **Controls:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any layout
   (AZERTY, QWERTZ, Nordic, Japanese), and the launcher shows letters and signs as printed on yours. Press the gamepad's
@@ -211,6 +211,22 @@ window. It is off by default, and costs nothing while hidden.
 A frame is **late** when the processor or the graphics card took longer than one refresh for it; a frame is
 **dropped** when the headset showed a refresh without a new frame (in VR counted exactly from the times the headset
 gave each frame; on the desktop, from frames that took one and a half refreshes or more).
+
+</details>
+
+<details>
+<summary>Frame Timing (experimental, VR only)</summary>
+
+Some players feel vehicles stutter when turning in a cab, while turning the head stays smooth. The game moves its
+vehicles by how long its last frame took, and in VR that time varies a little from frame to frame even when no frame is
+late, so a vehicle turns in uneven steps. These switches, in the Graphics tab under **Frame Timing (Experimental)**, are
+experiments to find what helps; they are off by default, apply at once, and do nothing on the desktop. Show the
+performance view (F2), drive a vehicle round a turn, and compare its **Turn Steps** and late and dropped frames with a
+switch on and off.
+
+- **Steady Game Clock:** the game's clock moves on by exactly one refresh of the headset each frame (two after a
+  dropped frame), instead of by the real time the frame took. It never runs backwards and never strays more than 30 ms
+  from the real time.
 
 </details>
 
