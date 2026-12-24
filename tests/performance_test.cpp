@@ -1,7 +1,9 @@
 // performance_test.cpp - the pure parts of the performance view: dropped frames from the headset's display times and
-// on the desktop, late frames, the colours, the last second's numbers, the mod's share of a frame, its places.
+// on the desktop, late frames, the colours, the last second's numbers, the mod's share of a frame, its places, and how
+// evenly a machine turns.
 #include "test.h"
 #include <cstdint>
+#include <numbers>
 #include "common/frame_times.h"
 #include "common/graphics_parts.h"
 #include "common/performance_stats.h"
@@ -36,7 +38,8 @@ struct HeadsetFrames {
                            .graphicsMs = std::nullopt,
                            .graphicsModMs = 0.0,
                            .displayNs = display,
-                           .periodMs = kPeriodMs});
+                           .periodMs = kPeriodMs,
+                           .heading = std::nullopt});
     }
 };
 
@@ -48,7 +51,8 @@ FrameEnd desktopFrame(double intervalMs, double periodMs) {
             .graphicsMs = std::nullopt,
             .graphicsModMs = 0.0,
             .displayNs = std::nullopt,
-            .periodMs = periodMs};
+            .periodMs = periodMs,
+            .heading = std::nullopt};
 }
 
 }  // namespace
@@ -162,7 +166,8 @@ TEST(performance_summary_tells_the_last_second) {
                            .graphicsMs = graphicsCame ? std::optional(kGraphicsMs) : std::nullopt,
                            .graphicsModMs = 2.0,
                            .displayNs = std::nullopt,
-                           .periodMs = kPeriodMs});
+                           .periodMs = kPeriodMs,
+                           .heading = std::nullopt});
     }
     constexpr double kOver = 995.0;  // ms: the frame that crosses it counts, the 144th
     const PerformanceStats::Summary last = stats.summary(kOver);
@@ -193,7 +198,8 @@ TEST(performance_keeps_the_last_frames_for_its_graph) {
                               .graphicsModMs = 0.0,
                               .budgetMs = kPeriodMs,
                               .dropped = 0,
-                              .late = false});
+                              .late = false,
+                              .turnStep = std::nullopt});
     }
     CHECK(stats.count() == PerformanceStats::kFrames);
     CHECK_NEAR(stats.back(0).intervalMs, static_cast<double>(PerformanceStats::kFrames + kMore - 1), kTolerance);
@@ -273,4 +279,81 @@ TEST(performance_view_sits_in_a_corner) {
     CHECK_NEAR(place.height, kHeight * kShare, kTolerance);
     CHECK_NEAR(place.width / place.height, kAspect, 1.0 / place.height);
     CHECK(dtvr::ui::windowPerformancePlace(kNarrow, kHeight, kAspect).width <= kNarrow * kMostShare);
+}
+
+// The heading of a turn about the vertical, and the step between two headings the shorter way round.
+TEST(performance_heading_steps_take_the_shorter_way) {
+    constexpr double kAngle = 0.3;     // radians, to the left
+    constexpr double kNearPi = 3.1;    // radians
+    constexpr double kAcross = 0.084;  // from 3.1 to -3.1, through pi, a little more than
+    CHECK_NEAR(dtvr::headingOf(dtvr::aboutUp(kAngle)), kAngle, kTolerance);
+    CHECK_NEAR(dtvr::headingStep(kNearPi, -kNearPi), 2.0 * std::numbers::pi - 2.0 * kNearPi, kTolerance);
+    CHECK(dtvr::headingStep(kNearPi, -kNearPi) > 0.0 && dtvr::headingStep(kNearPi, -kNearPi) < kAcross);
+    CHECK_NEAR(dtvr::headingStep(-kNearPi, kNearPi), 2.0 * kNearPi - 2.0 * std::numbers::pi, kTolerance);
+}
+
+// An even turn varies by nothing, one that slowly speeds up by next to nothing; steps 10 % over and under the mean in
+// turn by 10 % times the square root of two, as their changes are; a machine that barely turns, or for too few frames,
+// tells nothing.
+TEST(performance_turn_steps_tell_how_evenly_a_machine_turns) {
+    constexpr double kPeriod90Ms = 1000.0 / 90.0;
+    constexpr double kStep = 30.0 * std::numbers::pi / 180.0 / 90.0;  // 30 degrees a second at 90 Hz
+    constexpr int kSteps = 90;
+    constexpr double kTenth = 0.1;
+    constexpr double kRamp = 0.001;  // of the step, more each frame
+    constexpr double kPercent = 100.0;
+    constexpr int kTooFew = 9;
+    dtvr::TurnSteps even;
+    dtvr::TurnSteps uneven;
+    dtvr::TurnSteps ramp;
+    dtvr::TurnSteps slow;
+    dtvr::TurnSteps few;
+    for (int i = 0; i < kSteps; i++) {
+        even.add(kStep);
+        uneven.add(kStep * (i % 2 == 0 ? 1.0 + kTenth : 1.0 - kTenth));
+        ramp.add(kStep * (1.0 + kRamp * i));
+        slow.add(kStep * kTenth * kTenth);  // 0.3 degrees a second
+    }
+    for (int i = 0; i < kTooFew; i++) {
+        few.add(kStep);
+    }
+    CHECK_NEAR(even.variationPercent(kPeriod90Ms).value_or(-1.0), 0.0, 1e-6);
+    CHECK_NEAR(uneven.variationPercent(kPeriod90Ms).value_or(-1.0), kTenth * std::numbers::sqrt2 * kPercent, 1e-6);
+    CHECK(ramp.variationPercent(kPeriod90Ms).value_or(-1.0) < kTenth);
+    CHECK(!slow.variationPercent(kPeriod90Ms));
+    CHECK(!few.variationPercent(kPeriod90Ms));
+    constexpr double kSteadyClock = 3.8;  // percent, DirtTownVR's measures at 72 Hz
+    constexpr double kGameClock = 6.6;
+    constexpr double kJudder = 12.0;
+    CHECK(dtvr::rateTurn(kSteadyClock) == Rating::good);
+    CHECK(dtvr::rateTurn(kGameClock) == Rating::fair);
+    CHECK(dtvr::rateTurn(kJudder) == Rating::poor);
+}
+
+// In the headset, a step of heading over two refreshes, one of them dropped, is two steps' worth: per refresh it is the
+// same, and the turn stays even; outside a machine there are no steps, and the next one in has no step before it.
+TEST(performance_turn_steps_are_per_refresh) {
+    constexpr double kStep = 0.005;  // radians a refresh
+    constexpr int kFrames = 60;
+    PerformanceStats stats;
+    std::int64_t display = 0;
+    double heading = 0.0;
+    for (int i = 0; i < kFrames; i++) {
+        const std::int64_t periods = i == kFrames / 2 ? 2 : 1;
+        display += periods * kPeriodNs;
+        heading += kStep * static_cast<double>(periods);
+        stats.add(FrameEnd{.intervalMs = kPeriodMs * static_cast<double>(periods),
+                           .processorMs = 0.0,
+                           .modMs = 0.0,
+                           .graphicsMs = std::nullopt,
+                           .graphicsModMs = 0.0,
+                           .displayNs = display,
+                           .periodMs = kPeriodMs,
+                           .heading = heading});
+    }
+    CHECK(stats.droppedTotal() == 1U);
+    CHECK_NEAR(stats.back(kFrames / 2 - 1).turnStep.value_or(0.0), kStep, kTolerance);
+    CHECK_NEAR(stats.turnVariation(kSecondMs).value_or(-1.0), 0.0, 1e-6);
+    stats.add(desktopFrame(kPeriodMs, kPeriodMs));
+    CHECK(!stats.back(0).turnStep);
 }

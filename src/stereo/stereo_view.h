@@ -374,6 +374,7 @@ class StereoView {
     menu::Menu menu_;                          // the mod's settings in the running game
     menu::PerformanceView performance_;        // its rates and times, while shown
     PerformanceStats performanceStats_;        // the frames since it was shown
+    std::optional<double> seatHeading_;        // this frame's, while it is shown (headingOf), radians
     std::optional<TrackingOrigin> menuPlace_;  // where the head was as the menu first showed in the headset
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;

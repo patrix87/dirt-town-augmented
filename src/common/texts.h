@@ -159,8 +159,9 @@ enum class Text : std::uint8_t {
     perfGraphics,
     perfGraphProcessor,
     perfGraphGraphics,
+    perfTurn,
 };
-constexpr std::size_t kTexts = 144;
+constexpr std::size_t kTexts = 145;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -308,8 +309,9 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "perf_graphics",
     "perf_graph_processor",
     "perf_graph_graphics",
+    "perf_turn",
 };
-static_assert(static_cast<std::size_t>(Text::perfGraphGraphics) + 1 == kTexts, "a name for every text");
+static_assert(static_cast<std::size_t>(Text::perfTurn) + 1 == kTexts, "a name for every text");
 
 // A word in braces in a text, such as {key}, and what it becomes.
 struct Fill {

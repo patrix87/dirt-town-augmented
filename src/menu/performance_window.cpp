@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <imgui.h>
 #include "settings_ui/style.h"
 
@@ -156,6 +157,10 @@ PerformanceLines performanceLines(const PerformanceStats &stats, const Texts &te
     lines.graphicsRating = rateTime(last.graphicsMs, budget);
     lines.processorGraph = texts.of(Text::perfGraphProcessor);
     lines.graphicsGraph = texts.of(Text::perfGraphGraphics);
+    if (const std::optional<double> turn = stats.turnVariation(kSummaryMs)) {
+        lines.turn = texts.of(Text::perfTurn, {{.name = "percent", .value = oneDecimal(*turn)}});
+        lines.turnRating = rateTurn(*turn);
+    }
     lines.empty = last.frames == 0;
     return lines;
 }
@@ -171,6 +176,10 @@ void drawPerformanceWindow(const PerformanceLines &lines, const PerformanceStats
         drawTopLine(lines);
         ImGui::TextColored(colourOf(lines.processorRating), "%s", lines.processor.c_str());
         ImGui::TextColored(colourOf(lines.graphicsRating), "%s", lines.graphics.c_str());
+        if (!lines.turn.empty()) {  // at the right end of the graphics card's line, where it moves nothing else
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(lines.turn.c_str()).x);
+            ImGui::TextColored(colourOf(lines.turnRating), "%s", lines.turn.c_str());
+        }
         const float gap = ImGui::GetStyle().ItemSpacing.y;
         const float height = std::max((ImGui::GetContentRegionAvail().y - gap) * 0.5f, 1.0f);
         drawGraph(lines.processorGraph, stats, false, height);

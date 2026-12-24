@@ -202,6 +202,8 @@ window. It is off by default, and costs nothing while hidden.
   is close, red when not.
 - **CPU:** the processor's time of a frame: the game's own, the mod's, and the total. **GPU:** the graphics card's
   time of a frame, and the mod's share of it.
+- **Turn Steps,** while you drive a machine round a turn: how much its turn from one frame to the next varies. An even
+  turn is under 4 % (green); a judder you feel is some 7 % or more.
 - **Two graphs** of the last four seconds, the processor's and the graphics card's, a bar for each frame, with a
   yellow line at the time one refresh allows. A bar over the line is red, and a red mark at the top is a frame after
   dropped ones: every stutter shows as a spike.

@@ -168,3 +168,4 @@ perf_processor = CPU: Game {game} · Mod {mod} · Total {total} ms
 perf_graphics = GPU: Total {total} · Mod {mod} ms
 perf_graph_processor = CPU
 perf_graph_graphics = GPU
+perf_turn = Turn Steps ±{percent}%

@@ -1,7 +1,7 @@
 // performance_window.h - what the performance view shows, with Dear ImGui in the current context: a top line of the
 // refresh rate, the frames a second, the late and the dropped frames, each in the colour of how it fares; the
-// processor's and the graphics card's times, the game's and the mod's; and a graph of each over the last seconds, a
-// bar for each frame. On the game's render thread.
+// processor's and the graphics card's times, the game's and the mod's; while a machine turns, how evenly; and a graph
+// of each time over the last seconds, a bar for each frame. On the game's render thread.
 #pragma once
 #include <string>
 #include "common/performance_stats.h"
@@ -24,12 +24,14 @@ struct PerformanceLines {
     std::string graphics;
     std::string processorGraph;  // the graphs' names
     std::string graphicsGraph;
+    std::string turn;  // how evenly the machine turns; empty while it does not
     // The colour of each of those, after how it fares.
     Rating framesRating = Rating::good;
     Rating lateRating = Rating::good;
     Rating droppedRating = Rating::good;
     Rating processorRating = Rating::good;
     Rating graphicsRating = Rating::good;
+    Rating turnRating = Rating::good;
     bool empty = true;  // made of no frames: made again in the next frame
 };
 

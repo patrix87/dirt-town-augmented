@@ -814,45 +814,52 @@ as each part is built:
   kept as it is, not copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows
   where the player is (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of
   each mirror, each with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
-- **Performance view** (`src/menu/performance_view.h`): for the product owner's tests and for players, the refresh
-  rate against the frames a second, the late and the dropped frames, the processor's and the graphics card's times and
-  a graph of the last four seconds. Shown and hidden by its key (F2 by default, `KeyAction::performance`, free in the
-  game as far as is known) or the Graphics tab's switch (`performance_view`, off by default), and saved with the
-  settings. **Its numbers** (`src/common/performance_stats.h`, unit tested) come from the timing below, which is
-  measured only while it is shown or with the debug setting (`StereoView::setMeasuring`: the hooks' clock, the
-  graphics card's marks, made the first time it is shown, and the headset's hand-over, `Headset::measure`); hidden, it
-  measures nothing, draws nothing and its context is not made, at the cost of one branch a frame. At each frame's end
-  (`notePerformance`) the frame's times (`FrameTimes::last`): the time since the frame before, the render thread's
-  time without its waits, the mod's own parts of it (`FrameTimes::kModParts`: its hooks, its passes after each eye, the
-  interface's panel, the smoothing's commands, the copies and the hand-over to the headset; the game's renderer, also
-  when asked for the seat, is the game's), and the graphics card's whole time and the mod's share of it
-  (`isModsPart` in `src/common/graphics_parts.h`: the lens mask's black, the copies, SMAA, the smoothing, the panel and
-  the headset's images and its own commands), from the last frame whose marks came in. **Dropped frames** are counted
-  exactly in the headset from the display times OpenXR predicts in `xrWaitFrame` (`Headset::displayTimeNs`), which are
-  whole periods apart: a step of n periods between two frames is n - 1 refreshes without a new frame (`droppedFrames`).
-  On the desktop, from the time between frames against the monitor's refresh (`SDL_GetCurrentDisplayMode` of the
-  window's display, 60 Hz when unknown): one of 1.5 refreshes or more is one the monitor showed again. **A late
-  frame** took longer than a refresh on the processor or the graphics card (`isLate`): it could not be shown in time
-  but for the two overlapping, so late frames warn of dropped ones before they come. **What it shows**
-  (`src/menu/performance_window.cpp`): a top line, the refresh rate, the frames a second (green within 3 % of the
-  rate, yellow within 10 %, red below), the late share of the last second (green under 1 %, yellow under 5 %) and the
-  frames dropped since it was shown (red when one was dropped in the last second, yellow in the graph's four, green
-  else); the processor's line, the game's, the mod's and the total, and the graphics card's, the total and the mod's
-  (each green under 80 % of a refresh, yellow up to it, red over), its words made four times a second; and a graph for
-  each, a bar for each frame as wide as its time on the clock and as high as its time to twice a refresh, the
+- **Performance view** (`src/menu/performance_view.h`): for the product owner's tests and for players, the refresh rate
+  against the frames a second, the late and the dropped frames, the processor's and the graphics card's times and a
+  graph of the last four seconds. Shown and hidden by its key (F2 by default, `KeyAction::performance`, free in the game
+  as far as is known) or the Graphics tab's switch (`performance_view`, off by default), and saved with the settings.
+  **Its numbers** (`src/common/performance_stats.h`, unit tested) come from the timing below, which is measured only
+  while it is shown or with the debug setting (`StereoView::setMeasuring`: the hooks' clock, the graphics card's marks,
+  made the first time it is shown, and the headset's hand-over, `Headset::measure`); hidden, it measures nothing, draws
+  nothing and its context is not made, at the cost of one branch a frame. At each frame's end (`notePerformance`) the
+  frame's times (`FrameTimes::last`): the time since the frame before, the render thread's time without its waits, the
+  mod's own parts of it (`FrameTimes::kModParts`: its hooks, its passes after each eye, the interface's panel, the
+  smoothing's commands, the copies and the hand-over to the headset; the game's renderer, also when asked for the seat,
+  is the game's), and the graphics card's whole time and the mod's share of it (`isModsPart` in
+  `src/common/graphics_parts.h`: the lens mask's black, the copies, SMAA, the smoothing, the panel and the headset's
+  images and its own commands), from the last frame whose marks came in. **Dropped frames** are counted exactly in the
+  headset from the display times OpenXR predicts in `xrWaitFrame` (`Headset::displayTimeNs`), which are whole periods
+  apart: a step of n periods between two frames is n - 1 refreshes without a new frame (`droppedFrames`). On the
+  desktop, from the time between frames against the monitor's refresh (`SDL_GetCurrentDisplayMode` of the window's
+  display, 60 Hz when unknown): one of 1.5 refreshes or more is one the monitor showed again. **A late frame** took
+  longer than a refresh on the processor or the graphics card (`isLate`): it could not be shown in time but for the two
+  overlapping, so late frames warn of dropped ones before they come. **How evenly a machine turns,** the measure of the
+  game's clock running apart from the headset's (Laffer's DirtTownVR measured 6.6 to 8.2 % at 72 Hz with the game's own
+  clock and 3.8 to 5.3 % with a steady one): while the view is shown, the heading of the driver's seat the mod reads
+  each frame (`headingOf` of the seat's turn, in `StereoView::steadyCamera`), its step from the frame before, over the
+  refreshes the frame took, and over the last second the root mean square of the change from one step to the next, over
+  the square root of two, as a share of the mean step (`TurnSteps`): for steps that vary at random their spread over
+  their mean, while a turn that speeds up or slows down adds next to nothing; shown only while the machine turns 10
+  degrees a second or more, at the right end of the graphics card's line (green under 4 %, yellow under 8 %, red over).
+  **What it shows** (`src/menu/performance_window.cpp`): a top line, the refresh rate, the frames a second (green within
+  3 % of the rate, yellow within 10 %, red below), the late share of the last second (green under 1 %, yellow under 5 %)
+  and the frames dropped since it was shown (red when one was dropped in the last second, yellow in the graph's four,
+  green else); the processor's line, the game's, the mod's and the total, and the graphics card's, the total and the
+  mod's (each green under 80 % of a refresh, yellow up to it, red over), its words made four times a second; and a graph
+  for each, a bar for each frame as wide as its time on the clock and as high as its time to twice a refresh, the
   refresh's line in yellow in the middle, the bar in yellow or red as the line's colours, and a red mark at the top of a
-  frame after dropped ones, so that every stutter shows as a spike; frames narrower than a pixel go together in one
-  bar, so a graph has some hundreds of rectangles at most. **Where:** its own Dear ImGui context, apart from the game's
-  and the menu's, as its frames are made in every frame of the game and the menu's are not, drawn with the menu's
-  renderer (`MenuDrawing`, a second instance of it, which logs as "performance view"). Flat, in the top left corner of
-  the game's window, a fifth of its height (`windowPerformancePlace` in `src/ui/panel_layout.cpp`, unit tested), after
-  the menu and before a key's message; in the headset into a picture of its own (616 x 350 pixels, its 440 x 250 layout
-  1.4 times as large), shown on a fifth panel (`xr::Headset::kMostPanels`) between the menu's and a key's message,
-  fixed to the head low in the left of the view, 1 m ahead, 0.36 m to the left and 0.3 m below the eyes, 0.4 m wide
-  (`performancePanel`, unit tested), where it hides no road ahead; and its triangles drawn again in the window's
-  corner, for the monitor. When the menu is open both show. **Cost:** hidden, one branch a frame in the key's handling
-  and in each of the window's paths. Shown, the measuring (below) and a Dear ImGui frame of four lines and two graphs,
-  one copy pass and one render pass on the graphics card, and in the headset its panel's copy (`docs/performance.md`).
+  frame after dropped ones, so that every stutter shows as a spike; frames narrower than a pixel go together in one bar,
+  so a graph has some hundreds of rectangles at most. **Where:** its own Dear ImGui context, apart from the game's and
+  the menu's, as its frames are made in every frame of the game and the menu's are not, drawn with the menu's renderer
+  (`MenuDrawing`, a second instance of it, which logs as "performance view"). Flat, in the top left corner of the game's
+  window, a fifth of its height (`windowPerformancePlace` in `src/ui/panel_layout.cpp`, unit tested), after the menu and
+  before a key's message; in the headset into a picture of its own (616 x 350 pixels, its 440 x 250 layout 1.4 times as
+  large), shown on a fifth panel (`xr::Headset::kMostPanels`) between the menu's and a key's message, fixed to the head
+  low in the left of the view, 1 m ahead, 0.36 m to the left and 0.3 m below the eyes, 0.4 m wide (`performancePanel`,
+  unit tested), where it hides no road ahead; and its triangles drawn again in the window's corner, for the monitor.
+  When the menu is open both show. **Cost:** hidden, one branch a frame in the key's handling and in each of the
+  window's paths. Shown, the measuring (below) and a Dear ImGui frame of four lines and two graphs, one copy pass and
+  one render pass on the graphics card, and in the headset its panel's copy (`docs/performance.md`).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -1007,7 +1014,7 @@ as each part is built:
 | `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, each part's time from the marks, and which parts are the mod's (unit tested) |
-| `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how each fares, the frames kept for its graph (unit tested) |
+| `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how evenly a machine turns, how each fares, the frames kept for its graph (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
 | `src/common/settings.h` | what the player can choose, and the file it is kept in (unit tested) |

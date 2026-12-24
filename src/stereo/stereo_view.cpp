@@ -686,8 +686,8 @@ void StereoView::showPerformance(bool shown) {
     setMeasuring(shown || settings_.debug);
 }
 
-// At the end of a frame, while the view is shown: its times, and when it was to be shown in the headset, or the
-// monitor's refresh on the desktop.
+// At the end of a frame, while the view is shown: its times, when it was to be shown in the headset, or the monitor's
+// refresh on the desktop, and the heading of the machine's seat, read in this frame.
 void StereoView::notePerformance() {
     const std::optional<FrameTimes::Last> &last = times_.last();
     if (!last) {
@@ -701,7 +701,8 @@ void StereoView::notePerformance() {
         .graphicsMs = last->graphics,
         .graphicsModMs = last->graphicsMod,
         .displayNs = inHeadset ? std::optional(static_cast<std::int64_t>(headset_.displayTimeNs())) : std::nullopt,
-        .periodMs = inHeadset ? headset_.periodMs() : monitorPeriodMs(performance_.monitorHz())});
+        .periodMs = inHeadset ? headset_.periodMs() : monitorPeriodMs(performance_.monitorHz()),
+        .heading = std::exchange(seatHeading_, std::nullopt)});
 }
 
 void StereoView::countTime() {
@@ -1606,6 +1607,9 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     }
     moveEyes(now);
     const std::optional<Pose> seat = inMachine ? figureNow(original, call, Role::driver, now) : std::nullopt;
+    if (performance_.shown()) {
+        seatHeading_ = seat ? std::optional(headingOf(seat->turn)) : std::nullopt;  // how evenly the machine turns
+    }
     const GameCamera camera = seatView_.camera(*call.camera, seat, driverEyes(), now);
     rememberDriverEyes();
     if (seatView_.isFixed() != viewIsFixed_) {
