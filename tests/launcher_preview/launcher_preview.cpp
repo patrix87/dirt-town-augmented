@@ -209,9 +209,8 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     keys.tabs.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
     keys.tabs.settings.keys.set(dtvr::KeyAction::horizon,
                                 dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
-    keys.tabs.settings.keys.set(dtvr::KeyAction::recenter,
+    keys.tabs.settings.keys.set(dtvr::KeyAction::firstPerson,
                                 dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
-    keys.tabs.settings.keys.set(dtvr::KeyAction::firstPerson, dtvr::PadCombo{.button = dtvr::pad::kLeftStick});
     keys.gameRunning = true;
     keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
     LauncherView graphics = keys;

@@ -135,10 +135,20 @@ struct KeyActionInfo {
     Text title;                   // for the player
     int defaultKey = 0;
     std::uint8_t defaultModifiers = 0;
+    int defaultButton = pad::kNone;  // one button alone; most actions have none
 };
 
+// The game's own gamepad button to look ahead again in its cab camera, pushing in the left stick: Recenter View's by
+// default, so that one press does both. On foot and outside a machine the game uses it for something else, so there it
+// does not recenter (StickClick in common/mod_input.h).
+constexpr PadCombo kGameRecenter{.button = pad::kLeftStick};
+
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
-    {.setting = "key_recenter", .padSetting = "pad_recenter", .title = Text::keyRecenter, .defaultKey = key::kF5},
+    {.setting = "key_recenter",
+     .padSetting = "pad_recenter",
+     .title = Text::keyRecenter,
+     .defaultKey = key::kF5,
+     .defaultButton = kGameRecenter.button},
     {.setting = "key_horizon", .padSetting = "pad_horizon", .title = Text::keyHorizon, .defaultKey = key::kF6},
     {.setting = "key_first_person",
      .padSetting = "pad_first_person",
@@ -240,6 +250,7 @@ struct ModKeys {
     constexpr ModKeys() {
         for (std::size_t i = 0; i < kKeyActions; i++) {
             keys.at(i) = {.key = kKeyActionInfo.at(i).defaultKey, .modifiers = kKeyActionInfo.at(i).defaultModifiers};
+            pads.at(i).button = kKeyActionInfo.at(i).defaultButton;
         }
     }
 

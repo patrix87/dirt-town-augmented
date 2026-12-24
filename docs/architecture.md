@@ -546,7 +546,7 @@ as each part is built:
     tilted by up to 3.3, as it lags behind a machine that pitches, and about 1.7 with the bucket. What was followed
     until that is clear is taken back. The mouse does not count while a button is held, as it works a control then, nor
     while the game shows a cursor. Recentering looks ahead again, and so does pushing in the left stick, the game's own
-    button for it.
+    button for it and Recenter View's by default (the settings' keys, below).
   - *The bucket:* the game's cab camera also follows it up and down, seen in the large loader by up to 19 degrees, just
     when the stick works it. The mod changes `cab.follow_share` to 0 as the game reads it
     (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod. The large loader's half
@@ -864,10 +864,17 @@ as each part is built:
   for others (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout,
   from SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt;
   the mod reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each
-  action can also have gamepad buttons, none by default: one, or one held and another pressed. The mod reads them on the
-  gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave some, and tells the game a combo's
-  second button is up while its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo
-  with the most modifiers or a held button wins, so a plain key still works with Shift held to run.
+  action can also have gamepad buttons: one, or one held and another pressed. Only Recenter View has one by default, the
+  left stick pushed in (`kGameRecenter`), which the game looks ahead with in its cab camera and does something else with
+  on foot and outside a machine: alone, it recenters only in the frame it goes in, in a cab with the mod's view, and
+  never counts as held, which would reset the camera offset (`StickClick` in `src/common/mod_input.h`, unit tested); the
+  game always sees it. Any other button of that action acts as its key does. In the file, a default button taken away is
+  `off`; `none`, which files from before that default had without the player's choice, is read as the default. The mod
+  reads the buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the actions have: by default
+  one SDL call for the gamepad and one for the button in each frame, none without a gamepad or a button; and tells the
+  game a combo's second button is up while its first is held. Which actions are down is pure code
+  (`src/common/mod_input.h`): the combo with the most modifiers or a held button wins, so a plain key still works with
+  Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
   opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The
   mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy of Dear

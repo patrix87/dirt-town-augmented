@@ -47,17 +47,9 @@ class LookInput {
         upDownButtons_.read(down ? 1.0 : 0.0);
     }
 
-    // Whether the left stick is pushed in: the game's button to look ahead again.
-    void leftStickIn(bool down) {
-        leftStick_.read(down ? 1.0 : 0.0);
-    }
-
     // For each frame. pitch: how far up the game's camera looks, and tilted: the change since the last frame, radians.
     // now: seconds.
     Looking update(double pitch, double tilted, double now);
-
-    // Whether the left stick was pushed in, once for each time. To be asked every frame.
-    bool looksAhead();
 
     // Whether the right stick looks around, as far as the game's camera tells: the game can give it to a control.
     bool stickLooks() const {
@@ -114,7 +106,6 @@ class LookInput {
     Reading stickDown_;
     Reading sideButtons_;
     Reading upDownButtons_;
-    Reading leftStick_;
     std::optional<double> turnedAt_;  // when the player last did, seconds
     std::optional<double> tiltedAt_;
     std::optional<double> pushedAt_;  // since when the stick is up or down and watched
@@ -123,7 +114,6 @@ class LookInput {
     double mouseDown_ = 0.0;
     Foot foot_;
     bool stickLooks_ = true;
-    bool leftStickWasIn_ = false;
 };
 
 }  // namespace dtvr::stereo

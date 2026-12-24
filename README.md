@@ -144,7 +144,11 @@ and gives them gamepad buttons.
   machine keeps its own mirrors, one set in VR and another on the desktop: taking the headset off switches to the
   desktop's at once, putting it back on to VR's. The arrows alone still look around, as in the game. Gamepad buttons
   for the mirror keys are set in `DirtTownAugmented.ini`, beside the mod (`pad_left_mirror_left` and the others).
-- In the cab, the left stick's button looks ahead again, as in the game.
+- **On a gamepad, pushing in the left stick** is Recenter View's button to begin with. It is the game's own button to
+  look ahead again in a cab, so with it one press does both, in the cab with the Fixed Seat camera only: on foot and
+  outside a machine the game uses it for something else. Held, it does not reset the camera offset, as a stick is easily
+  held in by accident. Give Recenter View another button in the Controls tab and that one works everywhere, held too,
+  as F5 does; the left stick then only does what the game does with it.
 - **A short message** says for two seconds what each of these keys did, such as "First Person: On": in VR below the
   middle of your view, on the desktop in the lower middle of the window.
 
@@ -178,8 +182,8 @@ from before the two columns gives each of its choices to both.
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any layout
   (AZERTY, QWERTZ, Nordic, Japanese), and the launcher shows letters and signs as printed on yours. Press the gamepad's
   box, then a button, or hold one and press another (the game does not see the second while the first is held);
-  Backspace takes them away. Actions have no buttons until you give them some. A key the game or Steam uses, or one
-  used twice, shows in red. **Reset to Defaults** puts them all back.
+  Backspace takes them away. Only Recenter View has a button until you give the others some. A key the game or Steam
+  uses, or one used twice, shows in red. **Reset to Defaults** puts them all back.
 
 Under the tabs: the **Language**, Windows' own by default (**System Default**); **Keep Launcher Open**, whether the
 launcher stays open while you play and comes back when the game closes; **Verbose Logging**, for bug reports.

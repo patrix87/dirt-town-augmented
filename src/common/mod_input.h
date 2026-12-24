@@ -4,6 +4,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include "common/keys.h"
 
 namespace dtvr {
@@ -12,6 +13,7 @@ namespace dtvr {
 struct InputState {
     const bool *keys = nullptr;  // SDL's keyboard state, by scancode; nullptr: none
     std::uint32_t buttons = 0;   // the gamepad's buttons that are down, a bit for each of SDL's numbers
+    bool stickClicked = false;   // the game's own button to look ahead counts for the mod in this frame (StickClick)
 };
 
 // The actions held down, a bit for each.
@@ -79,12 +81,30 @@ inline bool padDown(const ModKeys &keys, const PadCombo &combo, std::uint32_t bu
 
 }  // namespace mod_input
 
+// When the game's own button to look ahead, the left stick pushed in, recenters the mod's view too: in the one frame it
+// goes in, and only in a cab with the mod's view, where the game looks ahead with it. Held, it does nothing more,
+// unlike the key: a stick is easily held in by accident, and would lose the player's camera offset. Pushed in
+// elsewhere, it does not count on getting into a cab either.
+class StickClick {
+  public:
+    // Once a frame. buttons: those down, a bit for each.
+    constexpr bool clicked(std::uint32_t buttons, bool inCab) {
+        const bool down = (buttons & mod_input::bit(kGameRecenter.button)) != 0;
+        return !std::exchange(wasDown_, down) && down && inCab;
+    }
+
+  private:
+    bool wasDown_ = false;
+};
+
 inline ActionsDown actionsDown(const ModKeys &keys, const InputState &input) {
     const std::uint8_t modifiers = input.keys != nullptr ? mod_input::modifiersDown(input.keys) : 0;
     ActionsDown down;
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const bool key = input.keys != nullptr && mod_input::keyDown(keys, keys.keys.at(i), input.keys, modifiers);
-        if (key || mod_input::padDown(keys, keys.pads.at(i), input.buttons)) {
+        const PadCombo &combo = keys.pads.at(i);
+        const bool gamesOwn = static_cast<KeyAction>(i) == KeyAction::recenter && combo == kGameRecenter;
+        if (key || (mod_input::padDown(keys, combo, input.buttons) && (!gamesOwn || input.stickClicked))) {
             down.bits |= 1U << i;
         }
     }

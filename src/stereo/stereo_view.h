@@ -546,6 +546,7 @@ class StereoView {
     bool menuChanged_ = false;                  // the player changed a setting since the menu opened
     Hotkey menuKey_;                            // here, with the flags, where it adds no padding
     Hotkey performanceKey_;
+    StickClick stickClick_;  // Recenter View's gamepad button, by default
     // The times of each frame are measured: with the debug setting, and while the performance view is shown.
     bool measuring_ = false;
     bool hookClockStarted_ = false;
@@ -659,7 +660,7 @@ class StereoView {
     SDL_GPUTexture *smoothedWindow_ = nullptr;
     std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
     std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
-    std::uint32_t padButtons_ = 0;          // the buttons of the player's combos; none: no gamepad is read
+    std::uint32_t padButtons_ = 0;          // the buttons of the actions' combos; none: no gamepad is read
     ActionsDown held_;                      // the mod's actions held in this frame
     Hotkey recenterKey_;
     Hotkey horizonKey_;

@@ -255,8 +255,6 @@ bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
             view->lookInput().sideButton(down);
         } else if (button == SDL_GAMEPAD_BUTTON_DPAD_UP || button == SDL_GAMEPAD_BUTTON_DPAD_DOWN) {
             view->lookInput().upDownButton(down);
-        } else if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
-            view->lookInput().leftStickIn(down);
         }
     }
     return down;

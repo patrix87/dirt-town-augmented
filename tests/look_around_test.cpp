@@ -111,19 +111,6 @@ TEST(stick_on_the_bucket_does_not_turn_the_view) {
     CHECK_NEAR(cab.shownPitch(), -kFrames * kStep * 0.5, kUntilClear);
 }
 
-TEST(left_stick_looks_ahead_once_for_each_push) {
-    LookInput input;
-    input.leftStickIn(true);
-    input.leftStickIn(false);  // a second gamepad
-    CHECK(input.looksAhead());
-    input.leftStickIn(true);
-    CHECK(!input.looksAhead());  // still in
-    input.leftStickIn(false);
-    CHECK(!input.looksAhead());
-    input.leftStickIn(true);
-    CHECK(input.looksAhead());
-}
-
 TEST(machine_that_pitches_does_not_tilt_the_view) {
     constexpr double kLag = 0.05;  // radians the game's camera tilts by itself in a quarter of a second, 2.9 degrees
     constexpr int kQuarter = 36;   // frames

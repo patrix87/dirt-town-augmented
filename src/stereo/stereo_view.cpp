@@ -274,10 +274,10 @@ void StereoView::startClockFrame() {
 // Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then
 // only brings the view back ahead.
 void StereoView::handleKeys(const xr::EyeViews *views) {
-    // On foot and outside a machine the left stick's button does something else.
-    const bool looksAhead = input_.looksAhead() && viewIsFixed_;
-    held_ = actionsDown(settings_.keys,
-                        {.keys = sdl_.SDL_GetKeyboardState(nullptr), .buttons = pad_.down(sdl_, padButtons_)});
+    const std::uint32_t buttons = pad_.down(sdl_, padButtons_);
+    held_ = actionsDown(settings_.keys, {.keys = sdl_.SDL_GetKeyboardState(nullptr),
+                                         .buttons = buttons,
+                                         .stickClicked = stickClick_.clicked(buttons, viewIsFixed_)});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     handleMenu(views, now);
     if (performanceKey_.pressed(held_.has(KeyAction::performance))) {
@@ -288,7 +288,7 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
         performance_.frame(performanceStats_, worn(), nowMs());
     }
     const bool recenterPressed = recenterKey_.pressed(held_.has(KeyAction::recenter));
-    if (recenterPressed || looksAhead || (views != nullptr && !origin_)) {
+    if (recenterPressed || (views != nullptr && !origin_)) {
         if (origin_ || views == nullptr) {  // not the first frame's, which the player did not ask for
             message_.show(texts_.of(Text::messageRecentered), now);
         }

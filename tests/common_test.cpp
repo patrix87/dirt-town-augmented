@@ -172,9 +172,65 @@ TEST(actions_down_from_keys_and_buttons) {
     CHECK(down(kViewBit | kUpBit).has(dtvr::KeyAction::eyesUp) &&
           !down(kViewBit | kUpBit).has(dtvr::KeyAction::horizon));
     CHECK(down(kViewBit).bits == 0);
-    CHECK(dtvr::padButtonsUsed(keys) == (kViewBit | kUpBit) && dtvr::padButtonsUsed({}) == 0);
+    CHECK(dtvr::padButtonsUsed(keys) == (kViewBit | kUpBit | dtvr::mod_input::bit(kLeftStick)));
+    CHECK(dtvr::padButtonsUsed({}) == dtvr::mod_input::bit(kLeftStick));  // Recenter View's, by default
     CHECK(dtvr::hiddenFromGame(keys, kDPadUp, kViewBit | kUpBit) && !dtvr::hiddenFromGame(keys, kDPadUp, kUpBit));
     CHECK(!dtvr::hiddenFromGame(keys, kView, kViewBit | kUpBit));  // the held one: the game sees it
+}
+
+// Recenter View's button by default is the game's own to look ahead, the left stick pushed in: it recenters where the
+// game looks ahead with it, once a push, and the game always sees it.
+TEST(the_left_stick_recenters_in_a_cab_once_for_each_push) {
+    constexpr std::uint32_t kStick = dtvr::mod_input::bit(dtvr::pad::kLeftStick);
+    const dtvr::ModKeys keys;
+    CHECK(keys.padOf(dtvr::KeyAction::recenter) == dtvr::kGameRecenter);
+    dtvr::StickClick click;
+    const auto recenters = [&](std::uint32_t buttons, bool inCab) {
+        return dtvr::actionsDown(keys, {.buttons = buttons, .stickClicked = click.clicked(buttons, inCab)})
+            .has(dtvr::KeyAction::recenter);
+    };
+    CHECK(recenters(kStick, true));
+    CHECK(!recenters(kStick, true));  // still in: no hold, which would reset the camera offset
+    CHECK(!recenters(0, true));
+    CHECK(recenters(kStick, true));  // the next push
+    CHECK(!recenters(0, false));
+    CHECK(!recenters(kStick, false));  // on foot and outside a machine: the game's
+    CHECK(!recenters(kStick, true));   // still in on getting into a cab
+    CHECK(!dtvr::hiddenFromGame(keys, dtvr::pad::kLeftStick, kStick));
+}
+
+// Any other button acts as the key does, everywhere and held; the left stick is then the game's alone.
+TEST(another_button_recenters_everywhere_as_the_key_does) {
+    using dtvr::KeyAction;
+    constexpr std::uint32_t kStick = dtvr::mod_input::bit(dtvr::pad::kLeftStick);
+    constexpr std::uint32_t kYellow = dtvr::mod_input::bit(dtvr::pad::kButtonY);
+    dtvr::ModKeys keys;
+    keys.set(KeyAction::recenter, dtvr::PadCombo{.button = dtvr::pad::kButtonY});
+    CHECK(dtvr::actionsDown(keys, {.buttons = kYellow}).has(KeyAction::recenter));
+    CHECK(dtvr::actionsDown(keys, {.buttons = kStick, .stickClicked = true}).bits == 0);
+    keys.set(KeyAction::recenter, dtvr::PadCombo{});
+    CHECK(dtvr::actionsDown(keys, {.buttons = kStick, .stickClicked = true}).bits == 0);
+    // The stick given to another action is that one's as any button is.
+    keys.set(KeyAction::horizon, dtvr::kGameRecenter);
+    CHECK(dtvr::actionsDown(keys, {.buttons = kStick}).has(KeyAction::horizon));
+}
+
+TEST(recenters_button_survives_the_file) {
+    using dtvr::KeyAction;
+    const auto readBack = [](dtvr::PadCombo combo) {
+        dtvr::Settings chosen;
+        chosen.keys.set(KeyAction::recenter, combo);
+        return dtvr::parseSettings(dtvr::formatSettings(chosen)).keys.padOf(KeyAction::recenter);
+    };
+    CHECK(readBack(dtvr::kGameRecenter) == dtvr::kGameRecenter);
+    CHECK(readBack({}) == dtvr::PadCombo{});  // taken away: not the default again
+    const dtvr::PadCombo viewUp{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp};
+    CHECK(readBack(viewUp) == viewUp);
+    // Files from before the default said "none" without the player's choice.
+    CHECK(dtvr::parseSettings("pad_recenter = none").keys.padOf(KeyAction::recenter) == dtvr::kGameRecenter);
+    CHECK(dtvr::parseSettings("pad_recenter = off").keys.padOf(KeyAction::recenter) == dtvr::PadCombo{});
+    // The other actions have no button by default, and "none" as before.
+    CHECK(dtvr::formatSettings({}).find("pad_horizon = none\n") != std::string::npos);
 }
 
 TEST(smoothing_is_off_until_the_player_chooses_smaa) {
