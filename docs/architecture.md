@@ -744,15 +744,17 @@ as each part is built:
   the render thread): the settings the game started with, those the player wants now, which the file gets, and those it
   runs with, the wanted ones but what a running game cannot take (`runningSettings` in `src/common/live_settings.h`,
   unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors and their
-  field of view, which the game takes as it loads, and the launcher's own options. `StereoView::applySettings` takes the
-  wanted ones between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the one before
-  when the new one cannot run; the keys published under a lock for the keyboard's readers on other threads (`StereoView::modKeys`,
-  read by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn). Nothing of it runs in a frame:
-  only when the player changes a setting. The mod's keys are kept there by their place on the keyboard, as SDL's
-  scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the Ctrl, Shift or Alt
-  held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its place
-  (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events by its
-  scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names for others
+  field of view, which the game takes as it loads, and the launcher's own options. When it writes the file, those
+  options are taken from the file as it is (`settingsToSave`): the launcher lets them change while the game runs, and
+  the mod's copy of them, from the start, put back what the player had just changed there. `StereoView::applySettings`
+  takes the wanted ones between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the
+  one before when the new one cannot run; the keys published under a lock for the keyboard's readers on other threads
+  (`StereoView::modKeys`, read by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn).
+  Nothing of it runs in a frame: only when the player changes a setting. The mod's keys are kept there by their place on
+  the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
+  Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its
+  place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events by
+  its scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names for others
   (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout, from SDL's
   keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod
   reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each action

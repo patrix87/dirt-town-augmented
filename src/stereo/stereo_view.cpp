@@ -454,7 +454,12 @@ bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
 void StereoView::save() {
     wanted_.eyes = settings_.eyes;
     wanted_.mirrors = settings_.mirrors;
-    if (!saveSettings(modFolder() / kSettingsFile, wanted_)) {
+    const std::filesystem::path file = modFolder() / kSettingsFile;
+    std::error_code missing;
+    if (std::filesystem::exists(file, missing)) {
+        wanted_ = settingsToSave(wanted_, loadSettings(file));  // the launcher's own options as it left them
+    }
+    if (!saveSettings(file, wanted_)) {
         log::write("stereo: the settings could not be saved");
     }
 }

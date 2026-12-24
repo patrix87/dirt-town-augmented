@@ -24,4 +24,16 @@ inline Settings runningSettings(const Settings &started, const Settings &wanted)
     return running;
 }
 
+// What the running mod writes to the file: the settings the player wants, but the launcher's own options as the file
+// has them now. The launcher lets the player change those while the game runs (its other tabs are read-only then),
+// and the game's menu has none of them: written as the game started, they put back what the player had just changed
+// in the launcher (review of 2026-12-23).
+inline Settings settingsToSave(const Settings &wanted, const Settings &inFile) {
+    Settings saved = wanted;
+    saved.language = inFile.language;
+    saved.launcherStaysOpen = inFile.launcherStaysOpen;
+    saved.debug = inFile.debug;
+    return saved;
+}
+
 }  // namespace dtvr

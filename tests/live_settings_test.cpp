@@ -95,3 +95,16 @@ TEST(live_settings_take_each_outline_type_alone) {
     CHECK(running.outlineMachines == wanted.outlineMachines && running.outlineNature == wanted.outlineNature);
     CHECK(running.outlineSticks == wanted.outlineSticks && running.outlineInk == wanted.outlineInk);
 }
+
+TEST(the_running_mod_keeps_the_launchers_own_options_from_the_file) {
+    // The launcher changed its own options while the game ran; the game's menu then saves the rest.
+    const dtvr::Settings wanted = everyOther();
+    dtvr::Settings inFile;
+    inFile.language = "de";
+    inFile.launcherStaysOpen = !wanted.launcherStaysOpen;
+    inFile.debug = !wanted.debug;
+    inFile.improvedMirrors = !wanted.improvedMirrors;  // the mod's own: the player's wish wins
+    const dtvr::Settings saved = dtvr::settingsToSave(wanted, inFile);
+    CHECK(saved.language == "de" && saved.launcherStaysOpen == inFile.launcherStaysOpen && saved.debug == inFile.debug);
+    CHECK(saved.improvedMirrors == wanted.improvedMirrors && saved.mirrorView == wanted.mirrorView);
+}
