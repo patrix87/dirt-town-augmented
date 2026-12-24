@@ -45,6 +45,19 @@ class Headset {
     // clock).
     bool start(ID3D12CommandQueue *queue, bool timed);
 
+    // With the debug setting, when the game is played flat from the start: the graphics card's time of each part of a
+    // frame is measured all the same, in frames that flatFrameBegins() begins (src/xr/graphics_marks.h). Whether the
+    // marks could be made.
+    bool startMarks(ID3D12CommandQueue *queue);
+
+    // A frame the headset does not show begins: launched flat, or the headset off. With the debug setting, its marks
+    // of time get a place, as the headset's own frames' do; endFrame() ends them. Nothing without it.
+    void flatFrameBegins() {
+        if (!inFrame_) {
+            marks_.beginFrame();
+        }
+    }
+
     // The size each eye should be drawn at: the runtime's, with its own resolution setting in it.
     ImageSize eyeSize() const {
         return eyeSize_;
@@ -67,9 +80,7 @@ class Headset {
 
     // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
     void workStarts() {
-        if (inFrame_) {
-            marks_.markNow(GraphicsMark::frameBegin);
-        }
+        marks_.markNow(GraphicsMark::frameBegin);  // nothing outside a frame's marks
     }
 
     // Where the marks of time in a frame's commands go, with the debug setting; without it, nowhere.

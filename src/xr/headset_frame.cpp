@@ -112,6 +112,7 @@ bool Headset::locateEyes() {
 
 void Headset::endFrame(const EyeImages *images, std::span<const PanelImage> panels) {
     if (!inFrame_) {
+        marks_.endFrame();  // a frame the headset did not show: its marks, with the debug setting
         return;
     }
     inFrame_ = false;

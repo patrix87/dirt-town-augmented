@@ -721,7 +721,11 @@ as each part is built:
   program gets the graphics card in the middle of a part, such as the headset's compositor, the part is that much
   longer, and that program's own work is in none of them. The line also tells how long a frame's first commands waited
   on the queue before the graphics card began them, from the graphics card's clock matched with the processor's: the
-  card was busy with the frame before, or with another program. **The processor,** on the game's render thread: the
+  card was busy with the frame before, or with another program. On the desktop, launched flat or with the headset
+  off, the frames have their marks too (`Headset::startMarks` and `flatFrameBegins`; before, the graphics card's line
+  said 0.0 for every part there): the flat picture's renderer is the dominant eye's part, and where the window's next
+  image is waited for on the queue (V-Sync), that wait is in the game's part before the eyes (4.1 of a 4.2 ms frame in
+  the fake game, flat). **The processor,** on the game's render thread: the
   waits for the headset and the window; the game's renderer for both eyes and for the seat; in them, the mod's hooks on
   the game's shader constants, draws and passes; the mod's own passes after each eye; the interface repeated for its
   panel; DLSS's commands; the copies into the headset's images; handing the frame to the headset. The long parts are

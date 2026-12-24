@@ -37,6 +37,18 @@ bool Headset::start(ID3D12CommandQueue *queue, bool timed) {
     return false;
 }
 
+bool Headset::startMarks(ID3D12CommandQueue *queue) {
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(queue->GetDevice(IID_PPV_ARGS(&device)))) {
+        return false;
+    }
+    if (const HRESULT started = marks_.start(device.Get(), queue); FAILED(started)) {
+        log::info("timing: no times of the graphics card (0x{:08x})", static_cast<unsigned int>(started));
+        return false;
+    }
+    return true;
+}
+
 void Headset::stop() {
     running_ = false;
     inFrame_ = false;

@@ -92,6 +92,9 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     if (!headsetStarted_) {
         log::write("flat: the game is played flat, with the mod's choices");
     }
+    if (!headsetStarted_ && settings_.debug) {
+        static_cast<void>(headset_.startMarks(queue));  // the graphics card's times on the desktop too
+    }
     if (settings_.debug) {
         hookClock_.start();
         if (headsetStarted_) {
@@ -222,6 +225,8 @@ const xr::EyeViews *StereoView::beginFrame() {
         timed(FrameTimes::Part::headset, before);
         if (views_ != nullptr) {
             wornMs_ = nowMs();
+        } else {
+            headset_.flatFrameBegins();  // with the debug setting, the graphics card's times of a flat frame
         }
         handleKeys(views_);
     }
