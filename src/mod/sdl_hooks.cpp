@@ -368,7 +368,11 @@ void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
     }
     SDL_GPUBlitInfo shown = *info;
     // With the debug setting, the monitor's picture is between two marks of time.
-    const bool ofEye = view->windowBlit(commands, shown);
+    const stereo::StereoView::WindowCopy copy = view->windowBlit(commands, shown);
+    if (copy == stereo::StereoView::WindowCopy::none) {
+        return;  // the monitor shows nothing of the eyes: no copy
+    }
+    const bool ofEye = copy == stereo::StereoView::WindowCopy::eye;
     if (ofEye) {
         view->mark(commands, GraphicsMark::beforeWindow);
     }

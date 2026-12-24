@@ -201,8 +201,8 @@ the game runs, the launcher's tabs are read-only and say to change them in the g
   software tells them: less work for the graphics card. On the monitor those corners are black; if you show your
   monitor to others, you can switch it off.
 - **The monitor** shows your dominant eye in the window's shape, not stretched. For streaming, **Spectator View** can
-  show both eyes side by side instead, each in half the window, or nothing (**Off**, black), which spares the graphics
-  card the copy. The game's menus and HUD stay on the monitor in each.
+  show both eyes side by side instead, each in half the window, or nothing (**Off**, black, the game's menus and HUD
+  too), which spares the graphics card the copy. The game's menus and HUD stay on the monitor with the other two.
 - **Taking the headset off** while you play in VR switches to the desktop, with the same choices; putting it back on
   returns to VR.
 - **Your headset's refresh rate:** pick the highest rate your PC holds without dropping frames. The game moves its

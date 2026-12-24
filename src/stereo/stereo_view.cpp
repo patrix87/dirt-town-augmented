@@ -494,6 +494,9 @@ void StereoView::moveEyes(double now) {
 // and the same picture onto the monitor too, for whoever watches or lifts the headset (product owner, 2026-12-23):
 // one more small pass while it is open, none while it is closed.
 void StereoView::submitting(SDL_GPUCommandBuffer *commands) {
+    if (commands != nullptr && commands == windowCommands_ && std::exchange(blackWindow_, false)) {
+        blackenWindow(commands);  // Spectator View Off: first, so that the menu is over it
+    }
     if (commands != nullptr && commands == windowCommands_ && menu_.isOpen() && worn()) {
         menu_.drawPicture(commands);   // in the headset: for its panel, before the frame goes to it
         menu_.drawOnWindow(commands);  // and on the monitor, over the spectator view
@@ -567,6 +570,8 @@ void StereoView::endFrame() {
     sceneCommands_ = nullptr;
     windowSubmitted_ = false;
     sceneSubmitted_ = false;
+    windowImage_ = nullptr;
+    blackWindow_ = false;
 }
 
 // Whether the headset shows the game. It can miss a picture for a moment, and a change of the scene's size takes time.
@@ -1312,24 +1317,22 @@ void StereoView::reportWalk(double now) {
 
 // Only a copy of the whole of the picture the eyes were drawn in, as the game makes into its window: its own copies of
 // parts of it are left as they are.
-bool StereoView::windowBlit(SDL_GPUCommandBuffer *commands, SDL_GPUBlitInfo &info) {
+StereoView::WindowCopy StereoView::windowBlit(SDL_GPUCommandBuffer *commands, SDL_GPUBlitInfo &info) {
     if (!shownEye_) {
-        return flatWindowBlit(info);
+        return flatWindowBlit(info) ? WindowCopy::eye : WindowCopy::other;
     }
     const EyeView dominant = *shownEye_;
     if (info.source.texture == nullptr || info.source.texture != eyeImage_) {
-        return false;
+        return WindowCopy::other;
     }
     const SDL_GPUTextureCreateInfo &picture = textureInfo(info.source.texture);
     if (info.source.x != 0 || info.source.y != 0 || info.source.w != picture.width || info.source.h != picture.height) {
-        return false;
+        return WindowCopy::other;
     }
     if (settings_.monitorView == MonitorView::none) {
-        // One black pixel over the whole window: nothing of the eyes is copied.
-        if (SDL_GPUTexture *black = blackPixel(commands); black != nullptr) {
-            info.source = {.texture = black, .mip_level = 0, .layer_or_depth_plane = 0, .x = 0, .y = 0, .w = 1, .h = 1};
-        }
-        return true;
+        // Nothing of the eyes is copied; the window is cleared as its commands go, the game's interface with it.
+        blackWindow_ = true;
+        return WindowCopy::none;
     }
     // Both eyes: the other one into its half here, the dominant one into the other half by the game's copy.
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
@@ -1359,7 +1362,7 @@ bool StereoView::windowBlit(SDL_GPUCommandBuffer *commands, SDL_GPUBlitInfo &inf
         log::info("window: the eye's {} x {} pixels shown from {} x {}, in the window's shape", shown.width,
                   shown.height, crop.width, crop.height);
     }
-    return true;
+    return WindowCopy::eye;
 }
 
 // With both eyes on the monitor: the eye drawn first, as the headset gets it, into its half of the window, in the
@@ -1388,32 +1391,21 @@ bool StereoView::blitOtherEye(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitI
     return true;
 }
 
-// One black pixel the monitor is filled with when it shows nothing: made the first time, cleared in a pass of its own.
-SDL_GPUTexture *StereoView::blackPixel(SDL_GPUCommandBuffer *commands) {
-    if (blackPixel_ != nullptr || blackPixelFailed_ || device_ == nullptr || commands == nullptr) {
-        return blackPixel_;
-    }
-    SDL_GPUTextureCreateInfo info{};
-    info.type = SDL_GPU_TEXTURETYPE_2D;
-    info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
-    info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-    info.width = 1;
-    info.height = 1;
-    info.layer_count_or_depth = 1;
-    info.num_levels = 1;
-    blackPixel_ = sdl_.SDL_CreateGPUTexture(device_, &info);
-    if (blackPixel_ == nullptr) {
-        blackPixelFailed_ = true;  // once: not tried and logged again each frame (review of 2026-12-23)
-        log::write("window: no texture for a black monitor; it shows the dominant eye");
-        return nullptr;
+// Spectator View Off, in the headset: the window cleared to black as the game's commands for it go, over its
+// interface too, which the headset has on a panel of its own. One clear of the window, where the game's copy of the
+// eye was a pass over it.
+void StereoView::blackenWindow(SDL_GPUCommandBuffer *commands) {
+    if (windowImage_ == nullptr) {
+        return;
     }
     SDL_GPUColorTargetInfo target{};
-    target.texture = blackPixel_;
+    target.texture = windowImage_;
     target.clear_color = SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f};
     target.load_op = SDL_GPU_LOADOP_CLEAR;
     target.store_op = SDL_GPU_STOREOP_STORE;
-    sdl_.SDL_EndGPURenderPass(sdl_.SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
-    return blackPixel_;
+    if (SDL_GPURenderPass *const pass = sdl_.SDL_BeginGPURenderPass(commands, &target, 1, nullptr); pass != nullptr) {
+        sdl_.SDL_EndGPURenderPass(pass);
+    }
 }
 
 // The kind of machine the player controls, as its eye offset is kept: "large_loader" for "large_loader_2". When the
@@ -1950,10 +1942,6 @@ bool StereoView::prepareEyeTextures(const SDL_GPUTextureCreateInfo &like) {
 void StereoView::releaseEyeTextures() {
     finalImage_ = nullptr;  // nothing can stand in for it now
     lastEyeImage_.Reset();
-    if (blackPixel_ != nullptr) {
-        sdl_.SDL_ReleaseGPUTexture(device_, blackPixel_);
-        blackPixel_ = nullptr;
-    }
     for (SDL_GPUTexture *&texture : eyeTextures_) {
         if (texture != nullptr) {
             sdl_.SDL_ReleaseGPUTexture(device_, texture);

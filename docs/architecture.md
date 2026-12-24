@@ -466,8 +466,11 @@ as each part is built:
   (an eye of the Valve Index is taller than wide). The player can choose instead (`monitor_view`, for streamers): both
   eyes side by side, the other eye copied into its half of the window first (one copy more, of the picture the headset
   gets, smoothed or not; its hidden corners blackened as the dominant eye's), each half cut to its own shape
-  (`windowHalves` in `src/stereo/mirror_crop.cpp`); or nothing, the window filled from one black pixel of the mod's
-  own, made once (no copy of an eye at all). The game's interface goes on top in each. While the headset is off, the
+  (`windowHalves` in `src/stereo/mirror_crop.cpp`); or nothing: the game's copy is left out and the window cleared to
+  black as its commands go (`blackenWindow`), so the game's interface, drawn onto the window after the copy, is not
+  shown either (product owner, 2026-12-23: Off still showed the HUD); one clear of the window where the copy was a pass
+  over it. The game's interface goes on top in the other two, and the settings menu, while open, over all three
+  (`src/menu/menu.h`). While the headset is off, the
   game draws for its window, at the window's size. When tracking is
   lost, the eyes stay where they were last, and still turn with the head if that is known.
 - **Interface:** the game draws its menus, dialogs and HUD last, with Dear ImGui, onto the image of its window. The mod

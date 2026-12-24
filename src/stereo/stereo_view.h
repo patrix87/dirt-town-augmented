@@ -142,6 +142,7 @@ class StereoView {
     // The game got the image of its window, of so many pixels, to be drawn by these commands; image nullptr: none.
     void windowAcquired(SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture *image, Uint32 width,
                         Uint32 height) {
+        windowImage_ = image;
         windowMessage_.windowAcquired(commands, window, image, width, height);
         if (menu_.isOpen()) {
             menu_.windowAcquired(commands, window, image, width, height);
@@ -172,10 +173,18 @@ class StereoView {
     void passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
                    const SDL_GPUDepthStencilTargetInfo *depth);
 
+    // What the game's copy of a picture into its window is.
+    enum class WindowCopy : std::uint8_t {
+        other,  // not the eyes' picture: copied as the game asks
+        eye,    // the eyes' picture, copied in these terms
+        none,   // the eyes' picture, which the monitor does not show: not copied at all
+    };
+
     // The game copies its picture into its window, in these terms: with the headset worn, the dominant eye's picture
     // is cut to the window's shape, instead of stretched to it; or, as the player chose, both eyes side by side (the
-    // other eye copied here first, in commands) or nothing (black). Whether it is that copy.
-    bool windowBlit(SDL_GPUCommandBuffer *commands, SDL_GPUBlitInfo &info);
+    // other eye copied here first, in commands) or nothing: then the window is cleared to black as its commands go,
+    // over the game's interface too (submitting).
+    WindowCopy windowBlit(SDL_GPUCommandBuffer *commands, SDL_GPUBlitInfo &info);
 
     // With the debug setting: a mark of time in commands the game records, for the graphics card's time of each part
     // of a frame (src/common/graphics_parts.h). Without it, nothing.
@@ -297,7 +306,7 @@ class StereoView {
     bool prepareEyeTextures(const SDL_GPUTextureCreateInfo &like);
     void releaseEyeTextures();
     bool blitOtherEye(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo &info, const PictureRect &half);
-    SDL_GPUTexture *blackPixel(SDL_GPUCommandBuffer *commands);
+    void blackenWindow(SDL_GPUCommandBuffer *commands);
     void followRenderers(void *renderer);
     bool worn() const;
     bool inPlay() const;
@@ -412,7 +421,7 @@ class StereoView {
     bool flatFrame_ = false;                    // this frame is flat: its picture is smoothed for the window
     bool flatUnreadLogged_ = false;             // the log says the flat picture cannot be smoothed
     bool flatShiftLogged_ = false;              // and that it is shifted for the smoothing over frames
-    bool blackPixelFailed_ = false;             // the black pixel for the monitor could not be made
+    bool blackWindow_ = false;                  // this frame's window shows nothing: Spectator View Off
     bool aimHookTried_ = false;                 // the aim's hook, once a game, when its setting is first on
     bool walkHookTried_ = false;                // the walk's
     bool menuChanged_ = false;                  // the player changed a setting since the menu opened
@@ -494,7 +503,7 @@ class StereoView {
     std::optional<EyeView> shownEye_;           // the dominant eye, as last drawn, which the game's window shows
     std::optional<EyeView> otherEye_;           // and the other one, for both eyes side by side
     SDL_GPUTexture *otherWindow_ = nullptr;     // the other eye's picture as the headset gets it, for the same
-    SDL_GPUTexture *blackPixel_ = nullptr;      // one black pixel, for a monitor that shows nothing
+    SDL_GPUTexture *windowImage_ = nullptr;     // this frame's image of the game's window
     // The game's image an eye was last in, when the mod's eye textures are made like it and so can stand in for it:
     // where the next frame's eyes are expected. The game is alive with it: it is forgotten when the game releases it,
     // which may be on another thread.
