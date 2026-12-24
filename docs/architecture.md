@@ -708,7 +708,20 @@ as each part is built:
   picture and the camera the game was given for it (its field of view, shape and far plane), the sun's bearing from the
   eye, each map's width and depth, the eye's place in it and how far towards the sun it reaches, whether the eye is in
   the cab map's box, and whether the light matrices the maps were drawn with are the ones the pixels look the shadow up
-  with.
+  with. **The census of a run** (`src/stereo/run_census.cpp`): what the game does inside one run of its renderer, for
+  drawing both eyes from one run, which only the real game can tell. Each pass, with its colour and depth images (size,
+  format, cleared or loaded, cycled), its draws and shader constants, how many of the eye's images it reads (drawn by
+  the eye's passes earlier in the run, or of the eye's size from before: kept from the last frame), and what it is to
+  the eyes (`src/stereo/eye_passes.h`, unit tested): of the eye when a colour image has the scene's size or a half of
+  it down to a 64th (the bloom), or its depth the scene's own size; a camera of its own when it has colour and depth of
+  another size (the mirrors); shared otherwise (the shadow maps, the probes). Then every compute pass, copy, upload,
+  download, blit and mipmap in the run, after which pass and whether it touches an image of the eye; the shader
+  constants by stage and slot, in the eye's passes and elsewhere, and their sizes; and the run's time with the share in
+  SDL's calls (the draws, constants, binds and passes, timed with the processor's counter), in the eye's passes and
+  elsewhere. A run is logged when its passes are not like any logged before (a hash of their kinds, sizes and formats
+  and of the other operations), at most 12 times a session: entering a cab with mirrors gives a new one. The calls only
+  the census needs (the end of a pass, the binds of pipelines, buffers and textures, compute passes, copies, uploads,
+  downloads and mipmaps) are hooked in `src/mod/record_hooks.cpp`, put into the game's table only with the setting.
 - **Timing:** every ten seconds the log has three lines on where the time of a frame goes
   (`src/common/frame_times.h`), each part with its average and what 95 of 100 frames stay under; `docs/performance.md`
   names every part, works out what it should cost and says what it does cost. **The graphics card:** the mod puts
@@ -970,6 +983,7 @@ as each part is built:
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
 | `src/mod/sdl_table.h` | the game's table of SDL functions |
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |
+| `src/mod/record_hooks.h`, `src/mod/record_hooks.cpp` | the game's calls inside its renderer only the census of a run needs: the end of a pass, its binds, compute passes, copies and mipmaps; in the game's table only when needed |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
 | `src/mod/game_clock.h`, `src/mod/game_clock.cpp` | the Steady Game Clock: the game's three SDL clocks hooked in its table while the setting is on, moved on by the headset's display step at each frame's start, and what the log says of them |
 | `src/mod/hook_clock.h`, `src/mod/hook_clock.cpp` | how long the mod's hooks on the game's many short calls take, by the processor's counter of cycles, with the debug setting or while the performance view is shown |
@@ -993,6 +1007,8 @@ as each part is built:
 | `src/mod/mod_texts.h`, `src/mod/mod_texts.cpp` | the words of the mod's messages, from the launcher's language files in the player's language |
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |
+| `src/stereo/run_census.h`, `src/stereo/run_census.cpp` | with the debug setting, what one run of the game's renderer does (passes, compute, copies, constants, time in SDL), logged for each new kind of run |
+| `src/stereo/eye_passes.h`, `src/stereo/eye_passes.cpp` | which passes of a run draw the eye's own picture, a mirror's, or what both eyes share, by their images' sizes (unit tested) |
 | `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it |
 | `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hooks on the game's renderer and its resize function |
 | `src/stereo/renderer_finder.h`, `src/stereo/renderer_finder.cpp` | finding the game's renderer while the game runs |
@@ -1110,6 +1126,7 @@ as each part is built:
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
 | `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |
 | `tests/taa_test.cpp` | the unit tests of the sums of the mod's own smoothing over frames, which its shader reads from the same file |
+| `tests/eye_passes_test.cpp` | the unit tests of telling the eye's passes from the shared ones by their images' sizes |
 | `tests/shadow_probe_test.cpp` | the unit tests of reading the game's shadow maps from its view block |
 | `tests/steady_clock_test.cpp` | the unit tests of the steady game clock's steps |
 | `tests/seat_test.cpp` | the unit tests of the view fixed to the driver's seat |

@@ -860,6 +860,7 @@ bool StereoView::drawsPlayer() const {
 void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count,
                              const SDL_GPUDepthStencilTargetInfo *depth) {
     const HookTime time(hookClock(), inRenderer() ? Hook::passes : Hook::outside);
+    census_.passBegun(std::span(targets, targets != nullptr ? count : 0), depth);
     figures_.objectStarts();
     const auto isSceneSized = [this](SDL_GPUTexture *texture) {
         return texture != nullptr && textureInfo(texture).width == sceneImage_.width &&
@@ -1844,7 +1845,13 @@ bool StereoView::drawPicture(RenderFunction original, const RenderCall &call, co
              .farM = eye.camera.farM});
     }
     mark(call.commands, index == last ? GraphicsMark::beforeLastEye : GraphicsMark::beforeFirstEye);
+    if (settings_.debug) {
+        census_.runStarts({.width = sceneImage_.width, .height = sceneImage_.height});
+    }
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
+    census_.runEnds(flatPicture_ ? std::string_view("the flat picture")
+                    : index == 0 ? "the left eye"
+                                 : "the right eye");
     mark(call.commands, index == last ? GraphicsMark::lastEye : GraphicsMark::firstEye);
     eye_ = nullptr;
     shadedEye_ = nullptr;

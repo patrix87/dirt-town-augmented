@@ -46,6 +46,7 @@
 #include "stereo/outline_choices.h"
 #include "stereo/outline_tags.h"
 #include "stereo/renderer_finder.h"
+#include "stereo/run_census.h"
 #include "stereo/resize_finder.h"
 #include "stereo/figure_memory.h"
 #include "stereo/seat_view.h"
@@ -225,6 +226,12 @@ class StereoView {
     // The game gives shader constants: what to give the shaders instead, valid until the next call.
     // forPixels: they are for a pixel shader.
     std::span<const std::byte> constants(std::span<const std::byte> data, bool forPixels);
+
+    // With the debug setting, the census of the renderer's run now (src/stereo/run_census.h), while it counts; else
+    // nullptr.
+    RunCensus *census() {
+        return census_.counting() ? &census_ : nullptr;
+    }
 
     // The game draws now. Whether to leave it out.
     bool drawCall() {
@@ -512,7 +519,8 @@ class StereoView {
         std::array<Found, kMostFound> found{};
     };
 
-    Scan scan_;  // since the last timing line, with the debug setting
+    Scan scan_;         // since the last timing line, with the debug setting
+    RunCensus census_;  // of each run of the renderer, with the debug setting
     // What the game's shaders got for the shadows in one run of the renderer for each eye, since the last timing
     // line, with the debug setting.
     std::array<ShadowWatch, 2> shadowWatch_;

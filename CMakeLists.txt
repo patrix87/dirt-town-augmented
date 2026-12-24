@@ -136,6 +136,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/mirror_turn.cpp"
     "${SRC}/stereo/mirror_pass.h"
     "${SRC}/stereo/mirror_pass.cpp"
+    "${SRC}/stereo/eye_passes.h"
+    "${SRC}/stereo/eye_passes.cpp"
 )
 target_link_libraries(dtvr_stereo_math PUBLIC dtvr_common)
 dtvr_defaults(dtvr_stereo_math)
@@ -364,6 +366,8 @@ if(WIN32)
         "${SRC}/mod/sdl_table.h"
         "${SRC}/mod/sdl_hooks.h"
         "${SRC}/mod/sdl_hooks.cpp"
+        "${SRC}/mod/record_hooks.h"
+        "${SRC}/mod/record_hooks.cpp"
         "${SRC}/mod/game_gpu.h"
         "${SRC}/mod/game_gpu.cpp"
         "${SRC}/mod/hook_clock.h"
@@ -441,6 +445,8 @@ if(WIN32)
         "${SRC}/menu/performance_window.cpp"
         "${SRC}/stereo/stereo_view.h"
         "${SRC}/stereo/stereo_view.cpp"
+        "${SRC}/stereo/run_census.h"
+        "${SRC}/stereo/run_census.cpp"
         "${SRC}/stereo/image_redirect.h"
         "${SRC}/stereo/image_redirect.cpp"
         "${SRC}/stereo/hidden_area.h"

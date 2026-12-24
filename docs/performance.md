@@ -190,8 +190,13 @@ sessions of three runs each; one run alone has said 0.04): two command lists of 
 read back, a row of the table of 37 numbers, and two readings of the processor's counter in each hooked call, which
 `measuring_ms` tells: 0.001 ms in the fake game, more in the game, by its thousands of calls. On the graphics card the
 queries and the two lists: nothing that can be told, as the frame with DLAA, whose pace the graphics card sets, took
-2.88 ms with it and 2.91 without. Without the setting, and the performance view hidden, none of it runs: a comparison in
-each hook, and the graphics card's marks, once made for the view, paused.
+2.88 ms with it and 2.91 without. The census of each run of the renderer (`src/stereo/run_census.h`) adds, with `debug =
+on` only, a hook on the end of each pass, the binds, compute passes, copies and mipmaps, two readings of the counter in
+each of those and in each draw and constants, a few comparisons a call and a hash of the run's passes at its end:
+nothing on the graphics card, on the processor within the bench's noise in the fake game (a handful of calls a run),
+some 50 ns a call in the game, so tens of microseconds a run by its thousands of calls (estimated, not measured).
+Without the setting, and the performance view hidden, none of it runs: a comparison in each hook, and the graphics
+card's marks, once made for the view, paused.
 
 ## What is not measured
 

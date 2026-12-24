@@ -24,6 +24,7 @@
 #include "mod/input_hiding.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
+#include "mod/record_hooks.h"
 #include "stereo/image_redirect.h"
 #include "stereo/outline_shaders.h"
 #include "common/mod_input.h"
@@ -380,6 +381,9 @@ void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
         state().sdl.SDL_BlitGPUTexture(commands, info);
         return;
     }
+    if (stereo::RunCensus *const census = view->census(); census != nullptr) {
+        census->blitted(info->source.texture, info->destination.texture);
+    }
     SDL_GPUBlitInfo shown = *info;
     // With the debug setting, the monitor's picture is between two marks of time.
     const stereo::StereoView::WindowCopy copy = view->windowBlit(commands, shown);
@@ -598,9 +602,22 @@ bool leavesOut() {
     return view != nullptr && view->drawCall();
 }
 
+// With the debug setting, while the renderer runs: the census of the run, which counts a draw; else nullptr.
+stereo::RunCensus *countedDraw() {
+    stereo::StereoView *view = activeView();
+    stereo::RunCensus *const census = view != nullptr ? view->census() : nullptr;
+    if (census != nullptr) {
+        census->drawn();
+    }
+    return census;
+}
+
+using SdlTime = stereo::RunCensus::SdlTime;
+
 void SDLCALL draw(SDL_GPURenderPass *pass, Uint32 vertices, Uint32 instances, Uint32 firstVertex,
                   Uint32 firstInstance) {
     if (!leavesOut()) {
+        const SdlTime time(countedDraw());
         state().sdl.SDL_DrawGPUPrimitives(pass, vertices, instances, firstVertex, firstInstance);
     }
 }
@@ -608,18 +625,21 @@ void SDLCALL draw(SDL_GPURenderPass *pass, Uint32 vertices, Uint32 instances, Ui
 void SDLCALL drawIndexed(SDL_GPURenderPass *pass, Uint32 indices, Uint32 instances, Uint32 firstIndex,
                          Sint32 vertexOffset, Uint32 firstInstance) {
     if (!leavesOut()) {
+        const SdlTime time(countedDraw());
         state().sdl.SDL_DrawGPUIndexedPrimitives(pass, indices, instances, firstIndex, vertexOffset, firstInstance);
     }
 }
 
 void SDLCALL drawIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32 offset, Uint32 count) {
     if (!leavesOut()) {
+        const SdlTime time(countedDraw());
         state().sdl.SDL_DrawGPUPrimitivesIndirect(pass, buffer, offset, count);
     }
 }
 
 void SDLCALL drawIndexedIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32 offset, Uint32 count) {
     if (!leavesOut()) {
+        const SdlTime time(countedDraw());
         state().sdl.SDL_DrawGPUIndexedPrimitivesIndirect(pass, buffer, offset, count);
     }
 }
@@ -630,19 +650,35 @@ std::span<const std::byte> shaderConstants(const void *data, Uint32 length, bool
     return view != nullptr ? view->constants(given, forPixels) : given;
 }
 
+// With the debug setting, while the renderer runs: the census of the run, which counts the constants; else nullptr.
+stereo::RunCensus *countedPush(stereo::RunCensus::Stage stage, Uint32 slot, Uint32 length) {
+    stereo::StereoView *view = activeView();
+    stereo::RunCensus *const census = view != nullptr ? view->census() : nullptr;
+    if (census != nullptr) {
+        census->pushed(stage, slot, length);
+    }
+    return census;
+}
+
 void SDLCALL pushVertexData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
     if (stereo::StereoView *view = slot == 0 ? activeView() : nullptr; view != nullptr) {
         view->objectStarts();
     }
-    state().sdl.SDL_PushGPUVertexUniformData(commands, slot, shaderConstants(data, length).data(), length);
+    const std::span<const std::byte> given = shaderConstants(data, length);
+    const SdlTime time(countedPush(stereo::RunCensus::Stage::vertex, slot, length));
+    state().sdl.SDL_PushGPUVertexUniformData(commands, slot, given.data(), length);
 }
 
 void SDLCALL pushFragmentData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
-    state().sdl.SDL_PushGPUFragmentUniformData(commands, slot, shaderConstants(data, length, true).data(), length);
+    const std::span<const std::byte> given = shaderConstants(data, length, true);
+    const SdlTime time(countedPush(stereo::RunCensus::Stage::fragment, slot, length));
+    state().sdl.SDL_PushGPUFragmentUniformData(commands, slot, given.data(), length);
 }
 
 void SDLCALL pushComputeData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
-    state().sdl.SDL_PushGPUComputeUniformData(commands, slot, shaderConstants(data, length).data(), length);
+    const std::span<const std::byte> given = shaderConstants(data, length);
+    const SdlTime time(countedPush(stereo::RunCensus::Stage::compute, slot, length));
+    state().sdl.SDL_PushGPUComputeUniformData(commands, slot, given.data(), length);
 }
 
 }  // namespace
@@ -703,6 +739,11 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_PushGPUVertexUniformData = &pushVertexData;
     game.SDL_PushGPUFragmentUniformData = &pushFragmentData;
     game.SDL_PushGPUComputeUniformData = &pushComputeData;
+    // Above every other hook: the census of a run with the debug setting.
+    prepareRecordHooks(game, &activeView);
+    if (hooks.settings.debug) {
+        installRecordHooks();
+    }
 }
 
 }  // namespace dtvr
