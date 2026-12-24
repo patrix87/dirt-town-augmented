@@ -1081,6 +1081,10 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
         }
         return count;
     };
+    // The game ended as a game does, with SDL_Quit, and the log's last lines say so.
+    if (times("game: the game releases its graphics device") != 1 || times("game: the game ends normally") != 1) {
+        return false;
+    }
     if (isFlat(mode)) {
         // The mod works on the flat game: its renderer once a frame, for the window; with TAA the picture smoothed.
         // With TAA the flat picture is shifted in each frame as TAA is told (a fault before the review of

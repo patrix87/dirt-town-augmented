@@ -17,7 +17,10 @@ as each part is built:
 - **Headset:** when the game creates its SDL GPU device, the mod takes the Direct3D 12 queue out of it and starts an
   OpenXR session on it. SDL has no public way to the queue or to a texture's resource; the mod ships one SDL build,
   pinned by its hash, so a few offsets into its private structures are safe (`src/mod/game_gpu.cpp`). Without a runtime,
-  a headset or after an error, the log says so and the game goes on, flat, with the mod's choices (below).
+  a headset or after an error, the log says so and the game goes on, flat, with the mod's choices (below). The log's last
+  lines say when the game ends as it should: it releases its graphics device, then calls `SDL_Quit` (hooked for that
+  line alone, in `src/mod/sdl_hooks.cpp`), and a quit asked of the game by Windows (its window closed, Alt+F4) is said
+  once as the game reads it; a log that stops without them was cut short.
 - **Flat** (release 1.0.0): the mod works on the game's frames with or without the headset (`StereoView::start` always
   works on a Direct3D 12 device; `headsetStarted()` says whether the headset started). Launched flat (the launcher's
   "Play on Desktop" puts `DTVR_PLAY=flat` in the game's environment, `playsFlat()` in `src/mod/sdl_hooks.cpp`), without

@@ -56,6 +56,7 @@ struct HookState {
     // The game took its own outline shader, not the mod's (its outline_fs is not the one the mod knows, or SDL refused
     // the mod's): then the ground's and nature's depth is never negated, which only the mod's shader makes whole.
     std::atomic<bool> gameOutlineShader = false;
+    std::atomic<bool> quitLogged = false;  // the log said the game was asked to quit
 
     // The keyboard as the game sees it while a mirror key is held with Ctrl, Alt or Shift: without that key. On the
     // thread the game reads its keyboard on.
@@ -197,6 +198,9 @@ bool SDLCALL pollEvent(SDL_Event *event) {
             view->lookInput().mouseMoved(event->motion.xrel, event->motion.yrel, event->motion.state != 0);
         }
     }
+    if (got && event != nullptr && event->type == SDL_EVENT_QUIT && !state().quitLogged.exchange(true)) {
+        log::write("game: Windows asks the game to quit (its window closed, or Alt+F4)");
+    }
     return got;
 }
 
@@ -245,9 +249,18 @@ SDL_GPUDevice *SDLCALL createDeviceWithProperties(SDL_PropertiesID properties) {
     return device;
 }
 
+// On the game's main thread, once, as the game ends normally (quit from its menu, or its window closed): the log's last
+// line says so, where a log that ends without it was cut short (product owner, 2026-12-23: every log ended after
+// "menu: closed", which looked like a crash).
+void SDLCALL quit() {
+    log::write("game: the game ends normally (SDL_Quit)");
+    state().sdl.SDL_Quit();
+}
+
 void SDLCALL destroyDevice(SDL_GPUDevice *device) {
     HookState &hooks = state();
     if (device != nullptr && device == hooks.device) {
+        log::write("game: the game releases its graphics device");
         hooks.view.stop();
         hooks.interfaceMirror.stop();
         hooks.device = nullptr;
@@ -667,6 +680,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_CreateGPUDevice = &createDevice;
     game.SDL_CreateGPUDeviceWithProperties = &createDeviceWithProperties;
     game.SDL_DestroyGPUDevice = &destroyDevice;
+    game.SDL_Quit = &quit;
     game.SDL_ClaimWindowForGPUDevice = &claimWindow;
     game.SDL_SetGPUSwapchainParameters = &setSwapchain;
     game.SDL_AcquireGPUSwapchainTexture = &acquireSwapchain;
