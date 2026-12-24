@@ -148,14 +148,14 @@ reset_keybinds = Réinitialiser les touches
 start_game = Jouer en RV
 start_flat = Jouer sans casque
 game_running = Dirt Town est ouvert
-settings_in_game = The game is running: press {key} in the game to change these settings.
-menu_hint = {key} or Esc: close. Changes apply at once and are saved when the menu closes.
-after_restart = (after restart)
-heading_current = Now: {name}
-on_foot = On Foot
-offset_now = Camera Offset: {right} m right, {up} m up, {ahead} m ahead
-reset_offset = Reset Camera Offset
-reset_mirrors = Reset Mirrors
+settings_in_game = Le jeu est ouvert : appuyez sur {key} dans le jeu pour changer ces réglages.
+menu_hint = {key} ou Échap : fermer. Les changements s'appliquent tout de suite et sont enregistrés à la fermeture du menu.
+after_restart = (au prochain lancement)
+heading_current = Maintenant : {name}
+on_foot = À pied
+offset_now = Décalage de la tête : {right} m à droite, {up} m vers le haut, {ahead} m vers l'avant
+reset_offset = Annuler le décalage de la tête
+reset_mirrors = Remettre les rétroviseurs
 save_report = Un problème? Enregistrer un rapport
 
 # Problems: {why} and {file} are Windows' own words and a file's place

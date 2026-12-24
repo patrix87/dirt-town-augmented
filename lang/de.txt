@@ -147,14 +147,14 @@ reset_keybinds = Tastenbelegung zurücksetzen
 start_game = In VR spielen
 start_flat = Ohne Headset spielen
 game_running = Dirt Town läuft
-settings_in_game = The game is running: press {key} in the game to change these settings.
-menu_hint = {key} or Esc: close. Changes apply at once and are saved when the menu closes.
-after_restart = (after restart)
-heading_current = Now: {name}
-on_foot = On Foot
-offset_now = Camera Offset: {right} m right, {up} m up, {ahead} m ahead
-reset_offset = Reset Camera Offset
-reset_mirrors = Reset Mirrors
+settings_in_game = Das Spiel läuft: Drücken Sie {key} im Spiel, um diese Einstellungen zu ändern.
+menu_hint = {key} oder Esc: schließen. Änderungen gelten sofort und werden beim Schließen des Menüs gespeichert.
+after_restart = (nach Neustart)
+heading_current = Jetzt: {name}
+on_foot = Zu Fuß
+offset_now = Kopfversatz: {right} m nach rechts, {up} m nach oben, {ahead} m nach vorne
+reset_offset = Kopfversatz zurücksetzen
+reset_mirrors = Spiegel zurücksetzen
 save_report = Probleme? Bericht speichern
 
 # Problems: {why} and {file} are Windows' own words and a file's place
