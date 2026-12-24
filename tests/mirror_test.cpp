@@ -471,3 +471,42 @@ TEST(a_mirrors_place_is_told_from_the_seat_not_the_leaning_head) {
     const MirrorGlass right{.centre = {1.6, 0.1, -0.5}, .normal = {0.0, 0.0, 1.0}};
     CHECK(dtvr::stereo::placeOf(right, kRight) == dtvr::stereo::MirrorPlace::right);
 }
+
+// The glass is known from the eye's last scene, a frame old: while the machine turns, the picture is drawn for the
+// glass as it is now. The last glass turned to the normal in the picture's view-projection gives the same picture as
+// the glass now; as it was, a side mirror turned out 10 degrees was 5 % of its picture off at a third of a degree.
+TEST(a_mirror_follows_the_machine_turning_since_the_last_frame) {
+    const MirrorGlass last = leftGlass();
+    const auto turned = [](const Vector3 &point, double degrees, bool aboutUp) {
+        const double angle = degrees * kDegree;
+        const double cosine = std::cos(angle);
+        const double sine = std::sin(angle);
+        if (aboutUp) {
+            return Vector3{(point.x * cosine) + (point.z * sine), point.y, (-point.x * sine) + (point.z * cosine)};
+        }
+        return Vector3{point.x, (point.y * cosine) - (point.z * sine), (point.y * sine) + (point.z * cosine)};
+    };
+    constexpr double kFrameTurn = 0.3;  // degrees: 30 degrees a second at 100 frames a second
+    constexpr MirrorTurn kOut{.right = -kTurn};
+    const Vector3 far = last.centre + Vector3{-5.0, 0.5, 20.0};
+    for (const bool aboutUp : {true, false}) {
+        const MirrorGlass now{.centre = turned(last.centre, kFrameTurn, aboutUp),
+                              .normal = turned(last.normal, kFrameTurn, aboutUp)};
+        const Matrix4 viewProjection = mirrorViewProjection(now, kDrawnThird);
+        const Matrix4 right = dtvr::multiply(viewProjection, changeOf(viewProjection, now, kOut).transform);
+        const MirrorGlass found = dtvr::stereo::glassNow(last, viewProjection);
+        const Matrix4 followed = dtvr::multiply(viewProjection, changeOf(viewProjection, found, kOut).transform);
+        const Matrix4 stale = dtvr::multiply(viewProjection, changeOf(viewProjection, last, kOut).transform);
+        // About the up axis exactly; pitching, the shortest turn of the normal is not quite the machine's.
+        constexpr double kNear = 2e-3;  // of the picture's -1 to 1
+        CHECK_NEAR(pixel(followed, far)[0], pixel(right, far)[0], kNear);
+        CHECK_NEAR(pixel(followed, far)[1], pixel(right, far)[1], kNear);
+        constexpr double kStaleOff = 0.01;  // the stale glass's picture is well off
+        CHECK(std::fabs(pixel(stale, far)[0] - pixel(right, far)[0]) > kStaleOff ||
+              std::fabs(pixel(stale, far)[1] - pixel(right, far)[1]) > kStaleOff);
+    }
+    // Another mirror's picture, or one far off: the last glass as it was.
+    const MirrorGlass other{.centre = last.centre, .normal = turned(last.normal, 20.0, true)};
+    const MirrorGlass kept = dtvr::stereo::glassNow(last, mirrorViewProjection(other, kDrawnThird));
+    CHECK(kept.normal.x == last.normal.x && kept.centre.z == last.centre.z);
+}

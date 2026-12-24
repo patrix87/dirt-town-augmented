@@ -96,6 +96,16 @@ struct MirrorChange {
     Matrix4 inverse{};
 };
 
+// The glass as it is in this frame's picture of it: the glass is known from the eye's last scene, drawn after the
+// mirrors' passes, so from the frame before, and while the machine turns it has turned with it about the eye. The
+// picture's view-projection has the glass's normal now in its last row (n, -(1 + k) c.n); the last glass is turned
+// as its normal turned, about the eye: exact for the machine's turn about the up axis, ten times nearer than the last
+// glass for a pitch (tests/mirror_test.cpp). A frame's turn of the machine of 0.3 degrees put a far point of a side
+// mirror's picture (turned 10 degrees out, the mod's own) 5 % of the picture off, and a degree 25 %: a grey shape
+// while the machine turned (product owner, 2026-12-23). The head's own moves since the last frame are not followed.
+// The last glass as it was when the normals are more than 5 degrees apart, or the picture's has no length.
+MirrorGlass glassNow(const MirrorGlass &last, const Matrix4 &viewProjection);
+
 // For the picture of this glass drawn with this view-projection: nothing when the picture is not of the glass, or
 // there is nothing to change (a flat mirror, not turned). right: the machine's right, as for placeOf.
 std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const MirrorGlass &glass,

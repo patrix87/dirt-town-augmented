@@ -1,6 +1,7 @@
 // mirror_turn.cpp - the machines' mirrors turned and curved: the maths of their pictures' view-projections.
 #include "stereo/mirror_turn.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include "common/settings.h"
@@ -227,6 +228,27 @@ MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right, const Vector
         return MirrorPlace::left;
     }
     return aside > kCentreWidth ? MirrorPlace::right : MirrorPlace::centre;
+}
+
+MirrorGlass glassNow(const MirrorGlass &last, const Matrix4 &viewProjection) {
+    constexpr std::array<std::size_t, 3> kLastRow{3, 7, 11};  // x, y and z of the last row, columns stored one by one
+    constexpr double kShortest = 1e-6;
+    const double cosOfMost = std::cos(5.0 * std::numbers::pi / 180.0);  // a frame's turn is far less
+    const Vector3 row{viewProjection.at(kLastRow[0]), viewProjection.at(kLastRow[1]), viewProjection.at(kLastRow[2])};
+    const double length = std::sqrt(dot(row, row));
+    if (!(length > kShortest)) {
+        return last;
+    }
+    const Vector3 normal = row * (1.0 / length);
+    const double cosine = dot(last.normal, normal);
+    if (!(cosine > cosOfMost)) {
+        return last;
+    }
+    // The shortest turn from the last normal to this one (Rodrigues, with the axis as long as the sine).
+    const Vector3 axis = cross(last.normal, normal);
+    const Vector3 &was = last.centre;
+    const Vector3 centre = was * cosine + cross(axis, was) + axis * (dot(axis, was) / (1.0 + cosine));
+    return {.centre = centre, .normal = normal, .viewProjection = last.viewProjection};
 }
 
 std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const MirrorGlass &glass,

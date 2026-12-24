@@ -598,7 +598,11 @@ as each part is built:
   the game draws more of the world in each mirror's pass, on the graphics card: not measured yet. Which mirror a pass
   draws is told by its view blocks, each of which starts a mirror, as a pass may draw more than one: the glass whose own
   view-projection, in the eye's last scene, is nearly the same matrix (5 % of its largest value), among those that look
-  out the same way (`mirrorOf` in `src/stereo/mirror_turn.cpp`, `src/stereo/mirror_pictures.cpp`). The matrix holds
+  out the same way (`mirrorOf` in `src/stereo/mirror_turn.cpp`, `src/stereo/mirror_pictures.cpp`). That glass is the
+  last frame's, as the scene that has it is drawn after the mirrors: it is turned about the eye as far as its normal
+  turned since, read in the last row of the pass's view-projection (`glassNow`), so a turning machine's mirror is drawn
+  for its glass now (product owner, 2026-12-23: a grey shape while the machine turned; at a third of a degree a frame
+  the side mirror's picture was 5 % of it off); a few dozen sums for each mirror's pass. The matrix holds
   where the glass is: by the way alone, the pickup's left mirror was taken for its inside one, which looks out nearly
   the same way. In the pass every block gets the change (`src/stereo/mirror_pass.cpp`): the view block's matrix and its
   inverse, the machine parts' block with the matrix alone, and single objects' matrix times their place, told by the
