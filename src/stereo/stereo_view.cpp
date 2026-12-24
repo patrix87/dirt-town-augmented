@@ -238,9 +238,20 @@ const xr::EyeViews *StereoView::beginFrame() {
         } else {
             headset_.flatFrameBegins();  // while measuring, the graphics card's times of a flat frame
         }
+        notePlayMode();
         handleKeys(views_);
     }
     return views_;
+}
+
+// Once a frame, as it begins: VR while the headset shows the game, else the desktop, for the whole frame. The values
+// the player keeps for each mode (the mirrors' turns) are the new mode's from this frame on: the headset taken off is
+// the desktop at once. One reading of the clock; the log says each change.
+void StereoView::notePlayMode() {
+    const PlayMode mode = worn() ? PlayMode::vr : PlayMode::desktop;
+    if (mode != std::exchange(playMode_, mode)) {
+        log::info("stereo: played {} now, with the mirrors turned as there", playModeWords(mode));
+    }
 }
 
 // Once a frame, right after the wait for the headset: with the Steady Game Clock setting, while the headset runs, the
@@ -1108,12 +1119,12 @@ constexpr std::array<double, kMirrorPlaces> kMirrorsOutward{-kDefaultMirrorsOut,
 }  // namespace
 
 // The mirrors of the machine the player drives, and the machine's right, for this frame's mirror passes: the mod's
-// turn of each and the player's own on it. Read once a frame.
+// turn of each and the player's own on it, in the mode played now. Read once a frame.
 void StereoView::readMirrorTurns() {
     for (std::size_t place = 0; place < kMirrorPlaces; place++) {
         mirrorKey_ = machineKey_;
         mirrorKey_ += kMirrorNames.at(place);
-        const Vector3 own = settings_.mirrors.at(mirrorKey_);
+        const Vector3 own = settings_.mirrors[playMode_].at(mirrorKey_);
         mirrorTurns_.byPlace.at(place) = {
             .right = std::clamp(kMirrorsOutward.at(place) + own.x, -kMostMirrorTurn, kMostMirrorTurn),
             .up = std::clamp(own.y, -kMostMirrorTurn, kMostMirrorTurn)};
@@ -1139,8 +1150,9 @@ std::optional<settings_ui::CurrentPlace> StereoView::currentPlace() const {
     place.machine = onFoot ? std::string() : machineKey_;
     place.offset = settings_.eyes.at(onFoot ? gamedata::kWalkerName : std::string_view(machineKey_));
     place.hasMirrors = !onFoot && settings_.improvedMirrors && !machineKey_.empty();
+    place.mode = playMode_;
     for (std::size_t i = 0; place.hasMirrors && i < kMirrorPlaces; i++) {
-        place.mirrors.at(i) = settings_.mirrors.at(machineKey_ + std::string(kMirrorNames.at(i)));
+        place.mirrors.at(i) = settings_.mirrors[playMode_].at(machineKey_ + std::string(kMirrorNames.at(i)));
     }
     return place;
 }
@@ -1156,15 +1168,15 @@ void StereoView::resetPlace(const menu::Menu::Resets &resets) {
     }
     if (resets.mirrors && !onFoot && !machineKey_.empty()) {
         for (const std::string_view name : kMirrorNames) {
-            settings_.mirrors.set(machineKey_ + std::string(name), {});
+            settings_.mirrors[playMode_].set(machineKey_ + std::string(name), {});
         }
-        log::write("stereo: the mirrors' turns are put back, from the menu");
+        log::info("stereo: the mirrors' turns {} are put back, from the menu", playModeWords(playMode_));
         menuChanged_ = true;
     }
 }
 
-// The player's turn of each mirror in this cab, kept for the next time: four keys of its own for each mirror. Only
-// where the player sees from the cab.
+// The player's turn of each mirror in this cab, kept for the next time in the mode played now: four keys of its own for
+// each mirror. Only where the player sees from the cab.
 void StereoView::turnMirrorsByKeys(double now) {
     constexpr std::array<Text, kMirrorPlaces> kNames{Text::leftMirror, Text::middleMirror, Text::rightMirror};
     const double seconds = now - std::exchange(mirrorsKeysAt_, now);
@@ -1175,10 +1187,10 @@ void StereoView::turnMirrorsByKeys(double now) {
         if (turning) {
             mirrorKey_ = machineKey_;
             mirrorKey_ += kMirrorNames.at(index);
-            settings_.mirrors.set(mirrorKey_, {turn.right - kMirrorsOutward.at(index), turn.up, 0.0});
+            settings_.mirrors[playMode_].set(mirrorKey_, {turn.right - kMirrorsOutward.at(index), turn.up, 0.0});
         } else if (mirrorsTurning_.at(index)) {
-            log::info("stereo: the {} mirror is turned {:.1f} degrees right and {:.1f} up",
-                      kMirrorNames.at(index).substr(1), turn.right, turn.up);
+            log::info("stereo: the {} mirror is turned {:.1f} degrees right and {:.1f} up {}",
+                      kMirrorNames.at(index).substr(1), turn.right, turn.up, playModeWords(playMode_));
             message_.show(texts_.of(Text::messageMirrors, {{"mirror", texts_.of(kNames.at(index))},
                                                            {"right", std::format("{:.0f}", turn.right)},
                                                            {"up", std::format("{:.0f}", turn.up)}}),

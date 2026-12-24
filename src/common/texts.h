@@ -155,6 +155,8 @@ enum class Text : std::uint8_t {
     offsetNow,
     resetOffset,
     resetMirrors,
+    playModeVr,
+    playModeDesktop,
     saveReport,
     gameDidNotStart,
     couldNotWrite,
@@ -182,7 +184,7 @@ enum class Text : std::uint8_t {
     perfGraphGraphics,
     perfTurn,
 };
-constexpr std::size_t kTexts = 166;
+constexpr std::size_t kTexts = 168;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -326,6 +328,8 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "offset_now",
     "reset_offset",
     "reset_mirrors",
+    "play_mode_vr",
+    "play_mode_desktop",
     "save_report",
     "game_did_not_start",
     "could_not_write",

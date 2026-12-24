@@ -157,7 +157,9 @@ heading_current = Now: {name}
 on_foot = On Foot
 offset_now = Camera Offset: {right} m right, {up} m up, {ahead} m ahead
 reset_offset = Reset Camera Offset
-reset_mirrors = Reset Mirrors
+reset_mirrors = Reset Mirrors ({mode})
+play_mode_vr = VR
+play_mode_desktop = Desktop
 save_report = Save Bug Report
 
 # Problems: {why} and {file} are Windows' own words and a file's place

@@ -155,7 +155,9 @@ heading_current = Maintenant : {name}
 on_foot = À pied
 offset_now = Décalage de la tête : {right} m à droite, {up} m vers le haut, {ahead} m vers l'avant
 reset_offset = Annuler le décalage de la tête
-reset_mirrors = Remettre les rétroviseurs
+reset_mirrors = Remettre les rétroviseurs ({mode})
+play_mode_vr = VR
+play_mode_desktop = sans casque
 save_report = Un problème? Enregistrer un rapport
 
 # Problems: {why} and {file} are Windows' own words and a file's place

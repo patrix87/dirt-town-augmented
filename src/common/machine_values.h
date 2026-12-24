@@ -1,7 +1,8 @@
 // machine_values.h - three numbers the player has set for each kind of machine, and the text of them in
 // DirtTownAugmented.ini: how far the view is moved in each machine's cab and on foot, in the seat's axes (x right, y
-// up, -z ahead, metres). A machine is known by a key: its kind, from its name in the game, such as "large_loader", or
-// "walker" on foot. Machines of the same kind share the values.
+// up, -z ahead, metres), or how far each of its mirrors is turned (src/common/settings.h). A machine is known by a
+// key: its kind, from its name in the game, such as "large_loader", or "walker" on foot, and for a mirror its place
+// after it, such as "large_loader_left". Machines of the same kind share the values.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -58,11 +59,22 @@ class MachineValues {
         if (!name.starts_with(name_)) {
             return false;
         }
+        readValue(name.substr(name_.size()), value);
+        return true;
+    }
+
+    // The value of the machine with this key, from the text after an equals sign; left as it was when it cannot be
+    // read.
+    void readValue(std::string_view key, std::string_view value) {
         const std::optional<Vector3> offset = vector(value, farthest_);
         if (offset) {
-            set(name.substr(name_.size()), *offset);
+            set(key, *offset);
         }
-        return true;
+    }
+
+    // Whether the player has set a value in the machine with this key.
+    bool has(std::string_view key) const {
+        return find(key) != machines_.end();
     }
 
   private:

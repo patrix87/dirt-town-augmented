@@ -83,6 +83,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/live_settings.h"
     "${SRC}/common/pad_capture.h"
     "${SRC}/common/panel.h"
+    "${SRC}/common/play_mode.h"
     "${SRC}/common/performance_stats.h"
     "${SRC}/common/steady_clock.h"
     "${SRC}/common/sdl_version.h"

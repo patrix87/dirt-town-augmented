@@ -13,8 +13,9 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include "common/machine_values.h"
 #include "common/keys.h"
+#include "common/machine_values.h"
+#include "common/play_mode.h"
 #include "common/text_file.h"
 
 namespace dtvr {
@@ -254,8 +255,10 @@ struct Settings {
     ModKeys keys{};          // the mod's keys
     MachineValues eyes{"eyes ", kFarthestEyes};  // where the player has moved the view in each cab
     // How far the player has turned the mirrors of each kind of machine from the mod's, degrees of the glass: x
-    // outwards, y up.
-    MachineValues mirrors{"mirrors ", kFarthestMirrors};
+    // outwards, y up. Kept apart for VR and the desktop (product owner, 2026-12-23): a mirror is not seen from the same
+    // place in a headset as on a monitor.
+    PerMode<MachineValues> mirrors{MachineValues{"mirrors_vr ", kFarthestMirrors},
+                                   MachineValues{"mirrors_desktop ", kFarthestMirrors}};
 };
 
 constexpr int kLeastResolution = 40;  // percent
@@ -604,6 +607,23 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
     return true;
 }
 
+// Before 1.0.0 a mirror had one turn for both modes: "mirrors truck_left = 1 2 0". Each mode takes it where it has
+// none of its own yet, so that the player's mirrors stay where they were. Whether the name was one.
+constexpr std::string_view kOlderMirrors = "mirrors ";
+
+inline bool readOlderMirrors(std::string_view name, std::string_view value, Settings &settings) {
+    if (!name.starts_with(kOlderMirrors)) {
+        return false;
+    }
+    const std::string_view key = name.substr(kOlderMirrors.size());
+    for (MachineValues &mode : settings.mirrors.all()) {
+        if (!mode.has(key)) {
+            mode.readValue(key, value);
+        }
+    }
+    return true;
+}
+
 // The switch of first person on foot. Whether the name was it. The aim and the walk on foot follow the head always
 // (product owner, 2026-12-23): an older file's aim_from_eye and walk_where_you_look lines are left out.
 inline bool readOnFoot(std::string_view name, std::string_view value, Settings &settings) {
@@ -627,7 +647,9 @@ inline Settings parseSettings(const std::string &text) {
         }
         const std::string_view name = settings_text::trimmed(std::string_view(line).substr(0, equals));
         const std::string_view value = settings_text::trimmed(std::string_view(line).substr(equals + 1));
-        if (settings.eyes.read(name, value) || settings.mirrors.read(name, value) ||
+        if (settings.eyes.read(name, value) || settings.mirrors[PlayMode::vr].read(name, value) ||
+            settings.mirrors[PlayMode::desktop].read(name, value) ||
+            settings_text::readOlderMirrors(name, value, settings) ||
             settings_text::readOnFoot(name, value, settings)) {
             continue;
         }
@@ -701,7 +723,8 @@ inline std::string formatSettings(const Settings &settings) {
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            text(settings_text::kLanguage,
                 settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
-           settings_text::modKeysText(settings.keys) + settings.eyes.text() + settings.mirrors.text();
+           settings_text::modKeysText(settings.keys) + settings.eyes.text() + settings.mirrors[PlayMode::vr].text() +
+           settings.mirrors[PlayMode::desktop].text();
 }
 
 // The defaults when there is no file yet.

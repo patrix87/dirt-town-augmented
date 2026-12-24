@@ -64,7 +64,8 @@ dtvr::Settings everyOther() {
     other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kF7, .modifiers = 0});
     other.keys.set(dtvr::KeyAction::recenter, dtvr::PadCombo{.held = dtvr::pad::kNone, .button = dtvr::pad::kButtonY});
     other.eyes.set("truck", kEyes);
-    other.mirrors.set("truck_left", kMirror);
+    other.mirrors[dtvr::PlayMode::vr].set("truck_left", kMirror);
+    other.mirrors[dtvr::PlayMode::desktop].set("truck_right", kMirror);
     return other;
 }
 

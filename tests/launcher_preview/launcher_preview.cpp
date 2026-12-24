@@ -98,6 +98,7 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
                                                  .offset = kOffset,
                                                  .mirrors = {kTurned, kTurned, kTurned},
                                                  .hasMirrors = true,
+                                                 .mode = dtvr::PlayMode::vr,
                                                  .resetOffset = false,
                                                  .resetMirrors = false};
     const std::string hint = tabs.texts.of(dtvr::Text::menuHint, {{.name = "key", .value = "F3"}});

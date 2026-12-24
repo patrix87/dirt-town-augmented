@@ -323,15 +323,48 @@ TEST(mirrors_are_a_share_of_the_games_widening) {
     CHECK(dtvr::mirrorWidth(kOutside, 1000) == kMostOutside);       // the most
     CHECK(dtvr::mirrorWidth(0.5f, dtvr::kMostMirrorView) == 1.0f);  // never narrower than flat
     CHECK(dtvr::parseSettings("mirror_view = -3").mirrorView == 0);
-    // The player's turn of the mirrors, for each kind of machine, beside the eyes' offsets.
+}
+
+TEST(mirror_turns_are_kept_for_each_machine_and_mode) {
+    using dtvr::PlayMode;
+    // The player's turn of the mirrors, for each kind of machine and apart in VR and on the desktop, beside the eyes'
+    // offsets.
     constexpr dtvr::Vector3 kTurned{5.5, -2.0, 0.0};  // degrees out and up
+    constexpr dtvr::Vector3 kOnDesktop{-3.0, 1.5, 0.0};
     dtvr::Settings settings;
-    settings.mirrors.set("large_loader", kTurned);
-    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(settings));
-    CHECK_NEAR(read.mirrors.at("large_loader").x, kTurned.x, 1e-9);
-    CHECK_NEAR(read.mirrors.at("large_loader").y, kTurned.y, 1e-9);
-    CHECK(read.eyes.at("large_loader").x == 0.0);
-    CHECK(dtvr::parseSettings("mirrors large_loader = 90 0 0").mirrors.at("large_loader").x == 0.0);  // too far
+    settings.mirrors[PlayMode::vr].set("large_loader_left", kTurned);
+    settings.mirrors[PlayMode::desktop].set("large_loader_left", kOnDesktop);
+    settings.mirrors[PlayMode::desktop].set("truck_right", kTurned);
+    const std::string text = dtvr::formatSettings(settings);
+    CHECK(text.find("mirrors_vr large_loader_left = 5.500 -2.000 0.000\n") != std::string::npos);
+    CHECK(text.find("mirrors_desktop large_loader_left = -3.000 1.500 0.000\n") != std::string::npos);
+    const dtvr::Settings read = dtvr::parseSettings(text);
+    CHECK_NEAR(read.mirrors[PlayMode::vr].at("large_loader_left").x, kTurned.x, 1e-9);
+    CHECK_NEAR(read.mirrors[PlayMode::vr].at("large_loader_left").y, kTurned.y, 1e-9);
+    CHECK_NEAR(read.mirrors[PlayMode::desktop].at("large_loader_left").x, kOnDesktop.x, 1e-9);
+    CHECK_NEAR(read.mirrors[PlayMode::desktop].at("truck_right").y, kTurned.y, 1e-9);
+    CHECK(!read.mirrors[PlayMode::vr].has("truck_right"));  // turned on the desktop only
+    CHECK(read.eyes.at("large_loader_left").x == 0.0);
+    CHECK(dtvr::formatSettings(read) == text);
+    const dtvr::Settings far = dtvr::parseSettings("mirrors_vr large_loader_left = 90 0 0");
+    CHECK(!far.mirrors[PlayMode::vr].has("large_loader_left"));  // too far
+}
+
+TEST(older_mirror_turns_start_both_modes) {
+    using dtvr::PlayMode;
+    // Before 1.0.0 one turn for both modes: each mode takes it where it has none of its own, before or after it.
+    const dtvr::Settings read = dtvr::parseSettings("mirrors_vr truck_left = 1 2 0\nmirrors truck_left = 7 8 0\n"
+                                                    "mirrors hauler_right = -4 3 0\n"
+                                                    "mirrors_desktop hauler_right = 6 5 0\n");
+    constexpr double kOwn = 1.0;    // VR's own truck_left
+    constexpr double kOlder = 7.0;  // the older truck_left
+    constexpr double kBoth = -4.0;  // the older hauler_right
+    constexpr double kLater = 6.0;  // the desktop's own hauler_right
+    CHECK(read.mirrors[PlayMode::vr].at("truck_left").x == kOwn);
+    CHECK(read.mirrors[PlayMode::desktop].at("truck_left").x == kOlder);
+    CHECK(read.mirrors[PlayMode::vr].at("hauler_right").x == kBoth);
+    CHECK(read.mirrors[PlayMode::desktop].at("hauler_right").x == kLater);
+    CHECK(dtvr::formatSettings(read).find("\nmirrors ") == std::string::npos);  // written per mode only
 }
 
 TEST(damaged_settings_keep_their_defaults) {

@@ -154,7 +154,9 @@ heading_current = Jetzt: {name}
 on_foot = Zu Fuß
 offset_now = Kopfversatz: {right} m nach rechts, {up} m nach oben, {ahead} m nach vorne
 reset_offset = Kopfversatz zurücksetzen
-reset_mirrors = Spiegel zurücksetzen
+reset_mirrors = Spiegel zurücksetzen ({mode})
+play_mode_vr = VR
+play_mode_desktop = ohne Headset
 save_report = Probleme? Bericht speichern
 
 # Problems: {why} and {file} are Windows' own words and a file's place

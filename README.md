@@ -139,8 +139,9 @@ and gives them gamepad buttons.
 - **Camera offset** keys work in the cab and on foot in first person, in VR and on the desktop. Each kind of machine
   keeps its own offset, and on foot one of its own, the same in VR and on the desktop.
 - **Mirror** keys work with **Enhanced Mirrors** on. The view does not turn while they are held, and each kind of
-  machine keeps its own mirrors. The arrows alone still look around, as in the game. Gamepad buttons for the mirror
-  keys are set in `DirtTownAugmented.ini`, beside the mod (`pad_left_mirror_left` and the others).
+  machine keeps its own mirrors, one set in VR and another on the desktop: taking the headset off switches to the
+  desktop's at once, putting it back on to VR's. The arrows alone still look around, as in the game. Gamepad buttons
+  for the mirror keys are set in `DirtTownAugmented.ini`, beside the mod (`pad_left_mirror_left` and the others).
 - In the cab, the left stick's button looks ahead again, as in the game.
 - **A short message** says for two seconds what each of these keys did, such as "First Person: On": in VR below the
   middle of your view, on the desktop in the lower middle of the window.
@@ -183,7 +184,8 @@ again or Escape closes it.
   chosen with the gamepad itself.
 
 In a cab, or on foot in first person, the Comfort tab also shows where you are, the camera offset there and the
-mirrors' turns, with **Reset Camera Offset** and **Reset Mirrors**.
+mirrors' turns in VR or on the desktop, whichever you play in, with **Reset Camera Offset** and **Reset Mirrors**,
+which puts back that mode's mirrors only.
 
 What you change applies at once, except what the game can only take as it starts, marked "(after restart)": Seat
 Motion, Anisotropic Filtering, and Enhanced Mirrors and their Mirror Field of View. The settings are saved when the menu
@@ -386,7 +388,8 @@ mirrors off altogether. With it on:
 - **Mirror Field of View** sets how wide: 100 % is as wide as the game's own, 200 % (the default) twice as much wider,
   up to 400 %; 0 % is a flat mirror, which shows little, as if through binoculars.
 - **Turn each mirror** in a cab with the arrow keys and **Ctrl** for the left mirror, **Shift** for the rearview mirror
-  and **Alt** for the right one. The side mirrors start turned 10 degrees further out than the game has them. The game
+  and **Alt** for the right one, kept for each kind of machine, in VR and on the desktop apart. The side mirrors start
+  turned 10 degrees further out than the game has them. The game
   draws each mirror wider than it is shown, so a turned mirror shows everything it should.
 
 </details>

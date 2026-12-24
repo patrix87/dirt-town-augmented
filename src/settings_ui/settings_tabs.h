@@ -9,6 +9,7 @@
 #include "common/geometry.h"
 #include "common/keys.h"
 #include "common/pad_capture.h"
+#include "common/play_mode.h"
 #include "common/settings.h"
 #include "common/texts.h"
 #include "common/upscalers.h"
@@ -37,9 +38,10 @@ struct CurrentPlace {
     std::string machine;  // the kind of machine, as the settings file names it; empty: on foot
     Vector3 offset;       // the camera offset, metres: x right, y up, -z ahead
     std::array<Vector3, 3>
-        mirrors{};             // the player's own turn of the left, middle and right mirror, degrees: x out, y up
-    bool hasMirrors = false;   // in a machine, with the enhanced mirrors
-    bool resetOffset = false;  // pressed in this frame
+        mirrors{};            // the player's own turn of the left, middle and right mirror, degrees: x out, y up
+    bool hasMirrors = false;  // in a machine, with the enhanced mirrors
+    PlayMode mode = PlayMode::desktop;  // the mirrors' turns are this mode's
+    bool resetOffset = false;           // pressed in this frame
     bool resetMirrors = false;
 };
 

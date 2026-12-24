@@ -49,7 +49,7 @@
 //   vrcap   with the fake headset, the Frame Rate Limit at 72 and V-Sync on: while the headset is off (its first 200
 //           frames), the game must make no more frames a second than the limit and 5 % (over 75 of them), the window at
 //           the monitor's refresh; once it is put on, the limit must stop and the window no longer wait for the
-//           monitor, and the log must say each
+//           monitor, and the log must say each, and that the mod plays in VR from then on, with VR's mirror turns
 // The pair runs' renderer draws a shared depth of its own first (as the game's shadows), then the scene into an image
 // of the eye with a pole from a vertex buffer it uploads anew before that pass and again with other places after it (a
 // pass played again later than right after it would draw the pole elsewhere), and last a pass that reads that image
@@ -1739,8 +1739,8 @@ bool clockWasRight(const Game &game, const std::string &log) {
 
 // In the cap runs: the game made no more frames a second than the limit, and 5 % for the clock's and the timer's
 // grain, over the frames measured; the log says the limit and the window's mode, and with the fake headset that both
-// changed once it was put on. In every other run the mod sets no limit, and the window's mode only as the game asks
-// or for the fake headset.
+// changed once it was put on, and that the mod plays in VR from then on, with VR's mirror turns (flat, never). In
+// every other run the mod sets no limit, and the window's mode only as the game asks or for the fake headset.
 bool capWasRight(const Game &game, const std::string &log) {
     const auto said = [&log](std::string_view text) {
         return log.find(text) != std::string::npos;
@@ -1758,10 +1758,14 @@ bool capWasRight(const Game &game, const std::string &log) {
                                  ? said("(V-Sync off)")
                                  : said("window: present mode 0 (V-Sync on)") && said("(the headset paces the game)") &&
                                        said("frame rate: no limit from the mod");
-    if (!logRight || !windowRight) {
-        std::puts("fake_game: FAILED: the log does not say the limit, or the window's mode");
+    const std::size_t inVr = log.find("stereo: played in VR now, with the mirrors turned as there");
+    const bool modeRight = game.mode == Mode::flatCap
+                               ? inVr == std::string::npos
+                               : inVr != std::string::npos && inVr > log.find("frame rate: at most");
+    if (!logRight || !windowRight || !modeRight) {
+        std::puts("fake_game: FAILED: the log does not say the limit, the window's mode, or the mode played");
     }
-    return rate > 0.0 && rate <= frames.limit * kTolerance && logRight && windowRight;
+    return rate > 0.0 && rate <= frames.limit * kTolerance && logRight && windowRight && modeRight;
 }
 
 // The pair run's last pictures of each eye, in the current folder, for the runs that draw the eyes another way.

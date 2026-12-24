@@ -51,7 +51,9 @@ as each part is built:
   4090); the second eye's textures of the frame smoothing are made too and not used (about 130 MB at 4K with TAA), to
   trim. The game's mirror passes inside the flat picture are changed as in an eye's (the improved mirrors' maths has the
   camera at the origin, which the flat camera is), and taking the headset off and putting it on switches between the two
-  paths frame by frame.
+  paths frame by frame. The player's turns of the mirrors are kept apart for VR and the desktop (`PerMode` in
+  `src/common/play_mode.h`, below, Mirrors): the mode is VR while the headset shows the game, by the one test the frame
+  rate limit and the menu also follow (`StereoView::worn`), read once as each frame begins (`notePlayMode`).
 - **Stereo view:** the game draws its scene with one function, which takes a camera. The mod calls it once for each eye,
   with the eye's camera. The game then also leaves out only what that eye cannot see.
   1. *Finding the function* (`src/stereo/renderer_finder.cpp`): no addresses and no fingerprints of the game's code,
@@ -583,8 +585,14 @@ as each part is built:
   reflection in the turned glass, then back in the glass's own). Each mirror is turned on its own, with four keys of its
   own (twelve actions in `src/common/keys.h`, after the others: the arrows with Ctrl for the left mirror, Shift for the
   middle one and Alt for the right one by default, each a combo the player can change in the Controls tab's grid), 5
-  degrees a second, kept for each kind of machine in `DirtTownAugmented.ini` as `mirrors <machine>_left = right up 0`
-  (and `_centre`, `_right`), added to the mod's 10 degrees out for the side mirrors. A mirror is known by where its
+  degrees a second, kept for each kind of machine and apart in VR and on the desktop (product owner, 2026-12-23) in
+  `DirtTownAugmented.ini` as `mirrors_vr <machine>_left = right up 0` and `mirrors_desktop <machine>_left = ...` (and
+  `_centre`, `_right`), added to the mod's 10 degrees out for the side mirrors. The mode is the frame's
+  (`StereoView::notePlayMode`, at the frame's start on the render thread, which owns the turns): taking the headset off
+  gives the desktop's turns from that frame on, putting it on VR's, and the log says each change. An older file's
+  `mirrors <machine>_left` gives both modes their turn where they have none of their own. Cost: one reading of the
+  clock a frame, a few tens of nanoseconds on the processor; a change of mode, one log line; nothing on the graphics
+  card. A mirror is known by where its
   glass is across the machine from where the view stands without the head's moves (the seat's eye place in a cab; the
   seat's right, or the game's camera's): more than 0.6 m to a side, the left or right one, else the middle one; so
   leaning does not make the left mirror the middle one. While a mirror's key is held with its modifiers, that key is
@@ -1174,7 +1182,8 @@ as each part is built:
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/pad_capture.h` | a gamepad combo from the buttons pressed and let go (unit tested) |
 | `src/common/panel.h` | a flat picture that hangs in the room |
-| `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab (unit tested) |
+| `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab, how far its mirrors are turned (unit tested) |
+| `src/common/play_mode.h` | VR or the desktop, and a value the player keeps for each of them (unit tested) |
 | `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
 | `src/common/live_settings.h` | which settings the running mod takes at once and which at the next start (unit tested) |
 | `src/common/menu_input.h` | what the game still gets of the player's input while the menu is open, and the menu's pointer (unit tested) |

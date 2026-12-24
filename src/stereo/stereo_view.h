@@ -398,6 +398,7 @@ class StereoView {
     void blackenWindow(SDL_GPUCommandBuffer *commands);
     void followRenderers(void *renderer);
     bool worn() const;
+    void notePlayMode();
     bool inPlay() const;
     double nowMs() const;
     double timingNow() const;
@@ -482,10 +483,11 @@ class StereoView {
     SeatView seatView_;
     EyeMover eyeMover_;
     MirrorPictures mirrors_;
-    double mirrorsKeysAt_ = 0.0;  // the last frame's time, for the mirrors' keys; seconds
-    MirrorTurns mirrorTurns_;     // this frame's, for the mirrors' passes
-    Vector3 steadyPlace_{};       // where the view stands this frame without the head's moves, world metres
-    std::string mirrorKey_;       // a mirror's name in the settings, made without a new allocation each frame
+    double mirrorsKeysAt_ = 0.0;             // the last frame's time, for the mirrors' keys; seconds
+    MirrorTurns mirrorTurns_;                // this frame's, for the mirrors' passes
+    PlayMode playMode_ = PlayMode::desktop;  // this frame's: VR while the headset shows the game (notePlayMode)
+    Vector3 steadyPlace_{};                  // where the view stands this frame without the head's moves, world metres
+    std::string mirrorKey_;  // a mirror's name in the settings, made without a new allocation each frame
     FigureMemory seatMemory_{Role::driver};
     FigureMemory walkerMemory_{Role::walker};
     WalkView walkView_;

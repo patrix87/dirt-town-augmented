@@ -132,7 +132,7 @@ void Menu::showPlace(const std::optional<settings_ui::CurrentPlace> &place) {
         const auto sameVector = [](const Vector3 &left, const Vector3 &right) {
             return left.x == right.x && left.y == right.y && left.z == right.z;
         };
-        return one.machine == other.machine && one.hasMirrors == other.hasMirrors &&
+        return one.machine == other.machine && one.hasMirrors == other.hasMirrors && one.mode == other.mode &&
                sameVector(one.offset, other.offset) && std::ranges::equal(one.mirrors, other.mirrors, sameVector);
     };
     if (place.has_value() != view_.place.has_value() || (place && !same(*place, *view_.place))) {

@@ -103,8 +103,9 @@ of a run), which must show each eye as the pair run did; their renderer draws a 
 image of the eye with a pole from a vertex buffer uploaded anew before and after that pass, and a last pass that reads
 that image into the final picture; and with the Frame Rate Limit, flat with V-Sync off (`flatcap`) and with the fake
 headset while it is off (`vrcap`, V-Sync on), where the game must make no more frames a second than the limit, and in
-`vrcap` the limit stop and the window's mode change once the headset is put on. In every run with the fake headset, each
-frame's calls must come in their order, which it checks as a runtime does. The runs with the fake headset write what the
+`vrcap` the limit stop, the window's mode change and the mod play in VR (with VR's mirror turns) once the headset is put
+on. In every run with the fake headset, each frame's calls must come in their order, which it checks as a runtime
+does. The runs with the fake headset write what the
 left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`,
 `fake_game_dlaa.png`, `fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`,
 `fake_game_vrclock.png`, `fake_game_vrwait.png`, `fake_game_pair.png`, `fake_game_samecam.png`, `fake_game_onerun.png`

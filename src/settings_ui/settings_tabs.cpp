@@ -608,7 +608,9 @@ void drawPlace(CurrentPlace &place, const Texts &texts) {
                                            {.name = "up", .value = std::format("{:.0f}", place.mirrors.at(i).y)}})
                 .c_str());
     }
-    place.resetMirrors = drawPlainButton(texts.of(Text::resetMirrors));
+    // The mirrors' turns are kept apart for VR and the desktop: the button names the mode whose turns it puts back.
+    const Text mode = place.mode == PlayMode::vr ? Text::playModeVr : Text::playModeDesktop;
+    place.resetMirrors = drawPlainButton(texts.of(Text::resetMirrors, {{.name = "mode", .value = texts.of(mode)}}));
 }
 
 bool drawComfort(SettingsView &view) {
