@@ -100,6 +100,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
         hiddenArea_.start(device, sdl);
     }
     smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
+    replay_.start(device, sdl);     // its twins only as One Run first draws
     frameSmoothing_.start(device, sdl, queue);
     if (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing) || isFsr(settings_.smoothing)) {
         // NVIDIA's NGX takes two to three seconds to start, AMD's FSR loads 58 MB: now, before the headset shows the
@@ -194,6 +195,7 @@ void StereoView::stop() {
     hiddenArea_.stop();
     headset_.stop();
     releaseEyeTextures();
+    replay_.stop();
     if (frameTable_.is_open()) {
         frameTable_ << times_.takeRows();  // the frames since the last timing line
         frameTable_.close();
@@ -858,10 +860,13 @@ bool StereoView::drawsPlayer() const {
     return isNow(walkView_.walker()) || (settings_.hideDriver && isNow(seatView_.seat()));
 }
 
-void StereoView::passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count,
+void StereoView::passStarted(SDL_GPUCommandBuffer *commands, const SDL_GPUColorTargetInfo *targets, Uint32 count,
                              const SDL_GPUDepthStencilTargetInfo *depth) {
     const HookTime time(hookClock(), inRenderer() ? Hook::passes : Hook::outside);
     census_.passBegun(std::span(targets, targets != nullptr ? count : 0), depth);
+    if (replay_.running()) {
+        replay_.passBegun(commands, std::span(targets, targets != nullptr ? count : 0), depth);
+    }
     figures_.objectStarts();
     const auto isSceneSized = [this](SDL_GPUTexture *texture) {
         return texture != nullptr && textureInfo(texture).width == sceneImage_.width &&
@@ -962,24 +967,36 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     }
     seeGlasses(floats);
     startReplacement(view);
-    // With the mod's smoothing, the game's own FXAA is left out of the eyes: SMAA is made for a picture as it was
-    // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all), and
-    // DLAA for one whose edges are still hard. The game's pass still runs, and gives the picture as it is. A flat
-    // picture the smoothing cannot read keeps the game's FXAA.
+    return eyeBlock(data, forPixels,
+                    {.replacement = replacement_ ? &*replacement_ : nullptr,
+                     .picture = drawnPicture(),
+                     .pictureScale = pictureScale_,
+                     .counted = true});
+}
+
+// A block of constants for an eye's picture: its view in the place of the game's (EyeBlock), the outlines' widths in
+// the view block, and with the mod's smoothing, the game's own FXAA left out: SMAA is made for a picture as it was
+// drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all), and DLAA
+// for one whose edges are still hard. The game's pass still runs, and gives the picture as it is. A flat picture the
+// smoothing cannot read keeps the game's FXAA. Valid until the next call.
+std::span<const std::byte> StereoView::eyeBlock(std::span<const std::byte> data, bool forPixels, const EyeBlock &eye) {
+    const std::span floats(reinterpret_cast<const float *>(data.data()), data.size() / sizeof(float));
+    const bool view = floats.size() == kViewBlockFloats && readViewBlock(floats).has_value();
     const bool unread = flatPicture_ && flatUnreadLogged_;
     const bool smoothed = forPixels && view && (smooths() || shift_.has_value()) && !unread;
-    if (!replacement_ || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
+    if (eye.replacement == nullptr || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
         return smoothed && withoutFxaa(floats, replaced_, false) ? std::as_bytes(std::span(replaced_)) : data;
     }
     const std::span copy = std::span(replaced_).first(floats.size());
-    const Picture picture = drawnPicture();
-    const std::size_t replaced =
-        forPixels ? replacement_->applyForPixels(floats, copy, picture) : replacement_->apply(floats, copy, picture);
+    const std::size_t replaced = forPixels ? eye.replacement->applyForPixels(floats, copy, eye.picture)
+                                           : eye.replacement->apply(floats, copy, eye.picture);
     if (view && replaced != 0) {
-        writeOutlines(copy);
+        writeOutlines(copy, eye.pictureScale);
     }
-    replacements_ += replaced;
-    countBlock(floats, copy, replaced, forPixels);
+    if (eye.counted) {
+        replacements_ += replaced;
+        countBlock(floats, copy, replaced, forPixels);
+    }
     if (smoothed && withoutFxaa(floats, copy, replaced != 0)) {
         return std::as_bytes(copy);
     }
@@ -996,6 +1013,9 @@ void StereoView::startReplacement(const std::optional<ViewMatrices> &view) {
     eyeDepth_ = depthRange(*view);
     if (!flatPicture_) {
         replacement_.emplace(*view, eyeMatrices(*shadedEye_, *eyeDepth_));
+        if (pairOther_.shaded != nullptr) {
+            otherReplacement_.emplace(*view, eyeMatrices(*pairOther_.shaded, *eyeDepth_));  // One Run's other eye
+        }
         return;
     }
     replacement_.emplace(*view,
@@ -1010,10 +1030,10 @@ void StereoView::startReplacement(const std::optional<ViewMatrices> &view) {
 // width, which its own outline shader and its ground shaders read, in whole pixels; the rest of the player's choices,
 // and the strength of each type's line, where only the mod's outline shader reads. A few sums each time the game
 // gives its view block.
-void StereoView::writeOutlines(std::span<float> copy) {
+void StereoView::writeOutlines(std::span<float> copy, double scale) {
     gameOutlineWidth_ = copy[kOutlineWidthAt];
     outlinePicture_ = {copy[kOutlinePictureAt], copy[kOutlinePictureAt + 1]};
-    outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), pictureScale_, settings_);
+    outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), scale, settings_);
     copy[kOutlineWidthAt] = static_cast<float>(outlineWidths_.ink.pixels);
     if (ownOutlineShader_.load(std::memory_order_relaxed)) {
         copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, machinesTagged_.load(std::memory_order_relaxed));
@@ -1285,11 +1305,18 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
     const std::optional<std::array<EyeCamera, 2>> eyes = eyeCameras(camera, *views);
-    const bool firstDrawn = eyes && drawPicture(original, steady, eyes->at(first), first);
-    if (figures_.found() && (viewIsFixed_ || walkView_.walker())) {
-        (role_ == Role::driver ? seatMemory_ : walkerMemory_).check(*figures_.found());
+    std::array<bool, 2> drawn{};
+    if (eyes && playsOneRun()) {
+        drawn = drawPair(original, steady, *eyes);
+    } else if (eyes) {
+        drawn.at(first) = drawPicture(original, steady, eyes->at(first), first);
+        if (figures_.found() && (viewIsFixed_ || walkView_.walker())) {
+            (role_ == Role::driver ? seatMemory_ : walkerMemory_).check(*figures_.found());
+        }
+        drawn.at(last) = drawPicture(original, steady, eyes->at(last), last);
     }
-    const bool lastDrawn = eyes && drawPicture(original, steady, eyes->at(last), last);
+    const bool firstDrawn = drawn.at(first);
+    const bool lastDrawn = drawn.at(last);
     timed(FrameTimes::Part::drawing, before);
     aimTools(call, camera, *views);
     steerWalk(call, camera, *views);
@@ -1805,8 +1832,8 @@ std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderC
 }
 
 // The cameras the game's renderer draws the eyes with in this frame, as the Eye Drawing setting has them: each from the
-// eye's own place (Two Runs), or both from one camera just behind their middle (Same Camera; One Run until it is
-// built), so that the game works out its shadows, culling and details once for both eyes. None before the first
+// eye's own place (Two Runs), or both from one camera just behind their middle (Same Camera and
+// One Run), so that the game works out its shadows, culling and details once for both eyes. None before the first
 // recenter. The log says which, as it changes. A few hundred sums a frame.
 std::optional<std::array<EyeCamera, 2>> StereoView::eyeCameras(const GameCamera &camera, const xr::EyeViews &views) {
     if (!origin_) {
@@ -1817,7 +1844,6 @@ std::optional<std::array<EyeCamera, 2>> StereoView::eyeCameras(const GameCamera 
                                        eyeCamera(camera, *origin_, views[1], aspect)};
     if (settings_.eyeDrawing == EyeDrawing::oneRun && !std::exchange(oneRunLogged_, true)) {
         installRecordHooks();  // once, the first time One Run is chosen: the calls it records
-        log::write("stereo: One Run is not built yet; both eyes are drawn as with Same Camera");
     }
     const bool paired = settings_.eyeDrawing != EyeDrawing::twoRuns;
     if (!paired) {
@@ -1830,7 +1856,7 @@ std::optional<std::array<EyeCamera, 2>> StereoView::eyeCameras(const GameCamera 
     constexpr double kMmPerM = 1000.0;
     if (!std::exchange(drawsPaired_, true)) {
         log::info("stereo: both eyes are drawn from one camera {:.0f} mm behind their middle, {:.0f} degrees upright "
-                  "(Eye Drawing: Same Camera)",
+                  "(Eye Drawing: Same Camera or One Run)",
                   pair.pulledBackM * kMmPerM, pair.camera.fovDegrees);
     }
     if (!pair.covers && !std::exchange(pairWideLogged_, true)) {
@@ -2124,6 +2150,7 @@ void StereoView::releaseEyeTextures() {
     lastEyeImage_.Reset();
     for (SDL_GPUTexture *&texture : eyeTextures_) {
         if (texture != nullptr) {
+            replay_.forget(texture);  // it may stand for the other eye's final image in One Run
             sdl_.SDL_ReleaseGPUTexture(device_, texture);
             texture = nullptr;
         }

@@ -42,6 +42,12 @@
 //           pole's parallax), and both are written to fake_game_pair_eye0.rgba and eye1.rgba for the next run
 //   samecam the same with both eyes drawn from one camera between them (Same Camera): each eye must be the pair run's,
 //           at most a thousandth of its pixels apart (ctest runs the pair run first)
+//   onerun  the same with both eyes drawn from one run of the renderer (One Run) and the debug setting: each eye must
+//           be the pair run's, the log must say what was played again, and the census of a run be in it
+// The pair runs' renderer draws a shared depth of its own first (as the game's shadows), then the scene into an image
+// of the eye with a pole from a vertex buffer it uploads anew before that pass and again with other places after it (a
+// pass played again later than right after it would draw the pole elsewhere), and last a pass that reads that image
+// into the final picture, as the game's last passes read its scene.
 // In every other run the performance view is not shown, and nothing of it is made. In every run with the fake headset,
 // the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
@@ -64,6 +70,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -122,12 +129,13 @@ enum class Mode : std::uint8_t {
     vrWait,   // with the fake headset in real time, waited for at the end of each frame
     pair,     // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
     sameCam,  // the same, both eyes from one camera between them
+    oneRun,   // the same, both eyes from one run of the renderer
 };
 
 // Whether a run tells the eyes apart by what they see of the world, the same for every way of drawing them: the
 // picture cleared to grey whatever the camera, a pole 1 m ahead and the wall.
 bool isPairRun(Mode mode) {
-    return mode == Mode::pair || mode == Mode::sameCam;
+    return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun;
 }
 
 // Whether a run shows the performance view.
@@ -250,8 +258,17 @@ struct Game {
     SDL_GPUDevice *device = nullptr;
     SDL_Window *window = nullptr;
     SDL_GPUTexture *picture = nullptr;
-    SDL_GPUTexture *oldPicture = nullptr;      // the one before the swap, still drawn into
-    SDL_GPUTexture *depth = nullptr;           // of the picture's size
+    SDL_GPUTexture *oldPicture = nullptr;  // the one before the swap, still drawn into
+    SDL_GPUTexture *depth = nullptr;       // of the picture's size
+    // In the pair runs: the scene's picture, read into the final one by a pass of its own; the shared depth drawn
+    // first; the pole's places and their upload; and the pipelines of the pole and of that last pass.
+    SDL_GPUTexture *scenePicture = nullptr;
+    SDL_GPUTexture *shared = nullptr;
+    SDL_GPUBuffer *pole = nullptr;
+    SDL_GPUTransferBuffer *poleUpload = nullptr;
+    SDL_GPUGraphicsPipeline *polePipeline = nullptr;
+    SDL_GPUGraphicsPipeline *post = nullptr;
+    SDL_GPUSampler *point = nullptr;
     SDL_GPUGraphicsPipeline *scene = nullptr;  // draws yellow where nothing is nearer
     SDL_GPUGraphicsPipeline *wall = nullptr;   // in the dlaa run: draws the wall that stands in the world
     std::vector<std::uint32_t> parkedEarlier;  // in the dlaa run: the left eye's picture while the camera stands,
@@ -374,23 +391,66 @@ void uploadWall(SDL_GPUCommandBuffer *commands, const GameCamera &eye, double as
     SDL_PushGPUVertexUniformData(commands, 1, corners.data(), sizeof corners);
 }
 
-// The pole of the pair runs: 10 cm wide and 80 cm tall, 1 m ahead of where the camera stands, facing it. Its corners
-// from the camera, for the wall's shader.
-void uploadPole(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
+constexpr Uint32 kPoleCorners = 6;  // of its two triangles
+
+// The pole of the pair runs: 10 cm wide and 80 cm tall, 1 m ahead of where the camera stands, facing it; or with
+// `away`, 30 m to the side. Its corners from the camera into its vertex buffer, through an upload that SDL cycles, as
+// a game uploads what it draws anew in each frame.
+void uploadPole(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye, bool away) {
     constexpr double kAhead = 1.0;  // metres
     constexpr double kHalfWidth = 0.05;
     constexpr double kHalfHeight = 0.4;
-    constexpr std::size_t kCorners = 4;
-    std::array<float, kCorners * 4> corners{};
-    for (std::size_t corner = 0; corner < kCorners; corner++) {
-        const std::array<double, 3> place{kCamera.position[0] + ((corner & 1U) != 0 ? kHalfWidth : -kHalfWidth),
-                                          kCamera.position[1] + (corner >= 2 ? kHalfHeight : -kHalfHeight),
-                                          kCamera.position[2] - kAhead};
-        for (std::size_t i = 0; i < 3; i++) {
-            corners.at(corner * 4 + i) = static_cast<float>(place.at(i) - eye.position.at(i));
+    constexpr double kAway = 30.0;
+    constexpr std::array<std::size_t, kPoleCorners> kCorners{0, 1, 2, 2, 1, 3};
+    std::array<float, std::size_t{kPoleCorners} * 4> corners{};
+    for (std::size_t i = 0; i < kPoleCorners; i++) {
+        const std::size_t corner = kCorners.at(i);
+        const std::array<double, 3> place{
+            kCamera.position[0] + ((corner & 1U) != 0 ? kHalfWidth : -kHalfWidth) + (away ? kAway : 0.0),
+            kCamera.position[1] + (corner >= 2 ? kHalfHeight : -kHalfHeight), kCamera.position[2] - kAhead};
+        for (std::size_t axis = 0; axis < 3; axis++) {
+            corners.at(i * 4 + axis) = static_cast<float>(place.at(axis) - eye.position.at(axis));
         }
+        corners.at(i * 4 + 3) = 1.0f;
     }
-    SDL_PushGPUVertexUniformData(commands, 1, corners.data(), sizeof corners);
+    void *const mapped = SDL_MapGPUTransferBuffer(game.device, game.poleUpload, true);
+    if (mapped == nullptr) {
+        return;
+    }
+    std::memcpy(mapped, corners.data(), sizeof corners);
+    SDL_UnmapGPUTransferBuffer(game.device, game.poleUpload);
+    SDL_GPUCopyPass *const copy = SDL_BeginGPUCopyPass(commands);
+    const SDL_GPUTransferBufferLocation from{.transfer_buffer = game.poleUpload, .offset = 0};
+    const SDL_GPUBufferRegion into{.buffer = game.pole, .offset = 0, .size = sizeof corners};
+    SDL_UploadToGPUBuffer(copy, &from, &into, true);
+    SDL_EndGPUCopyPass(copy);
+}
+
+// In the pair runs, before the scene: a pass of depth alone, of its own size, as the game's shadows are: shared by both
+// eyes, never played again.
+void drawShared(const Game &game, SDL_GPUCommandBuffer *commands) {
+    SDL_GPUDepthStencilTargetInfo depth{};
+    depth.texture = game.shared;
+    depth.clear_depth = 0.0f;
+    depth.load_op = SDL_GPU_LOADOP_CLEAR;
+    depth.store_op = SDL_GPU_STOREOP_STORE;
+    depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, nullptr, 0, &depth));
+}
+
+// In the pair runs, after the scene: its picture read into the final one, whole.
+void drawPost(const Game &game, SDL_GPUCommandBuffer *commands) {
+    SDL_GPUColorTargetInfo target{};
+    target.texture = game.picture;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *const pass = SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+    SDL_BindGPUGraphicsPipeline(pass, game.post);
+    const SDL_GPUTextureSamplerBinding read{.texture = game.scenePicture, .sampler = game.point};
+    SDL_BindGPUFragmentSamplers(pass, 0, &read, 1);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
 }
 
 // How far the wall has moved aside on its own by a frame, metres: only in the taa run.
@@ -412,6 +472,11 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
                                  float /*time*/, void * /*postCommands*/) {
     const auto *game = static_cast<const Game *>(renderer);
     auto *commands = static_cast<SDL_GPUCommandBuffer *>(commandBuffer);
+    const bool pairRun = isPairRun(game->mode);
+    if (pairRun) {
+        drawShared(*game, commands);
+        uploadPole(*game, commands, *camera, false);
+    }
     uploadView(commands, *camera);
     uploadDriver(commands, *camera);
     SDL_GPUColorTargetInfo target{};
@@ -423,7 +488,7 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
         target.clear_color = {1.0f, 1.0f, 1.0f, 1.0f};
         SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
     }
-    target.texture = game->picture;
+    target.texture = pairRun ? game->scenePicture : game->picture;
     target.clear_color = {camera->position[0] < kCameraX ? 1.0f : 0.0f, camera->position[0] > kCameraX ? 1.0f : 0.0f,
                           static_cast<float>(blueAt(game->frame)) / static_cast<float>(kAllBlue), 1.0f};
     if (isPairRun(game->mode)) {
@@ -447,12 +512,18 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
         uploadWall(commands, *camera, wallAside(*game));
         SDL_BindGPUGraphicsPipeline(pass, game->wall);
         SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
-        if (isPairRun(game->mode)) {
-            uploadPole(commands, *camera);
-            SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
+        if (pairRun) {
+            SDL_BindGPUGraphicsPipeline(pass, game->polePipeline);
+            const SDL_GPUBufferBinding places{.buffer = game->pole, .offset = 0};
+            SDL_BindGPUVertexBuffers(pass, 0, &places, 1);
+            SDL_DrawGPUPrimitives(pass, kPoleCorners, 1, 0, 0);
         }
     }
     SDL_EndGPURenderPass(pass);
+    if (pairRun) {
+        uploadPole(*game, commands, *camera, true);
+        drawPost(*game, commands);
+    }
 }
 
 // The pipeline of the scene: one triangle over the whole picture, with the depth test of reversed depth. Or, with
@@ -493,6 +564,84 @@ SDL_GPUGraphicsPipeline *scenePipeline(SDL_GPUDevice *device, bool wall) {
     return pipeline;
 }
 
+SDL_GPUTexture *newPicture(const Game &game);
+
+// The pair runs' own: the pole's pipeline, from its vertex buffer, over everything; and the last pass's, which reads
+// the scene's picture into the final one.
+SDL_GPUGraphicsPipeline *pairPipeline(SDL_GPUDevice *device, bool pole) {
+    SDL_GPUShaderCreateInfo code{};
+    code.format = SDL_GPU_SHADERFORMAT_DXIL;
+    code.code = pole ? kFakePoleVertexShader.data() : kFakeSceneVertexShader.data();
+    code.code_size = pole ? kFakePoleVertexShader.size() : kFakeSceneVertexShader.size();
+    code.entrypoint = pole ? "poleVertexMain" : "vertexMain";
+    code.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+    code.num_uniform_buffers = pole ? 1 : 0;
+    SDL_GPUShader *vertexShader = SDL_CreateGPUShader(device, &code);
+    code.code = pole ? kFakePolePixelShader.data() : kFakePostPixelShader.data();
+    code.code_size = pole ? kFakePolePixelShader.size() : kFakePostPixelShader.size();
+    code.entrypoint = pole ? "polePixelMain" : "postPixelMain";
+    code.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    code.num_uniform_buffers = 0;
+    code.num_samplers = pole ? 0 : 1;
+    SDL_GPUShader *pixelShader = SDL_CreateGPUShader(device, &code);
+    SDL_GPUColorTargetDescription colour{};
+    colour.format = kPictureFormat;
+    const SDL_GPUVertexBufferDescription buffer{
+        .slot = 0, .pitch = 4 * sizeof(float), .input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX, .instance_step_rate = 0};
+    const SDL_GPUVertexAttribute place{
+        .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 0};
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertexShader;
+    info.fragment_shader = pixelShader;
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    if (pole) {
+        info.vertex_input_state = {.vertex_buffer_descriptions = &buffer,
+                                   .num_vertex_buffers = 1,
+                                   .vertex_attributes = &place,
+                                   .num_vertex_attributes = 1};
+        info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+        info.depth_stencil_state.enable_depth_test = true;
+        info.target_info.depth_stencil_format = kDepthFormat;
+        info.target_info.has_depth_stencil_target = true;
+    }
+    info.target_info.color_target_descriptions = &colour;
+    info.target_info.num_color_targets = 1;
+    SDL_GPUGraphicsPipeline *pipeline =
+        vertexShader != nullptr && pixelShader != nullptr ? SDL_CreateGPUGraphicsPipeline(device, &info) : nullptr;
+    SDL_ReleaseGPUShader(device, vertexShader);
+    SDL_ReleaseGPUShader(device, pixelShader);
+    return pipeline;
+}
+
+// What only the pair runs draw with. Whether it was made.
+bool openPairRun(Game &game) {
+    constexpr Uint32 kSharedSize = 32;  // pixels: no size of the eye's
+    SDL_GPUTextureCreateInfo shared{};
+    shared.format = kDepthFormat;
+    shared.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    shared.width = kSharedSize;
+    shared.height = kSharedSize;
+    shared.layer_count_or_depth = 1;
+    shared.num_levels = 1;
+    game.shared = SDL_CreateGPUTexture(game.device, &shared);
+    constexpr auto kPoleBytes = static_cast<Uint32>(std::size_t{kPoleCorners} * 4 * sizeof(float));
+    const SDL_GPUBufferCreateInfo pole{.usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = kPoleBytes, .props = 0};
+    game.pole = SDL_CreateGPUBuffer(game.device, &pole);
+    const SDL_GPUTransferBufferCreateInfo upload{
+        .usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, .size = kPoleBytes, .props = 0};
+    game.poleUpload = SDL_CreateGPUTransferBuffer(game.device, &upload);
+    game.polePipeline = pairPipeline(game.device, true);
+    game.post = pairPipeline(game.device, false);
+    SDL_GPUSamplerCreateInfo point{};
+    point.min_filter = SDL_GPU_FILTER_NEAREST;
+    point.mag_filter = SDL_GPU_FILTER_NEAREST;
+    game.point = SDL_CreateGPUSampler(game.device, &point);
+    game.scenePicture = newPicture(game);
+    return game.shared != nullptr && game.pole != nullptr && game.poleUpload != nullptr &&
+           game.polePipeline != nullptr && game.post != nullptr && game.point != nullptr &&
+           game.scenePicture != nullptr;
+}
+
 SDL_GPUTexture *newPicture(const Game &game) {
     SDL_GPUTextureCreateInfo info{};
     info.format = kPictureFormat;
@@ -528,6 +677,10 @@ __declspec(noinline) void resize(void *renderer, std::uint32_t width, std::uint3
         game->picture = newPicture(*game);
         SDL_ReleaseGPUTexture(game->device, game->depth);
         game->depth = newDepth(*game);
+        if (isPairRun(game->mode)) {
+            SDL_ReleaseGPUTexture(game->device, game->scenePicture);
+            game->scenePicture = newPicture(*game);
+        }
     }
 }
 
@@ -869,6 +1022,9 @@ bool open(Game &game) {
     ImGui_ImplSDLGPU3_InitInfo backend;
     backend.Device = game.device;
     backend.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(game.device, game.window);
+    if (isPairRun(game.mode) && !openPairRun(game)) {
+        return false;
+    }
     return ImGui_ImplSDLGPU3_Init(&backend) && game.picture != nullptr && game.depth != nullptr &&
            game.scene != nullptr && ((!overFrames(game.mode) && !isPairRun(game.mode)) || game.wall != nullptr);
 }
@@ -879,6 +1035,13 @@ void close(const Game &game) {
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.scene);
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.wall);
     SDL_ReleaseGPUTexture(game.device, game.depth);
+    SDL_ReleaseGPUTexture(game.device, game.scenePicture);
+    SDL_ReleaseGPUTexture(game.device, game.shared);
+    SDL_ReleaseGPUBuffer(game.device, game.pole);
+    SDL_ReleaseGPUTransferBuffer(game.device, game.poleUpload);
+    SDL_ReleaseGPUGraphicsPipeline(game.device, game.polePipeline);
+    SDL_ReleaseGPUGraphicsPipeline(game.device, game.post);
+    SDL_ReleaseGPUSampler(game.device, game.point);
     SDL_ReleaseGPUTexture(game.device, game.picture);
     SDL_ReleaseGPUTexture(game.device, game.oldPicture);
     SDL_ReleaseWindowFromGPUDevice(game.device, game.window);
@@ -1289,6 +1452,8 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = "wait_at_frame_end = on\n";
     } else if (mode == Mode::sameCam) {
         settings = "eye_drawing = same_camera\n";
+    } else if (mode == Mode::oneRun) {
+        settings = "eye_drawing = one_run\ndebug = on\n";  // with the census of a run
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
@@ -1300,6 +1465,27 @@ void writeSettings(const char *logFile, Mode mode) {
     if (!settings.empty()) {
         std::ofstream(file, std::ios::binary) << settings;
     }
+}
+
+// One Run: what it played again said once, with the census of its run; a frame drawn as Same Camera only as the
+// picture's size changed, when the passes are not yet known as the eye's; in every other run nothing of it.
+bool oneRunLogIsRight(const std::string &log, Mode mode) {
+    const auto times = [&log](std::string_view text) {
+        int count = 0;
+        for (std::size_t at = log.find(text); at != std::string::npos; at = log.find(text, at + 1)) {
+            count++;
+        }
+        return count;
+    };
+    if (mode != Mode::oneRun) {
+        return times("one run:") == 0;
+    }
+    constexpr std::string_view kResized = "one run: a frame is drawn as Same Camera: its picture is not in an image";
+    return times("one run: both eyes from one run of the renderer: 1 passes of the eye played again") +
+                   times("one run: both eyes from one run of the renderer: 2 passes of the eye played again") ==
+               1 &&
+           times("census: a run of the renderer for both eyes, in one run") >= 1 && times(kResized) <= 2 &&
+           times("one run: a frame is drawn as Same Camera") == times(kResized);
 }
 
 // Whether the log tells of the performance view what a run should have done: shown from the start, or by its key in
@@ -1386,11 +1572,13 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap. The
     // frames before the headset shows the game are flat, with the mod's choices: their smoothing has the window's
     // size, so the eyes' is told by theirs.
-    return menu && sized && (dlssRuns ? seatReads >= 1 : seatReads == 2) &&
+    // The eye drawn first is played into the mod's own image in One Run, but in the first frame.
+    const bool oneRun = mode == Mode::oneRun;
+    return menu && sized && oneRunLogIsRight(log, mode) && (dlssRuns ? seatReads >= 1 : seatReads == 2) &&
            times("headset: the lenses hide 1 and 1 triangles") == 2 &&
            times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
            times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
-           times("stereo: the eye drawn first is copied from the game's image") >= 2 &&
+           times("stereo: the eye drawn first is copied from the game's image") >= (oneRun ? 1 : 2) &&
            times("100 x 110 pixels are smoothed with SMAA") == (smoothed ? 1 : 0) &&
            times("the edges are not smoothed") == 0 &&
            times("100 x 110 pixels are smoothed over frames with DLAA") == (dlssRuns && mode == Mode::dlaa ? 1 : 0) &&
@@ -1663,9 +1851,9 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 16> kModes{"flat",    "vr",     "smooth", "dlaa",   "dlss", "taa",
-                                                          "flattaa", "fsr",    "menu",   "vrmenu", "perf", "vrperf",
-                                                          "vrclock", "vrwait", "pair",   "samecam"};  // as Mode
+        constexpr std::array<std::string_view, 17> kModes{
+            "flat",   "vr",   "smooth", "dlaa",    "dlss",   "taa",  "flattaa", "fsr",   "menu",
+            "vrmenu", "perf", "vrperf", "vrclock", "vrwait", "pair", "samecam", "onerun"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

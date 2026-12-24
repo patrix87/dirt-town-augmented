@@ -939,18 +939,56 @@ as each part is built:
   which may change with the wide view (to look at in the headset), and the mirrors, which the game draws from that
   camera's reflection, so both eyes see the same picture in them: no depth in the mirrors until they are drawn for each
   eye. Where the mod needs the eye's own place (TAA's, DLSS's and FSR's motion, the mirrors' places) it takes
-  `eyePlace`, the camera's place and `drawnFrom`. **One Run** (`one_run`): not built yet, drawn as Same Camera, which
-  the log says once. What it will play again is kept by `src/stereo/pass_recorder.h` (unit tested): one pass's calls,
-  each a code and its bytes, in an arena that keeps its largest size (recording the same pass again allocates nothing),
-  at most 64 MB a pass, the pass's targets first, then the constants each stage and slot had as the pass began (SDL
-  keeps them from one pass to the next in a command buffer), and each slot's constants as the game gave them and as SDL
-  got them for the eye drawn, to give again after the other eye's pass. The calls it needs that no other hook of the mod
-  sees, every call that sets a pass's state, are hooked in `src/mod/record_hooks.cpp`, put into the game's table the
-  first time One Run is chosen (or at start with the debug setting, for the census). The log says which, as it changes,
-  with the camera's distance behind the eyes and its field of view. **Cost:** Same Camera, on the processor a few
-  hundred sums a frame for the camera; on the graphics card, in the game, each eye's run draws what the wider camera
-  sees, the other eye's part too (estimated 0.1 to 0.4 ms a frame), and the same shadows; in the bench, nothing told
-  apart (the fake game's scene leaves nothing out).
+  `eyePlace`, the camera's place and `drawnFrom`. **One Run** (`one_run`): the renderer once a frame, for the dominant
+  eye, from that camera (`StereoView::drawPair`, `src/stereo/stereo_pair.cpp`); each pass of the eye is played again for
+  the other eye right after the game ends it, in the same command buffer (`src/stereo/pass_replay.cpp`), so that what
+  the game uploads between its passes, cycled or not, is what each pass had (the fake game uploads its pole's places
+  again after its scene's pass). The shadow maps, the probes and the mirrors are drawn once, for both eyes. *Which
+  passes:* those of the eye by their images' sizes (`src/stereo/eye_passes.h`, as the census): a colour image of the
+  scene's size or a half of it down to a 64th, or a depth of the scene's own size. *Recorded*
+  (`src/stereo/pass_recorder.h`, unit tested): one pass's calls, each a code and its bytes, in an arena that keeps its
+  largest size (recording the same pass again allocates nothing), at most 64 MB a pass: the pass's targets first, then
+  the constants each stage and slot had as the pass began (SDL keeps them from one pass to the next in a command
+  buffer), then every call that sets its state, every draw the game made (a draw left out, as the hidden driver, is left
+  out of both eyes) and every constants block as the game gave it. The calls no other hook of the mod sees are hooked in
+  `src/mod/record_hooks.cpp`, put into the game's table the first time One Run is chosen (or at start with the debug
+  setting, for the census). *Played again* with the real SDL, so no hook sees it: the pass begun into the twins of what
+  it drew into, loaded or cleared as the eye's was, never cycled (a twin is drawn into in this command buffer only); the
+  lenses' hidden area of the other eye and the machines' blend constant, as an eye's pass begins (`otherPassBegun`);
+  every call again, each texture bound to be read that has a twin given its twin, each constants block made the other
+  eye's by the same replacement as the eye's own (`otherConstants`, `eyeBlock`, with a second `ViewReplacement` made at
+  the first view block from the other eye's matrices); then every slot given again what SDL got for the eye drawn, which
+  the game's next passes expect. *Twins* (`src/stereo/eye_twins.cpp`): each made like the game's image the first time a
+  pass is played into it, kept, made again when the game made another texture at its address, released as the game
+  releases its own (on any thread: at the next pass played), all once Eye Drawing is changed from One Run; the twin of
+  the game's final image is the mod's own eye texture of the other eye, so its picture needs no copy, unless the game
+  drew into another image than the expected one, which is then copied. The other eye's picture is then kept as an eye
+  drawn first in two runs (SMAA, the depth for TAA, DLSS and FSR, from its twins: `keepReplayed`), then the dominant
+  eye's from the game's own images. *What cannot be played again* (a copy, upload, blit or mipmaps of an image of the
+  eye, a compute pass that writes or reads one, a pass shared by both eyes that reads one, a pass too large to keep, a
+  twin SDL cannot make) breaks the run: the dominant eye is kept, the other drawn in a run of its own as Same Camera,
+  its final image the mod's texture as in two runs, and One Run is tried again after 600 frames; a frame whose picture
+  is in no image of the eye (as the picture's size changes) is drawn so too, and One Run goes on at the next. The log
+  says each reason once (`one run: a frame is drawn as Same Camera: ...`), and once what One Run plays again: its
+  passes, the twins and their megabytes. The census of a run (with the debug setting) names the passes and operations.
+  The marks of time: the run with both eyes is the first eye's part (`gpu_eye_first_ms`), the last eye's empty. What the
+  fake game checks: its `onerun` run, with a shared depth pass, a scene pass into an image of the eye with the pole
+  uploaded anew before and after it, and a last pass that reads that image into the final picture, shows each eye
+  exactly as its `pair` run (0 pixels apart; one pass's textures not swapped for their twins gives 32 pixels apart, and
+  fails). The log says which way the eyes are drawn as it changes, with the camera's distance behind the eyes and its
+  field of view. **Cost:** Same Camera, on the processor a few hundred sums a frame for the camera; on the graphics
+  card, in the game, each eye's run draws what the wider camera sees, the other eye's part too (estimated 0.1 to 0.4 ms
+  a frame), and the same shadows; in the bench, nothing told apart (the fake game's scene leaves nothing out). One Run,
+  on the processor: the game's renderer once instead of twice, and for each pass of the eye its calls kept (a copy of a
+  few dozen bytes a call, a constants block copied twice) and made again with SDL directly (SDL's own cost of each call,
+  without the game's work around it), each constants block made the other eye's (as each eye's in two runs); on the
+  graphics card the same draws as two runs but for the shared passes, drawn once (the shadow maps, the probes, the
+  mirrors); in memory the twins, some 250 MB at 2848 x 3168 (estimated: the game's images of the eye); in the bench
+  (`one_run` against `off`, 2026-12-24) the processor the same (the fake game's renderer is one pass of one draw,
+  nothing to save: `drawing_ms` 0.041 against 0.040, the hooks on its constants 0.003 against 0.005), the graphics card
+  0.006 ms more of 0.324 (the eyes' parts 0.068 against 0.065: the other eye's pass begun again, the slots' constants
+  given again). What it saves in the game is the game's own work in its renderer outside SDL's calls, which only the
+  game can tell: the census of a run gives its time and its share in SDL's calls.
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -1041,6 +1079,9 @@ as each part is built:
 | `src/ui/cursor_image.h`, `src/ui/cursor_image.cpp` | the cursor's picture, a white arrow with a black edge (unit tested) |
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |
 | `src/stereo/run_census.h`, `src/stereo/run_census.cpp` | with the debug setting, what one run of the game's renderer does (passes, compute, copies, constants, time in SDL), logged for each new kind of run |
+| `src/stereo/stereo_pair.cpp` | One Run: the renderer once for both eyes, the other eye's passes played again, both pictures kept, a frame that cannot be played drawn as Same Camera |
+| `src/stereo/pass_replay.h`, `src/stereo/pass_replay.cpp` | the eye's passes recorded as the game makes them and played again for the other eye right after each, into its twins, with its constants; what cannot be played again, and why |
+| `src/stereo/eye_twins.h`, `src/stereo/eye_twins.cpp` | the other eye's copies of the game's images of the eye, made the first time, released with the game's; the final one the mod's own eye texture |
 | `src/stereo/pass_recorder.h`, `src/stereo/pass_recorder.cpp` | one pass's calls and each slot's constants, kept in arenas that keep their largest size, to be played again for the other eye (unit tested) |
 | `src/stereo/eye_passes.h`, `src/stereo/eye_passes.cpp` | which passes of a run draw the eye's own picture, a mirror's, or what both eyes share, by their images' sizes (unit tested) |
 | `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it |

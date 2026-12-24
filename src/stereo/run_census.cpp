@@ -93,14 +93,14 @@ void RunCensus::passBegun(std::span<const SDL_GPUColorTargetInfo> targets, const
         pass.colours.at(pass.colourCount++) = {
             .size = size,
             .format = target.texture != nullptr ? static_cast<int>(textureInfo(target.texture).format) : 0,
-            .cleared = target.load_op == SDL_GPU_LOADOP_CLEAR,
+            .load = target.load_op,
             .cycled = target.cycle};
     }
     pass.hasDepth = depth != nullptr && depth->texture != nullptr;
     if (pass.hasDepth) {
         pass.depth = {.size = sizeOf(depth->texture),
                       .format = static_cast<int>(textureInfo(depth->texture).format),
-                      .cleared = depth->load_op == SDL_GPU_LOADOP_CLEAR,
+                      .load = depth->load_op,
                       .cycled = depth->cycle};
     }
     pass.kind = passKind(std::span(sizes).first(pass.colourCount),
@@ -274,8 +274,11 @@ void RunCensus::report(std::string_view name) const {
 
 void RunCensus::logPass(std::size_t index, const Pass &pass) const {
     const auto describe = [](const Image &image) {
-        return std::format("{} x {} format {} ({}{})", image.size.width, image.size.height, image.format,
-                           image.cleared ? "cleared" : "loaded", image.cycled ? ", cycled" : "");
+        const std::string_view load = image.load == SDL_GPU_LOADOP_CLEAR  ? "cleared"
+                                      : image.load == SDL_GPU_LOADOP_LOAD ? "loaded"
+                                                                          : "not kept";
+        return std::format("{} x {} format {} ({}{})", image.size.width, image.size.height, image.format, load,
+                           image.cycled ? ", cycled" : "");
     };
     std::string colours;
     for (const Image &image : std::span(pass.colours).first(pass.colourCount)) {

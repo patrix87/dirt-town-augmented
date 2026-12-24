@@ -234,7 +234,10 @@ switch on and off.
 - **Eye Drawing:** how the game draws both eyes. **Two Runs**, the default: the game draws the world once for each eye,
   from that eye. **Same Camera:** still once for each eye, but both from one camera just behind the middle of your eyes,
   so the game works out its shadows and what it draws once for both: the shadows and what is far away are the same in
-  both eyes. The mirrors then show no depth. **One Run:** not built yet; it draws as Same Camera.
+  both eyes. The mirrors then show no depth. **One Run:** the game draws the world once, from that camera, and the mod
+  draws each part of the picture again for the other eye right after it: less work for the processor, the same shadows
+  and no depth in the mirrors, as Same Camera. If the game does something in a frame that cannot be drawn again this
+  way, that frame is drawn as Same Camera and the log says why (send it to us).
 
 </details>
 

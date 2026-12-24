@@ -96,7 +96,7 @@ class RunCensus {
     struct Image {
         ImageSize size;
         int format = 0;
-        bool cleared = false;
+        SDL_GPULoadOp load = SDL_GPU_LOADOP_LOAD;
         bool cycled = false;
     };
 

@@ -366,7 +366,7 @@ SDL_GPUFence *SDLCALL submitWithFence(SDL_GPUCommandBuffer *commands) {
 SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const SDL_GPUColorTargetInfo *targets,
                                            Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth) {
     if (stereo::StereoView *view = activeView(); view != nullptr) {
-        view->passStarted(targets, count, depth);
+        view->passStarted(commands, targets, count, depth);
     }
     SDL_GPURenderPass *pass = state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
     if (stereo::StereoView *view = activeView(); view != nullptr) {
@@ -383,6 +383,9 @@ void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
     }
     if (stereo::RunCensus *const census = view->census(); census != nullptr) {
         census->blitted(info->source.texture, info->destination.texture);
+    }
+    if (stereo::PassReplay *const replay = view->replay(); replay != nullptr) {
+        replay->blitted(info->source.texture, info->destination.texture);
     }
     SDL_GPUBlitInfo shown = *info;
     // With the debug setting, the monitor's picture is between two marks of time.
@@ -602,6 +605,12 @@ bool leavesOut() {
     return view != nullptr && view->drawCall();
 }
 
+// While One Run draws both eyes from one run of the renderer: what plays the eye's passes again; else nullptr.
+stereo::PassReplay *replayed() {
+    stereo::StereoView *view = activeView();
+    return view != nullptr ? view->replay() : nullptr;
+}
+
 // With the debug setting, while the renderer runs: the census of the run, which counts a draw; else nullptr.
 stereo::RunCensus *countedDraw() {
     stereo::StereoView *view = activeView();
@@ -617,6 +626,9 @@ using SdlTime = stereo::RunCensus::SdlTime;
 void SDLCALL draw(SDL_GPURenderPass *pass, Uint32 vertices, Uint32 instances, Uint32 firstVertex,
                   Uint32 firstInstance) {
     if (!leavesOut()) {
+        if (stereo::PassReplay *const replay = replayed(); replay != nullptr) {
+            replay->draw(vertices, instances, firstVertex, firstInstance);
+        }
         const SdlTime time(countedDraw());
         state().sdl.SDL_DrawGPUPrimitives(pass, vertices, instances, firstVertex, firstInstance);
     }
@@ -625,6 +637,9 @@ void SDLCALL draw(SDL_GPURenderPass *pass, Uint32 vertices, Uint32 instances, Ui
 void SDLCALL drawIndexed(SDL_GPURenderPass *pass, Uint32 indices, Uint32 instances, Uint32 firstIndex,
                          Sint32 vertexOffset, Uint32 firstInstance) {
     if (!leavesOut()) {
+        if (stereo::PassReplay *const replay = replayed(); replay != nullptr) {
+            replay->drawIndexed(indices, instances, firstIndex, vertexOffset, firstInstance);
+        }
         const SdlTime time(countedDraw());
         state().sdl.SDL_DrawGPUIndexedPrimitives(pass, indices, instances, firstIndex, vertexOffset, firstInstance);
     }
@@ -632,6 +647,9 @@ void SDLCALL drawIndexed(SDL_GPURenderPass *pass, Uint32 indices, Uint32 instanc
 
 void SDLCALL drawIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32 offset, Uint32 count) {
     if (!leavesOut()) {
+        if (stereo::PassReplay *const replay = replayed(); replay != nullptr) {
+            replay->drawIndirect(buffer, offset, count, false);
+        }
         const SdlTime time(countedDraw());
         state().sdl.SDL_DrawGPUPrimitivesIndirect(pass, buffer, offset, count);
     }
@@ -639,6 +657,9 @@ void SDLCALL drawIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32
 
 void SDLCALL drawIndexedIndirect(SDL_GPURenderPass *pass, SDL_GPUBuffer *buffer, Uint32 offset, Uint32 count) {
     if (!leavesOut()) {
+        if (stereo::PassReplay *const replay = replayed(); replay != nullptr) {
+            replay->drawIndirect(buffer, offset, count, true);
+        }
         const SdlTime time(countedDraw());
         state().sdl.SDL_DrawGPUIndexedPrimitivesIndirect(pass, buffer, offset, count);
     }
@@ -665,12 +686,20 @@ void SDLCALL pushVertexData(SDL_GPUCommandBuffer *commands, Uint32 slot, const v
         view->objectStarts();
     }
     const std::span<const std::byte> given = shaderConstants(data, length);
+    if (stereo::PassReplay *const replay = replayed(); replay != nullptr && data != nullptr) {
+        replay->pushed(stereo::PassReplay::Stage::vertex, slot, std::span(static_cast<const std::byte *>(data), length),
+                       given);
+    }
     const SdlTime time(countedPush(stereo::RunCensus::Stage::vertex, slot, length));
     state().sdl.SDL_PushGPUVertexUniformData(commands, slot, given.data(), length);
 }
 
 void SDLCALL pushFragmentData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
     const std::span<const std::byte> given = shaderConstants(data, length, true);
+    if (stereo::PassReplay *const replay = replayed(); replay != nullptr && data != nullptr) {
+        replay->pushed(stereo::PassReplay::Stage::fragment, slot,
+                       std::span(static_cast<const std::byte *>(data), length), given);
+    }
     const SdlTime time(countedPush(stereo::RunCensus::Stage::fragment, slot, length));
     state().sdl.SDL_PushGPUFragmentUniformData(commands, slot, given.data(), length);
 }

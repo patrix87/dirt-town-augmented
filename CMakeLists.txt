@@ -449,6 +449,11 @@ if(WIN32)
         "${SRC}/stereo/stereo_view.cpp"
         "${SRC}/stereo/run_census.h"
         "${SRC}/stereo/run_census.cpp"
+        "${SRC}/stereo/stereo_pair.cpp"
+        "${SRC}/stereo/pass_replay.h"
+        "${SRC}/stereo/pass_replay.cpp"
+        "${SRC}/stereo/eye_twins.h"
+        "${SRC}/stereo/eye_twins.cpp"
         "${SRC}/stereo/image_redirect.h"
         "${SRC}/stereo/image_redirect.cpp"
         "${SRC}/stereo/hidden_area.h"
@@ -634,11 +639,12 @@ if(DTVR_BUILD_TESTS)
         # The same, with the headset waited for at the end of each frame.
         set(DTVR_RUNTIME_vrwait "${DTVR_RUNTIME_vr}")
         # With the fake headset, the eyes told apart by a pole's parallax: each from its own place (pair), then both
-        # from one camera (samecam), which must show what the pair run did.
+        # from one camera (samecam) and from one run of the renderer (onerun), which must show what the pair run did.
         set(DTVR_RUNTIME_pair "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_samecam "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_onerun "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait pair
-                samecam)
+                samecam onerun)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
@@ -651,6 +657,6 @@ if(DTVR_BUILD_TESTS)
         endforeach()
         # The pair run's pictures are what the other ways of drawing the eyes are compared with.
         set_tests_properties(dtvr_fake_game_pair PROPERTIES FIXTURES_SETUP pair_pictures)
-        set_tests_properties(dtvr_fake_game_samecam PROPERTIES FIXTURES_REQUIRED pair_pictures)
+        set_tests_properties(dtvr_fake_game_samecam dtvr_fake_game_onerun PROPERTIES FIXTURES_REQUIRED pair_pictures)
     endif()
 endif()

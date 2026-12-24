@@ -135,7 +135,11 @@ does. `steady_clock` has the Steady Game Clock on: the fake headset does not hol
 at its 30 ms limit, and only what it costs is measured (within the noise of `off`, 2026-12-24); `wait_at_end` the wait
 for the headset at the end of each frame (the same, 2026-12-24); `same_camera` both eyes drawn from one camera (Eye
 Drawing: Same Camera; the same to 0.001 ms in every part, 2026-12-24: the fake game's scene leaves nothing out, so the
-wider camera costs nothing here, where in the game each eye draws what the other sees too). What either does to a turn's
+wider camera costs nothing here, where in the game each eye draws what the other sees too); `one_run` both eyes from
+one run of the renderer, each pass of the eye played again for the other (2026-12-24: the processor the same, the fake
+game's renderer being one pass of one draw, with nothing of the game's own work to save, `drawing_ms` 0.041 against
+0.040 and the hooks on its constants 0.003 against 0.005; the graphics card 0.006 ms more of 0.324, the eyes' parts
+0.068 against 0.065, `gpu_eye_first_ms` now holding both eyes and `gpu_eye_last_ms` none). What either does to a turn's
 steps and to late frames is for the headset to tell (the performance view's Turn Steps).
 
 The fake game's scene costs next to nothing (0.03 ms an eye), so the bench tells the mod's parts, not the game's
@@ -201,6 +205,14 @@ Without the setting, and the performance view hidden, none of it runs: a compari
 card's marks, once made for the view, paused.
 
 ## What is not measured
+
+- **One Run in the game:** the game's renderer once instead of twice saves the game's own work in a run, outside SDL's
+  calls, and costs SDL's calls of the eye's passes again plus their recording. The census of a run (`debug = on`)
+  logs a run's time and how much of it is in SDL's calls in the eye's passes and elsewhere: the saving is about the
+  run's time less what is in the eye's passes' calls. Estimated from the product owner's cab (the renderer 4.7 ms for
+  both eyes, 6.6 to 6.9 with Enhanced Mirrors): 1.4 to 2.5 ms of the processor a frame; on the graphics card the
+  shadow maps, probes and mirrors drawn once, 0.4 to 1.2 ms less, and the wider camera 0.1 to 0.4 ms more. To measure
+  with the performance view, in the cab, Two Runs against One Run.
 
 - **The lens mask's draw into the depth image** is inside the game's own passes, one small draw in each, and the game
   has several such passes an eye: a mark of time around one draw tells little, as the graphics card works on what

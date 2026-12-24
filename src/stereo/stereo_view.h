@@ -45,6 +45,7 @@
 #include "stereo/mirror_turn.h"
 #include "stereo/outline_choices.h"
 #include "stereo/outline_tags.h"
+#include "stereo/pass_replay.h"
 #include "stereo/renderer_finder.h"
 #include "stereo/run_census.h"
 #include "stereo/resize_finder.h"
@@ -172,8 +173,22 @@ class StereoView {
     // The game has submitted a command buffer.
     void submitted(SDL_GPUCommandBuffer *commands);
 
-    // The game begins drawing into a texture.
-    void passStarted(const SDL_GPUColorTargetInfo *targets, Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth);
+    // The game begins drawing into a texture, with these commands.
+    void passStarted(SDL_GPUCommandBuffer *commands, const SDL_GPUColorTargetInfo *targets, Uint32 count,
+                     const SDL_GPUDepthStencilTargetInfo *depth);
+
+    // The game has ended a pass: in One Run, a pass of the eye is played again for the other eye now.
+    void passEnded() {
+        if (replay_.running()) {
+            replay_.passEnded(replayEye_);
+        }
+    }
+
+    // While One Run draws both eyes from one run of the renderer: what follows the game's calls in it, to play the
+    // eye's passes again (src/stereo/pass_replay.h); else nullptr.
+    PassReplay *replay() {
+        return replay_.running() ? &replay_ : nullptr;
+    }
 
     // The game has begun that pass.
     void passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
@@ -198,6 +213,7 @@ class StereoView {
 
     // The game releases a texture. On any thread.
     void textureReleased(const SDL_GPUTexture *texture) {
+        replay_.textureReleased(texture);
         finalImage_.compare_exchange_strong(texture, nullptr);
     }
 
@@ -284,7 +300,50 @@ class StereoView {
     bool drawsPlayer() const;
     void endFrame();
     void handleKeys(const xr::EyeViews *views);
-    void writeOutlines(std::span<float> copy);
+    void writeOutlines(std::span<float> copy, double scale);
+
+    // How a block of constants is made an eye's.
+    struct EyeBlock {
+        const ViewReplacement *replacement = nullptr;  // none: the game's view is left
+        Picture picture = Picture::camera;
+        double pictureScale = 1.0;
+        bool counted = true;  // in the count of matrices replaced and the scan, with the debug setting
+    };
+
+    std::span<const std::byte> eyeBlock(std::span<const std::byte> data, bool forPixels, const EyeBlock &eye);
+    bool playsOneRun();
+    std::array<bool, 2> drawPair(RenderFunction original, const RenderCall &call, const std::array<EyeCamera, 2> &eyes);
+    bool keepPair(const RenderCall &call, const std::array<EyeCamera, 2> &eyes, std::array<bool, 2> &drawn);
+    bool keepReplayed(SDL_GPUCommandBuffer *commands, std::size_t index, SDL_GPUTexture *picture, SDL_GPUTexture *depth,
+                      const EyeCamera &eye);
+    std::span<const std::byte> otherConstants(std::span<const std::byte> given, bool forPixels);
+    void otherPassBegun(SDL_GPURenderPass *pass, std::span<const SDL_GPUColorTargetInfo> targets,
+                        const SDL_GPUDepthStencilTargetInfo *depth);
+
+    // The other eye, for the replay of the eye's passes in One Run.
+    class ReplayEye final : public OtherEye {
+      public:
+        explicit ReplayEye(StereoView &view) : view_(view) {}
+
+        ~ReplayEye() = default;
+        ReplayEye(const ReplayEye &) = delete;
+        ReplayEye &operator=(const ReplayEye &) = delete;
+        ReplayEye(ReplayEye &&) = delete;
+        ReplayEye &operator=(ReplayEye &&) = delete;
+
+        std::span<const std::byte> constants(std::span<const std::byte> given, bool forPixels) override {
+            return view_.otherConstants(given, forPixels);
+        }
+
+        void passBegun(SDL_GPURenderPass *pass, std::span<const SDL_GPUColorTargetInfo> targets,
+                       const SDL_GPUDepthStencilTargetInfo *depth) override {
+            view_.otherPassBegun(pass, targets, depth);
+        }
+
+      private:
+        StereoView &view_;
+    };
+
     void startReplacement(const std::optional<ViewMatrices> &view);
     bool keepFlat(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye);
     void smoothFlat();
@@ -453,7 +512,7 @@ class StereoView {
     bool waitsAtEnd_ = false;      // the headset is waited for at the end of each frame, as the log said
     bool drawsPaired_ = false;     // both eyes are drawn from one camera, as the log said
     bool pairWideLogged_ = false;  // the log says that one camera cannot see all of the eyes
-    bool oneRunLogged_ = false;    // and that One Run is drawn as Same Camera
+    bool oneRunLogged_ = false;    // One Run was chosen: its hooks are in
 
     struct DriverEyes {
         std::string kind;
@@ -494,7 +553,21 @@ class StereoView {
     std::optional<PictureSize> flatShown_;  // the flat picture's size in the window, as the game wants it
     Microsoft::WRL::ComPtr<ID3D12Resource> flatImage_;  // the flat picture, held until it is smoothed
     std::optional<ViewReplacement> replacement_;        // the game's view of the eye's camera, and the eye's
-    std::array<float, kViewBlockFloats> replaced_{};    // constants with the eye's view
+
+    // One Run: the other eye, whose passes are played again after the eye's, and its view.
+    struct PairOther {
+        const EyeCamera *eye = nullptr;
+        const EyeCamera *shaded = nullptr;  // with this frame's shift, as eye_ and shadedEye_
+        std::size_t index = 0;
+        double pictureScale = 1.0;
+    };
+
+    PairOther pairOther_;
+    std::optional<ViewReplacement> otherReplacement_;
+    PassReplay replay_;
+    ReplayEye replayEye_{*this};
+    std::size_t pairPause_ = 0;  // frames drawn as Same Camera before One Run is tried again, after it could not
+    std::array<float, kViewBlockFloats> replaced_{};  // constants with the eye's view
 
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
@@ -575,6 +648,9 @@ class StereoView {
     std::size_t walkFrames_ = 0;  // with the walk following the head, since that line
     std::array<bool, kMirrorPlaces> mirrorsTurning_{};  // the mirrors the player turns with the keys
     std::optional<bool> firstEyeDrawn_;                 // into the mod's texture, the last time; for the log
+    bool pairDescribed_ = false;                        // the log says what One Run plays again
+    bool pairUnplayedLogged_ = false;                   // and that a frame's picture was in no image of the eye
+    bool pairTwinsHeld_ = false;                        // One Run has drawn, and its twins are kept
 };
 
 }  // namespace dtvr::stereo
