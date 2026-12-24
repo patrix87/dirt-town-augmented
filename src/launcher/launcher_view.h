@@ -29,8 +29,7 @@ struct LauncherView {
 enum class LauncherAction : std::uint8_t {
     None,
     SaveSettings,
-    Start,       // the game, in the headset
-    StartFlat,   // the game, flat, with the mod's choices
+    Start,       // the game, in VR or on the desktop as the button said (startsInVr)
     SaveReport,  // for somebody who can help
     OpenUpdate,  // the newer release's page
 };

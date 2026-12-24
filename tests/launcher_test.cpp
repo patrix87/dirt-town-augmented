@@ -66,7 +66,8 @@ dtvr::launcher::LauncherStatus readyStatus() {
     return {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "7"},
             .steamRunning = true,
             .modPresent = true,
-            .vrRuntime = "SteamVR"};
+            .vrRuntime = "SteamVR",
+            .vrServerRuns = true};
 }
 
 }  // namespace
@@ -132,23 +133,49 @@ TEST(launcher_starts_only_when_everything_is_ready) {
     const dtvr::launcher::LauncherStatus ready = readyStatus();
     CHECK(dtvr::launcher::canStart(ready));
     const dtvr::Texts english = dtvr::launcher::englishTexts();
-    CHECK(dtvr::launcher::readyText(ready, english) ==
-          english.of(dtvr::Text::readyToPlay, {{.name = "runtime", .value = "SteamVR"}}));
     auto noGame = ready;
     noGame.game.reset();
     auto noSteam = ready;
     noSteam.steamRunning = false;
     auto noMod = ready;
     noMod.modPresent = false;
-    auto noRuntime = ready;
-    noRuntime.vrRuntime.reset();
-    // Flat needs no VR software.
-    CHECK(dtvr::launcher::canStartFlat(ready) && dtvr::launcher::canStartFlat(noRuntime));
-    CHECK(!dtvr::launcher::canStartFlat(noGame) && !dtvr::launcher::canStartFlat(noSteam));
-    for (const auto &status : {noGame, noSteam, noMod, noRuntime}) {
+    for (const auto &status : {noGame, noSteam, noMod}) {
         CHECK(!dtvr::launcher::canStart(status));
         const auto lines = dtvr::launcher::statusLines(status, english);
         CHECK(std::ranges::count(lines, false, &dtvr::launcher::StatusLine::ready) == 1);
+    }
+}
+
+// The one button to play: in VR with SteamVR running, on the desktop without, and in VR with VR software that cannot be
+// asked, where the mod itself falls back to the desktop.
+TEST(the_play_button_follows_the_vr_software) {
+    using dtvr::launcher::VrSoftware;
+    const dtvr::Texts english = dtvr::launcher::englishTexts();
+
+    struct Case {
+        std::optional<std::string> runtime;
+        bool serverRuns;
+        VrSoftware software;
+        bool inVr;
+        dtvr::Text words;
+    };
+
+    const std::vector<Case> cases{
+        {std::nullopt, false, VrSoftware::missing, false, dtvr::Text::readyVrMissing},
+        {"SteamVR", false, VrSoftware::notRunning, false, dtvr::Text::readyVrNotRunning},
+        {"SteamVR", true, VrSoftware::running, true, dtvr::Text::readyToPlay},
+        {"steamxr_win64", false, VrSoftware::notRunning, false, dtvr::Text::readyVrNotRunning},  // named by its file
+        {"Oculus", false, VrSoftware::unknown, true, dtvr::Text::readyVrUnknown},
+    };
+    for (const Case &one : cases) {
+        dtvr::launcher::LauncherStatus status = readyStatus();
+        status.vrRuntime = one.runtime;
+        status.vrServerRuns = one.serverRuns;
+        CHECK(dtvr::launcher::vrSoftware(status) == one.software);
+        CHECK(dtvr::launcher::startsInVr(status) == one.inVr);
+        CHECK(dtvr::launcher::canStart(status));  // the desktop needs no VR software
+        CHECK(dtvr::launcher::readyText(status, english) ==
+              english.of(one.words, {{.name = "runtime", .value = one.runtime.value_or("")}}));
     }
 }
 
@@ -239,8 +266,8 @@ TEST(report_has_the_facts_but_not_the_players_name) {
                                                          .vrLayers = {},
                                                          .log = "loaded from C:\\Users\\Alex\\mod and C:/Users/Alex/x",
                                                          .personalFolder = "C:\\Users\\Alex"});
-    for (const char *fact : {"1.2.3", "build 7", "One card, Another", "SteamVR (C:/steamxr.json)", "layers: none",
-                             "[ok] Steam is running", "loaded from ~\\mod and ~/x"}) {
+    for (const char *fact : {"1.2.3", "build 7", "One card, Another", "SteamVR (C:/steamxr.json), running",
+                             "layers: none", "[ok] Steam is running", "loaded from ~\\mod and ~/x"}) {
         CHECK(text.find(fact) != std::string::npos);
     }
     CHECK(text.find("Alex") == std::string::npos);

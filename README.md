@@ -77,8 +77,10 @@ Either way, nothing goes into the game's folder. Then:
 
 1. With Steam running, open **Dirt Town Augmented**: its shortcut once installed, or `Dirt Town Augmented.exe` in the
    unzipped folder. It finds Dirt Town by itself and says if anything is missing.
-2. Press **Play in VR**, or **Play on Desktop** to play on your monitor with the mod's choices. Play on Desktop needs
-   no VR software.
+2. Press the button at the bottom, which says how the game will start: **Play in VR** when SteamVR is running, **Play on
+   Desktop** when it is not. To play in VR, start SteamVR first: the button changes within a second or two. The desktop
+   needs no VR software. With another OpenXR runtime (Meta Quest Link, Virtual Desktop, Pimax, WMR), the launcher cannot
+   tell whether a headset is ready, so the button says **Play in VR**, and the game goes on the desktop if none answers.
 
 **"Windows protected your PC":** the installer and the launcher are not signed, so the first time you open one,
 Windows SmartScreen may stop it with that message. Click **More info**, then **Run anyway**. It is the same for the

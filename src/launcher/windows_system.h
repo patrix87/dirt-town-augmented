@@ -14,6 +14,10 @@ std::optional<std::filesystem::path> activeRuntimeManifest();
 // The manifests of the OpenXR layers that every VR game gets, with "(off)" behind those that are switched off.
 std::vector<std::string> vrLayers();
 
+// Whether a program of this file name, such as vrserver.exe, runs now, whoever started it. Goes through the list of
+// every process: a few milliseconds, not for every redraw.
+bool processRunning(const wchar_t *executable);
+
 // Such as "24H2, build 26100".
 std::string windowsVersion();
 

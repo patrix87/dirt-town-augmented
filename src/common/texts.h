@@ -19,14 +19,15 @@ enum class Text : std::uint8_t {
     version,
     updateAvailable,
     readyToPlay,
+    readyVrNotRunning,
+    readyVrUnknown,
+    readyVrMissing,
     gameInstalled,
     gameMissing,
     steamRunning,
     steamNotRunning,
     modReady,
     modFilesMissing,
-    vrRuntime,
-    vrMissing,
     tabComfort,
     firstPersonView,
     lookUpOnFoot,
@@ -198,7 +199,7 @@ enum class Text : std::uint8_t {
     perfGraphGraphics,
     perfTurn,
 };
-constexpr std::size_t kTexts = 182;
+constexpr std::size_t kTexts = 183;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -206,14 +207,15 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "version",
     "update_available",
     "ready_to_play",
+    "ready_vr_not_running",
+    "ready_vr_unknown",
+    "ready_vr_missing",
     "game_installed",
     "game_missing",
     "steam_running",
     "steam_not_running",
     "mod_ready",
     "mod_files_missing",
-    "vr_runtime",
-    "vr_missing",
     "tab_comfort",
     "first_person_view",
     "look_up_on_foot",

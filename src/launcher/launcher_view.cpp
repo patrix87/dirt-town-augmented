@@ -126,32 +126,17 @@ LauncherAction drawLauncherOptions(LauncherView &view) {
     return changed ? LauncherAction::SaveSettings : LauncherAction::None;
 }
 
-constexpr float kFlatShare = 0.32f;  // of the row, for the button to play flat; the larger one plays in the headset
-
-// The button to start in the headset, and beside it the one to start flat, which needs no VR software. Which one the
-// player pressed.
-LauncherAction drawStartButtons(const LauncherView &view) {
-    const float height = scaled(kButtonHeight);
-    const float flatWidth = ImGui::GetContentRegionAvail().x * kFlatShare;
-    ImGui::BeginDisabled(!canStart(view.status) || view.gameRunning);
-    ImGui::PushStyleColor(ImGuiCol_Text, kBackground);
-    const bool inHeadset =
-        ImGui::Button(view.tabs.texts.of(view.gameRunning ? Text::gameRunning : Text::startGame).c_str(),
-                      {-(flatWidth + ImGui::GetStyle().ItemSpacing.x), height});
+// The one button to play, whose words say how the game will be played as things are now: in VR or on the desktop.
+// Whether the player pressed it.
+bool drawStartButton(const LauncherView &view) {
+    const Text how = startsInVr(view.status) ? Text::startGame : Text::startFlat;
+    const bool cannot = !canStart(view.status) || view.gameRunning;
+    const GreyedOut greyed(cannot);
+    ImGui::PushStyleColor(ImGuiCol_Text, cannot ? kText : kBackground);  // light on the grey, dark on the yellow
+    const bool pressed = ImGui::Button(view.tabs.texts.of(view.gameRunning ? Text::gameRunning : how).c_str(),
+                                       {-1.0f, scaled(kButtonHeight)});
     ImGui::PopStyleColor();
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::BeginDisabled(!canStartFlat(view.status) || view.gameRunning);
-    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
-    ImGui::PushStyleColor(ImGuiCol_Text, kText);
-    const bool flat = ImGui::Button(view.tabs.texts.of(Text::startFlat).c_str(), {-1.0f, height});
-    ImGui::PopStyleColor(3);
-    ImGui::EndDisabled();
-    if (inHeadset) {
-        return LauncherAction::Start;
-    }
-    return flat ? LauncherAction::StartFlat : LauncherAction::None;
+    return pressed;
 }
 
 // How high the bottom of the window is: the launcher's options, the button to start.
@@ -199,7 +184,7 @@ LauncherAction drawLauncher(LauncherView &view) {
     ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - bottomHeight());
     const LauncherAction option = drawLauncherOptions(view);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f) - style.ItemSpacing.y});
-    const LauncherAction start = drawStartButtons(view);
+    const bool start = drawStartButton(view);
     ImGui::End();
     if (openUpdate) {
         return LauncherAction::OpenUpdate;
@@ -207,7 +192,7 @@ LauncherAction drawLauncher(LauncherView &view) {
     if (changed) {
         return LauncherAction::SaveSettings;
     }
-    return option != LauncherAction::None ? option : start;
+    return start ? LauncherAction::Start : option;
 }
 
 }  // namespace dtvr::launcher

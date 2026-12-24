@@ -45,7 +45,8 @@ each with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by i
 `nvngx_dlss.dll` (the same way, with the library the mod calls it through; 63 MB at the first configure) and AMD's
 `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` (the same way, with the headers; 58 MB more).
 The launcher's window is also drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture
-for each tab (`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`), and in each translation
+for each tab (`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`; `launcher_desktop.png` is the first
+without SteamVR running), and in each translation
 (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see
 that its words fit, and so is the mod's in-game menu, each tab in each language (`menu_comfort.png`,
 `menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...); the test fails when a tab does not fit in the window or

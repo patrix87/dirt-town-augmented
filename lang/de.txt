@@ -9,14 +9,15 @@ update_available = Update verfügbar: v{version}
 
 # The checklist
 ready_to_play = Bereit für VR mit {runtime}
+ready_vr_not_running = Bereit zum Spielen ohne Headset. Für VR starten Sie {runtime}.
+ready_vr_unknown = Bereit für VR mit {runtime}, oder ohne Headset, falls keines antwortet
+ready_vr_missing = Bereit zum Spielen ohne Headset. Für VR SteamVR (oder die Software des Headsets) als aktive OpenXR-Runtime festlegen.
 game_installed = Dirt Town ist installiert
 game_missing = Dirt Town wurde nicht gefunden: über Steam installieren
 steam_running = Steam läuft
 steam_not_running = Steam läuft nicht: starten und anmelden
 mod_ready = Die Mod ist bereit
 mod_files_missing = Dateien der Mod fehlen. Laden Sie die Mod erneut herunter und installieren Sie sie neu.
-vr_runtime = VR läuft über {runtime}
-vr_missing = Keine VR-Software eingerichtet: SteamVR oder die Software des Headsets in deren Einstellungen als OpenXR-Runtime festlegen
 
 # The Comfort tab
 tab_comfort = Komfort

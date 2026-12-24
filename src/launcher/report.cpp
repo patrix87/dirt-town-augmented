@@ -23,6 +23,21 @@ std::string listed(const std::vector<std::string> &items) {
     return text;
 }
 
+// What the launcher saw of the VR software, for whoever helps.
+std::string_view vrWords(const LauncherStatus &status) {
+    switch (vrSoftware(status)) {
+        case VrSoftware::running:
+            return "running";
+        case VrSoftware::notRunning:
+            return "not running";
+        case VrSoftware::unknown:
+            return "running or not: cannot tell";
+        case VrSoftware::missing:
+            break;
+    }
+    return "not set up";
+}
+
 std::string orNone(const std::string &text) {
     return text.empty() ? "none" : text;
 }
@@ -50,8 +65,8 @@ std::string reportText(const ReportFacts &facts) {
                                            : std::string("not found"));
     text += std::format("Windows: {}\n", orNone(facts.windows));
     text += std::format("Graphics cards: {}\n", listed(facts.graphicsCards));
-    text +=
-        std::format("VR software: {} ({})\n", facts.status.vrRuntime.value_or("none"), orNone(facts.runtimeManifest));
+    text += std::format("VR software: {} ({}), {}\n", facts.status.vrRuntime.value_or("none"),
+                        orNone(facts.runtimeManifest), vrWords(facts.status));
     text += std::format("OpenXR layers: {}\n\n", listed(facts.vrLayers));
     for (const StatusLine &line : statusLines(facts.status, englishTexts())) {  // in English, for whoever helps
         text += std::format("[{}] {}\n", line.ready ? "ok" : "!!", line.text);

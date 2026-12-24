@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <cwchar>
 #include <format>
 #include <memory>
 #include <type_traits>
 #include <windows.h>
 #include <dxgi.h>
+#include <tlhelp32.h>
 #include <wrl/client.h>
 #include "common/utf8.h"
 
@@ -35,6 +37,12 @@ std::wstring environmentText(const wchar_t *name) {
 struct KeyCloser {
     void operator()(HKEY key) const {
         RegCloseKey(key);
+    }
+};
+
+struct HandleCloser {
+    void operator()(HANDLE handle) const {
+        CloseHandle(handle);
     }
 };
 
@@ -72,6 +80,23 @@ std::vector<std::string> vrLayers() {
     addLayers(HKEY_LOCAL_MACHINE, layers);
     addLayers(HKEY_CURRENT_USER, layers);
     return layers;
+}
+
+bool processRunning(const wchar_t *executable) {
+    void *const taken = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (taken == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    const std::unique_ptr<void, HandleCloser> snapshot(taken);
+    PROCESSENTRY32W process{};
+    process.dwSize = sizeof process;
+    for (BOOL more = Process32FirstW(snapshot.get(), &process); more != FALSE;
+         more = Process32NextW(snapshot.get(), &process)) {
+        if (_wcsicmp(std::data(process.szExeFile), executable) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::string windowsVersion() {

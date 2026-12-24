@@ -1082,8 +1082,15 @@ as each part is built:
   launcher's own folder. Nothing is written to the game folder. Before the start it switches off the game's three
   options for cameras that follow the bucket, in each account's `settings.machine.toml` under `%APPDATA%\Dirt Town`
   (`src/launcher/game_options.cpp`): the view in a cab does not follow it with the mod, and the one from outside then
-  should not either. It names the active OpenXR runtime, found where the
-  mod's OpenXR loader looks for it, and saves a report for support on request: one text file beside the launcher with
+  should not either. **One button to play** (product owner, 2026-12-24) says how the game will start and follows it
+  live: in VR when SteamVR is the active OpenXR runtime, found where the mod's OpenXR loader looks for it, and its
+  server process (`vrserver.exe`) runs, else on the desktop (`vrSoftware` and `startsInVr` in
+  `src/launcher/launcher_status.cpp`, unit tested). OpenXR itself is never asked, as creating an instance starts
+  SteamVR. Other runtimes cannot be told apart from their services, which may run without a headset: with one of them
+  the button says "Play in VR", and the mod goes on flat when no headset answers (`Headset::start`), so VR stays within
+  reach; the status line says so. **Cost:** none in the game; the launcher goes through the list of processes once a
+  second, with the rest of its checklist, 3 to 5 ms, only with SteamVR as the runtime. It also
+  saves a report for support on request: one text file beside the launcher with
   the versions, the checklist, the VR software and the mod's log, without the player's user folder. In the Graphics
   tab it greys the choices of smoothing this PC cannot run, with why in a tooltip, and under the list when the saved
   one is such (the file is left as it is: the mod then shows the game as drawn, and its log says why): DLAA and DLSS
@@ -1254,10 +1261,10 @@ as each part is built:
 | `src/launcher/game_start.h`, `src/launcher/game_start.cpp` | how the game is started with the mod: executable, folder, environment |
 | `src/launcher/windows_steam.h`, `src/launcher/windows_steam.cpp` | Windows: Steam's registry keys, starting the game's process |
 | `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version and language, the graphics cards, by name and through DXGI with their makers |
-| `src/launcher/vr_runtime.h`, `src/launcher/vr_runtime.cpp` | the name of the VR software, from its OpenXR manifest (unit tested) |
+| `src/launcher/vr_runtime.h`, `src/launcher/vr_runtime.cpp` | the name of the VR software, from its OpenXR manifest, and whether it is SteamVR (unit tested) |
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
-| `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
+| `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, whether the game starts in VR or on the desktop, and the checklist the player sees (unit tested) |
 | `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's window: title and version, the checklist in one line when ready, the settings' tabs, under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
 | `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in three tabs, Comfort, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: the first two in a column for VR and one for the desktop; in the game, "(after restart)" after what the game takes only as it starts |
 | `src/menu/menu.h`, `src/menu/menu.cpp` | the in-game menu: its Dear ImGui context, made when it first opens, its frames, where it is drawn |
@@ -1285,7 +1292,7 @@ as each part is built:
 | `tests/gamedata_test.cpp` | the unit tests of the search for the game's setting readers |
 | `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
 | `tests/windows/caller_frame_test.cpp` | finding a caller's stack frame from three calls below it |
-| `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers |
+| `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers, and whether a program runs |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
 | `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |

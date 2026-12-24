@@ -51,6 +51,7 @@ LauncherStatus currentStatus(const std::filesystem::path &modDll) {
         std::filesystem::exists(modDll, ignored) && std::filesystem::exists(modDll.parent_path() / "SDL3.dll", ignored);
     if (const auto manifest = activeRuntimeManifest()) {
         status.vrRuntime = runtimeName(*manifest);
+        status.vrServerRuns = status.vrRuntime && isSteamVr(*status.vrRuntime) && processRunning(kSteamVrServer);
     }
     return status;
 }
@@ -91,15 +92,15 @@ void chooseTexts(LauncherView &view, const std::filesystem::path &languageFolder
         loadTexts(languageFolder, dtvr::chosenLanguage(view.tabs.settings.language, windowsLanguage(), codes));
 }
 
-// Starts the game; false when it did not start (view.problem says why).
-bool start(LauncherView &view, const std::filesystem::path &modDll, std::optional<GameProcess> &game, bool flat) {
+// Starts the game, in VR or on the desktop as the button said; false when it did not start (view.problem says why).
+bool start(LauncherView &view, const std::filesystem::path &modDll, std::optional<GameProcess> &game) {
     // The view in a cab does not follow the bucket with the mod; the one from outside does not either then. Not being
     // able to switch them off is no reason not to play.
     if (!view.status.game) {
         return false;
     }
     stopBucketFollowing(gameDataFolder());
-    const std::string why = startGame(planStart(view.status.game->folder, modDll, flat), game);
+    const std::string why = startGame(planStart(view.status.game->folder, modDll, !startsInVr(view.status)), game);
     view.problem = why.empty() ? why : view.tabs.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
     return why.empty();
 }
@@ -201,8 +202,7 @@ struct Session {
                 view.problem = saveReport(view.status, modDll, view.tabs.texts);
                 break;
             case LauncherAction::Start:
-            case LauncherAction::StartFlat:
-                if (!game && start(view, modDll, game, action == LauncherAction::StartFlat)) {
+                if (!game && start(view, modDll, game)) {
                     if (!view.tabs.settings.launcherStaysOpen) {
                         return false;
                     }

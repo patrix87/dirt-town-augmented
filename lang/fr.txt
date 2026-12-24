@@ -9,15 +9,16 @@ version = Version {version}
 update_available = Mise à jour disponible : v{version}
 
 # The checklist
-ready_to_play = Prêt à jouer en RV avec {runtime}
+ready_to_play = Prêt à jouer en VR avec {runtime}
+ready_vr_not_running = Prêt à jouer sans casque. Pour jouer en VR, démarrez {runtime}.
+ready_vr_unknown = Prêt à jouer en VR avec {runtime}, ou sans casque si aucun casque ne répond
+ready_vr_missing = Prêt à jouer sans casque. Pour la VR, faites de SteamVR (ou du logiciel de votre casque) le runtime OpenXR actif.
 game_installed = Dirt Town est installé
 game_missing = Dirt Town est introuvable : installez-le depuis Steam
 steam_running = Steam est ouvert
 steam_not_running = Steam n'est pas ouvert : lancez-le et connectez-vous
 mod_ready = Le mod est prêt
 mod_files_missing = Des fichiers du mod manquent. Téléchargez de nouveau le mod et réinstallez-le.
-vr_runtime = La RV passe par {runtime}
-vr_missing = Aucun logiciel de RV n'est configuré : dans ses paramètres, faites de SteamVR, ou du logiciel de votre casque, le runtime OpenXR
 
 # The Comfort tab
 tab_comfort = Confort
@@ -150,7 +151,7 @@ key_used_twice = {key} : aussi {action}
 reset_keybinds = Réinitialiser les touches
 
 # Buttons
-start_game = Jouer en RV
+start_game = Jouer en VR
 start_flat = Jouer sans casque
 game_running = Dirt Town est ouvert
 settings_in_game = Le jeu est ouvert : appuyez sur {key} dans le jeu pour changer ces réglages.

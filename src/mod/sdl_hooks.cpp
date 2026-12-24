@@ -96,8 +96,8 @@ stereo::StereoView *activeView() {
     return hooks.device != nullptr && GetCurrentThreadId() == hooks.thread ? &hooks.view : nullptr;
 }
 
-// Whether the launcher started the game to be played flat (its "Play on Desktop"): DTVR_PLAY=flat in the game's
-// environment. Read once, at start.
+// Whether the launcher started the game to be played flat (its button said "Play on Desktop"): DTVR_PLAY=flat in the
+// game's environment. Read once, at start.
 bool playsFlat() {
     constexpr std::string_view kFlat = "flat";
     std::array<char, kFlat.size() + 2> value{};

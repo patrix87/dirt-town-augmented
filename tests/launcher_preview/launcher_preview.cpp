@@ -1,9 +1,10 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
 // that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
-// tab, with the game running: read-only) and launcher_not_ready.png into the current folder, and given the folder of
-// the language files, each tab in each translation (launcher_ready_fr.png, launcher_graphics_fr.png,
-// launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it fits; and the mod's in-game menu, each of its tabs
-// at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png, and menu_comfort_fr.png...).
+// tab, with the game running: read-only), launcher_desktop.png (SteamVR not running) and launcher_not_ready.png into
+// the current folder, and given the folder of the language files, each tab in each translation (launcher_ready_fr.png,
+// launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it fits; and the mod's
+// in-game menu, each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png, and
+// menu_comfort_fr.png...).
 #include <array>
 #include <cstdio>
 #include <exception>
@@ -143,6 +144,8 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
     if (!tallestFit(notReady, shown, keys, ready.tabs.texts)) {
         return false;
     }
+    LauncherView desktop = ready;
+    desktop.status.vrServerRuns = false;
     LauncherView graphics = shown;
     graphics.tabs.texts = ready.tabs.texts;
     LauncherView clash = keys;
@@ -151,6 +154,7 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
     choosing.tabs.choosingKey = dtvr::KeyAction::eyesDown;
     choosing.tabs.choosingPad = true;
     return saveMenus(graphics.tabs, code) && savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
+           savePreview(desktop, ("launcher_desktop_" + code + ".png").c_str()) &&
            savePreview(graphics, ("launcher_graphics_" + code + ".png").c_str()) &&
            savePreview(clash, ("launcher_keys_" + code + ".png").c_str()) &&
            savePreview(choosing, ("launcher_choosing_" + code + ".png").c_str());
@@ -182,14 +186,15 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     const LauncherView ready{.status = {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "1"},
                                         .steamRunning = true,
                                         .modPresent = true,
-                                        .vrRuntime = "SteamVR"},
+                                        .vrRuntime = "SteamVR",
+                                        .vrServerRuns = true},
                              .tabs = comfortTab(),
                              .version = "1.2.3",
                              .problem = {},
                              .gameRunning = false,
                              .update = {},
                              .languages = {{.code = "en", .name = "English"}}};
-    const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = true, .vrRuntime = {}},
+    const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = false, .vrRuntime = {}},
                                 .tabs = comfortTab(),
                                 .version = "1.2.3",
                                 .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
@@ -218,9 +223,12 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     inVr.outlineMachines = dtvr::kLeastOutline;
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
     graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
-    if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
-        !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png") ||
-        !saveMenus(graphics.tabs, "") || !tallestFit(notReady, graphics, keys, graphics.tabs.texts)) {
+    LauncherView desktop = ready;
+    desktop.status.vrServerRuns = false;
+    if (!savePreview(ready, "launcher_ready.png") || !savePreview(desktop, "launcher_desktop.png") ||
+        !savePreview(notReady, "launcher_not_ready.png") || !savePreview(graphics, "launcher_graphics.png") ||
+        !savePreview(keys, "launcher_keys.png") || !saveMenus(graphics.tabs, "") ||
+        !tallestFit(notReady, graphics, keys, graphics.tabs.texts)) {
         return false;
     }
     if (languageFolder.empty()) {
