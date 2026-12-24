@@ -95,8 +95,15 @@ bytes of the load and of the play screen's copy, `0x910da0`.
 ### Setting readers
 
 `src/gamedata/named_reader.cpp` finds the functions the game reads its settings with, by the setting names they are
-given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`) and
-the cab's following of the bucket (`src/gamedata/bucket_follow.cpp`). `docs/architecture.md` explains it.
+given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`), the
+cab's following of the bucket (`src/gamedata/bucket_follow.cpp`) and the mirrors' widths (`machine.mirror_wide`,
+`machine.cab_mirror_wide`, `src/gamedata/mirror_view.cpp`). `docs/architecture.md` explains it.
+
+The machines' look, with the mirrors' widths, is read as the game loads, not in every frame: in the logs of the
+product owner's tests (2026-12-23) at the start and then each time the player took another machine, just before the
+log names it (three times in a session of 90 seconds). Whether each machine keeps the width it was made with is not
+known (from the logs only, not the game's code): the mod sets it once, from the start's choice, and shows the player's
+own width itself.
 
 ### The aim on foot
 

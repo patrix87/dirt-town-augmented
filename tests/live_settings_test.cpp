@@ -73,8 +73,8 @@ dtvr::Settings everyOther() {
 
 TEST(live_settings_take_every_line_but_the_start_ones) {
     // What a running game cannot take, by its name in the file; every other line is taken at once.
-    constexpr std::array<std::string_view, 7> kAtStart{
-        "seat_travel", "anisotropic", "improved_mirrors", "mirror_view", "debug", "language", "launcher_stays_open"};
+    constexpr std::array<std::string_view, 6> kAtStart{"seat_travel", "anisotropic", "improved_mirrors",
+                                                       "debug",       "language",    "launcher_stays_open"};
     const dtvr::Settings started;
     const dtvr::Settings wanted = everyOther();
     const auto startLines = linesOf(started);

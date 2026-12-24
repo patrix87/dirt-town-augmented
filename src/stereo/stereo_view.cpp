@@ -75,6 +75,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     started_ = settings;
     wanted_ = settings;
     settings_ = settings;
+    mirrorTurns_.widening = mirrorWidening(settings_.mirrorView, started_.mirrorView);
     sharedKeys_ = settings.keys;
     device_ = device;
     queue_ = queue;
@@ -405,6 +406,8 @@ void StereoView::applySettings(const Settings &wanted) {
     wanted_.mirrors = settings_.mirrors;
     wanted_.smoothing = settings_.smoothing;
     settings_ = runningSettings(started_, wanted_);
+    // The Mirror Field of View of the moment over the one the game draws with: the mirrors' next passes show it.
+    mirrorTurns_.widening = mirrorWidening(settings_.mirrorView, started_.mirrorView);
     if (smoothing != settings_.smoothing) {
         chooseSmoothing(smoothing, static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND, false);
     }

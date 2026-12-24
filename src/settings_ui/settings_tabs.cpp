@@ -561,11 +561,11 @@ bool drawGraphics(SettingsView &view) {
     drawLaterNote(view);
     ImGui::BeginDisabled(!settings.improvedMirrors);  // the game's own mirrors have the game's own width
     drawName(texts.of(Text::mirrorView));
+    // Taken at once, also while the slider is dragged: the mod shows the mirrors' width itself.
     changed = ImGui::SliderInt("##mirrors", &settings.mirrorView, kLeastMirrorView, kMostMirrorView, "%d %%",
                                ImGuiSliderFlags_AlwaysClamp) ||
               changed;
     ImGui::EndDisabled();
-    drawLaterNote(view);
     changed = drawOutlines(view) || changed;
     changed = drawFrameTiming(settings, texts) || changed;
     return changed;

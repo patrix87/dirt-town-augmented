@@ -575,8 +575,18 @@ as each part is built:
   the camera towards the glass, so from two eyes the world in it is at a distance that changes with the eye's, and moves
   a third as much as the head (in a headset: "when I get closer to the mirror stuff looks like it is going further");
   flat, which the mod made them before 1.0.0, they show little, as through binoculars. The player's **Mirror Field of
-  View** is a share of the game's widening, 200 % by default: the mod changes the two settings as the game reads them
-  (`src/gamedata/mirror_view.cpp`, a few times a game; at the game's own 100 % no hook). The mod then changes each
+  View** is a share of the game's widening, 200 % by default. The game reads the two settings as it loads (at the start
+  and, in the logs, each time the player takes another machine), and the mod changes them as it does
+  (`src/gamedata/mirror_view.cpp`): the game draws each mirror 5 times as wide as the share at the game's start, at
+  least the game's own (`mirrorDrawnWidth`, `src/common/settings.h`). The mod shows the share of the moment, which the
+  menu changes at once (product owner, 2026-12-24), from the width the game drew with: the shown widening is the drawn
+  one times the share now over the share drawn (`shownWidth` in `src/stereo/mirror_turn.cpp`, `MirrorTurns::widening`,
+  set by `StereoView::applySettings` only when a setting changes), never wider than drawn. Drawn flat, a mirror would
+  not tell the game's widening, hence the least drawn share; a player below 100 % has a little more of the world drawn
+  in each mirror than before. The game's width is not changed in play: it reads it as it loads, and a machine may keep
+  the width it was made with, which the mod could not tell from the pictures. A share wider than at the start shows
+  less of the margin drawn around a mirror, so a mirror turned far may lose the ground at its edge until the next
+  start. Cost: nothing a frame; a few sums for each mirror's pass, as before. The mod then changes each
   mirror's picture (`src/stereo/mirror_turn.h`): its view-projection M becomes M T, for a T that keeps the glass's
   plane, so the glass still finds its points where the game expects them. T takes the camera back to the eye's
   reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point d in front
@@ -795,8 +805,8 @@ as each part is built:
   when the player changes a setting in the game (`src/common/settings.h`). The mod keeps three copies (`StereoView`, on
   the render thread): the settings the game started with, those the player wants now, which the file gets, and those it
   runs with, the wanted ones but what a running game cannot take (`runningSettings` in `src/common/live_settings.h`,
-  unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors and their
-  field of view, which the game takes as it loads, and the launcher's own options. When it writes the file, those
+  unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors (not their
+  field of view, which the mod shows itself), and the launcher's own options. When it writes the file, those
   options are taken from the file as it is (`settingsToSave`): the launcher lets them change while the game runs, and
   the mod's copy of them, from the start, put back what the player had just changed there. `StereoView::applySettings`
   takes the wanted ones between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the

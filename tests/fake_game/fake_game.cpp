@@ -1431,10 +1431,10 @@ __declspec(noinline) void readLook(void * /*table*/, const char *name, float *va
     *value += static_cast<float>(std::string_view(name).size()) * 2.0f;
 }
 
-// Whether the mod shows the mirrors twice as much wider than flat as the game does (38 and 46 times as wide as flat
-// ones, here), by default, but in the flat run, which asks for half of the game's widening (writeSettings), and has
-// the game draw them five times as wide as that; in the smooth run, with improved mirrors off, as the game makes them;
-// and changes nothing else.
+// Whether the mod has the game draw the mirrors five times as wide as twice as much wider than flat as the game does
+// (38 and 46 times as wide as flat ones, here), by default; in the flat run, which asks for half of the game's
+// widening (writeSettings), at least the game's own widening, five times; in the smooth run, with improved mirrors
+// off, as the game makes them; and changes nothing else.
 bool mirrorsAreRight(Mode mode) {
     std::array<float, 3> values{};
     readLook(nullptr, "machine.mirror_wide", &values[0]);
@@ -1448,7 +1448,7 @@ bool mirrorsAreRight(Mode mode) {
     if (mode == Mode::smooth) {
         return values[0] == kWide && values[1] == kCabWide && values[2] == kReach;
     }
-    const float share = mode == Mode::flat ? 0.5f : 2.0f;
+    const float share = mode == Mode::flat ? 1.0f : 2.0f;  // the least drawn: the game's own (mirrorDrawnPercent)
     return values[0] == (1.0f + (kWide - 1.0f) * share) * kDrawnWider &&
            values[1] == (1.0f + (kCabWide - 1.0f) * share) * kDrawnWider && values[2] == kReach;
 }

@@ -188,9 +188,9 @@ mirrors' turns in VR or on the desktop, whichever you play in, with **Reset Came
 which puts back that mode's mirrors only.
 
 What you change applies at once, except what the game can only take as it starts, marked "(after restart)": Seat
-Motion, Anisotropic Filtering, and Enhanced Mirrors and their Mirror Field of View. The settings are saved when the menu
-closes. While it is open the game does not see your keys, mouse or gamepad, and in VR the game's cursor is hidden. While
-the game runs, the launcher's tabs are read-only and say to change them in the game.
+Motion, Anisotropic Filtering and Enhanced Mirrors. Mirror Field of View changes the mirrors as you drag it. The
+settings are saved when the menu closes. While it is open the game does not see your keys, mouse or gamepad, and in VR
+the game's cursor is hidden. While the game runs, the launcher's tabs are read-only and say to change them in the game.
 
 </details>
 
@@ -386,7 +386,9 @@ mirrors off altogether. With it on:
 - **The machines' mirrors** are convex mirrors, as real truck mirrors are: the world in them smaller, and further away
   than it is, and they move as a real mirror does when you move your head.
 - **Mirror Field of View** sets how wide: 100 % is as wide as the game's own, 200 % (the default) twice as much wider,
-  up to 400 %; 0 % is a flat mirror, which shows little, as if through binoculars.
+  up to 400 %; 0 % is a flat mirror, which shows little, as if through binoculars. It changes at once in the game's
+  menu. Wider than when the game started, a mirror turned far out may miss some ground at its edge until the next
+  start.
 - **Turn each mirror** in a cab with the arrow keys and **Ctrl** for the left mirror, **Shift** for the rearview mirror
   and **Alt** for the right one, kept for each kind of machine, in VR and on the desktop apart. The side mirrors start
   turned 10 degrees further out than the game has them. The game

@@ -187,9 +187,25 @@ constexpr int kMostFrameRateLimit = 1000;
 // drawn in each mirror's pass, on the graphics card.
 constexpr double kMirrorDrawnWider = 5.0;
 
-// The game's setting of a mirror's width as the mod has the game draw it.
+// The share of the game's widening the mod has the game draw its mirrors with, for the player's at the game's start:
+// at least the game's own. The game reads its mirrors' width as it loads; the mod then shows the player's width of the
+// moment, which the menu changes at once (src/stereo/mirror_turn.h, shownWidth), from the drawn one: drawn flat, a
+// mirror would not tell how wide the game's own is. So a player below 100 % has the game draw a little more of the
+// world in each mirror than before 1.0.0, on the graphics card.
+inline int mirrorDrawnPercent(int percent) {
+    return std::clamp(percent, kGameMirrorView, kMostMirrorView);
+}
+
+// The game's setting of a mirror's width as the mod has the game draw it, for the player's percent at the game's start.
 inline float mirrorDrawnWidth(float gameWidth, int percent) {
-    return mirrorWidth(gameWidth, percent) * static_cast<float>(kMirrorDrawnWider);
+    return mirrorWidth(gameWidth, mirrorDrawnPercent(percent)) * static_cast<float>(kMirrorDrawnWider);
+}
+
+// How much the player's widening of the mirrors now is of the one the game draws them with: percent now over the drawn
+// percent, for the game started with startPercent.
+inline double mirrorWidening(int percent, int startPercent) {
+    return static_cast<double>(std::clamp(percent, kLeastMirrorView, kMostMirrorView)) /
+           static_cast<double>(mirrorDrawnPercent(startPercent));
 }
 
 struct Settings {

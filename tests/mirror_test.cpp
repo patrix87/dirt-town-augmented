@@ -255,6 +255,37 @@ TEST(the_curved_mirror_is_a_convex_mirror_seen_from_the_eye) {
     }
 }
 
+// The Mirror Field of View changes at once in the menu: the game keeps drawing its mirror as wide as at the start, and
+// the mod shows the player's share of the game's widening of the moment, widening times the one at the start. A convex
+// mirror as wide, or a flat one at 0 %; never wider than the game drew it.
+TEST(the_mirrors_width_follows_the_menu_at_once) {
+    constexpr double kDrawn = 3.0 * dtvr::kMirrorDrawnWider;  // the game's outside mirror, at its own widening
+    CHECK_NEAR(dtvr::stereo::shownWidth(kDrawn, 1.0), 3.0, 1e-12);
+    CHECK_NEAR(dtvr::stereo::shownWidth(kDrawn, 2.0), 5.0, 1e-12);  // twice the game's widening: 1 + 2 x 2
+    CHECK_NEAR(dtvr::stereo::shownWidth(kDrawn, 0.0), 1.0, 1e-12);  // flat
+    CHECK_NEAR(dtvr::stereo::shownWidth(kDrawn, 100.0), kDrawn, 1e-12);
+    CHECK_NEAR(dtvr::stereo::shownWidth(2.0, 1.0), 1.0, 1e-12);  // drawn narrower than five times flat
+    CHECK_NEAR(dtvr::mirrorWidening(400, 200), 2.0, 1e-12);
+    CHECK_NEAR(dtvr::mirrorWidening(0, 50), 0.0, 1e-12);  // drawn at the game's own at least
+    CHECK(dtvr::mirrorDrawnPercent(0) == dtvr::kGameMirrorView && dtvr::mirrorDrawnPercent(250) == 250);
+    const MirrorGlass glass = leftGlass();
+    const Matrix4 game = mirrorViewProjection(glass, kDrawnThird);
+    const Matrix4 flat = mirrorViewProjection(glass, 1.0);
+    constexpr Vector3 kOffset{1.0, 0.2, 6.0};  // metres from the glass
+    const Vector3 point = glass.centre + kOffset;
+    const double ahead = dot(kOffset, glass.normal);
+    for (const double widening : {0.0, 0.5, 2.0}) {
+        const std::optional<dtvr::stereo::MirrorChange> change =
+            dtvr::stereo::mirrorChange(game, glass, {}, kMachineRight, widening);
+        CHECK(change.has_value());
+        const Matrix4 changed = dtvr::multiply(game, change.value_or(dtvr::stereo::MirrorChange{}).transform);
+        const double k = 1.0 / (1.0 + (1.0 / kThird - 1.0) * widening);
+        const Vector3 image = k < 1.0 ? glass.centre + kOffset * ((k / (1.0 - k)) / (ahead + k / (1.0 - k))) : point;
+        CHECK_NEAR(pixel(changed, point)[0], pixel(flat, image)[0], kPixel);
+        CHECK_NEAR(pixel(changed, point)[1], pixel(flat, image)[1], kPixel);
+    }
+}
+
 // A turned glass reflects the line of sight to its centre as a real one turned so far would: the turn of the world is
 // twice the glass's, about the glass's axis, which turns that line less when it meets the glass at a slant.
 TEST(turning_a_mirror_shows_what_a_turned_glass_reflects) {

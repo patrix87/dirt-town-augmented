@@ -84,7 +84,15 @@ struct MirrorTurns {
     std::array<MirrorTurn, kMirrorPlaces> byPlace{};
     Vector3 right{1.0, 0.0, 0.0};
     Vector3 eyeFromSeat{};  // for placeOf: of the eye drawn now
+    double widening = 1.0;  // the player's widening of the mirrors over the drawn one (mirrorWidening, settings.h)
 };
+
+// How many times as wide as a flat mirror the mod shows one the game drew drawnWidth times as wide (1 / k): the game
+// draws it kMirrorDrawnWider times as wide as the player's share of its widening when the game started, and the mod
+// shows the share of the moment, widening times that one, which the menu changes at once (product owner, 2026-12-24).
+// Never wider than drawn, nor narrower than flat. A share wider than at the start shows less of what is around it
+// drawn: a mirror turned far may lose the ground at its edge, until the game's next start.
+double shownWidth(double drawnWidth, double widening);
 
 // The mod's turn of the glass, either way.
 constexpr double kMostMirrorTurn = 30.0;  // degrees
@@ -107,9 +115,10 @@ struct MirrorChange {
 MirrorGlass glassNow(const MirrorGlass &last, const Matrix4 &viewProjection);
 
 // For the picture of this glass drawn with this view-projection: nothing when the picture is not of the glass, or
-// there is nothing to change (a flat mirror, not turned). right: the machine's right, as for placeOf.
+// there is nothing to change (a flat mirror, not turned). right: the machine's right, as for placeOf; widening: as in
+// MirrorTurns.
 std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const MirrorGlass &glass,
-                                         const MirrorTurn &turn, const Vector3 &right);
+                                         const MirrorTurn &turn, const Vector3 &right, double widening = 1.0);
 
 // Whether the player holds a key that turns one of the mirrors: the view does not turn meanwhile.
 bool turnsAMirror(ActionsDown down);

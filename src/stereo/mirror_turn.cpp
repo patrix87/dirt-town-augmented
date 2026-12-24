@@ -251,8 +251,13 @@ MirrorGlass glassNow(const MirrorGlass &last, const Matrix4 &viewProjection) {
     return {.centre = centre, .normal = normal, .viewProjection = last.viewProjection};
 }
 
+double shownWidth(double drawnWidth, double widening) {
+    const double atStart = drawnWidth / kMirrorDrawnWider;
+    return std::clamp(1.0 + (atStart - 1.0) * widening, 1.0, std::max(drawnWidth, 1.0));
+}
+
 std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const MirrorGlass &glass,
-                                         const MirrorTurn &turn, const Vector3 &right) {
+                                         const MirrorTurn &turn, const Vector3 &right, double widening) {
     constexpr double kLeastDistance = 1e-3;  // metres from the eye to the glass's plane
     constexpr double kNarrowest = 0.005;     // k: two hundred times as wide as flat
     constexpr double kFlat = 0.999;
@@ -266,8 +271,8 @@ std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const Mi
     if (!(drawn > kNarrowest && drawn < 1.0 + kNarrowest)) {
         return std::nullopt;  // not this glass's picture
     }
-    // The game draws it kMirrorDrawnWider times as wide as it is shown.
-    const double shown = std::min(drawn * kMirrorDrawnWider, 1.0);
+    // The game draws it kMirrorDrawnWider times as wide as it was shown at the start: k of the width shown now.
+    const double shown = 1.0 / shownWidth(1.0 / drawn, widening);
     const bool turned = turn.right != 0.0 || turn.up != 0.0;
     if (drawn >= kFlat && !turned) {
         return std::nullopt;
