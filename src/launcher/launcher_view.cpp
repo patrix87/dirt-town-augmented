@@ -188,13 +188,14 @@ LauncherAction drawLauncher(LauncherView &view) {
     const float room = ImGui::GetWindowHeight() - style.WindowPadding.y - bottomHeight() - style.ItemSpacing.y -
                        ImGui::GetCursorPosY();
     bool changed = false;
-    ImGui::BeginDisabled(view.gameRunning);  // read-only while the game runs: its menu has the settings then
-    if (ImGui::BeginChild("tab", {0.0f, room})) {
-        changed = drawTab(view.tabs);
-        view.tabs.tabScrolls = ImGui::GetScrollMaxY() > 0.0f;
+    {
+        const GreyedOut greyed(view.gameRunning);  // read-only while the game runs: its menu has the settings then
+        if (ImGui::BeginChild("tab", {0.0f, room})) {
+            changed = drawTab(view.tabs);
+            view.tabs.tabScrolls = ImGui::GetScrollMaxY() > 0.0f;
+        }
+        ImGui::EndChild();
     }
-    ImGui::EndChild();
-    ImGui::EndDisabled();
     ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - bottomHeight());
     const LauncherAction option = drawLauncherOptions(view);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f) - style.ItemSpacing.y});

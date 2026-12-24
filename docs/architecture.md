@@ -849,7 +849,8 @@ as each part is built:
   mode, a division for the mirrors' width and a log line; otherwise the same reads as before, through one more index;
   nothing on the graphics card but what the mode's own choices cost. The settings' tabs show them in two columns
   (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a setting of one mode shows in the other's column
-  what it is there, greyed, with why in a tooltip; one for both has one box named for both; in the game's menu the
+  what it is there, greyed (`GreyedOut` in `src/settings_ui/style.cpp`, faded and without the yellow, for every
+  control the player cannot use), with why in a tooltip; one for both has one box named for both; in the game's menu the
   column of the mode played is marked "(now)" (`SettingsView::playing`). The mod's keys are kept there by their place on
   the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
   Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its

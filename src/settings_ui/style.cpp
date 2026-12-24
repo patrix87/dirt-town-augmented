@@ -21,6 +21,21 @@ float scaled(float size) {
     return size * ImGui::GetStyle().FontScaleDpi;
 }
 
+GreyedOut::GreyedOut(bool greyed) : greyed_(greyed) {
+    ImGui::BeginDisabled(greyed_);
+    if (greyed_) {
+        ImGui::PushStyleColor(ImGuiCol_CheckMark, kFaintText);  // lighter than the box it is in
+        ImGui::PushStyleColor(ImGuiCol_Button, kGreyed);
+    }
+}
+
+GreyedOut::~GreyedOut() {
+    if (greyed_) {
+        ImGui::PopStyleColor(2);
+    }
+    ImGui::EndDisabled();
+}
+
 bool drawLink(const char *label, const ImVec4 &colour) {
     ImGui::PushStyleColor(ImGuiCol_Button, kBackground);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kRaised);

@@ -108,10 +108,11 @@ void drawFixedValue(PlayMode mode, const std::string &shown, const std::string &
 // The same for a switch: its box greyed, ticked or not as it is there.
 void drawFixedBox(PlayMode mode, bool ticked, const std::string &why) {
     ImGui::SameLine(columnX(mode));
-    ImGui::BeginDisabled();
-    bool shown = ticked;
-    ImGui::Checkbox("##fixed", &shown);
-    ImGui::EndDisabled();
+    {
+        const GreyedOut greyed;
+        bool shown = ticked;
+        ImGui::Checkbox("##fixed", &shown);
+    }
     // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip("%s", why.c_str());
@@ -733,12 +734,13 @@ bool drawGraphics(SettingsView &view) {
         changed;
     changed = drawSharedSwitch(view, texts.of(Text::anisotropic), settings.anisotropic, true) || changed;
     changed = drawSharedSwitch(view, texts.of(Text::improvedMirrors), settings.improvedMirrors, true) || changed;
-    ImGui::BeginDisabled(!settings.improvedMirrors);  // the game's own mirrors have the game's own width
-    // Taken at once, also while the slider is dragged: the mod shows the mirrors' width itself.
-    changed = drawModeSlider(view, texts.of(Text::mirrorView), {}, &ModeSettings::mirrorView,
-                             {kLeastMirrorView, kMostMirrorView}) ||
-              changed;
-    ImGui::EndDisabled();
+    {
+        const GreyedOut greyed(!settings.improvedMirrors);  // the game's own mirrors have the game's own width
+        // Taken at once, also while the slider is dragged: the mod shows the mirrors' width itself.
+        changed = drawModeSlider(view, texts.of(Text::mirrorView), {}, &ModeSettings::mirrorView,
+                                 {kLeastMirrorView, kMostMirrorView}) ||
+                  changed;
+    }
     changed = drawFrameTiming(settings, texts) || changed;
     changed = drawOutlines(view) || changed;
     return changed;
