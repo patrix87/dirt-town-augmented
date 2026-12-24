@@ -389,6 +389,8 @@ void MenuDrawing::render(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
     sdl_.SDL_BindGPUIndexBuffer(
         pass, &indexBinding, sizeof(ImDrawIdx) == 2 ? SDL_GPU_INDEXELEMENTSIZE_16BIT : SDL_GPU_INDEXELEMENTSIZE_32BIT);
     sdl_.SDL_PushGPUVertexUniformData(commands, 0, &transform, sizeof transform);
+    const float across = target.width / size.x;  // the target's pixels for each of the menu's
+    const float down = target.height / size.y;
     Uint32 listIndices = 0;
     Sint32 listVertices = 0;
     for (const ImDrawList *list : data.CmdLists) {
@@ -400,10 +402,12 @@ void MenuDrawing::render(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
             if (command.UserCallback != nullptr || right <= left || bottom <= top || command.ElemCount == 0) {
                 continue;
             }
-            const SDL_Rect scissor{.x = static_cast<int>(target.x + left),
-                                   .y = static_cast<int>(target.y + top),
-                                   .w = static_cast<int>(right - left),
-                                   .h = static_cast<int>(bottom - top)};
+            // In the target's pixels: the same as the menu's but where a picture made for the headset is drawn on
+            // the monitor, at another size.
+            const SDL_Rect scissor{.x = static_cast<int>(target.x + left * across),
+                                   .y = static_cast<int>(target.y + top * down),
+                                   .w = static_cast<int>((right - left) * across),
+                                   .h = static_cast<int>((bottom - top) * down)};
             const SDL_GPUTextureSamplerBinding texture{.texture = textureOf(command.GetTexID()), .sampler = sampler_};
             sdl_.SDL_SetGPUScissor(pass, &scissor);
             sdl_.SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);

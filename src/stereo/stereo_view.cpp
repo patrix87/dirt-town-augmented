@@ -490,10 +490,13 @@ void StereoView::moveEyes(double now) {
 
 // Flat, launched so or with the headset off, a key's message goes over all the game drew into its window, its interface
 // too, as the commands that draw it are submitted: nothing when no message shows, one small pass for two seconds when
-// one does.
+// one does. The menu, while open, goes over it the same way flat; in the headset into its own picture for its panel,
+// and the same picture onto the monitor too, for whoever watches or lifts the headset (product owner, 2026-12-23):
+// one more small pass while it is open, none while it is closed.
 void StereoView::submitting(SDL_GPUCommandBuffer *commands) {
     if (commands != nullptr && commands == windowCommands_ && menu_.isOpen() && worn()) {
-        menu_.drawPicture(commands);  // in the headset: for its panel, before the frame goes to it
+        menu_.drawPicture(commands);   // in the headset: for its panel, before the frame goes to it
+        menu_.drawOnWindow(commands);  // and on the monitor, over the spectator view
     } else if (commands != nullptr && commands == windowCommands_ && !worn()) {
         menu_.drawOnWindow(commands);  // first, so that a key's message is over it
         if (windowMessage_.drawsWindow(commands)) {

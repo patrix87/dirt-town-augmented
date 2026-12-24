@@ -299,6 +299,8 @@ void Menu::drawOnWindow(SDL_GPUCommandBuffer *commands) {
     if (data == nullptr) {
         return;
     }
+    // In the headset the picture's triangles, sent for it this frame, are drawn again in the same place on the monitor,
+    // scaled to it.
     const ui::WindowRect place = ui::windowMenuPlace(windowWidth_, windowHeight_, kAspect);
     drawing_.draw(commands, *data,
                   {.image = image,
@@ -308,7 +310,7 @@ void Menu::drawOnWindow(SDL_GPUCommandBuffer *commands) {
                    .width = static_cast<float>(place.width),
                    .height = static_cast<float>(place.height),
                    .clear = false},
-                  fresh_);
+                  fresh_ && !inHeadset_);
 }
 
 void Menu::drawPicture(SDL_GPUCommandBuffer *commands) {

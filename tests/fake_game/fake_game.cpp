@@ -1102,12 +1102,13 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
                times("stereo: the flat picture: ") > 0 && smoothed;
     }
     const bool smoothed = mode == Mode::smooth;
-    // The vrmenu run: opened, drawn into its picture for the headset, closed.
+    // The vrmenu run: opened, drawn into its picture for the headset and onto the window for the monitor (a pipeline
+    // for each's format), closed.
     const bool menu =
         mode != Mode::vrMenu ||
         (times("menu: open") == 1 && times("menu: closed") == 1 &&
          times("menu: drawn into a picture of 1125 x 1000 pixels for the headset") == 1 &&
-         times("menu: drawn with a pipeline of the mod's own") == 1 && times("menu: it cannot be drawn") == 0);
+         times("menu: drawn with a pipeline of the mod's own") == 2 && times("menu: it cannot be drawn") == 0);
     // Where DLSS runs, NGX has hundreds of megabytes in this process, and the mod's search for the seat through all
     // of its memory, 4 MB a frame, takes some 90 frames instead of a few: it may not be done when the game puts
     // something new before the driver, after which the seat is found a second time. (The real game's seat is in its

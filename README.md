@@ -167,7 +167,8 @@ launcher stays open while you play and comes back when the game closes; **Verbos
 <summary>The settings menu in the game (F3)</summary>
 
 F3 opens the launcher's three tabs while you play: over the middle of the window on the desktop, and in VR on a panel
-1 m ahead of where you looked as it opened, a little below your eyes. F3 again or Escape closes it.
+1 m ahead of where you looked as it opened, a little below your eyes, and on the monitor too, for whoever watches. F3
+again or Escape closes it.
 
 - **Mouse:** point and click; the menu draws its own pointer while the game holds the mouse.
 - **Keyboard:** the arrows, Space and Enter; or the keypad: 8, 2, 4, 6 to move, 5 to act, 7 and 9 for the tabs.

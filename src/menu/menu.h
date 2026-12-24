@@ -81,7 +81,8 @@ class Menu {
         return view_.settings;
     }
 
-    // Flat: over everything the game drew into its window this frame, in the commands that draw it.
+    // Over everything the game drew into its window this frame, in the commands that draw it: flat, the menu itself;
+    // in the headset, after drawPicture, the same picture scaled to the window's place for it, for the monitor.
     void drawOnWindow(SDL_GPUCommandBuffer *commands);
 
     // In the headset: into its own picture, in these commands, which the game submits before the frame goes to the

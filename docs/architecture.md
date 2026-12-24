@@ -768,8 +768,12 @@ as each part is built:
   colours premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a fourth
   panel (`xr::Headset::kMostPanels`), between the interface's cursor and a key's message: fixed in the room where the
   player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
-  (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the game's cursor panel is not shown while it is open. Taking
-  the headset off moves it to the window, and back. While it is open the game gets none of the player's input but what
+  (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the game's cursor panel is not shown while it is open. The
+  same picture's triangles are drawn again onto the window, over the spectator view, at the window's place for the
+  menu, scaled to it (the scissors with it), without sending them twice: someone watching, or the player lifting the
+  headset, sees it too (product owner, 2026-12-23); one more small pass a frame while it is open. Taking the headset
+  off moves it to the window alone, as when started flat, once the headset has shown nothing for a second (`worn`),
+  and back. While it is open the game gets none of the player's input but what
   lets go (`src/common/menu_input.h`): its key presses, typed text, the mouse's motion, buttons and wheel, the gamepad's
   and joysticks' presses and axes go to the menu; key and button releases, quitting, the window's events and devices
   coming and going still reach the game; its keyboard state reads every key up, its gamepad's axes at rest and its
