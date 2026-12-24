@@ -15,7 +15,7 @@ game_missing = Dirt Town est introuvable : installez-le depuis Steam
 steam_running = Steam est ouvert
 steam_not_running = Steam n'est pas ouvert : lancez-le et connectez-vous
 mod_ready = Le mod est prêt
-mod_files_missing = Des fichiers manquent : décompressez de nouveau tout le mod
+mod_files_missing = Des fichiers du mod manquent. Téléchargez de nouveau le mod et réinstallez-le.
 vr_runtime = La RV passe par {runtime}
 vr_missing = Aucun logiciel de RV n'est configuré : dans ses paramètres, faites de SteamVR, ou du logiciel de votre casque, le runtime OpenXR
 
@@ -34,7 +34,8 @@ right_eye = Droit
 # The Graphics tab
 tab_graphics = Graphismes
 resolution = Résolution :
-lens_mask = Ne pas dessiner ce que les lentilles cachent (plus rapide)
+lens_mask = Masque des lentilles (plus rapide)
+lens_mask_tip = Ne dessine pas les parties de l'image que les lentilles du casque cachent.
 monitor_view = L'écran montre :
 monitor_eye = Votre œil directeur
 monitor_both = Les deux yeux côte à côte
@@ -85,7 +86,7 @@ key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)
 key_horizon = Horizon fixe (activer ou désactiver)
 key_first_person = Première personne (activer ou désactiver)
 key_smoothing = Lissage des contours (activer ou désactiver)
-key_menu = Toggle Settings Menu
+key_menu = Ouvrir ou fermer le menu des réglages
 key_eyes_ahead = Décaler la tête vers l'avant
 key_eyes_back = Décaler la tête vers l'arrière
 key_eyes_left = Décaler la tête à gauche

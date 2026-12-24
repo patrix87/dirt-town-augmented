@@ -26,7 +26,7 @@ changed in each version is on the [releases page](https://github.com/patrix87/di
   you choose otherwise.
 - **Head-based aiming and movement on foot:** tools aim where your head points, and you walk where you look.
 - **The game's menus and HUD** on a large panel in front of you, with a large mouse cursor.
-- **Comfort for your PC and your audience:** **Render Scale** from 40 to 150 %, the **Hidden Area Mesh** that skips
+- **Comfort for your PC and your audience:** **Render Scale** from 40 to 150 %, the **Lens Mask** that skips
   what your lenses never show, and a **Spectator View** for streaming.
 - **Take the headset off** and the game goes on on your monitor; put it back on and you are back in VR.
 
@@ -150,7 +150,7 @@ The launcher has its settings in three tabs, and the game's settings menu (F3) h
   Horizon Lock; Free Look in Cab, with the
   mouse and the gamepad; Hide Driver Body; Seat Motion, the driver's seat bouncing; your Dominant Eye, which the
   monitor shows and the tools aim from (the right one by default).
-- **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Hidden Area Mesh; Spectator View, what the
+- **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Lens Mask; Spectator View, what the
   monitor shows; Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of View; Outline Width for Everything Else,
   Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and the Colored Highlights.
 - **Controls:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
@@ -197,7 +197,7 @@ the game runs, the launcher's tabs are read-only and say to change them in the g
   the right stick if you like, as fast as the game's own settings say (**Free Look in Cab** switches that off). The
   driver is hidden, and the seat does not bounce, unless you choose so.
 - **The game's menus and HUD** hang in front of you as a large panel, with a large mouse cursor.
-- **Hidden Area Mesh:** the corners of the picture that your headset's lenses never show are not drawn, where your VR
+- **Lens Mask:** the corners of the picture that your headset's lenses never show are not drawn, where your VR
   software tells them: less work for the graphics card. On the monitor those corners are black; if you show your
   monitor to others, you can switch it off.
 - **The monitor** shows your dominant eye in the window's shape, not stretched. For streaming, **Spectator View** can

@@ -14,7 +14,7 @@ game_missing = Dirt Town wurde nicht gefunden: über Steam installieren
 steam_running = Steam läuft
 steam_not_running = Steam läuft nicht: starten und anmelden
 mod_ready = Die Mod ist bereit
-mod_files_missing = Dateien fehlen: die ganze Mod erneut entpacken
+mod_files_missing = Dateien der Mod fehlen. Laden Sie die Mod erneut herunter und installieren Sie sie neu.
 vr_runtime = VR läuft über {runtime}
 vr_missing = Keine VR-Software eingerichtet: SteamVR oder die Software des Headsets in deren Einstellungen als OpenXR-Runtime festlegen
 
@@ -33,7 +33,8 @@ right_eye = Rechts
 # The Graphics tab
 tab_graphics = Grafik
 resolution = Auflösung:
-lens_mask = Von den Linsen verdeckte Bereiche nicht zeichnen (schneller)
+lens_mask = Linsenmaske (schneller)
+lens_mask_tip = Zeichnet die Teile des Bildes nicht, die die Linsen des Headsets verdecken.
 monitor_view = Monitor zeigt:
 monitor_eye = Ihr dominantes Auge
 monitor_both = Beide Augen nebeneinander
@@ -84,7 +85,7 @@ key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
 key_horizon = Horizont fixieren an/aus
 key_first_person = Ego-Perspektive an/aus
 key_smoothing = Kantenglättung an/aus
-key_menu = Toggle Settings Menu
+key_menu = Einstellungsmenü ein- oder ausblenden
 key_eyes_ahead = Kopf nach vorne versetzen
 key_eyes_back = Kopf nach hinten versetzen
 key_eyes_left = Kopf nach links versetzen

@@ -16,7 +16,7 @@ game_missing = Dirt Town not found. Install it from Steam.
 steam_running = Steam is running
 steam_not_running = Steam is not running. Start Steam and sign in.
 mod_ready = The mod is ready
-mod_files_missing = Mod files are missing. Extract the whole zip again.
+mod_files_missing = Mod files are missing. Download the mod again and reinstall it.
 vr_runtime = OpenXR runtime: {runtime}
 vr_missing = No OpenXR runtime found. Set SteamVR (or your headset's app) as the active OpenXR runtime.
 
@@ -35,7 +35,8 @@ right_eye = Right
 # The Graphics tab
 tab_graphics = Graphics
 resolution = Render Scale:
-lens_mask = Hidden Area Mesh (faster)
+lens_mask = Lens Mask (faster)
+lens_mask_tip = Skips drawing the parts of the picture the headset's lenses hide.
 monitor_view = Spectator View:
 monitor_eye = Dominant Eye
 monitor_both = Both Eyes

@@ -239,8 +239,13 @@ bool drawKeys(SettingsView &view) {
         ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::keyboard).c_str());
         ImGui::TableSetColumnIndex(2);
         ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::gamepad).c_str());
+        // The settings menu's key first, the one a player looks for (product owner, 2026-12-23); then the others in
+        // their order.
+        changed = drawKeyRow(view, KeyAction::menu);
         for (std::size_t i = 0; i < kFirstMirrorAction; i++) {
-            changed = drawKeyRow(view, static_cast<KeyAction>(i)) || changed;
+            if (static_cast<KeyAction>(i) != KeyAction::menu) {
+                changed = drawKeyRow(view, static_cast<KeyAction>(i)) || changed;
+            }
         }
         ImGui::EndTable();
     }
@@ -426,6 +431,7 @@ bool drawGraphics(SettingsView &view) {
     bool changed = view.started ? ImGui::IsItemDeactivatedAfterEdit() : moved;
     changed = drawSmoothing(view) || changed;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
+    ImGui::SetItemTooltip("%s", texts.of(Text::lensMaskTip).c_str());
     changed = drawMonitorView(settings, texts) || changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
     drawLaterNote(view);
