@@ -117,11 +117,13 @@ new resolution or smoothing as their keys or the headset's own change do).
 fake headset's eyes at 2848 x 3168 and the window at 3840 x 2160, with `debug = on`: once for each choice of the
 smoothing (off, SMAA, DLAA, DLSS Quality, Balanced and Performance, and off and DLAA without the lens mask, and with the
 settings menu open in the headset, `menu_open`: 0.04 ms more of the processor and 0.035 ms of the graphics card than off
-while it changes, next to nothing once it has settled, 2026-12-23), 1600 frames each, of which the last 1000 count,
-three runs of each. Nothing holds the frames back, so the graphics card works on one frame after the other. The graphics
-card's clock is held still for the run: Direct3D 12's `SetStablePowerState`, which needs Windows' developer mode, asked
-by the fake game only (`DTVR_FAKE_STABLE`), never by the mod. The table goes to `build/tests/Release/bench.md`. It does
-not run while the game does.
+while it changes, next to nothing once it has settled, 2026-12-23; with the same picture drawn again on the monitor
+since, settled, 0.016 ms more of the graphics card in the game's interface part, `gpu_game_interface_ms` 0.056 against
+0.040, the processor within the noise, SteamVR's compositor running beside it), 1600 frames each, of which the last 1000
+count, three runs of each. Nothing holds the frames back, so the graphics card works on one frame after the other. The
+graphics card's clock is held still for the run: Direct3D 12's `SetStablePowerState`, which needs Windows' developer
+mode, asked by the fake game only (`DTVR_FAKE_STABLE`), never by the mod. The table goes to
+`build/tests/Release/bench.md`. It does not run while the game does.
 
 The fake game's scene costs next to nothing (0.03 ms an eye), so the bench tells the mod's parts, not the game's
 drawing. Its interface is one sheet over the whole window.
