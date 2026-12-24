@@ -415,18 +415,37 @@ class StereoView {
 
     // Whether each eye's edges are smoothed with SMAA now: the setting, which a key switches in play, and SMAA working.
     bool smooths() const {
-        return settings_.smoothing == Smoothing::smaa && smoothing_.works();
+        return mode().smoothing == Smoothing::smaa && smoothing_.works();
     }
 
     // Whether each eye is smoothed over frames now, with the mod's TAA, DLAA or DLSS: the setting, and the mod's
     // pass made, or DLSS running on the game's graphics card, which is found out when this is first asked with the
     // setting.
     bool smoothsOverFrames() {
-        const Smoothing chosen = settings_.smoothing;
-        return overFrames(chosen) && frameSmoothing_.works(frameMode().resolver);
+        return smoothsOverFrames(mode().smoothing);
     }
 
-    FrameMode frameMode() const;
+    // The same with this choice.
+    bool smoothsOverFrames(Smoothing chosen) {
+        return overFrames(chosen) && frameSmoothing_.works(frameModeOf(chosen).resolver);
+    }
+
+    // The settings of the mode played now (playMode_), which the running mod uses: VR's or the desktop's.
+    ModeSettings &mode() {
+        return settings_.modes[playMode_];
+    }
+
+    const ModeSettings &mode() const {
+        return settings_.modes[playMode_];
+    }
+
+    static FrameMode frameModeOf(Smoothing smoothing);
+
+    // For the player's choice of smoothing in the mode played now.
+    FrameMode frameMode() const {
+        return frameModeOf(mode().smoothing);
+    }
+
     PictureSize shownSize() const;
     void prepareEnlarging();
 

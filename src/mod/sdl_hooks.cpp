@@ -578,13 +578,14 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
         return state().sdl.SDL_CreateGPUShader(device, info);
     }
     state().view.outlineShaderMade(true);
-    const Settings &settings = state().settings;
-    log::info(
-        "outlines: the game draws them with the mod's shader, on whole pixels, fainter below one: the black ink {} "
-        "% on everything else, {} % around grade sticks, {} % on machines, {} % on the ground and nature; the white "
-        "edge {} %; the coloured highlights {} %",
-        settings.outlineInk, settings.outlineSticks, settings.outlineMachines, settings.outlineNature,
-        settings.outlineWhite, settings.outlineColour);
+    for (const PlayMode mode : {PlayMode::vr, PlayMode::desktop}) {
+        const ModeSettings &settings = state().settings.modes[mode];
+        log::info("outlines: the game draws them with the mod's shader, on whole pixels, fainter below one; {} at "
+                  "the start: the black ink {} % on everything else, {} % around grade sticks, {} % on machines, {} % "
+                  "on the ground and nature; the white edge {} %; the coloured highlights {} %",
+                  playModeWords(mode), settings.outlineInk, settings.outlineSticks, settings.outlineMachines,
+                  settings.outlineNature, settings.outlineWhite, settings.outlineColour);
+    }
     return shader;
 }
 
@@ -813,12 +814,16 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     }
     HookState &hooks = state();
     hooks.settings = loadSettings(modFolder() / kSettingsFile);
-    log::info("settings: level horizon {}, the driver's seat bounces {}, resolution {} %, smoothing {}",
-              hooks.settings.levelHorizon ? "on" : "off", hooks.settings.seatTravel ? "on" : "off",
-              hooks.settings.resolution, settings_text::smoothingText(hooks.settings.smoothing));
+    const ModeSettings &inVr = hooks.settings.modes[PlayMode::vr];
+    const ModeSettings &onDesktop = hooks.settings.modes[PlayMode::desktop];
+    log::info("settings: level horizon {} in VR, {} on the desktop; smoothing {} in VR, {} on the desktop; the "
+              "driver's seat bounces {}; resolution {} %",
+              inVr.levelHorizon ? "on" : "off", onDesktop.levelHorizon ? "on" : "off",
+              settings_text::smoothingText(inVr.smoothing), settings_text::smoothingText(onDesktop.smoothing),
+              hooks.settings.seatTravel ? "on" : "off", hooks.settings.resolution);
     gamedata::leaveBucketAlone();
     if (hooks.settings.improvedMirrors) {
-        gamedata::setMirrorView(hooks.settings.mirrorView);
+        gamedata::setMirrorView(mirrorStartPercent(hooks.settings));
     } else {
         log::info("mirrors: as the game makes them (improved mirrors off)");
     }

@@ -91,6 +91,7 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
         {{SettingsTab::comfort, "comfort"}, {SettingsTab::graphics, "graphics"}, {SettingsTab::keybinds, "keys"}}};
     tabs.started = tabs.settings;
     tabs.choosingKey.reset();
+    tabs.playing = dtvr::PlayMode::vr;  // its column marked
     // In a cab with mirrors, the offset and the mirrors moved: the longest the Comfort tab gets.
     constexpr dtvr::Vector3 kOffset{0.05, -0.1, -0.25};
     constexpr dtvr::Vector3 kTurned{-12.0, 4.0, 0.0};
@@ -144,9 +145,11 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
            savePreview(choosing, ("launcher_choosing_" + code + ".png").c_str());
 }
 
-// The Comfort tab, in English, with the horizon level.
+// The Comfort tab, in English, with the horizon level in VR.
 dtvr::settings_ui::SettingsView comfortTab() {
-    return {.settings = {.levelHorizon = true, .seatTravel = false},
+    dtvr::Settings settings;
+    settings.modes[dtvr::PlayMode::vr].levelHorizon = true;
+    return {.settings = settings,
             .choosingKey = {},
             .choosingPad = false,
             .padCapture = {},
@@ -157,7 +160,8 @@ dtvr::settings_ui::SettingsView comfortTab() {
             .tab = SettingsTab::comfort,
             .tabScrolls = false,
             .started = {},
-            .place = {}};
+            .place = {},
+            .playing = {}};
 }
 
 // languageFolder: the language files to draw too, or empty for English only.
@@ -181,7 +185,9 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                 .languages = {}};
     LauncherView keys = ready;
     keys.tabs.tab = SettingsTab::keybinds;
-    keys.tabs.settings.smoothing = dtvr::Smoothing::dlssPerformance;  // the longest of the choices, to see that it fits
+    // The longest of the choices in VR, to see that it fits, and another on the desktop.
+    keys.tabs.settings.modes[dtvr::PlayMode::vr].smoothing = dtvr::Smoothing::dlssPerformance;
+    keys.tabs.settings.modes[dtvr::PlayMode::desktop].smoothing = dtvr::Smoothing::taa;
     keys.tabs.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
     keys.tabs.settings.keys.set(dtvr::KeyAction::horizon,
                                 dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
@@ -192,10 +198,11 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
     LauncherView graphics = keys;
     graphics.tabs.tab = SettingsTab::graphics;
-    graphics.tabs.settings.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
-    graphics.tabs.settings.outlineColour = 0;
-    graphics.tabs.settings.outlineSticks = 0;
-    graphics.tabs.settings.outlineMachines = dtvr::kLeastOutline;
+    dtvr::ModeSettings &inVr = graphics.tabs.settings.modes[dtvr::PlayMode::vr];
+    inVr.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
+    inVr.outlineColour = 0;
+    inVr.outlineSticks = 0;
+    inVr.outlineMachines = dtvr::kLeastOutline;
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
     graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||

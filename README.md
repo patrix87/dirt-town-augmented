@@ -125,7 +125,7 @@ and gives them gamepad buttons.
 | --- | --- |
 | **F2** | Show or hide the performance view. |
 | **F3** | Open or close the settings menu in the game. |
-| **F4** | Cycle anti-aliasing, to compare: Off, SMAA, TAA, NVIDIA DLAA, each NVIDIA DLSS, each AMD FSR, Off; what your graphics card cannot run is skipped. |
+| **F4** | Cycle anti-aliasing, to compare: Off, SMAA, TAA, NVIDIA DLAA, each NVIDIA DLSS, each AMD FSR, Off; what your graphics card cannot run is skipped. Like F6 and F7, it changes the setting of the mode you play in, VR or the desktop. |
 | **F5** | Recenter the view; in VR it also brings the panel of menus back in front of you. Hold for a second: reset the camera offset. |
 | **F6** | Horizon Lock: the view leans with the cab, or keeps the horizon level. |
 | **F7** | First or third person, on foot. |
@@ -148,18 +148,24 @@ and gives them gamepad buttons.
 
 ## Settings
 
-The launcher has its settings in three tabs, and the game's settings menu (F3) has the same ones.
+The launcher has its settings in three tabs, and the game's settings menu (F3) has the same ones. In the Comfort and
+Graphics tabs each setting has two columns, **VR** and **Desktop**, so that VR and the desktop can differ: DLSS in the
+headset and TAA on the monitor, say, or the horizon locked in VR only. Taking the headset off switches to the Desktop
+column's settings at once, putting it back on to VR's. A setting that is only for one of the two shows in the other
+column greyed, as it is there, and its tooltip says why; one setting for both shows one box, **Both**. A settings file
+from before the two columns gives each of its choices to both.
 
-- **Comfort:** First Person View, also on foot (on by default); Vertical Look on Foot, with the mouse and the stick;
-  Horizon Lock; Free Look in Cab, with the
-  mouse and the gamepad; Hide Driver Body; Seat Motion, the driver's seat bouncing; your Dominant Eye, which the
-  monitor shows and the tools aim from (the right one by default).
-- **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Lens Mask; Performance View (off by default);
-  Spectator View, what the monitor shows; Frame Rate Limit (Off by default) and V-Sync (As the Game Asks by default), on
-  the desktop and in VR while the headset is off; Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of
-  View; Outline Width for Everything Else, Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and
-  the Colored Highlights; under **Frame Timing (Experimental)**, Steady Game Clock and Wait for the Headset at Frame End
-  (both off by default, VR only) and Eye Drawing (Two Runs by default, VR only).
+- **Comfort:** for each mode, First Person View, also on foot (on by default), Horizon Lock, Free Look in Cab, with the
+  mouse and the gamepad, and Hide Driver Body. In VR only: Vertical Look on Foot, with the mouse and the stick (on the
+  desktop they always look up and down), and your Dominant Eye, which the monitor shows and the tools aim from (the
+  right one by default). For both: Seat Motion, the driver's seat bouncing. Under **Frame Timing (Experimental)**, VR
+  only: Steady Game Clock and Wait for the Headset at Frame End (both off by default) and Eye Drawing (Two Runs by
+  default).
+- **Graphics:** for each mode, Anti-Aliasing & Upscaling, the Mirror Field of View, and the Outline Width for Vehicles,
+  Terrain & Foliage, Grade Sticks and Everything Else, the Interaction Highlight and the Colored Highlights. In VR
+  only: Render Scale, from 40 to 150 %; Lens Mask; Spectator View, what the monitor shows. On the desktop only (and in
+  VR while the headset is off): Frame Rate Limit (Off by default) and V-Sync (As the Game Asks by default). For both:
+  Performance View (off by default), Anisotropic Filtering and Enhanced Mirrors.
 - **Controls:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any layout
   (AZERTY, QWERTZ, Nordic, Japanese), and the launcher shows letters and signs as printed on yours. Press the gamepad's
@@ -175,7 +181,7 @@ launcher stays open while you play and comes back when the game closes; **Verbos
 
 F3 opens the launcher's three tabs while you play: over the middle of the window on the desktop, and in VR on a panel
 1 m ahead of where you looked as it opened, a little below your eyes, and on the monitor too, for whoever watches. F3
-again or Escape closes it.
+again or Escape closes it. The column of the mode you play in is marked, such as **VR (now)**.
 
 - **Mouse:** point and click; the menu draws its own pointer while the game holds the mouse.
 - **Keyboard:** the arrows, Space and Enter; or the keypad: 8, 2, 4, 6 to move, 5 to act, 7 and 9 for the tabs.
@@ -223,7 +229,7 @@ gave each frame; on the desktop, from frames that took one and a half refreshes 
 <summary>Frame Rate Limit and V-Sync (on the desktop, and in VR while the headset is off)</summary>
 
 On the desktop the game can run at hundreds of frames a second in its menus, and its picture then glitches. In the
-Graphics tab, or in the game's menu (F3), where they apply at once:
+Graphics tab's Desktop column, or in the game's menu (F3), where they apply at once:
 
 - **Frame Rate Limit:** the most frames a second the game draws: Off (the default), or 30 to 240. The game waits for
   each frame's turn just before it reads your input, so the limit adds as little delay as it can.
@@ -242,7 +248,7 @@ a lower rate in VR, choose a lower refresh rate in SteamVR (or your headset's ap
 
 Some players feel vehicles stutter when turning in a cab, while turning the head stays smooth. The game moves its
 vehicles by how long its last frame took, and in VR that time varies a little from frame to frame even when no frame is
-late, so a vehicle turns in uneven steps. These switches, in the Graphics tab under **Frame Timing (Experimental)**, are
+late, so a vehicle turns in uneven steps. These switches, in the Comfort tab under **Frame Timing (Experimental)**, are
 experiments to find what helps; they are off by default, apply at once, and do nothing on the desktop. Show the
 performance view (F2), drive a vehicle round a turn, and compare its **Turn Steps** and late and dropped frames with a
 switch on and off.
@@ -280,8 +286,8 @@ switch on and off.
 - **The monitor** shows your dominant eye in the window's shape, not stretched. For streaming, **Spectator View** can
   show both eyes side by side instead, each in half the window, or nothing (**Off**, black, the game's menus and HUD
   too), which spares the graphics card the copy. The game's menus and HUD stay on the monitor with the other two.
-- **Taking the headset off** while you play in VR switches to the desktop, with the same choices; putting it back on
-  returns to VR.
+- **Taking the headset off** while you play in VR switches to the desktop, with the Desktop column's settings; putting
+  it back on returns to VR and its own.
 - **Your headset's refresh rate:** pick the highest rate your PC holds without dropping frames. The game moves its
   world 60 times a second; while you dig, one of those steps can take longer than a frame lasts at 120 Hz or more, so
   frames come late there. At rates that are not a multiple of 60 (80, 90 Hz) the world moves on most frames but not
@@ -343,9 +349,9 @@ times below are for both eyes of a Valve Index at 100 % on an RTX 4090.
   AMD's own figures put it near 3 ms on an RX 9070 XT and near 7 ms on the RX 6000 and 7000 cards, which is a lot in
   VR.
 
-Choose a DLSS or an AMD FSR that enlarges in the launcher, rather than with F4: the game's textures are then set up for
-it as the game starts. With another choice, F4 still gets to every DLSS after DLAA and every FSR after the last DLSS,
-with the textures a little softer; on the desktop, the textures are always as the game has them.
+Choose a DLSS or an AMD FSR that enlarges in the launcher's VR column, rather than with F4: the game's textures are then
+set up for it as the game starts. With another choice, F4 still gets to every DLSS after DLAA and every FSR after the
+last DLSS, with the textures a little softer; on the desktop, the textures are always as the game has them.
 
 On the desktop, anti-aliasing works at your window's size; with DLSS or an AMD FSR that enlarges, the game draws fewer
 pixels and they fill the window. TAA, DLAA, DLSS and FSR show each picture a frame later than the game would.

@@ -37,7 +37,7 @@ struct OutlineWidths {
 };
 
 // From the game's width, for a picture of the same height, and the player's share for each type.
-OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Settings &settings);
+OutlineWidths outlineWidths(double gameWidth, double pictureScale, const ModeSettings &settings);
 
 // The number the mod's outline shader takes its choices from (outline.hlsl, kChoicesMark and below): a mark that
 // says the number is the mod's, 4 bits each for the widths of the white edge, the coloured highlights and the black

@@ -38,7 +38,7 @@ OutlineWidth outlineWidth(double gameWidth, double pictureScale, double share) {
     return {.pixels = pixels, .strength = std::min(wanted / pixels, 1.0)};
 }
 
-OutlineWidths outlineWidths(double gameWidth, double pictureScale, const Settings &settings) {
+OutlineWidths outlineWidths(double gameWidth, double pictureScale, const ModeSettings &settings) {
     constexpr double kPercent = 100.0;
     const auto width = [gameWidth, pictureScale](int percent) {
         return outlineWidth(gameWidth, pictureScale, percent / kPercent);

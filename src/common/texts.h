@@ -157,6 +157,15 @@ enum class Text : std::uint8_t {
     resetMirrors,
     playModeVr,
     playModeDesktop,
+    columnVr,  // the settings' columns: VR's, the desktop's, and the one of the mode played now in the game's menu
+    columnDesktop,
+    columnNow,
+    bothModes,  // a setting the mod has once for both modes
+    bothModesTip,
+    vrOnlyTip,  // why a setting is greyed in a mode's column
+    desktopLooksUpTip,
+    headsetPace,
+    headsetPacesTip,
     saveReport,
     gameDidNotStart,
     couldNotWrite,
@@ -184,7 +193,7 @@ enum class Text : std::uint8_t {
     perfGraphGraphics,
     perfTurn,
 };
-constexpr std::size_t kTexts = 168;
+constexpr std::size_t kTexts = 177;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -330,6 +339,15 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "reset_mirrors",
     "play_mode_vr",
     "play_mode_desktop",
+    "column_vr",
+    "column_desktop",
+    "column_now",
+    "both_modes",
+    "both_modes_tip",
+    "vr_only_tip",
+    "desktop_looks_up_tip",
+    "headset_pace",
+    "headset_paces_tip",
     "save_report",
     "game_did_not_start",
     "could_not_write",

@@ -208,27 +208,17 @@ inline double mirrorWidening(int percent, int startPercent) {
            static_cast<double>(mirrorDrawnPercent(startPercent));
 }
 
-struct Settings {
-    bool levelHorizon = false;  // the view does not lean with the machine or the ground
-    bool seatTravel = false;    // the driver's seat bounces, as in the game
-    bool mouseLook = true;      // the mouse and the gamepad turn the view in a cab
-    bool hideDriver = true;     // in the view of the cab
-    bool firstPerson = true;    // on foot, and in a machine from the start
-    char viewKey = 'C';         // the game's key to change the view, to get into the cab view
-    int resolution = 100;       // percent of the pixels the headset asks for
-    // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
-    // finding out why, not for playing. On in debug builds.
-    bool debug = kDebugBuild;
-    bool lookUpOnFoot = false;       // the mouse and the stick also tilt the view up and down in first person on foot
-    bool launcherStaysOpen = false;  // the launcher waits while the game runs, and comes back when it closes
-    // The player's dominant eye: the game's window shows it, and aiming on foot comes from it. OpenXR cannot tell
-    // it; most players' is the right one.
-    bool rightEyeDominant = true;
-    // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
-    // monitor shows it black.
-    bool lensMask = true;
+// What the player keeps for each mode, VR and the desktop: how the game looks and feels there (product owner,
+// 2026-12-24: "two sets of settings, maybe two columns, one for VR and another for flat"). The settings' tabs show
+// them in two columns, and the mod uses the ones of the mode played now (src/common/play_mode.h): taking the headset
+// off switches to the desktop's at once. A setting of one mode only, or one the mod has once for both, is in Settings.
+struct ModeSettings {
+    bool firstPerson = true;               // on foot, and in a machine from the start
+    bool levelHorizon = false;             // the view does not lean with the machine or the ground
+    bool mouseLook = true;                 // the mouse and the gamepad turn the view in a cab
+    bool hideDriver = true;                // in the view of the cab
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
-    MonitorView monitorView = MonitorView::eye;
+    int mirrorView = kDefaultMirrorView;   // percent of the game's widening of its mirrors
     // The widths of the types of the game's outlines: the black ink, the dark lines along the edges of things, for
     // everything else, around grade sticks (and the game's other things of kind 4), on machines and on the ground and
     // nature (src/stereo/outline_tags.h says which draws those are); the white edge of what the player is about to
@@ -239,6 +229,28 @@ struct Settings {
     int outlineNature = kDefaultOutline;
     int outlineWhite = kDefaultOutline;
     int outlineColour = kDefaultOutline;
+};
+
+struct Settings {
+    PerMode<ModeSettings> modes{ModeSettings{}, ModeSettings{}};  // VR's and the desktop's
+    bool seatTravel = false;                                      // the driver's seat bounces, as in the game
+    char viewKey = 'C';  // the game's key to change the view, to get into the cab view
+    // VR only, the rest of this block: percent of the pixels the headset asks for.
+    int resolution = 100;
+    // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
+    // finding out why, not for playing. On in debug builds.
+    bool debug = kDebugBuild;
+    // The mouse and the stick also tilt the view up and down in first person on foot, in VR; on the desktop they
+    // always do, as there is no head to do it.
+    bool lookUpOnFoot = false;
+    bool launcherStaysOpen = false;  // the launcher waits while the game runs, and comes back when it closes
+    // The player's dominant eye: the game's window shows it, and aiming on foot comes from it. OpenXR cannot tell
+    // it; most players' is the right one.
+    bool rightEyeDominant = true;
+    // What the lenses never show is not drawn in the headset's pictures, which saves the graphics card time; the
+    // monitor shows it black.
+    bool lensMask = true;
+    MonitorView monitorView = MonitorView::eye;
     // Anisotropic filtering, 16 times, on the game's textures: sharp at a slant, as the ground ahead is. Set once as
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
@@ -246,13 +258,12 @@ struct Settings {
     // graphics card; off, the mirrors are as the game makes them, which a weaker PC may want (product owner,
     // 2026-12-23), and the mod costs nothing for them. The game's own settings can turn its mirrors off altogether.
     bool improvedMirrors = true;
-    int mirrorView = kDefaultMirrorView;  // percent of the game's widening of its mirrors
     // The performance view: the refresh rate against the frames a second, the late and dropped frames, the
     // processor's and the graphics card's times and a graph of the last seconds, in a corner of the view
-    // (src/menu/performance_view.h). Off, it costs nothing.
+    // (src/menu/performance_view.h). Off, it costs nothing. One for both modes: it measures the mode played.
     bool performanceView = false;
     // Frame timing, experiments to compare in the headset with the performance view (product owner, 2026-12-23):
-    // switches in the Graphics tab, off until compared, VR only (on the desktop they change nothing). The game's clock
+    // switches in the Comfort tab, off until compared, VR only (on the desktop they change nothing). The game's clock
     // moves on by exactly the headset's display step at each frame's start (src/mod/game_clock.h).
     bool steadyClock = false;
     // The wait for the headset's next frame comes right after this frame is handed to it, instead of where the game
@@ -261,10 +272,10 @@ struct Settings {
     // How the renderer draws both eyes: twice from each eye's place, as before, by default (src/stereo/eye_camera.h,
     // pairCamera, for the others).
     EyeDrawing eyeDrawing = EyeDrawing::twoRuns;
-    // While the headset does not pace the game (on the desktop, or in VR with the headset off): the most frames a
-    // second the game makes, 0 for no limit (src/mod/frame_limiter.h), and whether its window waits for the monitor.
-    // The game misbehaves at very high frame rates: its picture glitches in its main menu at 355 frames a second
-    // (product owner, 2026-12-24). No limit by default: an optional feature that is off costs nothing.
+    // The desktop only: while the headset does not pace the game (on the desktop, or in VR with the headset off), the
+    // most frames a second the game makes, 0 for no limit (src/mod/frame_limiter.h), and whether its window waits for
+    // the monitor. The game misbehaves at very high frame rates: its picture glitches in its main menu at 355 frames a
+    // second (product owner, 2026-12-24). No limit by default: an optional feature that is off costs nothing.
     int frameRateLimit = 0;
     Vsync vsync = Vsync::game;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
@@ -276,6 +287,12 @@ struct Settings {
     PerMode<MachineValues> mirrors{MachineValues{"mirrors_vr ", kFarthestMirrors},
                                    MachineValues{"mirrors_desktop ", kFarthestMirrors}};
 };
+
+// The Mirror Field of View the game is to draw its mirrors for, from the settings it starts with: the wider of the
+// two modes', as either may be played (mirrorDrawnPercent).
+inline int mirrorStartPercent(const Settings &settings) {
+    return std::max(settings.modes[PlayMode::vr].mirrorView, settings.modes[PlayMode::desktop].mirrorView);
+}
 
 constexpr int kLeastResolution = 40;  // percent
 constexpr int kMostResolution = 150;
@@ -535,7 +552,7 @@ inline bool isOldOutline(std::string_view name) {
 }
 
 // The outlines' settings. Whether the name was one of them.
-inline bool readOutlines(std::string_view name, std::string_view value, Settings &settings) {
+inline bool readOutlines(std::string_view name, std::string_view value, ModeSettings &settings) {
     if (name == kOutlineInk) {
         readNumber(value, kLeastOutline, kMostOutline, settings.outlineInk);
     } else if (name == kOutlineSticks) {
@@ -558,7 +575,7 @@ inline bool readOutlines(std::string_view name, std::string_view value, Settings
 // `outline_width`, was every type's: machines, the ground and nature, and grade sticks take it. The boxes of 1.0.0's
 // development builds left a type out with "off", its width of 0; and v0.4.0's `outline_ink = off` had no ink at all:
 // every type's width is 0.
-inline void olderOutlines(const std::string &text, Settings &settings) {
+inline void olderOutlines(const std::string &text, ModeSettings &settings) {
     bool byType = false;
     std::array<bool, 3> leftOut{};  // grade sticks, machines, the ground and nature
     bool noInk = false;
@@ -593,16 +610,10 @@ inline void olderOutlines(const std::string &text, Settings &settings) {
 inline bool readPicture(std::string_view name, std::string_view value, Settings &settings) {
     if (name == kLensMask) {
         readSwitch(value, settings.lensMask);
-    } else if (name == kSmoothing) {
-        readSmoothing(value, settings.smoothing);
     } else if (name == kMonitorView) {
         readMonitorView(value, settings.monitorView);
-    } else if (readOutlines(name, value, settings)) {
-        return true;
     } else if (name == kAnisotropic) {
         readSwitch(value, settings.anisotropic);
-    } else if (name == kMirrorView) {
-        readNumber(value, kLeastMirrorView, kMostMirrorView, settings.mirrorView);
     } else if (name == kImprovedMirrors) {
         readSwitch(value, settings.improvedMirrors);
     } else if (name == kPerformanceView) {
@@ -621,6 +632,69 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         return false;
     }
     return true;
+}
+
+// One of the settings kept for each mode, by its name without the mode's ending. Whether the name was one of them.
+inline bool readModeSetting(std::string_view name, std::string_view value, ModeSettings &mode) {
+    if (name == kFirstPerson) {
+        readSwitch(value, mode.firstPerson);
+    } else if (name == kLevelHorizon) {
+        readSwitch(value, mode.levelHorizon);
+    } else if (name == kMouseLook) {
+        readSwitch(value, mode.mouseLook);
+    } else if (name == kHideDriver) {
+        readSwitch(value, mode.hideDriver);
+    } else if (name == kSmoothing) {
+        readSmoothing(value, mode.smoothing);
+    } else if (name == kMirrorView) {
+        readNumber(value, kLeastMirrorView, kMostMirrorView, mode.mirrorView);
+    } else {
+        return readOutlines(name, value, mode);
+    }
+    return true;
+}
+
+// The ending of a mode's own line of a setting kept for each mode, VR's first: "smoothing_vr = taa".
+constexpr std::array<std::string_view, kPlayModes> kModeEnds{"_vr", "_desktop"};
+
+// The lines of the settings kept for each mode, each into its mode's. Read after the rest of the file, whose lines of
+// those settings without a mode both modes took: a file from before the modes keeps its choices in both (2026-12-24).
+inline void readModeLines(const std::string &text, Settings &settings) {
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t equals = line.find('=');
+        if (equals == std::string::npos) {
+            continue;
+        }
+        const std::string_view name = trimmed(std::string_view(line).substr(0, equals));
+        const std::string_view value = trimmed(std::string_view(line).substr(equals + 1));
+        for (std::size_t i = 0; i < kPlayModes; i++) {
+            const std::string_view end = kModeEnds.at(i);
+            if (name.ends_with(end)) {
+                readModeSetting(name.substr(0, name.size() - end.size()), value,
+                                settings.modes[static_cast<PlayMode>(i)]);
+            }
+        }
+    }
+}
+
+// A mode's lines, each name with the mode's ending.
+inline std::string modeText(const ModeSettings &mode, std::string_view end) {
+    const auto line = [end](std::string_view name, const std::string &value) {
+        return std::string(name) + std::string(end) + " = " + value + "\n";
+    };
+    const auto onOff = [](bool isOn) {
+        return std::string(isOn ? kOn : kOff);
+    };
+    return line(kFirstPerson, onOff(mode.firstPerson)) + line(kLevelHorizon, onOff(mode.levelHorizon)) +
+           line(kMouseLook, onOff(mode.mouseLook)) + line(kHideDriver, onOff(mode.hideDriver)) +
+           line(kSmoothing, std::string(smoothingText(mode.smoothing))) +
+           line(kMirrorView, std::to_string(mode.mirrorView)) + line(kOutlineInk, std::to_string(mode.outlineInk)) +
+           line(kOutlineSticks, std::to_string(mode.outlineSticks)) +
+           line(kOutlineMachines, std::to_string(mode.outlineMachines)) +
+           line(kOutlineNature, std::to_string(mode.outlineNature)) +
+           line(kOutlineWhite, std::to_string(mode.outlineWhite)) +
+           line(kOutlineColour, std::to_string(mode.outlineColour));
 }
 
 // Before 1.0.0 a mirror had one turn for both modes: "mirrors truck_left = 1 2 0". Each mode takes it where it has
@@ -655,6 +729,7 @@ inline bool readOnFoot(std::string_view name, std::string_view value, Settings &
 // Lines of "name = on", "name = off" or "name = 100". What is missing or cannot be read keeps its default.
 inline Settings parseSettings(const std::string &text) {
     Settings settings;
+    ModeSettings older;  // the lines of the settings kept for each mode, without a mode: both modes take them
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);) {
         const std::size_t equals = line.find('=');
@@ -666,21 +741,13 @@ inline Settings parseSettings(const std::string &text) {
         if (settings.eyes.read(name, value) || settings.mirrors[PlayMode::vr].read(name, value) ||
             settings.mirrors[PlayMode::desktop].read(name, value) ||
             settings_text::readOlderMirrors(name, value, settings) ||
-            settings_text::readOnFoot(name, value, settings)) {
+            settings_text::readOnFoot(name, value, settings) || settings_text::readModeSetting(name, value, older)) {
             continue;
         }
-        if (name == settings_text::kLevelHorizon) {
-            settings_text::readSwitch(value, settings.levelHorizon);
-        } else if (name == settings_text::kSeatTravel) {
+        if (name == settings_text::kSeatTravel) {
             settings_text::readSwitch(value, settings.seatTravel);
-        } else if (name == settings_text::kMouseLook) {
-            settings_text::readSwitch(value, settings.mouseLook);
-        } else if (name == settings_text::kHideDriver) {
-            settings_text::readSwitch(value, settings.hideDriver);
         } else if (settings_text::readPicture(name, value, settings)) {
             continue;
-        } else if (name == settings_text::kFirstPerson) {
-            settings_text::readSwitch(value, settings.firstPerson);
         } else if (name == settings_text::kViewKey) {
             settings_text::readKey(value, settings.viewKey);
         } else if (name == settings_text::kResolution) {
@@ -698,7 +765,9 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readModKey(name, value, settings.keys);
         }
     }
-    settings_text::olderOutlines(text, settings);
+    settings_text::olderOutlines(text, older);
+    settings.modes = PerMode<ModeSettings>(older, older);
+    settings_text::readModeLines(text, settings);
     return settings;
 }
 
@@ -709,25 +778,15 @@ inline std::string formatSettings(const Settings &settings) {
     const auto text = [](std::string_view name, const std::string &value) {
         return std::string(name) + " = " + value + "\n";
     };
-    return line(settings_text::kLevelHorizon, settings.levelHorizon) +
-           line(settings_text::kSeatTravel, settings.seatTravel) + line(settings_text::kMouseLook, settings.mouseLook) +
-           line(settings_text::kHideDriver, settings.hideDriver) +
-           line(settings_text::kFirstPerson, settings.firstPerson) +
+    return settings_text::modeText(settings.modes[PlayMode::vr], settings_text::kModeEnds.at(0)) +
+           settings_text::modeText(settings.modes[PlayMode::desktop], settings_text::kModeEnds.at(1)) +
+           line(settings_text::kSeatTravel, settings.seatTravel) +
            text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
-           line(settings_text::kLensMask, settings.lensMask) +
-           text(settings_text::kOutlineInk, std::to_string(settings.outlineInk)) +
-           text(settings_text::kOutlineSticks, std::to_string(settings.outlineSticks)) +
-           text(settings_text::kOutlineMachines, std::to_string(settings.outlineMachines)) +
-           text(settings_text::kOutlineNature, std::to_string(settings.outlineNature)) +
-           text(settings_text::kOutlineWhite, std::to_string(settings.outlineWhite)) +
-           text(settings_text::kOutlineColour, std::to_string(settings.outlineColour)) +
-           line(settings_text::kAnisotropic, settings.anisotropic) +
+           line(settings_text::kLensMask, settings.lensMask) + line(settings_text::kAnisotropic, settings.anisotropic) +
            line(settings_text::kImprovedMirrors, settings.improvedMirrors) +
-           text(settings_text::kMirrorView, std::to_string(settings.mirrorView)) +
-           text(settings_text::kSmoothing, std::string(settings_text::smoothingText(settings.smoothing))) +
            text(settings_text::kMonitorView, std::string(settings_text::monitorViewText(settings.monitorView))) +
            line(settings_text::kPerformanceView, settings.performanceView) +
            line(settings_text::kSteadyClock, settings.steadyClock) +

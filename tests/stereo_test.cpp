@@ -169,7 +169,7 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_two_numbers) {
     constexpr double kGameWidth = 5.82;  // pixels: a picture 4480 pixels high
     constexpr double kScale = 0.35;
     constexpr int kLittle = 40;  // percent: 0.81 pixels, so one, 0.81 strong
-    dtvr::Settings settings;
+    dtvr::ModeSettings settings;
     settings.outlineInk = 0;
     settings.outlineMachines = 0;
     settings.outlineNature = 0;

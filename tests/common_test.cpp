@@ -12,6 +12,15 @@
 #include "common/mod_input.h"
 #include "common/sdl_version.h"
 
+namespace {
+
+// VR's settings, which a file's line without a mode gives both modes.
+dtvr::ModeSettings inVr(const dtvr::Settings &settings) {
+    return settings.modes[dtvr::PlayMode::vr];
+}
+
+}  // namespace
+
 TEST(log_line_has_aligned_seconds) {
     constexpr double kAnHourIn = 3723.4567;
     CHECK(dtvr::logLine(0.0, "loaded") == "[    0.000] loaded");
@@ -24,18 +33,55 @@ TEST(sdl_version_from_packed_number) {
 }
 
 TEST(settings_survive_their_file) {
-    const dtvr::Settings changed{.levelHorizon = true,
-                                 .seatTravel = true,
-                                 .mouseLook = false,
-                                 .hideDriver = false,
-                                 .firstPerson = false,
-                                 .viewKey = 'V',
-                                 .resolution = 70,
-                                 .debug = !dtvr::kDebugBuild};
+    constexpr int kResolution = 70;  // percent
+    dtvr::Settings changed{.seatTravel = true, .viewKey = 'V', .resolution = kResolution, .debug = !dtvr::kDebugBuild};
+    changed.modes[dtvr::PlayMode::vr] = {
+        .firstPerson = false, .levelHorizon = true, .mouseLook = false, .hideDriver = false};
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
-    CHECK(read.levelHorizon && read.seatTravel && !read.mouseLook);
-    CHECK(!read.hideDriver && !read.firstPerson && read.viewKey == 'V' && read.resolution == 70);
+    CHECK(inVr(read).levelHorizon && read.seatTravel && !inVr(read).mouseLook);
+    CHECK(!inVr(read).hideDriver && !inVr(read).firstPerson && read.viewKey == 'V' && read.resolution == kResolution);
     CHECK(read.debug == !dtvr::kDebugBuild);
+}
+
+// Each mode keeps its own: what the player chose for VR stays VR's, and the desktop's the desktop's, each on lines of
+// its own (product owner, 2026-12-24). A file from before the modes gives its one choice to both, and a mode's own
+// line wins over it, before or after it.
+TEST(settings_are_kept_for_each_mode) {
+    using dtvr::PlayMode;
+    constexpr int kMirrors = 300;
+    constexpr int kSticks = 20;
+    dtvr::Settings changed;
+    changed.modes[PlayMode::vr].smoothing = dtvr::Smoothing::dlssQuality;
+    changed.modes[PlayMode::desktop].smoothing = dtvr::Smoothing::taa;
+    changed.modes[PlayMode::desktop].firstPerson = false;
+    changed.modes[PlayMode::vr].mirrorView = kMirrors;
+    changed.modes[PlayMode::desktop].outlineSticks = kSticks;
+    const std::string text = dtvr::formatSettings(changed);
+    CHECK(text.find("smoothing_vr = dlss_quality\n") != std::string::npos);
+    CHECK(text.find("smoothing_desktop = taa\n") != std::string::npos);
+    CHECK(text.find("first_person_vr = on\nlevel_horizon_vr") != std::string::npos);
+    CHECK(text.find("first_person_desktop = off\n") != std::string::npos);
+    CHECK(text.find("\nsmoothing = ") == std::string::npos && text.find("\nfirst_person = ") == std::string::npos);
+    const dtvr::Settings read = dtvr::parseSettings(text);
+    CHECK(read.modes[PlayMode::vr].smoothing == dtvr::Smoothing::dlssQuality);
+    CHECK(read.modes[PlayMode::desktop].smoothing == dtvr::Smoothing::taa);
+    CHECK(read.modes[PlayMode::vr].firstPerson && !read.modes[PlayMode::desktop].firstPerson);
+    CHECK(read.modes[PlayMode::vr].mirrorView == kMirrors);
+    CHECK(read.modes[PlayMode::desktop].mirrorView == dtvr::kDefaultMirrorView);
+    CHECK(read.modes[PlayMode::desktop].outlineSticks == kSticks);
+    CHECK(read.modes[PlayMode::vr].outlineSticks == dtvr::kDefaultOutline);
+    CHECK(dtvr::formatSettings(read) == text);
+    const dtvr::Settings older = dtvr::parseSettings("smoothing_desktop = smaa\nsmoothing = taa\nlevel_horizon = on\n"
+                                                     "outline_width = 50\nlevel_horizon_vr = off\n");
+    CHECK(older.modes[PlayMode::vr].smoothing == dtvr::Smoothing::taa);
+    CHECK(older.modes[PlayMode::desktop].smoothing == dtvr::Smoothing::smaa);
+    CHECK(!older.modes[PlayMode::vr].levelHorizon && older.modes[PlayMode::desktop].levelHorizon);
+    constexpr int kHalf = 50;  // percent, as the older line has it
+    CHECK(older.modes[PlayMode::vr].outlineMachines == kHalf && older.modes[PlayMode::desktop].outlineNature == kHalf);
+    // The game draws its mirrors for the wider of the two: either mode may be played.
+    CHECK(dtvr::mirrorStartPercent(changed) == kMirrors);
+    changed.modes[PlayMode::desktop].mirrorView = dtvr::kMostMirrorView;
+    CHECK(dtvr::mirrorStartPercent(changed) == dtvr::kMostMirrorView);
 }
 
 TEST(keys_have_names_both_ways) {
@@ -127,24 +173,24 @@ TEST(actions_down_from_keys_and_buttons) {
 }
 
 TEST(smoothing_is_off_until_the_player_chooses_smaa) {
-    CHECK(dtvr::Settings().smoothing == dtvr::Smoothing::off);
-    CHECK(dtvr::parseSettings(dtvr::formatSettings({})).smoothing == dtvr::Smoothing::off);
+    CHECK(inVr(dtvr::Settings()).smoothing == dtvr::Smoothing::off);
+    CHECK(inVr(dtvr::parseSettings(dtvr::formatSettings({}))).smoothing == dtvr::Smoothing::off);
     dtvr::Settings chosen;
-    chosen.smoothing = dtvr::Smoothing::smaa;
-    CHECK(dtvr::formatSettings(chosen).find("smoothing = smaa\n") != std::string::npos);
-    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == dtvr::Smoothing::smaa);
-    CHECK(dtvr::parseSettings("smoothing = smaa\nsmoothing = off").smoothing == dtvr::Smoothing::off);
+    chosen.modes[dtvr::PlayMode::vr].smoothing = dtvr::Smoothing::smaa;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing_vr = smaa\n") != std::string::npos);
+    CHECK(inVr(dtvr::parseSettings(dtvr::formatSettings(chosen))).smoothing == dtvr::Smoothing::smaa);
+    CHECK(inVr(dtvr::parseSettings("smoothing = smaa\nsmoothing = off")).smoothing == dtvr::Smoothing::off);
     // Not a way of smoothing the mod has: what was chosen stays.
-    CHECK(dtvr::parseSettings("smoothing = smaa\nsmoothing = on").smoothing == dtvr::Smoothing::smaa);
-    CHECK(dtvr::parseSettings("smoothing = fxaa").smoothing == dtvr::Smoothing::off);
+    CHECK(inVr(dtvr::parseSettings("smoothing = smaa\nsmoothing = on")).smoothing == dtvr::Smoothing::smaa);
+    CHECK(inVr(dtvr::parseSettings("smoothing = fxaa")).smoothing == dtvr::Smoothing::off);
 }
 
 // The view of SMAA's edges is gone (2026-12-23): a file that still chose it gets SMAA, and writes it so.
 TEST(an_older_choice_of_smaas_edges_is_read_as_smaa) {
     using dtvr::Smoothing;
     const dtvr::Settings read = dtvr::parseSettings("smoothing = edges");
-    CHECK(read.smoothing == Smoothing::smaa);
-    CHECK(dtvr::formatSettings(read).find("smoothing = smaa\n") != std::string::npos);
+    CHECK(inVr(read).smoothing == Smoothing::smaa);
+    CHECK(dtvr::formatSettings(read).find("smoothing_vr = smaa\n") != std::string::npos);
     CHECK(dtvr::nextSmoothing(Smoothing::off, {.taa = false, .dlss = false}) == Smoothing::smaa);
     CHECK(dtvr::nextSmoothing(Smoothing::smaa, {.taa = false, .dlss = false}) == Smoothing::off);
 }
@@ -154,9 +200,9 @@ TEST(an_older_choice_of_smaas_edges_is_read_as_smaa) {
 TEST(taa_is_a_choice_and_the_key_reaches_it_after_smaa) {
     using dtvr::Smoothing;
     dtvr::Settings chosen;
-    chosen.smoothing = Smoothing::taa;
-    CHECK(dtvr::formatSettings(chosen).find("smoothing = taa\n") != std::string::npos);
-    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::taa);
+    chosen.modes[dtvr::PlayMode::vr].smoothing = Smoothing::taa;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing_vr = taa\n") != std::string::npos);
+    CHECK(inVr(dtvr::parseSettings(dtvr::formatSettings(chosen))).smoothing == Smoothing::taa);
     CHECK(!dtvr::isDlss(Smoothing::taa));
     CHECK(dtvr::nextSmoothing(Smoothing::smaa, {.taa = true, .dlss = false}) == Smoothing::taa);
     CHECK(dtvr::nextSmoothing(Smoothing::taa, {.taa = true, .dlss = false}) == Smoothing::off);
@@ -172,9 +218,9 @@ TEST(taa_is_a_choice_and_the_key_reaches_it_after_smaa) {
 TEST(dlaa_is_a_choice_and_the_key_reaches_it_where_it_works) {
     using dtvr::Smoothing;
     dtvr::Settings chosen;
-    chosen.smoothing = Smoothing::dlaa;
-    CHECK(dtvr::formatSettings(chosen).find("smoothing = dlaa\n") != std::string::npos);
-    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == Smoothing::dlaa);
+    chosen.modes[dtvr::PlayMode::vr].smoothing = Smoothing::dlaa;
+    CHECK(dtvr::formatSettings(chosen).find("smoothing_vr = dlaa\n") != std::string::npos);
+    CHECK(inVr(dtvr::parseSettings(dtvr::formatSettings(chosen))).smoothing == Smoothing::dlaa);
     CHECK(dtvr::nextSmoothing(Smoothing::smaa, {.taa = false, .dlss = true}) == Smoothing::dlaa);
     CHECK(dtvr::nextSmoothing(Smoothing::dlaa, {.taa = false, .dlss = true}) == Smoothing::dlssUltra);
     CHECK(dtvr::nextSmoothing(Smoothing::dlaa, {.taa = false, .dlss = false}) == Smoothing::off);
@@ -186,8 +232,8 @@ TEST(the_key_goes_through_every_dlss_after_dlaa) {
     for (const Smoothing dlss :
          {Smoothing::dlssUltra, Smoothing::dlssQuality, Smoothing::dlssBalanced, Smoothing::dlssPerformance}) {
         dtvr::Settings chosen;
-        chosen.smoothing = dlss;
-        CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == dlss);
+        chosen.modes[dtvr::PlayMode::vr].smoothing = dlss;
+        CHECK(inVr(dtvr::parseSettings(dtvr::formatSettings(chosen))).smoothing == dlss);
         CHECK(dtvr::isDlss(dlss));
         CHECK(dtvr::nextSmoothing(dlss, {.taa = true, .dlss = false}) == Smoothing::off);  // DLSS stopped working
     }
@@ -207,12 +253,12 @@ TEST(the_key_goes_through_every_fsr_after_dlss) {
     for (const Smoothing fsr :
          {Smoothing::fsrNative, Smoothing::fsrQuality, Smoothing::fsrBalanced, Smoothing::fsrPerformance}) {
         dtvr::Settings chosen;
-        chosen.smoothing = fsr;
-        CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).smoothing == fsr);
+        chosen.modes[dtvr::PlayMode::vr].smoothing = fsr;
+        CHECK(inVr(dtvr::parseSettings(dtvr::formatSettings(chosen))).smoothing == fsr);
         CHECK(dtvr::isFsr(fsr) && !dtvr::isDlss(fsr) && dtvr::overFrames(fsr));
         CHECK(dtvr::enlarges(fsr) == (fsr != Smoothing::fsrNative));
     }
-    CHECK(dtvr::parseSettings("smoothing = fsr_balanced").smoothing == Smoothing::fsrBalanced);
+    CHECK(inVr(dtvr::parseSettings("smoothing = fsr_balanced")).smoothing == Smoothing::fsrBalanced);
     const dtvr::SmoothingWorks every{.taa = true, .dlss = true, .fsr = true};
     CHECK(dtvr::nextSmoothing(Smoothing::dlssPerformance, every) == Smoothing::fsrNative);
     CHECK(dtvr::nextSmoothing(Smoothing::fsrNative, every) == Smoothing::fsrQuality);
@@ -236,17 +282,10 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.rightEyeDominant = false;
     changed.language = "pt-BR";
     changed.lensMask = false;
-    constexpr int kOutline = 60;
-    changed.outlineInk = kOutline;
-    changed.outlineWhite = 0;
-    changed.outlineColour = dtvr::kMostOutline;
-    constexpr int kSticks = 30;
-    changed.outlineSticks = kSticks;
-    changed.outlineMachines = 0;
     changed.anisotropic = false;
     changed.monitorView = dtvr::MonitorView::both;
     constexpr int kMirrors = 150;
-    changed.mirrorView = kMirrors;
+    changed.modes[dtvr::PlayMode::vr].mirrorView = kMirrors;
     changed.improvedMirrors = false;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
     CHECK(read.keys == changed.keys);
@@ -254,40 +293,60 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(!read.lensMask);
-    CHECK(!read.anisotropic && read.mirrorView == kMirrors && !read.improvedMirrors);
+    CHECK(!read.anisotropic && inVr(read).mirrorView == kMirrors && !read.improvedMirrors);
     CHECK(read.monitorView == dtvr::MonitorView::both);
     CHECK(dtvr::parseSettings("").monitorView == dtvr::MonitorView::eye);
     CHECK(dtvr::parseSettings("monitor_view = none").monitorView == dtvr::MonitorView::none);
     CHECK(dtvr::parseSettings("monitor_view = sideways").monitorView == dtvr::MonitorView::eye);
     CHECK(dtvr::parseSettings("").improvedMirrors);  // on by default
-    CHECK(read.outlineInk == kOutline && read.outlineWhite == 0 && read.outlineColour == dtvr::kMostOutline);
-    CHECK(read.outlineSticks == kSticks && read.outlineMachines == 0 && read.outlineNature == dtvr::kDefaultOutline);
+}
+
+TEST(outline_widths_survive_their_file_and_older_ones) {
+    constexpr int kOutline = 60;
+    constexpr int kSticks = 30;
+    dtvr::Settings changed;
+    changed.modes[dtvr::PlayMode::vr].outlineInk = kOutline;
+    changed.modes[dtvr::PlayMode::vr].outlineWhite = 0;
+    changed.modes[dtvr::PlayMode::vr].outlineColour = dtvr::kMostOutline;
+    changed.modes[dtvr::PlayMode::vr].outlineSticks = kSticks;
+    changed.modes[dtvr::PlayMode::vr].outlineMachines = 0;
+    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
+    CHECK(inVr(read).outlineInk == kOutline && inVr(read).outlineWhite == 0 &&
+          inVr(read).outlineColour == dtvr::kMostOutline);
+    CHECK(inVr(read).outlineSticks == kSticks && inVr(read).outlineMachines == 0 &&
+          inVr(read).outlineNature == dtvr::kDefaultOutline);
     constexpr int kHalf = 50;  // percent
     // Every type as the game draws it, at the width that keeps thin sticks whole, and the ink around grade sticks.
     const dtvr::Settings byDefault = dtvr::parseSettings("");
-    CHECK(byDefault.outlineInk == dtvr::kDefaultOutline && byDefault.outlineWhite == dtvr::kDefaultOutline);
-    CHECK(byDefault.outlineColour == dtvr::kDefaultOutline && byDefault.outlineSticks == dtvr::kDefaultOutline);
-    CHECK(byDefault.outlineMachines == dtvr::kDefaultOutline && byDefault.outlineNature == dtvr::kDefaultOutline);
+    CHECK(inVr(byDefault).outlineInk == dtvr::kDefaultOutline && inVr(byDefault).outlineWhite == dtvr::kDefaultOutline);
+    CHECK(inVr(byDefault).outlineColour == dtvr::kDefaultOutline &&
+          inVr(byDefault).outlineSticks == dtvr::kDefaultOutline);
+    CHECK(inVr(byDefault).outlineMachines == dtvr::kDefaultOutline &&
+          inVr(byDefault).outlineNature == dtvr::kDefaultOutline);
     // The boxes of 1.0.0's development builds: "off" is no black ink of that type; "on" keeps the default.
     const dtvr::Settings boxes =
         dtvr::parseSettings("outline_sticks = off\noutline_vehicles = on\noutline_nature = off\n");
-    CHECK(boxes.outlineSticks == 0 && boxes.outlineMachines == dtvr::kDefaultOutline && boxes.outlineNature == 0);
-    CHECK(dtvr::parseSettings("outline_width = 0").outlineInk == 0);  // none
-    CHECK(dtvr::parseSettings("outline_white_width = -5").outlineWhite == 0);
-    CHECK(dtvr::parseSettings("outline_colour_width = 250").outlineColour == dtvr::kMostOutline);
+    CHECK(inVr(boxes).outlineSticks == 0 && inVr(boxes).outlineMachines == dtvr::kDefaultOutline &&
+          inVr(boxes).outlineNature == 0);
+    CHECK(inVr(dtvr::parseSettings("outline_width = 0")).outlineInk == 0);  // none
+    CHECK(inVr(dtvr::parseSettings("outline_white_width = -5")).outlineWhite == 0);
+    CHECK(inVr(dtvr::parseSettings("outline_colour_width = 250")).outlineColour == dtvr::kMostOutline);
     // v0.4.0's "outline_ink = off" had no black ink at all: every type's width is 0; its "edge" and "around" are gone.
     const dtvr::Settings noInk = dtvr::parseSettings("outline_width = 80\noutline_ink = off\n");
-    CHECK(noInk.outlineInk == 0 && noInk.outlineSticks == 0 && noInk.outlineMachines == 0 && noInk.outlineNature == 0);
-    CHECK(dtvr::parseSettings("outline_ink = edge").outlineInk == dtvr::kDefaultOutline);
+    CHECK(inVr(noInk).outlineInk == 0 && inVr(noInk).outlineSticks == 0 && inVr(noInk).outlineMachines == 0 &&
+          inVr(noInk).outlineNature == 0);
+    CHECK(inVr(dtvr::parseSettings("outline_ink = edge")).outlineInk == dtvr::kDefaultOutline);
     // A file before the widths by type: its one ink width is every type's, and a box of 1.0.0's development builds
     // left off still leaves its type out.
     const dtvr::Settings older = dtvr::parseSettings("outline_width = 50\n");
-    CHECK(older.outlineInk == kHalf && older.outlineSticks == kHalf && older.outlineMachines == kHalf);
-    CHECK(older.outlineNature == kHalf && older.outlineWhite == dtvr::kDefaultOutline);
+    CHECK(inVr(older).outlineInk == kHalf && inVr(older).outlineSticks == kHalf &&
+          inVr(older).outlineMachines == kHalf);
+    CHECK(inVr(older).outlineNature == kHalf && inVr(older).outlineWhite == dtvr::kDefaultOutline);
     const dtvr::Settings olderBoxes = dtvr::parseSettings("outline_width = 50\noutline_vehicles = off\n");
-    CHECK(olderBoxes.outlineMachines == 0 && olderBoxes.outlineSticks == kHalf && olderBoxes.outlineNature == kHalf);
+    CHECK(inVr(olderBoxes).outlineMachines == 0 && inVr(olderBoxes).outlineSticks == kHalf &&
+          inVr(olderBoxes).outlineNature == kHalf);
     // A file with the widths by type keeps them as they are.
-    CHECK(dtvr::parseSettings("outline_width = 50\noutline_machines_width = 20\n").outlineNature ==
+    CHECK(inVr(dtvr::parseSettings("outline_width = 50\noutline_machines_width = 20\n")).outlineNature ==
           dtvr::kDefaultOutline);
     // The aim and the walk on foot follow the head always: an older file's lines for them are left out.
     CHECK(dtvr::formatSettings(dtvr::parseSettings("aim_from_eye = off\nwalk_where_you_look = off\n"))
@@ -315,14 +374,14 @@ TEST(mirrors_are_a_share_of_the_games_widening) {
     constexpr float kCab = 2.0f;      // and machine.cab_mirror_wide
     constexpr float kHalfOfCab = 1.5f;
     constexpr float kMostOutside = 9.0f;  // four times the game's widening
-    CHECK(dtvr::parseSettings("").mirrorView == dtvr::kDefaultMirrorView);
+    CHECK(inVr(dtvr::parseSettings("")).mirrorView == dtvr::kDefaultMirrorView);
     CHECK(dtvr::mirrorWidth(kOutside, dtvr::kGameMirrorView) == kOutside);  // the game's own
     CHECK(dtvr::mirrorWidth(kOutside, 0) == 1.0f);                          // flat
     CHECK(dtvr::mirrorWidth(kCab, 50) == kHalfOfCab);
     CHECK(dtvr::mirrorWidth(kOutside, dtvr::kMostMirrorView) == kMostOutside);
     CHECK(dtvr::mirrorWidth(kOutside, 1000) == kMostOutside);       // the most
     CHECK(dtvr::mirrorWidth(0.5f, dtvr::kMostMirrorView) == 1.0f);  // never narrower than flat
-    CHECK(dtvr::parseSettings("mirror_view = -3").mirrorView == 0);
+    CHECK(inVr(dtvr::parseSettings("mirror_view = -3")).mirrorView == 0);
 }
 
 TEST(mirror_turns_are_kept_for_each_machine_and_mode) {
@@ -370,9 +429,9 @@ TEST(older_mirror_turns_start_both_modes) {
 TEST(damaged_settings_keep_their_defaults) {
     const dtvr::Settings read =
         dtvr::parseSettings("level_horizon = maybe\nno equals sign\n = on\nother = on\r\n\tseat_travel=on \r\n");
-    CHECK(!read.levelHorizon);
+    CHECK(!inVr(read).levelHorizon);
     CHECK(read.seatTravel);
-    CHECK(read.mouseLook);  // not in the file
+    CHECK(inVr(read).mouseLook);  // not in the file
 }
 
 TEST(frame_times_tell_where_the_time_goes) {

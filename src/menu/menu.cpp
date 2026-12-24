@@ -6,6 +6,7 @@
 #include <optional>
 #include <system_error>
 #include <utility>
+#include "common/play_mode.h"
 #include "common/upscalers.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
@@ -248,6 +249,12 @@ Menu::Frame Menu::frame(double now, bool inHeadset, std::uint32_t padDown) {
     }
     ImGui::SetCurrentContext(context_.get());
     inHeadset_ = inHeadset;
+    // The headset shows the game in VR only (StereoView::notePlayMode): that mode's column is marked, drawn again when
+    // the headset is put on or taken off.
+    if (const PlayMode playing = inHeadset ? PlayMode::vr : PlayMode::desktop; view_.playing != playing) {
+        view_.playing = playing;
+        wake();
+    }
     if (inHeadset) {
         fitTo(std::round(settings_ui::kMenuWidth * kHeadsetScale),
               std::round(settings_ui::kMenuHeight * kHeadsetScale));

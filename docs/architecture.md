@@ -51,9 +51,10 @@ as each part is built:
   4090); the second eye's textures of the frame smoothing are made too and not used (about 130 MB at 4K with TAA), to
   trim. The game's mirror passes inside the flat picture are changed as in an eye's (the improved mirrors' maths has the
   camera at the origin, which the flat camera is), and taking the headset off and putting it on switches between the two
-  paths frame by frame. The player's turns of the mirrors are kept apart for VR and the desktop (`PerMode` in
-  `src/common/play_mode.h`, below, Mirrors): the mode is VR while the headset shows the game, by the one test the frame
-  rate limit and the menu also follow (`StereoView::worn`), read once as each frame begins (`notePlayMode`).
+  paths frame by frame. The player's settings of how the game looks and feels (Settings, below) and turns of the
+  mirrors are kept apart for VR and the desktop (`PerMode` in `src/common/play_mode.h`, below, Mirrors): the mode is VR
+  while the headset shows the game, by the one test the frame rate limit and the menu also follow (`StereoView::worn`),
+  read once as each frame begins (`notePlayMode`).
 - **Stereo view:** the game draws its scene with one function, which takes a camera. The mod calls it once for each eye,
   with the eye's camera. The game then also leaves out only what that eye cannot see.
   1. *Finding the function* (`src/stereo/renderer_finder.cpp`): no addresses and no fingerprints of the game's code,
@@ -578,10 +579,12 @@ as each part is built:
   View** is a share of the game's widening, 200 % by default. The game reads the two settings as it loads (at the start
   and, in the logs, each time the player takes another machine), and the mod changes them as it does
   (`src/gamedata/mirror_view.cpp`): the game draws each mirror 5 times as wide as the share at the game's start, at
-  least the game's own (`mirrorDrawnWidth`, `src/common/settings.h`). The mod shows the share of the moment, which the
+  least the game's own, and the wider of the two modes' (`mirrorDrawnWidth` and `mirrorStartPercent`,
+  `src/common/settings.h`): either may be played. The mod shows the share of the moment and of the mode, which the
   menu changes at once (product owner, 2026-12-24), from the width the game drew with: the shown widening is the drawn
   one times the share now over the share drawn (`shownWidth` in `src/stereo/mirror_turn.cpp`, `MirrorTurns::widening`,
-  set by `StereoView::applySettings` only when a setting changes), never wider than drawn. Drawn flat, a mirror would
+  set by `StereoView::applySettings` only when a setting changes, and by `notePlayMode` when the mode does), never
+  wider than drawn. Drawn flat, a mirror would
   not tell the game's widening, hence the least drawn share; a player below 100 % has a little more of the world drawn
   in each mirror than before. The game's width is not changed in play: it reads it as it loads, and a machine may keep
   the width it was made with, which the mod could not tell from the pictures. A share wider than at the start shows
@@ -720,7 +723,8 @@ as each part is built:
   last second), the window never waits for the monitor: SDL shows its images as they come, mailbox where the graphics
   card has it, else immediate. Otherwise the graphics card waits for the monitor on the same queue the headset's
   pictures go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2. While it does not
-  (launched flat, or the headset off), two settings in the Graphics tab, both taken at once: **V-Sync** (`vsync`: `game`,
+  (launched flat, or the headset off: the desktop's mode), two settings in the Graphics tab's Desktop column, where VR's
+  shows what the headset makes of them, greyed; both taken at once: **V-Sync** (`vsync`: `game`,
   as the game asks, which is the monitor's refresh, by default; `on`; `off`, mailbox else immediate) and the **Frame
   Rate Limit** (`frame_rate_limit`: `off` by default, or frames a second, 20 to 1000 in the file, a list of the usual
   rates from 30 to 240 in the tab). A lower rate in the headset is the runtime's refresh rate's, set in SteamVR. **The
@@ -815,7 +819,29 @@ as each part is built:
   takes the wanted ones between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the
   one before when the new one cannot run; the keys published under a lock for the keyboard's readers on other threads
   (`StereoView::modKeys`, read by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn).
-  Nothing of it runs in a frame: only when the player changes a setting. The mod's keys are kept there by their place on
+  Nothing of it runs in a frame: only when the player changes a setting. **Two modes:** what makes how the game looks
+  and feels in a mode is kept for each mode, VR and the desktop (product owner, 2026-12-24: "two sets of settings,
+  maybe two columns, one for VR and another for flat"): `ModeSettings` in `src/common/settings.h`, `Settings::modes`, a
+  `PerMode`. They are first person on foot, Horizon Lock, Free Look in Cab, Hide Driver Body, the smoothing, the Mirror
+  Field of View and the six outline widths, each written as `<name>_vr` and `<name>_desktop` (`smoothing_vr = dlaa`);
+  an older file's line without a mode gives both modes its value, and a mode's own line wins over it (unit tested). The
+  rest of `Settings` is one value: of VR only (the resolution, the lens mask, the spectator view, the dominant eye,
+  Vertical Look on Foot, as the desktop always looks up and down, and the frame timing experiments), of the desktop only
+  (the Frame Rate Limit and V-Sync, as the headset paces VR), or one for both (the seat's travel, anisotropic filtering
+  and the enhanced mirrors, which the game takes only as it starts; the performance view, which measures the mode
+  played; the keys, the camera offsets, the launcher's options). The running mod uses the mode played now
+  (`StereoView::mode()`, of `playMode_`), which `notePlayMode` sets between frames, as each frame begins: taking the
+  headset off switches every per-mode setting to the desktop's from that frame on, and the log says it with the
+  mode's smoothing. A smoothing over frames that the new mode has and the other had not is made as it is first used,
+  as by its key (NVIDIA's NGX two to three seconds, once); the one the game starts with is made at start for the mode
+  played first, VR, or the desktop when launched flat. The sizes the game draws at are each mode's own (`sceneSize`
+  VR's, `flatSceneSize` the desktop's), also in a frame whose start has not yet noted a new mode. DLSS's finer textures
+  are set at start from VR's choice, as before. The keys (F4, F6, F7) change the mode played. **Cost:** on a change of
+  mode, a division for the mirrors' width and a log line; otherwise the same reads as before, through one more index;
+  nothing on the graphics card but what the mode's own choices cost. The settings' tabs show them in two columns
+  (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a setting of one mode shows in the other's column
+  what it is there, greyed, with why in a tooltip; one for both has one box named for both; in the game's menu the
+  column of the mode played is marked "(now)" (`SettingsView::playing`). The mod's keys are kept there by their place on
   the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
   Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its
   place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events by
@@ -924,8 +950,9 @@ as each part is built:
   window's paths. Shown, the measuring (below) and a Dear ImGui frame of four lines and two graphs, one copy pass and
   one render pass on the graphics card, and in the headset its panel's copy (`docs/performance.md`).
 - **Frame timing** (experimental, VR only, off by default; product owner, 2026-12-23): switches under Frame Timing
-  (Experimental) in the Graphics tab, taken at once, to compare in the headset with the performance view's turn steps: a
-  machine that turns in uneven steps while no frame is late. **Steady Game Clock** (`steady_game_clock`;
+  (Experimental) in the Comfort tab (the Graphics tab has no room for them beside its two columns), taken at once, to
+  compare in the headset with the performance view's turn steps: a machine that turns in uneven steps while no frame is
+  late. **Steady Game Clock** (`steady_game_clock`;
   `src/mod/game_clock.h`, its maths in `src/common/steady_clock.h`, unit tested): the game moves its machines by the
   time its clock says its last frame took. It reads three of SDL's clocks, by DirtTownVR's count in the game (its log,
   2026-12-23): `SDL_GetTicksNS` some 145 times a frame, `SDL_GetTicks` some 3 and `SDL_GetPerformanceCounter` once, its
@@ -969,7 +996,7 @@ as each part is built:
   when the switch has just gone off; the headset's events are polled before each wait, as before. The log says when the
   mod starts and stops waiting at the end. **Cost:** none: the same calls, in another place; one flag a frame.
 - **Eye drawing** (experimental, VR only, `eye_drawing`; product owner, 2026-12-24): how the game's renderer draws both
-  eyes, a choice under Frame Timing (Experimental) in the Graphics tab, taken at once. **Two Runs** (`two_runs`, the
+  eyes, a choice under Frame Timing (Experimental) in the Comfort tab, taken at once. **Two Runs** (`two_runs`, the
   default): the renderer once for each eye, from the eye's own place, as described above. **Same Camera**
   (`same_camera`): once for each eye, both from one camera (`pairCamera` in `src/stereo/eye_camera.cpp`, unit tested):
   it looks along the middle of the two eyes' ways, with the head's lean, from behind the eyes' middle by as much as its
@@ -1223,7 +1250,7 @@ as each part is built:
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, and the checklist the player sees (unit tested) |
 | `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's window: title and version, the checklist in one line when ready, the settings' tabs, under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
-| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in three tabs, Comfort, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: in the game, "(after restart)" after what the game takes only as it starts |
+| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in three tabs, Comfort, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: the first two in a column for VR and one for the desktop; in the game, "(after restart)" after what the game takes only as it starts |
 | `src/menu/menu.h`, `src/menu/menu.cpp` | the in-game menu: its Dear ImGui context, made when it first opens, its frames, where it is drawn |
 | `src/menu/menu_input.h`, `src/menu/menu_input.cpp` | the game's SDL events into the menu's Dear ImGui context: keys by where they are, the mouse and its pointer, the wheel, typed text |
 | `src/menu/menu_drawing.h`, `src/menu/menu_drawing.cpp` | the menu's renderer, and the performance view's: Dear ImGui's textures and triangles drawn through SDL's own functions, in a copy pass and a render pass |

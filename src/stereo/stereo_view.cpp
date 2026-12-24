@@ -75,7 +75,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     started_ = settings;
     wanted_ = settings;
     settings_ = settings;
-    mirrorTurns_.widening = mirrorWidening(settings_.mirrorView, started_.mirrorView);
+    mirrorTurns_.widening = mirrorWidening(mode().mirrorView, mirrorStartPercent(started_));
     sharedKeys_ = settings.keys;
     device_ = device;
     queue_ = queue;
@@ -103,11 +103,13 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
     replay_.start(device, sdl);     // its twins only as One Run first draws
     frameSmoothing_.start(device, sdl, queue);
-    if (settings_.smoothing == Smoothing::dlaa || isDlss(settings_.smoothing) || isFsr(settings_.smoothing)) {
+    // The mode played first: VR, which the headset shows the game in, or the desktop when launched flat.
+    if (const Smoothing first = settings_.modes[flat ? PlayMode::desktop : PlayMode::vr].smoothing;
+        first == Smoothing::dlaa || isDlss(first) || isFsr(first)) {
         // NVIDIA's NGX takes two to three seconds to start, AMD's FSR loads 58 MB: now, before the headset shows the
-        // game, when either is the player's choice; else when the key for the smoothing first gets to it, and never
-        // without it.
-        frameSmoothing_.works(frameMode().resolver);
+        // game, when either is the player's choice for the mode played first (VR, or the desktop when launched flat);
+        // else when the key for the smoothing, the menu or the other mode first gets to it, and never without it.
+        frameSmoothing_.works(frameModeOf(first).resolver);
     }
     if (headsetStarted_) {
         prepareEnlarging();
@@ -128,12 +130,13 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
 // finer the game's textures are to be read, which its samplers are given as the game makes them
 // (src/mod/sdl_hooks.cpp). So DLSS is only a choice the game starts with.
 void StereoView::prepareEnlarging() {
-    if (!enlarges(settings_.smoothing)) {
+    const Smoothing chosen = settings_.modes[PlayMode::vr].smoothing;  // the headset's: the desktop's never set it
+    if (!enlarges(chosen)) {
         return;
     }
     const PictureSize shown = shownSize();
-    const bool runs = frameSmoothing_.works(frameMode().resolver);
-    const PictureSize drawn = runs ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
+    const bool runs = frameSmoothing_.works(frameModeOf(chosen).resolver);
+    const PictureSize drawn = runs ? frameSmoothing_.drawnSize(frameModeOf(chosen), shown) : shown;
     if (!runs || drawn == shown) {
         log::write("stereo: the enlarging cannot run here, as the lines above say: the eyes are shown as the game "
                    "draws them");
@@ -143,13 +146,12 @@ void StereoView::prepareEnlarging() {
     textureBias_ = stereo::textureBias(drawn, shown);
     log::info("stereo: the game started with {} ({}): its texture samplers will read {:.2f} mip levels finer, for the "
               "detail of the picture it makes, and the key for the smoothing gets to it in its turn",
-              isFsr(settings_.smoothing) ? "AMD FSR" : "DLSS", settings_text::smoothingText(settings_.smoothing),
-              -textureBias_.load());
+              isFsr(chosen) ? "AMD FSR" : "DLSS", settings_text::smoothingText(chosen), -textureBias_.load());
 }
 
-// What smooths over frames for the player's choice of smoothing: the mod's own pass, or DLSS in NVIDIA's mode.
-FrameMode StereoView::frameMode() const {
-    switch (settings_.smoothing) {
+// What smooths over frames for a choice of smoothing: the mod's own pass, or DLSS in NVIDIA's mode.
+FrameMode StereoView::frameModeOf(Smoothing smoothing) {
+    switch (smoothing) {
         case Smoothing::taa:
             return {.resolver = Resolver::taa};
         case Smoothing::dlssQuality:
@@ -246,13 +248,18 @@ const xr::EyeViews *StereoView::beginFrame() {
 }
 
 // Once a frame, as it begins: VR while the headset shows the game, else the desktop, for the whole frame. The values
-// the player keeps for each mode (the mirrors' turns) are the new mode's from this frame on: the headset taken off is
-// the desktop at once. One reading of the clock; the log says each change.
+// the player keeps for each mode (src/common/settings.h, ModeSettings, and the mirrors' turns) are the new mode's from
+// this frame on: the headset taken off is the desktop at once. Between frames, so nothing drawn mixes the two. One
+// reading of the clock; on a change, a division for the mirrors' width, and the log says it. A smoothing over frames
+// that the mode has and the other had not is made as it is first used, as by its key: a moment's wait, once.
 void StereoView::notePlayMode() {
-    const PlayMode mode = worn() ? PlayMode::vr : PlayMode::desktop;
-    if (mode != std::exchange(playMode_, mode)) {
-        log::info("stereo: played {} now, with the mirrors turned as there", playModeWords(mode));
+    const PlayMode now = worn() ? PlayMode::vr : PlayMode::desktop;
+    if (now == std::exchange(playMode_, now)) {
+        return;
     }
+    mirrorTurns_.widening = mirrorWidening(mode().mirrorView, mirrorStartPercent(started_));
+    log::info("stereo: played {} now, with that mode's settings (smoothing {}) and its mirrors' turns",
+              playModeWords(now), settings_text::smoothingText(mode().smoothing));
 }
 
 // Once a frame, right after the wait for the headset: with the Steady Game Clock setting, while the headset runs, the
@@ -289,21 +296,22 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
         walkView_.level();
         log::write("stereo: recentered");
     }
+    // The keys switch the setting of the mode played now.
     if (firstPersonKey_.pressed(held_.has(KeyAction::firstPerson))) {
-        settings_.firstPerson = !settings_.firstPerson;
-        wanted_.firstPerson = settings_.firstPerson;
-        log::write(settings_.firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
-        message_.show(texts_.of(settings_.firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
+        mode().firstPerson = !mode().firstPerson;
+        wanted_.modes[playMode_].firstPerson = mode().firstPerson;
+        log::write(mode().firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
+        message_.show(texts_.of(mode().firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
         save();
     }
     if (smoothingKey_.pressed(held_.has(KeyAction::smoothing))) {
         switchSmoothing(now);
     }
     if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
-        settings_.levelHorizon = !settings_.levelHorizon;
-        wanted_.levelHorizon = settings_.levelHorizon;
-        log::write(settings_.levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
-        message_.show(texts_.of(settings_.levelHorizon ? Text::messageHorizonOn : Text::messageHorizonOff), now);
+        mode().levelHorizon = !mode().levelHorizon;
+        wanted_.modes[playMode_].levelHorizon = mode().levelHorizon;
+        log::write(mode().levelHorizon ? "stereo: level horizon" : "stereo: the view leans with the cab");
+        message_.show(texts_.of(mode().levelHorizon ? Text::messageHorizonOn : Text::messageHorizonOff), now);
         save();
     }
 }
@@ -350,7 +358,7 @@ std::optional<Resolver> resolverOf(Smoothing smoothing) {
 // is made, or found not to run, when the key first gets to it: a moment's wait, once.
 void StereoView::switchSmoothing(double now) {
     const SmoothingWorks every{.taa = true, .dlss = true, .fsr = true};
-    Smoothing next = settings_.smoothing;
+    Smoothing next = mode().smoothing;
     for (std::size_t tried = 0; tried < kSmoothingRound.size(); tried++) {
         next = nextSmoothing(next, every);
         if (chooseSmoothing(next, now, true)) {
@@ -360,16 +368,17 @@ void StereoView::switchSmoothing(double now) {
     save();
 }
 
-// The smoothing from the next frame on, by the key or the in-game menu: whether it runs here. Its way of smoothing is
-// made, or found not to run, the first time it is chosen. When the game did not start with a choice that enlarges, the
-// game's textures are a little softer with one, as its samplers were made without the finer detail: the game then draws
-// at another size from the next frame on, as when the headset is put on. told: the key's message shows it.
+// The smoothing of the mode played from the next frame on, by the key or the in-game menu: whether it runs here. Its
+// way of smoothing is made, or found not to run, the first time it is chosen. When the game did not start with a choice
+// that enlarges, the game's textures are a little softer with one, as its samplers were made without the finer detail:
+// the game then draws at another size from the next frame on, as when the headset is put on. told: the key's message
+// shows it.
 bool StereoView::chooseSmoothing(Smoothing choice, double now, bool told) {
     if (const std::optional<Resolver> needs = resolverOf(choice); needs && !frameSmoothing_.works(*needs)) {
         return false;
     }
-    settings_.smoothing = choice;
-    wanted_.smoothing = choice;
+    mode().smoothing = choice;
+    wanted_.modes[playMode_].smoothing = choice;
     const auto show = [&](const std::string &text) {
         if (told) {
             message_.show(text, now);
@@ -397,18 +406,18 @@ bool StereoView::chooseSmoothing(Smoothing choice, double now, bool told) {
 
 // The in-game menu's settings, between frames: the running ones are the wanted ones but what a running game cannot
 // take (src/common/live_settings.h). The places of the eyes and the mirrors stay the view's own, which its keys move in
-// play. A smoothing that does not run here stays the one before. Copies the settings: only when the player changes
-// one, not in every frame.
+// play. A smoothing of the mode played that does not run here stays the one before; the other mode's is tried when
+// that mode is played. Copies the settings: only when the player changes one, not in every frame.
 void StereoView::applySettings(const Settings &wanted) {
-    const Smoothing smoothing = wanted.smoothing;
+    const Smoothing smoothing = wanted.modes[playMode_].smoothing;
     wanted_ = wanted;
     wanted_.eyes = settings_.eyes;
     wanted_.mirrors = settings_.mirrors;
-    wanted_.smoothing = settings_.smoothing;
+    wanted_.modes[playMode_].smoothing = mode().smoothing;
     settings_ = runningSettings(started_, wanted_);
     // The Mirror Field of View of the moment over the one the game draws with: the mirrors' next passes show it.
-    mirrorTurns_.widening = mirrorWidening(settings_.mirrorView, started_.mirrorView);
-    if (smoothing != settings_.smoothing) {
+    mirrorTurns_.widening = mirrorWidening(mode().mirrorView, mirrorStartPercent(started_));
+    if (smoothing != mode().smoothing) {
         chooseSmoothing(smoothing, static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND, false);
     }
     if (settings_.performanceView != performance_.shown()) {
@@ -455,9 +464,9 @@ void StereoView::handleMenu(const xr::EyeViews *views, double now) {
     const menu::Menu::Frame frame = menu_.frame(now, worn(), pad_.down(sdl_, kEveryButton));
     resetPlace(menu_.takeResets());
     if (frame.changed) {
-        const Smoothing chosen = menu_.settings().smoothing;
+        const Smoothing chosen = menu_.settings().modes[playMode_].smoothing;
         applySettings(menu_.settings());
-        if (settings_.smoothing != chosen) {
+        if (mode().smoothing != chosen) {
             menu_.cannotRun(chosen);
         }
         menu_.show(wanted_);
@@ -891,7 +900,7 @@ bool StereoView::drawsPlayer() const {
     const auto isNow = [this](const std::optional<Pose> &player) {
         return player && isSame(*figures_.figure(), *player);
     };
-    return isNow(walkView_.walker()) || (settings_.hideDriver && isNow(seatView_.seat()));
+    return isNow(walkView_.walker()) || (mode().hideDriver && isNow(seatView_.seat()));
 }
 
 void StereoView::passStarted(SDL_GPUCommandBuffer *commands, const SDL_GPUColorTargetInfo *targets, Uint32 count,
@@ -1067,7 +1076,7 @@ void StereoView::startReplacement(const std::optional<ViewMatrices> &view) {
 void StereoView::writeOutlines(std::span<float> copy, double scale) {
     gameOutlineWidth_ = copy[kOutlineWidthAt];
     outlinePicture_ = {copy[kOutlinePictureAt], copy[kOutlinePictureAt + 1]};
-    outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), scale, settings_);
+    outlineWidths_ = outlineWidths(static_cast<double>(copy[kOutlineWidthAt]), scale, mode());
     copy[kOutlineWidthAt] = static_cast<float>(outlineWidths_.ink.pixels);
     if (ownOutlineShader_.load(std::memory_order_relaxed)) {
         copy[kOutlineChoicesAt] = outlineChoices(outlineWidths_, machinesTagged_.load(std::memory_order_relaxed));
@@ -1301,10 +1310,12 @@ SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
     if (!worn()) {
         return flatSceneSize(wanted);
     }
-    // With DLSS the game draws fewer pixels, which DLSS enlarges to the size shown once the eyes are drawn.
+    // With DLSS the game draws fewer pixels, which DLSS enlarges to the size shown once the eyes are drawn. VR's
+    // choice: the headset shows the game, also in a frame whose beginning has not yet noted the mode.
+    const Smoothing chosen = settings_.modes[PlayMode::vr].smoothing;
     const PictureSize shown = shownSize();
     const PictureSize drawn =
-        enlarges(settings_.smoothing) && smoothsOverFrames() ? frameSmoothing_.drawnSize(frameMode(), shown) : shown;
+        enlarges(chosen) && smoothsOverFrames(chosen) ? frameSmoothing_.drawnSize(frameModeOf(chosen), shown) : shown;
     return {.width = drawn.width, .height = drawn.height, .scale = 1.0f};
 }
 
@@ -1753,8 +1764,8 @@ void StereoView::leaveInputToWheel(const RenderCall &call) {
 }
 
 GameCamera StereoView::cabCamera(const GameCamera &game, const GameCamera &seat, double now) {
-    const GameCamera level = settings_.levelHorizon ? withLevelHorizon(seat, true) : seat;
-    if (!settings_.mouseLook) {
+    const GameCamera level = mode().levelHorizon ? withLevelHorizon(seat, true) : seat;
+    if (!mode().mouseLook) {
         return level;
     }
     const bool stickLooked = input_.stickLooks();
@@ -1780,12 +1791,12 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     viewKey_.update(now);
     const bool walked = walkView_.walker().has_value();
     // Not from a menu: the main menu has figures too. A menu during the walk changes nothing.
-    const bool looks = settings_.firstPerson && !inMachine && !seated_ && (walked || inPlay());
+    const bool looks = mode().firstPerson && !inMachine && !seated_ && (walked || inPlay());
     const double tilt = playerTilt(call.camera->yaw, now);
     const GameCamera eyes =
         walkView_.camera(*call.camera, looks ? figureNow(original, call, Role::walker, now) : std::nullopt, tilt);
     const bool walks = walkView_.walker().has_value();
-    if (settings_.firstPerson && !inMachine && !seated_ && !walks) {
+    if (mode().firstPerson && !inMachine && !seated_ && !walks) {
         reportNoWalker(now);
     }
     if (walks != walked) {
@@ -1797,7 +1808,7 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
         }
     }
     const bool behindMachine = hasCab_ && !inMachine;
-    if (settings_.firstPerson &&
+    if (mode().firstPerson &&
         cabEntry_.update(walks, inMachine || behindMachine, viewIsFixed_, playerMachine_.cabView(), now) && inPlay()) {
         if (playerMachine_.showCab(call.world)) {
             log::write("stereo: the player got into a machine; the mod sets the game's cab view");
@@ -1810,7 +1821,7 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
         return eyes;
     }
     walkerMemory_.leave();
-    return settings_.levelHorizon ? withLevelHorizon(eyes, false) : eyes;
+    return mode().levelHorizon ? withLevelHorizon(eyes, false) : eyes;
 }
 
 // Where the player's own figure is in this frame: in the cab it sits in, or on foot. The game tells it only while it
@@ -2013,10 +2024,11 @@ PictureSize StereoView::flatShown() const {
 SceneSize StereoView::flatSceneSize(const SceneSize &wanted) {
     const PictureSize shown{.width = wanted.width, .height = wanted.height};
     flatShown_ = shown;
-    if (!enlarges(settings_.smoothing) || !smoothsOverFrames()) {
+    const Smoothing chosen = settings_.modes[PlayMode::desktop].smoothing;  // the desktop's, as for sceneSize
+    if (!enlarges(chosen) || !smoothsOverFrames(chosen)) {
         return wanted;
     }
-    const PictureSize drawn = frameSmoothing_.drawnSize(frameMode(), shown);
+    const PictureSize drawn = frameSmoothing_.drawnSize(frameModeOf(chosen), shown);
     return {.width = drawn.width, .height = drawn.height, .scale = 1.0f};
 }
 

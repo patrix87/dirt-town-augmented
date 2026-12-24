@@ -32,11 +32,7 @@ dtvr::Settings everyOther() {
     constexpr int kFrameRateLimit = 90;              // frames a second
     constexpr dtvr::Vector3 kEyes{0.1, 0.2, 0.3};    // metres
     constexpr dtvr::Vector3 kMirror{5.0, 1.0, 0.0};  // degrees
-    dtvr::Settings other{.levelHorizon = true,
-                         .seatTravel = true,
-                         .mouseLook = false,
-                         .hideDriver = false,
-                         .firstPerson = false,
+    dtvr::Settings other{.seatTravel = true,
                          .viewKey = 'V',
                          .resolution = kResolution,
                          .debug = !dtvr::kDebugBuild,
@@ -44,23 +40,31 @@ dtvr::Settings everyOther() {
                          .launcherStaysOpen = true,
                          .rightEyeDominant = false,
                          .lensMask = false,
-                         .smoothing = dtvr::Smoothing::taa,
                          .monitorView = dtvr::MonitorView::both,
-                         .outlineInk = kWidths[0],
-                         .outlineSticks = kWidths[1],
-                         .outlineMachines = kWidths[2],
-                         .outlineNature = kWidths[3],
-                         .outlineWhite = kWidths[4],
-                         .outlineColour = kWidths.back(),
                          .anisotropic = false,
                          .improvedMirrors = false,
-                         .mirrorView = kMirrorView,
                          .steadyClock = true,
                          .waitAtFrameEnd = true,
                          .eyeDrawing = dtvr::EyeDrawing::sameCamera,
                          .frameRateLimit = kFrameRateLimit,
                          .vsync = dtvr::Vsync::off,
                          .language = "fr"};
+    // Each mode's settings other than the defaults, and other than the other mode's.
+    for (const dtvr::PlayMode mode : {dtvr::PlayMode::vr, dtvr::PlayMode::desktop}) {
+        const int apart = mode == dtvr::PlayMode::vr ? 0 : 1;  // percent
+        other.modes[mode] = {.firstPerson = false,
+                             .levelHorizon = true,
+                             .mouseLook = false,
+                             .hideDriver = false,
+                             .smoothing = mode == dtvr::PlayMode::vr ? dtvr::Smoothing::taa : dtvr::Smoothing::smaa,
+                             .mirrorView = kMirrorView + apart,
+                             .outlineInk = kWidths[0] + apart,
+                             .outlineSticks = kWidths[1] + apart,
+                             .outlineMachines = kWidths[2] + apart,
+                             .outlineNature = kWidths[3] + apart,
+                             .outlineWhite = kWidths[4] + apart,
+                             .outlineColour = kWidths.back() + apart};
+    }
     other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kF7, .modifiers = 0});
     other.keys.set(dtvr::KeyAction::recenter, dtvr::PadCombo{.held = dtvr::pad::kNone, .button = dtvr::pad::kButtonY});
     other.eyes.set("truck", kEyes);
@@ -99,8 +103,12 @@ TEST(live_settings_take_each_outline_type_alone) {
     const dtvr::Settings started;  // the ink as wide on everything
     const dtvr::Settings wanted = everyOther();
     const dtvr::Settings running = dtvr::runningSettings(started, wanted);
-    CHECK(running.outlineMachines == wanted.outlineMachines && running.outlineNature == wanted.outlineNature);
-    CHECK(running.outlineSticks == wanted.outlineSticks && running.outlineInk == wanted.outlineInk);
+    for (const dtvr::PlayMode mode : {dtvr::PlayMode::vr, dtvr::PlayMode::desktop}) {
+        const dtvr::ModeSettings &now = running.modes[mode];
+        const dtvr::ModeSettings &chosen = wanted.modes[mode];
+        CHECK(now.outlineMachines == chosen.outlineMachines && now.outlineNature == chosen.outlineNature);
+        CHECK(now.outlineSticks == chosen.outlineSticks && now.outlineInk == chosen.outlineInk);
+    }
 }
 
 TEST(the_running_mod_keeps_the_launchers_own_options_from_the_file) {
@@ -113,7 +121,8 @@ TEST(the_running_mod_keeps_the_launchers_own_options_from_the_file) {
     inFile.improvedMirrors = !wanted.improvedMirrors;  // the mod's own: the player's wish wins
     const dtvr::Settings saved = dtvr::settingsToSave(wanted, inFile);
     CHECK(saved.language == "de" && saved.launcherStaysOpen == inFile.launcherStaysOpen && saved.debug == inFile.debug);
-    CHECK(saved.improvedMirrors == wanted.improvedMirrors && saved.mirrorView == wanted.mirrorView);
+    CHECK(saved.improvedMirrors == wanted.improvedMirrors);
+    CHECK(saved.modes[dtvr::PlayMode::desktop].mirrorView == wanted.modes[dtvr::PlayMode::desktop].mirrorView);
 }
 
 TEST(the_launcher_writes_only_what_the_player_changed_in_it) {

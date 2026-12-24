@@ -1,5 +1,6 @@
 // settings_tabs.h - the mod's settings in three tabs, Comfort, Graphics and Controls: what the launcher's window shows
-// between its checklist and its buttons. Needs a current Dear ImGui context; knows nothing of what it is drawn in.
+// between its checklist and its buttons. In the first two, each setting in a row with a column for VR and one for the
+// desktop. Needs a current Dear ImGui context; knows nothing of what it is drawn in.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -17,7 +18,7 @@
 namespace dtvr::settings_ui {
 
 enum class SettingsTab : std::uint8_t {
-    comfort,   // how the player sits, looks and walks in the headset
+    comfort,   // how the player sits, looks and walks, and the frame timing experiments
     graphics,  // what the picture is made of
     keybinds,  // the mod's keys and gamepad buttons
 };
@@ -62,6 +63,7 @@ struct SettingsView {
     // resolution is taken once its slider is let go. Nothing in the launcher.
     std::optional<Settings> started;
     std::optional<CurrentPlace> place;  // in the mod's menu, in play: the Comfort tab shows it
+    std::optional<PlayMode> playing;    // in the mod's menu: the mode played now, whose column is marked
 };
 
 // The size of the mod's in-game menu, in pixels of its layout: the launcher's width, and the tallest tab with the tabs'

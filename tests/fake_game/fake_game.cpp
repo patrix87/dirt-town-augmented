@@ -901,10 +901,10 @@ void playPerformance(Game &game) {
 }
 
 // In the menu run, each frame: the events, as the game polls them, and the keys of the test, a frame or two apart, as
-// Dear ImGui takes one press a frame. F3 opens the mod's menu; Down, to the first setting (First Person: keyboard
-// navigation starts on the first item it goes down to), and Space turn it off (in the vrmenu run the keypad's 2 and 5);
-// W is pressed and let go while the menu is open, which the game must not see go down but must see go up; F3 closes the
-// menu, which writes the settings file.
+// Dear ImGui takes one press a frame. F3 opens the mod's menu; Down, to the first setting (First Person in VR's column:
+// keyboard navigation starts on the first item it goes down to), Right to the Desktop column's, and Space turn it off
+// there; in the vrmenu run the keypad's 2 and 5 turn it off in VR's column. W is pressed and let go while the menu is
+// open, which the game must not see go down but must see go up; F3 closes the menu, which writes the settings file.
 void playMenu(Game &game) {
     constexpr int kOpen = 200;
     constexpr int kKeys = 210;
@@ -919,12 +919,13 @@ void playMenu(Game &game) {
     };
 
     // The vrmenu run goes down and acts with the keypad's 2 and 5 (its place without the extended flag), the menu run
-    // with the arrow and Space.
+    // with the arrows and Space.
     const bool keypad = game.mode == Mode::vrMenu;
-    const std::array<Press, 5> kPresses{
+    const std::array<Press, 6> kPresses{
         {{kOpen, VK_F3, 0x3D, false},
          {kKeys, static_cast<WPARAM>(keypad ? VK_NUMPAD2 : VK_DOWN), 0x50, !keypad},
-         {kKeys + 4, static_cast<WPARAM>(keypad ? VK_NUMPAD5 : VK_SPACE), keypad ? 0x4CU : 0x39U, false},
+         {keypad ? -1 : kKeys + 4, VK_RIGHT, 0x4D, true},
+         {kKeys + 8, static_cast<WPARAM>(keypad ? VK_NUMPAD5 : VK_SPACE), keypad ? 0x4CU : 0x39U, false},
          {kHidden, 'W', 0x11, false},
          {kClose, VK_F3, 0x3D, false}}};
     // By hand, for measuring (DTVR_FAKE_MENU_OPEN): the menu stays open to the end.
@@ -1682,7 +1683,8 @@ Vendor vendorOf(Mode mode) {
 }
 
 // In the menu run: the game saw W let go but never down while the menu was open, and the menu wrote the settings file
-// as it closed, with First Person off and the menu's key.
+// as it closed, with the menu's key and First Person off in the column of the run's mode only: the Desktop's flat, VR's
+// with the fake headset.
 bool menuWasRight(const Game &game, const char *logFile) {
     if (!opensMenu(game.mode)) {
         return true;
@@ -1694,8 +1696,14 @@ bool menuWasRight(const Game &game, const char *logFile) {
         logText((std::filesystem::path(logFile).parent_path() / "DirtTownAugmented.ini").string().c_str());
     std::printf("fake_game: with the menu open the game saw W go down %s, held %s, up %s\n",
                 game.keyDownSeen ? "yes" : "no", game.keyHeldSeen ? "yes" : "no", game.keyUpSeen ? "yes" : "no");
-    return !game.keyDownSeen && !game.keyHeldSeen && game.keyUpSeen &&
-           file.find("first_person = off\n") != std::string::npos && file.find("key_menu = F3\n") != std::string::npos;
+    const bool inVr = game.mode == Mode::vrMenu;
+    const bool firstPerson =
+        file.find(inVr ? "first_person_vr = off\n" : "first_person_desktop = off\n") != std::string::npos &&
+        file.find(inVr ? "first_person_desktop = on\n" : "first_person_vr = on\n") != std::string::npos;
+    std::printf("fake_game: the menu turned First Person off %s only: %s\n", inVr ? "in VR" : "on the desktop",
+                firstPerson ? "yes" : "no");
+    return !game.keyDownSeen && !game.keyHeldSeen && game.keyUpSeen && firstPerson &&
+           file.find("key_menu = F3\n") != std::string::npos;
 }
 
 // The game's clocks as it read them: never back, and SDL's counter Windows' own, or in the vrclock run within the mod's
@@ -1758,7 +1766,7 @@ bool capWasRight(const Game &game, const std::string &log) {
                                  ? said("(V-Sync off)")
                                  : said("window: present mode 0 (V-Sync on)") && said("(the headset paces the game)") &&
                                        said("frame rate: no limit from the mod");
-    const std::size_t inVr = log.find("stereo: played in VR now, with the mirrors turned as there");
+    const std::size_t inVr = log.find("stereo: played in VR now, with that mode's settings");
     const bool modeRight = game.mode == Mode::flatCap
                                ? inVr == std::string::npos
                                : inVr != std::string::npos && inVr > log.find("frame rate: at most");
