@@ -529,6 +529,14 @@ as each part is built:
   - *The view* (`src/stereo/seat_view.cpp`) takes its height above the seat from the driver in the first 0.1 s after
     getting in, as it differs between machines, and keeps it. The mod remembers it for each kind of machine while the
     game runs, so the next time in that kind the view is in its place from the first frame, the player's offset too.
+    It is the Cab Camera setting's **Fixed Seat**, kept for each mode (`ModeSettings::seatCamera`, `cab_camera_vr` and
+    `cab_camera_desktop`: `seat` by default, or `game`; test session 3 and the product owner, 2026-12-24). With **Game's
+    Own** in the mode played, `StereoView::steadyCamera` gives the seat view no seat and does not look for the driver:
+    the view is the game's own cab camera, on the driver's head, as behind a machine (in VR the head's moves on top of
+    it), and Free Look in Cab, Hide Driver Body, the camera offset and the mirrors' keys, all built on the fixed view, do
+    nothing; the tabs grey the first two in that mode's column. The game's camera still does not follow the bucket: the
+    mod turns that off for the whole game at its start (`src/gamedata/bucket_follow.cpp`). Cost: one flag read a frame;
+    with the game's camera, the driver's search is spared.
   - *Looking around* with the mouse, the gamepad or the arrow keys turns the view in its place
     (`src/stereo/look_around.cpp`), as an option. It turns as far as the game turns its own camera against the seat, so
     the game's sensitivity, inverted axes and limits count; but only while the player does it, and only in the direction
@@ -822,7 +830,8 @@ as each part is built:
   Nothing of it runs in a frame: only when the player changes a setting. **Two modes:** what makes how the game looks
   and feels in a mode is kept for each mode, VR and the desktop (product owner, 2026-12-24: "two sets of settings,
   maybe two columns, one for VR and another for flat"): `ModeSettings` in `src/common/settings.h`, `Settings::modes`, a
-  `PerMode`. They are first person on foot, Horizon Lock, Free Look in Cab, Hide Driver Body, the smoothing, the Mirror
+  `PerMode`. They are first person on foot, Horizon Lock, the Cab Camera (Stereo view, the seat, above), Free Look in
+  Cab, Hide Driver Body, the smoothing, the Mirror
   Field of View and the six outline widths, each written as `<name>_vr` and `<name>_desktop` (`smoothing_vr = dlaa`);
   an older file's line without a mode gives both modes its value, and a mode's own line wins over it (unit tested). The
   rest of `Settings` is one value: of VR only (the resolution, the lens mask, the spectator view, the dominant eye,

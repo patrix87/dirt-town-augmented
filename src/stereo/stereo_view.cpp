@@ -119,6 +119,9 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     menu_.start(device, sdl);         // nothing is made until it first opens
     performance_.start(device, sdl);  // nor until it is first shown
     hookOnFoot();
+    log::info("stereo: the cab camera: {} in VR, {} on the desktop",
+              settings_.modes[PlayMode::vr].seatCamera ? "the mod's, fixed above the seat" : "the game's own",
+              settings_.modes[PlayMode::desktop].seatCamera ? "the mod's, fixed above the seat" : "the game's own");
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
     if (settings_.performanceView) {
         showPerformance(true);
@@ -1717,7 +1720,10 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
         seatMemory_.leave();
     }
     moveEyes(now);
-    const std::optional<Pose> seat = inMachine ? figureNow(original, call, Role::driver, now) : std::nullopt;
+    // With the game's own cab camera chosen for the mode played, no seat: the view is the game's camera, as behind a
+    // machine, and the driver is not looked for, which spares its search.
+    const std::optional<Pose> seat =
+        inMachine && mode().seatCamera ? figureNow(original, call, Role::driver, now) : std::nullopt;
     if (performance_.shown()) {
         seatHeading_ = seat ? std::optional(headingOf(seat->turn)) : std::nullopt;  // how evenly the machine turns
     }

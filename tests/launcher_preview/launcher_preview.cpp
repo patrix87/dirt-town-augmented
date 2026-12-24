@@ -145,10 +145,12 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
            savePreview(choosing, ("launcher_choosing_" + code + ".png").c_str());
 }
 
-// The Comfort tab, in English, with the horizon level in VR.
+// The Comfort tab, in English, with the horizon level in VR and the game's own cab camera on the desktop, which greys
+// the features of the mod's there.
 dtvr::settings_ui::SettingsView comfortTab() {
     dtvr::Settings settings;
     settings.modes[dtvr::PlayMode::vr].levelHorizon = true;
+    settings.modes[dtvr::PlayMode::desktop].seatCamera = false;
     return {.settings = settings,
             .choosingKey = {},
             .choosingPad = false,

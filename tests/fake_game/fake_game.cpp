@@ -45,11 +45,13 @@
 //   onerun  the same with both eyes drawn from one run of the renderer (One Run) and the debug setting: each eye must
 //           be the pair run's, the log must say what was played again, and the census of a run be in it
 //   flatcap flat, with the Frame Rate Limit at 144 frames a second and V-Sync off: over the last 300 frames the game
-//           must make no more than the limit and 5 %, and the log must say the limit and the window's mode
+//           must make no more than the limit and 5 %, and the log must say the limit and the window's mode; and with
+//           the game's own cab camera on the desktop, the view must never be fixed to the seat
 //   vrcap   with the fake headset, the Frame Rate Limit at 72 and V-Sync on: while the headset is off (its first 200
 //           frames), the game must make no more frames a second than the limit and 5 % (over 75 of them), the window at
 //           the monitor's refresh; once it is put on, the limit must stop and the window no longer wait for the
-//           monitor, and the log must say each, and that the mod plays in VR from then on, with VR's mirror turns
+//           monitor, and the log must say each, and that the mod plays in VR from then on, with VR's mirror turns; and
+//           with the game's own cab camera on the desktop, the view must be fixed to the seat only once in VR
 // The pair runs' renderer draws a shared depth of its own first (as the game's shadows), then the scene into an image
 // of the eye with a pole from a vertex buffer it uploads anew before that pass and again with other places after it (a
 // pass played again later than right after it would draw the pole elsewhere), and last a pass that reads that image
@@ -1497,7 +1499,8 @@ void writeSettings(const char *logFile, Mode mode) {
     } else if (mode == Mode::oneRun) {
         settings = "eye_drawing = one_run\ndebug = on\n";  // with the census of a run
     } else if (mode == Mode::flatCap || mode == Mode::vrCap) {
-        settings = std::format("frame_rate_limit = {}\nvsync = {}\n", capFrames(mode).limit,
+        // And the game's own cab camera on the desktop: the view is fixed to the seat only once the headset is on.
+        settings = std::format("frame_rate_limit = {}\nvsync = {}\ncab_camera_desktop = game\n", capFrames(mode).limit,
                                mode == Mode::flatCap ? "off" : "on");
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
@@ -1747,7 +1750,8 @@ bool clockWasRight(const Game &game, const std::string &log) {
 
 // In the cap runs: the game made no more frames a second than the limit, and 5 % for the clock's and the timer's
 // grain, over the frames measured; the log says the limit and the window's mode, and with the fake headset that both
-// changed once it was put on, and that the mod plays in VR from then on, with VR's mirror turns (flat, never). In
+// changed once it was put on, and that the mod plays in VR from then on, with VR's mirror turns (flat, never). The
+// desktop has the game's own cab camera: the view is fixed to the seat only in VR. In
 // every other run the mod sets no limit, and the window's mode only as the game asks or for the fake headset.
 bool capWasRight(const Game &game, const std::string &log) {
     const auto said = [&log](std::string_view text) {
@@ -1767,9 +1771,13 @@ bool capWasRight(const Game &game, const std::string &log) {
                                  : said("window: present mode 0 (V-Sync on)") && said("(the headset paces the game)") &&
                                        said("frame rate: no limit from the mod");
     const std::size_t inVr = log.find("stereo: played in VR now, with that mode's settings");
+    const std::size_t atSeat = log.find("stereo: the view is fixed to the driver's seat");
     const bool modeRight = game.mode == Mode::flatCap
-                               ? inVr == std::string::npos
-                               : inVr != std::string::npos && inVr > log.find("frame rate: at most");
+                               ? inVr == std::string::npos && atSeat == std::string::npos
+                               : inVr != std::string::npos && inVr > log.find("frame rate: at most") &&
+                                     atSeat != std::string::npos && atSeat > inVr;
+    std::printf("fake_game: the cab camera the game's own on the desktop, the mod's in VR: %s\n",
+                modeRight ? "yes" : "no");
     if (!logRight || !windowRight || !modeRight) {
         std::puts("fake_game: FAILED: the log does not say the limit, the window's mode, or the mode played");
     }

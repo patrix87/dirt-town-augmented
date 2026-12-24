@@ -56,6 +56,7 @@ dtvr::Settings everyOther() {
                              .levelHorizon = true,
                              .mouseLook = false,
                              .hideDriver = false,
+                             .seatCamera = false,
                              .smoothing = mode == dtvr::PlayMode::vr ? dtvr::Smoothing::taa : dtvr::Smoothing::smaa,
                              .mirrorView = kMirrorView + apart,
                              .outlineInk = kWidths[0] + apart,

@@ -56,7 +56,10 @@ TEST(settings_are_kept_for_each_mode) {
     changed.modes[PlayMode::desktop].firstPerson = false;
     changed.modes[PlayMode::vr].mirrorView = kMirrors;
     changed.modes[PlayMode::desktop].outlineSticks = kSticks;
+    changed.modes[PlayMode::desktop].seatCamera = false;  // the game's own cab camera
     const std::string text = dtvr::formatSettings(changed);
+    CHECK(text.find("cab_camera_vr = seat\n") != std::string::npos);
+    CHECK(text.find("cab_camera_desktop = game\n") != std::string::npos);
     CHECK(text.find("smoothing_vr = dlss_quality\n") != std::string::npos);
     CHECK(text.find("smoothing_desktop = taa\n") != std::string::npos);
     CHECK(text.find("first_person_vr = on\nlevel_horizon_vr") != std::string::npos);
@@ -70,6 +73,8 @@ TEST(settings_are_kept_for_each_mode) {
     CHECK(read.modes[PlayMode::desktop].mirrorView == dtvr::kDefaultMirrorView);
     CHECK(read.modes[PlayMode::desktop].outlineSticks == kSticks);
     CHECK(read.modes[PlayMode::vr].outlineSticks == dtvr::kDefaultOutline);
+    CHECK(read.modes[PlayMode::vr].seatCamera && !read.modes[PlayMode::desktop].seatCamera);
+    CHECK(inVr(dtvr::parseSettings("cab_camera_vr = sideways\n")).seatCamera);  // not a camera: the mod's
     CHECK(dtvr::formatSettings(read) == text);
     const dtvr::Settings older = dtvr::parseSettings("smoothing_desktop = smaa\nsmoothing = taa\nlevel_horizon = on\n"
                                                      "outline_width = 50\nlevel_horizon_vr = off\n");

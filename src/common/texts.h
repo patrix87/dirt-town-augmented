@@ -33,6 +33,11 @@ enum class Text : std::uint8_t {
     horizonLock,
     mouseLook,
     hideDriver,
+    cabCamera,  // the mod's fixed seat or the game's own, for each mode
+    cabCameraTip,
+    cabCameraSeat,
+    cabCameraGame,
+    gameCameraTip,  // why a feature of the mod's cab camera is greyed in a mode with the game's
     seatBounces,
     tabGraphics,
     resolution,
@@ -193,7 +198,7 @@ enum class Text : std::uint8_t {
     perfGraphGraphics,
     perfTurn,
 };
-constexpr std::size_t kTexts = 177;
+constexpr std::size_t kTexts = 182;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -215,6 +220,11 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "horizon_lock",
     "mouse_look",
     "hide_driver",
+    "cab_camera",
+    "cab_camera_tip",
+    "cab_camera_seat",
+    "cab_camera_game",
+    "game_camera_tip",
     "seat_bounces",
     "tab_graphics",
     "resolution",

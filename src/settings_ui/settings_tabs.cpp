@@ -118,18 +118,66 @@ void drawFixedBox(PlayMode mode, bool ticked, const std::string &why) {
     }
 }
 
-// A row of a switch kept for each mode: its name, and its box in each column. Whether the player changed one.
-bool drawModeSwitch(SettingsView &view, const std::string &name, bool ModeSettings::*field) {
+// A list of choices as wide as the column it is in, with what it does in a tooltip: the index of the choice the player
+// made, when another than current. shown may be none of them.
+std::optional<std::size_t> drawList(const char *label, const std::string &shown, std::span<const std::string> names,
+                                    std::size_t current, const std::string &tip) {
+    const bool open = ImGui::BeginCombo(label, shown.c_str());
+    ImGui::SetItemTooltip("%s", tip.c_str());
+    if (!open) {
+        return std::nullopt;
+    }
+    std::optional<std::size_t> chosen;
+    for (std::size_t i = 0; i < names.size(); i++) {
+        if (ImGui::Selectable(names[i].c_str(), i == current) && i != current) {
+            chosen = i;
+        }
+    }
+    ImGui::EndCombo();
+    return chosen;
+}
+
+// A row of a switch kept for each mode: its name, and its box in each column. A feature of the mod's cab camera
+// (ofSeat) is greyed, as it is kept, in the column of a mode with the game's own cab camera, with why. Whether the
+// player changed one.
+bool drawModeSwitch(SettingsView &view, const std::string &name, bool ModeSettings::*field, bool ofSeat = false) {
     ImGui::PushID(name.c_str());
     drawRowName(name, {});
     bool changed = false;
     for (const PlayMode mode : kModes) {
-        ImGui::SameLine(columnX(mode));
+        ModeSettings &settings = view.settings.modes[mode];
         ImGui::PushID(static_cast<int>(mode));
-        changed = ImGui::Checkbox("##on", &(view.settings.modes[mode].*field)) || changed;
+        if (ofSeat && !settings.seatCamera) {
+            drawFixedBox(mode, settings.*field, view.texts.of(Text::gameCameraTip));
+        } else {
+            ImGui::SameLine(columnX(mode));
+            changed = ImGui::Checkbox("##on", &(settings.*field)) || changed;
+        }
         ImGui::PopID();
     }
     ImGui::PopID();
+    return changed;
+}
+
+// A row of the cab camera of each mode: the mod's, fixed above the seat, or the game's own, in a list in each column,
+// with what each does in a tooltip. Whether the player changed one.
+bool drawCabCamera(SettingsView &view) {
+    const Texts &texts = view.texts;
+    const std::array<std::string, 2> names{texts.of(Text::cabCameraSeat), texts.of(Text::cabCameraGame)};
+    drawRowName(texts.of(Text::cabCamera), texts.of(Text::cabCameraTip));
+    bool changed = false;
+    for (const PlayMode mode : kModes) {
+        bool &seat = view.settings.modes[mode].seatCamera;
+        const std::size_t now = seat ? 0 : 1;
+        atColumn(mode);
+        ImGui::PushID(static_cast<int>(mode));
+        if (const std::optional<std::size_t> chosen =
+                drawList("##cab", names.at(now), names, now, texts.of(Text::cabCameraTip))) {
+            seat = *chosen == 0;
+            changed = true;
+        }
+        ImGui::PopID();
+    }
     return changed;
 }
 
@@ -202,8 +250,9 @@ bool drawViewOptions(SettingsView &view) {
     changed = drawModeSwitch(view, withKey(texts, Text::horizonLock, settings, labels, KeyAction::horizon),
                              &ModeSettings::levelHorizon) ||
               changed;
-    changed = drawModeSwitch(view, texts.of(Text::mouseLook), &ModeSettings::mouseLook) || changed;
-    changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver) || changed;
+    changed = drawCabCamera(view) || changed;
+    changed = drawModeSwitch(view, texts.of(Text::mouseLook), &ModeSettings::mouseLook, true) || changed;
+    changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver, true) || changed;
     changed = drawSharedSwitch(view, texts.of(Text::seatBounces), settings.seatTravel, true) || changed;
     return changed;
 }
@@ -430,25 +479,6 @@ bool drawMonitorView(Settings &settings, const Texts &texts) {
     }
     drawFixedValue(PlayMode::desktop, kNotThere, texts.of(Text::vrOnlyTip));
     return changed;
-}
-
-// A list of choices as wide as the column it is in, with what it does in a tooltip: the index of the choice the player
-// made, when another than current. shown may be none of them.
-std::optional<std::size_t> drawList(const char *label, const std::string &shown, std::span<const std::string> names,
-                                    std::size_t current, const std::string &tip) {
-    const bool open = ImGui::BeginCombo(label, shown.c_str());
-    ImGui::SetItemTooltip("%s", tip.c_str());
-    if (!open) {
-        return std::nullopt;
-    }
-    std::optional<std::size_t> chosen;
-    for (std::size_t i = 0; i < names.size(); i++) {
-        if (ImGui::Selectable(names[i].c_str(), i == current) && i != current) {
-            chosen = i;
-        }
-    }
-    ImGui::EndCombo();
-    return chosen;
 }
 
 // The pace of the game's frames while the headset does not set it, the desktop's (also in VR with the headset off,

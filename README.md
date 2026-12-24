@@ -155,12 +155,15 @@ column's settings at once, putting it back on to VR's. A setting that is only fo
 column greyed, as it is there, and its tooltip says why; one setting for both shows one box, **Both**. A settings file
 from before the two columns gives each of its choices to both.
 
-- **Comfort:** for each mode, First Person View, also on foot (on by default), Horizon Lock, Free Look in Cab, with the
-  mouse and the gamepad, and Hide Driver Body. In VR only: Vertical Look on Foot, with the mouse and the stick (on the
-  desktop they always look up and down), and your Dominant Eye, which the monitor shows and the tools aim from (the
-  right one by default). For both: Seat Motion, the driver's seat bouncing. Under **Frame Timing (Experimental)**, VR
-  only: Steady Game Clock and Wait for the Headset at Frame End (both off by default) and Eye Drawing (Two Runs by
-  default).
+- **Comfort:** for each mode, First Person View, also on foot (on by default), Horizon Lock, the Cab Camera, Free Look
+  in Cab, with the mouse and the gamepad, and Hide Driver Body. The **Cab Camera** is **Fixed Seat** by default, the
+  mod's view fixed above the driver's seat, which VR needs; **Game's Own** is the game's camera on the driver's head,
+  which sways and looks over the shoulder when you look back, fine on a monitor (and in VR if you want to feel it).
+  With it, Free Look in Cab, Hide Driver Body, the camera offset and the mirror keys do nothing in that mode. In VR
+  only: Vertical Look on Foot, with the mouse and the stick (on the desktop they always look up and down), and your
+  Dominant Eye, which the monitor shows and the tools aim from (the right one by default). For both: Seat Motion, the
+  driver's seat bouncing. Under **Frame Timing (Experimental)**, VR only: Steady Game Clock and Wait for the Headset at
+  Frame End (both off by default) and Eye Drawing (Two Runs by default).
 - **Graphics:** for each mode, Anti-Aliasing & Upscaling, the Mirror Field of View, and the Outline Width for Vehicles,
   Terrain & Foliage, Grade Sticks and Everything Else, the Interaction Highlight and the Colored Highlights. In VR
   only: Render Scale, from 40 to 150 %; Lens Mask; Spectator View, what the monitor shows. On the desktop only (and in
@@ -278,7 +281,8 @@ switch on and off.
   **Render Scale**: at 70 % the graphics card draws 70 % of the pixels. It works with every headset.
 - **In a cab**, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or
   the right stick if you like, as fast as the game's own settings say (**Free Look in Cab** switches that off). The
-  driver is hidden, and the seat does not bounce, unless you choose so.
+  driver is hidden, and the seat does not bounce, unless you choose so. **Cab Camera: Game's Own** gives the game's own
+  cab camera instead, which moves with the driver's head.
 - **The game's menus and HUD** hang in front of you as a large panel, with a large mouse cursor.
 - **Lens Mask:** the corners of the picture that your headset's lenses never show are not drawn, where your VR
   software tells them: less work for the graphics card. On the monitor those corners are black; if you show your

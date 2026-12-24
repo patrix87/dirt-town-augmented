@@ -213,10 +213,16 @@ inline double mirrorWidening(int percent, int startPercent) {
 // them in two columns, and the mod uses the ones of the mode played now (src/common/play_mode.h): taking the headset
 // off switches to the desktop's at once. A setting of one mode only, or one the mod has once for both, is in Settings.
 struct ModeSettings {
-    bool firstPerson = true;               // on foot, and in a machine from the start
-    bool levelHorizon = false;             // the view does not lean with the machine or the ground
-    bool mouseLook = true;                 // the mouse and the gamepad turn the view in a cab
-    bool hideDriver = true;                // in the view of the cab
+    bool firstPerson = true;    // on foot, and in a machine from the start
+    bool levelHorizon = false;  // the view does not lean with the machine or the ground
+    bool mouseLook = true;      // the mouse and the gamepad turn the view in a cab
+    bool hideDriver = true;     // in the view of the cab
+    // In a cab, the mod's view, fixed above the driver's seat, which VR needs; off, the game's own cab camera, on the
+    // driver's head, which sways with it and looks over the shoulder when the player looks back (test session 3: "fine
+    // on a monitor"; product owner, 2026-12-24: "an option for VR as well, if you want to feel the terrible default cam
+    // in VR"). The mod's other features of the cab are built on its view: Free Look in Cab, Hide Driver Body, the
+    // camera offset and the mirrors' keys do nothing with the game's.
+    bool seatCamera = true;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
     int mirrorView = kDefaultMirrorView;   // percent of the game's widening of its mirrors
     // The widths of the types of the game's outlines: the black ink, the dark lines along the edges of things, for
@@ -311,6 +317,9 @@ constexpr std::string_view kLevelHorizon = "level_horizon";
 constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
+constexpr std::string_view kCabCamera = "cab_camera";  // "seat", the mod's, or "game"
+constexpr std::string_view kSeat = "seat";
+constexpr std::string_view kGame = "game";
 constexpr std::string_view kLensMask = "lens_mask";
 constexpr std::string_view kMonitorView = "monitor_view";
 
@@ -644,6 +653,8 @@ inline bool readModeSetting(std::string_view name, std::string_view value, ModeS
         readSwitch(value, mode.mouseLook);
     } else if (name == kHideDriver) {
         readSwitch(value, mode.hideDriver);
+    } else if (name == kCabCamera) {
+        mode.seatCamera = value == kSeat || (value != kGame && mode.seatCamera);
     } else if (name == kSmoothing) {
         readSmoothing(value, mode.smoothing);
     } else if (name == kMirrorView) {
@@ -688,6 +699,7 @@ inline std::string modeText(const ModeSettings &mode, std::string_view end) {
     };
     return line(kFirstPerson, onOff(mode.firstPerson)) + line(kLevelHorizon, onOff(mode.levelHorizon)) +
            line(kMouseLook, onOff(mode.mouseLook)) + line(kHideDriver, onOff(mode.hideDriver)) +
+           line(kCabCamera, std::string(mode.seatCamera ? kSeat : kGame)) +
            line(kSmoothing, std::string(smoothingText(mode.smoothing))) +
            line(kMirrorView, std::to_string(mode.mirrorView)) + line(kOutlineInk, std::to_string(mode.outlineInk)) +
            line(kOutlineSticks, std::to_string(mode.outlineSticks)) +
