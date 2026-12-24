@@ -75,8 +75,8 @@ jobs:
       - name: Installer
         run: python tools/build_installer.py --build build --layout dist/dirt-town-augmented --iscc "$env:ISCC" --output build/setup
 
-      - name: Installer test (installed, installed over and uninstalled, silently)
-        run: python tools/installer_test.py "build/setup/dirt-town-augmented-setup-v$env:VERSION.exe" --layout dist/dirt-town-augmented
+      - name: Installer test (an older version updated, uninstalled, installed again, silently)
+        run: python tools/installer_test.py "build/setup/dirt-town-augmented-setup-v$env:VERSION.exe" --layout dist/dirt-town-augmented --build build --iscc "$env:ISCC"
 
       - name: Upload the installer
         uses: actions/upload-artifact@v7

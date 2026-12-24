@@ -53,6 +53,13 @@ def install_layout(build: pathlib.Path, config: str) -> pathlib.Path | None:
     return layout
 
 
+def compile_installer(iscc: pathlib.Path, product: pathlib.Path, layout: pathlib.Path, output: pathlib.Path) -> bool:
+    """Has Inno Setup build installer/setup.iss from that layout into output; tools/installer_test.py uses it too."""
+    output.mkdir(parents=True, exist_ok=True)
+    command = [str(iscc), "/Q", f"/J{product}", f"/DLayout={layout}", f"/O{output.resolve()}", str(SCRIPT)]
+    return subprocess.run(command, cwd=ROOT).returncode == 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=pathlib.Path, default=ROOT / "build", help="the build folder (build)")
@@ -74,9 +81,7 @@ def main() -> int:
     if layout is None or not layout.is_dir():
         print(f"build_installer: no release layout in {layout}: build the {args.config} build first", file=sys.stderr)
         return 1
-    args.output.mkdir(parents=True, exist_ok=True)
-    command = [str(iscc), "/Q", f"/J{product}", f"/DLayout={layout}", f"/O{args.output.resolve()}", str(SCRIPT)]
-    if subprocess.run(command, cwd=ROOT).returncode != 0:
+    if not compile_installer(iscc, product, layout, args.output):
         print("build_installer: Inno Setup failed (its message is above)", file=sys.stderr)
         return 1
     built = max(args.output.glob("*-setup-v*.exe"), key=lambda path: path.stat().st_mtime)

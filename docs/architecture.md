@@ -824,13 +824,16 @@ person on foot,
   one ticked by default, and the launcher started on the last page if the player leaves that ticked. Its `AppId` is
   fixed for good, a rename included: Windows finds the earlier install by it, so a new version goes into the same
   folder, replaces every file of the program, whatever their version numbers, and leaves the files written at run time
-  alone, as they are not the installer's; a launcher and shortcuts of the name before 1.0.0, Dirt Town VR, it deletes
-  (`[InstallDelete]`), where they are. Uninstalling (Installed apps; the entry is the player's own, under
-  `HKEY_CURRENT_USER`) removes the installer's files and shortcuts; when the player answers Yes to its question (No by
-  default), or silently with `/REMOVESETTINGS`, the whole folder too. In English, French and German, as the launcher.
-  The name, version, publisher and address come from the build's generated `dtvr_product.iss`, which CMake writes;
-  `tools/build_installer.py` builds it from a fresh `cmake --install`, and `tools/installer_test.py` installs, updates
-  and uninstalls it silently in a scratch folder. Not signed. Nothing in the mod changes for it.
+  alone, as they are not the installer's. Just before the new files go in, after the launcher and the game, if open,
+  were offered to be closed, the installed version's own uninstaller runs silently, which keeps the run-time files: so a
+  program file the new version no longer ships does not stay behind. Its log lists exactly what that version installed,
+  where a pattern could not tell a dropped language file from a player's own translation. Uninstalling (Installed apps;
+  the entry is the player's own, under `HKEY_CURRENT_USER`) removes the installer's files and shortcuts; when the player
+  answers Yes to its question (No by default), or silently with `/REMOVESETTINGS`, the whole folder too. In English,
+  French and German, as the launcher. The name, version, publisher and address come from the build's generated
+  `dtvr_product.iss`, which CMake writes; `tools/build_installer.py` builds it from a fresh `cmake --install`, and
+  `tools/installer_test.py` updates an older version it builds with files the newer one drops, uninstalls and installs
+  it again, silently in a scratch folder. Not signed. Nothing in the mod changes for it.
 - **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
   `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
   text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
@@ -1014,7 +1017,7 @@ person on foot,
 | `tools/readme_images.py` | copies the launcher's and the menu's pictures the tests draw into the README's, `docs/images/`, at half their size, with plain Python |
 | `installer/setup.iss` | the Windows installer's script, for Inno Setup 6: the release layout, where it is installed, its shortcuts, what uninstalling keeps |
 | `tools/build_installer.py` | builds the Windows installer with Inno Setup 6 from a fresh release layout, with the product's name and version from the build |
-| `tools/installer_test.py` | installs, updates and uninstalls the installer silently in a scratch folder, and checks what is where each time; run by CI |
+| `tools/installer_test.py` | updates an older version it builds, uninstalls and installs the installer again, silently in a scratch folder, and checks what is where each time; run by CI |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
 | `tools/hooks/` | the git pre-commit hook and the Claude Code format hook |
 | `.github/workflows/build.yml` | CI: Windows build and tests, the installer built and tested, Linux tests, lint; also run by the release |

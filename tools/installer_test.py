@@ -2,20 +2,23 @@
 
   python tools/installer_test.py dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout
 
-1. Installs it, without the desktop shortcut: every file of the release layout must be where the zip has it, with
-   nothing else but the uninstaller, the Start menu shortcut there, and the program in Installed apps.
-2. Runs the smoke test (tools/smoke_test.py) on the installed mod.
-3. Writes what the mod and the launcher write at run time (settings, log, frame times, report, a player's
-   translation), and the launcher and shortcuts of the product's name before 1.0.0, Dirt Town VR, and installs it
-   again over them: what the mod and the launcher wrote must be kept as it was, the old launcher and shortcuts gone,
-   the program's files as new.
-4. Uninstalls it: the program's files, the shortcut and the entry in Installed apps must be gone, what the mod and the
-   launcher wrote kept.
-5. Installs it again, over what was kept, and uninstalls it with /REMOVESETTINGS: nothing must be left.
+It also builds an older version to update from: the same layout with program files the newer one no longer ships (a
+library, a licence, a language), with Inno Setup and the build's generated/dtvr_product.iss (--build, --iscc; as
+tools/build_installer.py finds them).
+
+1. Installs the older version, then writes what the mod and the launcher write at run time (settings, log, frame
+   times, report, a player's own translation).
+2. Updates it: installs the newer one over it, with the desktop shortcut. Every file of the newer layout must be where
+   the zip has it, with nothing else but the uninstaller and the run-time files, which are kept as they were: the
+   older version's dropped files are gone. The shortcuts and the entry in Installed apps are there; the smoke test
+   (tools/smoke_test.py) runs on the installed mod.
+3. Uninstalls it: only the run-time files are left; no shortcut in the Start menu or on the desktop, no entry in
+   Installed apps.
+4. Installs it again, over what was kept, and uninstalls it with /REMOVESETTINGS: the folder is gone.
+5. Installs it into an empty folder and uninstalls it: with no run-time files, the folder is gone too.
 
 It refuses to run where the program is installed already, as that install's entry in Installed apps would be taken
-over. It leaves nothing behind: the scratch folder, the shortcuts and the entry go, also when a step fails. An old
-shortcut that is there already is left alone, and not tested.
+over. It leaves nothing behind: the scratch folder, the shortcuts and the entry go, also when a step fails.
 """
 
 import argparse
@@ -30,6 +33,8 @@ import tempfile
 import time
 import winreg
 
+import build_installer
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP_ID = re.compile(r"^AppId=\{\{([0-9A-Fa-f-]+)\}", re.M)  # installer/setup.iss
 UNINSTALLER = re.compile(r"^unins\d{3}\.(exe|dat|msg)$")
@@ -43,7 +48,11 @@ RUN_TIME_FILES = {  # what the mod and the launcher write beside themselves, and
     "mod/lang/xx.txt": "play = Play\n",
     "DirtTownVR-report.txt": "a report\n",
 }
-OLD_NAME = "Dirt Town VR"  # the product's name until 1.0.0, whose launcher and shortcuts the installer removes
+DROPPED_FILES = {  # program files of the older version that the newer one no longer ships
+    "mod/dropped_library.dll": b"an older version's library",
+    "mod/lang/zz.txt": b"play = Play\n",
+    "licenses/Dropped-LICENSE.txt": b"an older version's licence",
+}
 
 
 def uninstall_key() -> str:
@@ -74,9 +83,9 @@ def files(folder: pathlib.Path) -> set[str]:
     return {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()} if folder.exists() else set()
 
 
-def install(setup: pathlib.Path, folder: pathlib.Path) -> None:
+def install(setup: pathlib.Path, folder: pathlib.Path, desktop: bool = False) -> None:
     command = [str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", f"/DIR={folder}"]
-    subprocess.run([*command, "/MERGETASKS=!desktopicon"], check=True)
+    subprocess.run([*command, f"/MERGETASKS={'' if desktop else '!'}desktopicon"], check=True)
 
 
 def uninstall(folder: pathlib.Path, key: str, *extra: str) -> None:
@@ -99,16 +108,25 @@ class Checks:
             self.failures.append(what)
 
 
-def check_installed(checks: Checks, folder: pathlib.Path, layout: set[str], key: str, shortcut: pathlib.Path) -> None:
+def shortcuts(name: str) -> list[pathlib.Path]:
+    """The program's shortcuts: in the Start menu, and on the desktop."""
+    return [shell_folder(csidl) / f"{name}.lnk" for csidl in (CSIDL_PROGRAMS, CSIDL_DESKTOPDIRECTORY)]
+
+
+def check_installed(
+    checks: Checks, folder: pathlib.Path, expected: set[str], key: str, links: list[pathlib.Path]
+) -> None:
     installed = files(folder)
-    extra = sorted(name for name in installed - layout if not UNINSTALLER.match(name))
-    checks.check(layout <= installed, f"every file of the layout installed (missing: {sorted(layout - installed)})")
+    extra = sorted(name for name in installed - expected if not UNINSTALLER.match(name))
+    checks.check(expected <= installed, f"every file of the layout installed (missing: {sorted(expected - installed)})")
     checks.check(not extra, f"nothing else installed but the uninstaller (also: {extra})")
-    values = entry(key)
-    checks.check(values is not None, f"in Installed apps: {values}")
-    checks.check(shortcut.exists(), f"the Start menu shortcut {shortcut}")
-    desktop = shell_folder(CSIDL_DESKTOPDIRECTORY) / shortcut.name
-    checks.check(not desktop.exists(), "no desktop shortcut when its box is unticked")
+    checks.check(entry(key) is not None, f"in Installed apps: {entry(key)}")
+    checks.check(all(link.exists() for link in links), f"the shortcuts in the Start menu and on the desktop {links}")
+
+
+def check_gone(checks: Checks, key: str, links: list[pathlib.Path], what: str) -> None:
+    left = [str(link) for link in links if link.exists()]
+    checks.check(entry(key) is None and not left, f"{what}: not in Installed apps, no shortcut ({left})")
 
 
 def write_run_time_files(folder: pathlib.Path) -> None:
@@ -124,48 +142,52 @@ def run_time_files_kept(folder: pathlib.Path) -> bool:
     )
 
 
-def old_shortcuts() -> list[pathlib.Path]:
-    """Where an installer of the product under its old name put its shortcuts."""
-    return [shell_folder(csidl) / f"{OLD_NAME}.lnk" for csidl in (CSIDL_PROGRAMS, CSIDL_DESKTOPDIRECTORY)]
+def build_older(args: argparse.Namespace, layout: pathlib.Path, scratch: pathlib.Path) -> pathlib.Path:
+    """An older version's installer: the same layout with the files the newer one no longer ships."""
+    older = scratch / "older-layout"
+    shutil.copytree(layout, older)
+    for name, content in DROPPED_FILES.items():
+        (older / name).write_bytes(content)
+    iscc = build_installer.find_iscc(args.iscc)
+    product = (args.build / "generated" / "dtvr_product.iss").resolve()
+    if iscc is None or not product.is_file():
+        raise RuntimeError(f"Inno Setup ({iscc}) or {product} not found: give --iscc and --build")
+    if not build_installer.compile_installer(iscc, product, older, scratch / "older-setup"):
+        raise RuntimeError("Inno Setup could not build the older version")
+    return next((scratch / "older-setup").glob("*-setup-v*.exe"))
 
 
-def write_old_files(folder: pathlib.Path) -> list[pathlib.Path]:
-    """The old launcher in the folder, and the old shortcuts where the player has none: what was written."""
-    written = [folder / f"{OLD_NAME}.exe"]
-    written += [shortcut for shortcut in old_shortcuts() if not shortcut.exists()]
-    for path in written:
-        path.write_bytes(b"an old file")
-    return written
-
-
-def run(setup: pathlib.Path, layout: set[str], folder: pathlib.Path, key: str, old: list[pathlib.Path]) -> list[str]:
+def run(setup: pathlib.Path, older: pathlib.Path, layout: set[str], folder: pathlib.Path, key: str) -> list[str]:
     checks = Checks()
-    install(setup, folder)
-    values = entry(key) or {}
-    shortcut = shell_folder(CSIDL_PROGRAMS) / f"{values.get('DisplayName', '?')}.lnk"
-    check_installed(checks, folder, layout, key, shortcut)
+    install(older, folder)
+    links = shortcuts((entry(key) or {}).get("DisplayName", "?"))
+    checks.check(set(DROPPED_FILES) <= files(folder), "the older version installed, with the files it alone ships")
+    write_run_time_files(folder)
+
+    install(setup, folder, desktop=True)
+    check_installed(checks, folder, layout | set(RUN_TIME_FILES), key, links)
+    checks.check(run_time_files_kept(folder), "updated: what the mod and the launcher wrote is kept")
+    dropped = sorted(set(DROPPED_FILES) & files(folder))
+    checks.check(not dropped, f"updated: the older version's files the newer one dropped are gone ({dropped})")
     smoke = subprocess.run([sys.executable, str(ROOT / "tools" / "smoke_test.py"), str(folder / "mod")])
     checks.check(smoke.returncode == 0, "the smoke test on the installed mod")
-
-    write_run_time_files(folder)
-    old += write_old_files(folder)
-    install(setup, folder)
-    checks.check(run_time_files_kept(folder), "installed over: what the mod and the launcher wrote is kept")
-    left_over = [str(path) for path in old if path.exists()]
-    checks.check(not left_over, f"installed over: the old launcher and shortcuts are gone (left: {left_over})")
-    check_installed(checks, folder, layout | set(RUN_TIME_FILES), key, shortcut)
 
     uninstall(folder, key)
     left = files(folder)
     checks.check(left == set(RUN_TIME_FILES), f"uninstalled: only what the mod and the launcher wrote is left ({left})")
     checks.check(run_time_files_kept(folder), "uninstalled: what the mod and the launcher wrote is as it was")
-    checks.check(entry(key) is None and not shortcut.exists(), "uninstalled: not in Installed apps, no shortcut")
+    check_gone(checks, key, links, "uninstalled")
 
     install(setup, folder)
     checks.check(run_time_files_kept(folder), "installed again: the settings kept are there")
     uninstall(folder, key, "/REMOVESETTINGS")
     checks.check(not folder.exists(), "uninstalled with /REMOVESETTINGS: the folder is gone")
-    checks.check(entry(key) is None and not shortcut.exists(), "uninstalled again: not in Installed apps, no shortcut")
+    check_gone(checks, key, links, "uninstalled with /REMOVESETTINGS")
+
+    install(setup, folder)
+    uninstall(folder, key)
+    checks.check(not folder.exists(), "installed and uninstalled with no run-time files: the folder is gone")
+    check_gone(checks, key, links, "uninstalled again")
     return checks.failures
 
 
@@ -175,22 +197,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("setup", type=pathlib.Path, help="the installer, dirt-town-augmented-setup-vX.Y.Z.exe")
     parser.add_argument("--layout", type=pathlib.Path, required=True, help="the release layout it was built from")
+    parser.add_argument("--build", type=pathlib.Path, default=ROOT / "build", help="the build folder it came from")
+    parser.add_argument("--iscc", type=pathlib.Path, help="Inno Setup's ISCC.exe, if it is not found by itself")
     args = parser.parse_args()
     key = uninstall_key()
     if entry(key) is not None:
         print(f"installer_test: the program is installed on this PC already ({entry(key)}): not tested")
         return 1
-    layout = files(args.layout)
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="dtvr-installer-test-"))
     folder = scratch / "installed"
-    old: list[pathlib.Path] = []
     try:
-        failures = run(args.setup.resolve(), layout, folder, key, old)
+        older = build_older(args, args.layout.resolve(), scratch)
+        failures = run(args.setup.resolve(), older, files(args.layout), folder, key)
     finally:
         if entry(key) is not None and folder.exists():
             uninstall(folder, key, "/REMOVESETTINGS")
-        for path in old:
-            path.unlink(missing_ok=True)
         shutil.rmtree(scratch, ignore_errors=True)
     print("installer_test: ok" if not failures else f"installer_test: {len(failures)} failure(s)")
     return 1 if failures else 0

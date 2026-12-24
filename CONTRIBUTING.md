@@ -125,12 +125,14 @@ python tools/installer_test.py dist/dirt-town-augmented-setup-v0.0.0.exe --layou
   address come from the build's `generated/dtvr_product.iss`, which CMake writes from `CMakeLists.txt`
   (`DTVR_PRODUCT_NAME`, the one place the name players see is set). `--build build-alt` takes another build folder,
   `--output` another folder for the installer, `--iscc` an Inno Setup it does not find by itself.
-- `tools/installer_test.py` tests it as a player uses it, silently, in a temporary folder: installed (every file where
-  the zip has it, the Start menu shortcut, the entry in Installed apps; the smoke test on the installed mod), installed
-  again over the settings, log and report the mod and the launcher write (they are kept), uninstalled (they are kept,
-  the rest is gone), and uninstalled with `/REMOVESETTINGS` (nothing is left). It refuses to run where the mod is
+- `tools/installer_test.py` tests it as a player uses it, silently, in a temporary folder: an older version, which it
+  builds with files the newer one no longer ships, updated over the settings, log and report the mod and the launcher
+  write (they are kept, the dropped files are gone; every file where the zip has it, the shortcuts, the entry in
+  Installed apps; the smoke test on the installed mod), uninstalled (they are kept, the rest is gone), and uninstalled
+  with `/REMOVESETTINGS` (nothing is left). It finds Inno Setup and the build as `tools/build_installer.py` does
+  (`--build`, `--iscc`). It refuses to run where the mod is
   installed already, as it would take over that install's entry in Installed apps. While it runs, a **Dirt Town
-  Augmented** shortcut is in your Start menu; it goes with the test's install.
+  Augmented** shortcut is in your Start menu and on your desktop; they go with the test's install.
 
 CI builds and tests the installer on every push (the `dirt-town-augmented-setup-...` artifact of a run), and a release
 attaches it beside the zip. Neither is signed: Windows SmartScreen warns about both until a player clicks **Run anyway**

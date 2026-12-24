@@ -3,8 +3,9 @@
 ; The installer puts the release layout, as the zip has it, in %LOCALAPPDATA%\Programs\<product name>, for the player
 ; alone and without administrator rights: the mod and the launcher write their settings, log and report beside
 ; themselves, where Program Files would not let them. A Start menu shortcut, a desktop one the player can untick, and
-; the launcher started at the end if the player likes. A new version installs over the old one and keeps what the mod
-; and the launcher wrote; uninstalling removes the program's files, and those too only if the player says so.
+; the launcher started at the end if the player likes. A new version installs over the old one: the old one's program
+; files go first, what the mod and the launcher wrote stays; uninstalling removes the program's files, and those too
+; only if the player says so.
 ;
 ; tools/build_installer.py gives it, with /J, the product's name, version, publisher and address, which CMake writes to
 ; the build's generated/dtvr_product.iss (DTVR_PRODUCT_NAME in CMakeLists.txt), and, with /D, Layout: the folder
@@ -69,14 +70,6 @@ de.RemoveSettings=Auch Ihre Einstellungen, Ihr Protokoll und Ihren Fehlerbericht
 ; Ticked unless the player unticks it.
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
-[InstallDelete]
-; Until 1.0.0 the product was called Dirt Town VR, and so were its launcher and its shortcuts. Installed over such an
-; install (the same AppId, so the same folder), the old launcher and shortcuts go, so that one launcher is left. Where
-; they are not, nothing happens.
-Type: files; Name: "{app}\Dirt Town VR.exe"
-Type: files; Name: "{autoprograms}\Dirt Town VR.lnk"
-Type: files; Name: "{autodesktop}\Dirt Town VR.lnk"
-
 [Files]
 ; The release layout as it is, the same files where the zip has them. ignoreversion: a new version's files always
 ; replace the old ones, whatever their own version numbers.
@@ -91,6 +84,56 @@ Filename: "{app}\{#LauncherExe}"; Description: "{cm:LaunchProgram,{#StringChange
   Flags: nowait postinstall skipifsilent
 
 [Code]
+// Updating: just before the new files go in (after the launcher and the game, if open, were offered to be closed), the
+// installed version's own uninstaller runs, silently, which keeps what the mod and the launcher wrote: so a program file
+// the new version no longer ships does not stay behind. Its log lists exactly the files that version installed, where
+// a pattern could not tell an old version's language file from a player's own translation, nor know the names of files
+// a version to come drops. Should it fail, the new files go over the old ones, as without it, and the log says why.
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#StringChange(SetupSetting("AppId"), "{{", "{")}_is1';
+  UninstallWaitMs = 60000; // the uninstaller runs a copy of itself and returns before that copy is done
+
+function InstalledUninstaller(): String;
+var
+  Command: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKCU, UninstallKey, 'UninstallString', Command) then
+    Result := RemoveQuotes(Command);
+end;
+
+procedure RemoveInstalledVersion();
+var
+  Uninstaller: String;
+  ResultCode: Integer;
+  Waited: Integer;
+begin
+  Uninstaller := InstalledUninstaller();
+  if (Uninstaller = '') or not FileExists(Uninstaller) then
+    Exit;
+  Log('Removing the installed version first: ' + Uninstaller);
+  if not Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated,
+              ResultCode) then
+  begin
+    Log('Its uninstaller did not start: ' + SysErrorMessage(ResultCode));
+    Exit;
+  end;
+  Waited := 0;
+  while (FileExists(Uninstaller) or RegKeyExists(HKCU, UninstallKey)) and (Waited < UninstallWaitMs) do
+  begin
+    Sleep(250);
+    Waited := Waited + 250;
+  end;
+  if Waited >= UninstallWaitMs then
+    Log('Its uninstaller did not finish in time; installing over what is left');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    RemoveInstalledVersion();
+end;
+
 // Uninstalling removes the files the installer put there; what the mod and the launcher wrote (DirtTownVR.ini,
 // DirtTownVR.log, DirtTownVR-frames.csv beside the mod, DirtTownVR-report.txt beside the launcher, a translation the
 // player added) stays, unless the player asks to remove it: then the whole folder goes. Silently, only with
