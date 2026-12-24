@@ -29,7 +29,8 @@
 //   vrperf  with the fake headset, which skips two display periods every 40 frames once it is put on: F2 must show the
 //           view, on a panel fixed to the head low in the left, which must count exactly the frames dropped while
 //           shown, and F2 hide it again
-// In every other run the performance view is not shown, and nothing of it is made.
+// In every other run the performance view is not shown, and nothing of it is made. In every run with the fake headset,
+// the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
 // look at.
 // Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no
@@ -611,6 +612,19 @@ int headsetDropped() {
     HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
     const auto dropped = reinterpret_cast<decltype(&fakeHeadsetDropped)>(GetProcAddress(headset, "fakeHeadsetDropped"));
     return dropped != nullptr ? dropped() : -1;
+}
+
+// How many of the headset's frame calls came out of their order (xrWaitFrame, xrBeginFrame, xrEndFrame); 0 without
+// the fake headset.
+int headsetOutOfOrder() {
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    const auto outOfOrder =
+        reinterpret_cast<decltype(&fakeHeadsetOutOfOrder)>(GetProcAddress(headset, "fakeHeadsetOutOfOrder"));
+    const int count = outOfOrder != nullptr ? outOfOrder() : 0;
+    if (count != 0) {
+        std::printf("fake_game: FAILED: %d of the headset's frame calls came out of their order\n", count);
+    }
+    return count;
 }
 
 // In the performance runs, each frame: the events, as the game polls them; its key, F2, hides the view, which must
@@ -1370,7 +1384,7 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     const bool readInTime = game.readWhileParked || dlssRuns;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsStill() &&
                        bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight &&
-                       menuWasRight(game, logFile) && performanceWasRight(game, logFile);
+                       menuWasRight(game, logFile) && performanceWasRight(game, logFile) && headsetOutOfOrder() == 0;
     close(game);
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());

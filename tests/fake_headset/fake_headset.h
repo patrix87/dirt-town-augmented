@@ -56,6 +56,13 @@ struct FakePanel {
 // every 40 frames once it is put on.
 extern "C" __declspec(dllexport) int fakeHeadsetDropped();
 
+// How many of a frame's calls came out of their order (xrWaitFrame, xrBeginFrame, xrEndFrame), which a runtime refuses
+// or holds.
+extern "C" __declspec(dllexport) int fakeHeadsetOutOfOrder();
+
+// Where the headset's frame is now: 0 none waited for or begun, 1 waited for, 2 begun and not yet ended.
+extern "C" __declspec(dllexport) int fakeHeadsetFrameState();
+
 // How many panels the last frame had, the one furthest in front last.
 extern "C" __declspec(dllexport) int fakeHeadsetPanels();
 extern "C" __declspec(dllexport) void fakeHeadsetPanel(int index, FakePanel *panel);

@@ -1,6 +1,6 @@
 // fake_headset.cpp - an OpenXR runtime for tests: a headset nobody wears. It has the functions the mod uses, wants
 // a picture from the moment it is put on, keeps both eyes still, tells which corner of the pictures its lenses hide,
-// and lets the test read what was shown. The OpenXR
+// refuses a frame's calls out of their order as a runtime does, and lets the test read what was shown. The OpenXR
 // loader finds it through XR_RUNTIME_JSON.
 #include <algorithm>
 #include <array>
@@ -52,6 +52,11 @@ struct Runtime {
     int wanted = 0;                  // pictures
     int dropped = 0;                 // display periods skipped, with DTVR_FAKE_DROPS
     bool hiddenAreaChanged = false;  // said so, once it was put on
+    // A frame's calls go xrWaitFrame, xrBeginFrame, xrEndFrame: a frame waited for and not yet begun, and one begun and
+    // not yet ended; and the calls that came out of that order.
+    bool waited = false;
+    bool begun = false;
+    int outOfOrder = 0;
 };
 
 Runtime &runtime() {
@@ -193,6 +198,9 @@ XrResult XRAPI_CALL createSpace(XrSession /*session*/, const XrReferenceSpaceCre
 }
 
 XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*info*/, XrFrameState *frame) {
+    // Twice without xrBeginFrame between: a runtime would hold the second call until the frame is begun, which here
+    // never comes.
+    runtime().outOfOrder += std::exchange(runtime().waited, true) ? 1 : 0;
     // With DTVR_FAKE_DROPS in the environment, once it is put on, every 40th frame comes three periods after the one
     // before, as if two were dropped: for the performance view's count.
     constexpr XrTime kDropEvery = 40;
@@ -212,6 +220,14 @@ XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*i
 }
 
 XrResult XRAPI_CALL beginFrame(XrSession /*session*/, const XrFrameBeginInfo * /*info*/) {
+    if (!std::exchange(runtime().waited, false)) {
+        runtime().outOfOrder++;
+        return XR_ERROR_CALL_ORDER_INVALID;
+    }
+    if (std::exchange(runtime().begun, true)) {
+        runtime().outOfOrder++;
+        return XR_FRAME_DISCARDED;  // the frame begun before was never ended
+    }
     return XR_SUCCESS;
 }
 
@@ -307,6 +323,10 @@ bool showEyes(const XrCompositionLayerProjection &layer) {
 }
 
 XrResult XRAPI_CALL endFrame(XrSession /*session*/, const XrFrameEndInfo *info) {
+    if (!std::exchange(runtime().begun, false)) {
+        runtime().outOfOrder++;
+        return XR_ERROR_CALL_ORDER_INVALID;
+    }
     runtime().panels.clear();
     for (const XrCompositionLayerBaseHeader *layer : std::span(info->layers, info->layerCount)) {
         if (layer->type == XR_TYPE_COMPOSITION_LAYER_QUAD) {
@@ -517,6 +537,14 @@ int fakeHeadsetPanelPicture(int index, std::uint32_t *pixels, int room, int *wid
 
 int fakeHeadsetDropped() {
     return runtime().dropped;
+}
+
+int fakeHeadsetOutOfOrder() {
+    return runtime().outOfOrder;
+}
+
+int fakeHeadsetFrameState() {
+    return runtime().begun ? 2 : (runtime().waited ? 1 : 0);
 }
 
 int fakeHeadsetPanels() {
