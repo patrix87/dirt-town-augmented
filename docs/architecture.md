@@ -564,10 +564,16 @@ as each part is built:
     only (a guess: the driver stayed whole in the first headset test). A second after the view is on the figure, the
     log says how many draws were left out.
   - *Without a driver*, which a mod may leave out, the view is the game's camera, and the log says which it is.
-  - *The seat's bounce:* the driver sits on the part that bounces, so the mod changes `seat_travel` to 0 as the game
-  reads
-    its machines' data (`src/gamedata/driver_seat.cpp`). The function that reads it is found by the names of the values
-    it is called with.
+  - *The seat's bounce* (**Seat Motion**, `seat_travel_vr` off and `seat_travel_desktop` on by default; product owner,
+    2026-12-24): the driver sits on the part that bounces, so it shows with either Cab Camera. Off, the mod changes
+    `seat_travel` to 0 as the game reads its machines' data (`src/gamedata/driver_seat.cpp`), on several threads: the
+    choice is an atomic. The function that reads it is found by the names of the values it is called with. The game
+    reads its machines as it starts (some 4 seconds after its graphics device is made, in the logs) and mods again at
+    RELOAD on its Mods page, never while a site is open (its modding manual), so the value cannot follow the headset:
+    the choice is that of the mode the game started in, VR with the headset started, else the desktop, set as the
+    graphics device is made (`chooseSeat` in `src/mod/sdl_hooks.cpp`) and kept until the game ends. At a RELOAD too:
+    else some machines would bounce and others not. The hook is left out when nothing asks for a still seat
+    (`mayHoldSeat` in `src/common/settings.h`). Cost: nothing in a frame; one load for each value read of a machine.
 - **Sharper textures at a slant:** with the setting `anisotropic` (on by default), each sampler the game makes for
   its textures, filtered with mipmaps and not comparing depth, filters at 16 times anisotropy (`createSampler` in
   `src/mod/sdl_hooks.cpp`): the ground ahead stays sharp. Set once as the game makes its samplers, nothing in a frame;
@@ -817,8 +823,8 @@ as each part is built:
   when the player changes a setting in the game (`src/common/settings.h`). The mod keeps three copies (`StereoView`, on
   the render thread): the settings the game started with, those the player wants now, which the file gets, and those it
   runs with, the wanted ones but what a running game cannot take (`runningSettings` in `src/common/live_settings.h`,
-  unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors (not their
-  field of view, which the mod shows itself), and the launcher's own options. When it writes the file, those
+  unit tested over every line of the file): the seat's travel of each mode, anisotropic filtering, the enhanced mirrors
+  (not their field of view, which the mod shows itself), and the launcher's own options. When it writes the file, those
   options are taken from the file as it is (`settingsToSave`): the launcher lets them change while the game runs, and
   the mod's copy of them, from the start, put back what the player had just changed there. The launcher, the other way,
   writes only the lines the player changed in it since it last read the file, over the file as it is
@@ -831,35 +837,34 @@ as each part is built:
   and feels in a mode is kept for each mode, VR and the desktop (product owner, 2026-12-24: "two sets of settings,
   maybe two columns, one for VR and another for flat"): `ModeSettings` in `src/common/settings.h`, `Settings::modes`, a
   `PerMode`. They are first person on foot, Horizon Lock, the Cab Camera (Stereo view, the seat, above), Free Look in
-  Cab, Hide Driver Body, the smoothing, the Mirror
-  Field of View and the six outline widths, each written as `<name>_vr` and `<name>_desktop` (`smoothing_vr = dlaa`);
-  an older file's line without a mode gives both modes its value, and a mode's own line wins over it (unit tested). The
-  rest of `Settings` is one value: of VR only (the resolution, the lens mask, the spectator view, the dominant eye,
-  Vertical Look on Foot, as the desktop always looks up and down, and the frame timing experiments), of the desktop only
-  (the Frame Rate Limit and V-Sync, as the headset paces VR), or one for both (the seat's travel, anisotropic filtering
-  and the enhanced mirrors, which the game takes only as it starts; the performance view, which measures the mode
-  played; the keys, the camera offsets, the launcher's options). The running mod uses the mode played now
-  (`StereoView::mode()`, of `playMode_`), which `notePlayMode` sets between frames, as each frame begins: taking the
-  headset off switches every per-mode setting to the desktop's from that frame on, and the log says it with the
-  mode's smoothing. A smoothing over frames that the new mode has and the other had not is made as it is first used,
-  as by its key (NVIDIA's NGX two to three seconds, once); the one the game starts with is made at start for the mode
-  played first, VR, or the desktop when launched flat. The sizes the game draws at are each mode's own (`sceneSize`
-  VR's, `flatSceneSize` the desktop's), also in a frame whose start has not yet noted a new mode. DLSS's finer textures
-  are set at start from VR's choice, as before. The keys (F4, F6, F7) change the mode played. **Cost:** on a change of
-  mode, a division for the mirrors' width and a log line; otherwise the same reads as before, through one more index;
-  nothing on the graphics card but what the mode's own choices cost. The settings' tabs show them in two columns
-  (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a setting of one mode shows in the other's column
-  what it is there, greyed (`GreyedOut` in `src/settings_ui/style.cpp`, faded and without the yellow, for every
-  control the player cannot use), with why in a tooltip; one for both has one box named for both; in the game's menu the
-  column of the mode played is marked "(now)" (`SettingsView::playing`). The mod's keys are kept there by their place on
-  the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
-  Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its
-  place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events by
-  its scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names for others
-  (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout, from SDL's
-  keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod
-  reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each action
-  can also have gamepad buttons, none by default: one, or one held and another pressed. The mod reads them on the
+  Cab, Hide Driver Body, Seat Motion, the smoothing, the Mirror Field of View and the six outline widths, each written
+  as `<name>_vr` and `<name>_desktop` (`smoothing_vr = dlaa`); an older file's line without a mode gives both modes its
+  value, and a mode's own line wins over it (unit tested). The rest of `Settings` is one value: of VR only (the
+  resolution, the lens mask, the spectator view, the dominant eye, Vertical Look on Foot, as the desktop always looks up
+  and down, and the frame timing experiments), of the desktop only (the Frame Rate Limit and V-Sync, as the headset
+  paces VR), or one for both (anisotropic filtering and the enhanced mirrors, which the game takes only as it starts;
+  the performance view, which measures the mode played; the keys, the camera offsets, the launcher's options). The
+  running mod uses the mode played now (`StereoView::mode()`, of `playMode_`), which `notePlayMode` sets between frames,
+  as each frame begins: taking the headset off switches every per-mode setting to the desktop's from that frame on, and
+  the log says it with the mode's smoothing. A smoothing over frames that the new mode has and the other had not is made
+  as it is first used, as by its key (NVIDIA's NGX two to three seconds, once); the one the game starts with is made at
+  start for the mode played first, VR, or the desktop when launched flat. The sizes the game draws at are each mode's
+  own (`sceneSize` VR's, `flatSceneSize` the desktop's), also in a frame whose start has not yet noted a new mode.
+  DLSS's finer textures are set at start from VR's choice, as before. The keys (F4, F6, F7) change the mode played.
+  **Cost:** on a change of mode, a division for the mirrors' width and a log line; otherwise the same reads as before,
+  through one more index; nothing on the graphics card but what the mode's own choices cost. The settings' tabs show
+  them in two columns (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a setting of one mode shows in the
+  other's column what it is there, greyed (`GreyedOut` in `src/settings_ui/style.cpp`, faded and without the yellow, for
+  every control the player cannot use), with why in a tooltip; one for both has one box named for both; in the game's
+  menu the column of the mode played is marked "(now)" (`SettingsView::playing`). The mod's keys are kept there by their
+  place on the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each
+  with the Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style
+  by its place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's
+  events by its scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names
+  for others (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout,
+  from SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt;
+  the mod reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each
+  action can also have gamepad buttons, none by default: one, or one held and another pressed. The mod reads them on the
   gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave some, and tells the game a combo's
   second button is up while its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo
   with the most modifiers or a held button wins, so a plain key still works with Shift held to run.
@@ -1222,7 +1227,7 @@ as each part is built:
 | `src/gamedata/reader_hook.h`, `src/gamedata/reader_hook.cpp` | a hook on the function the game reads some of its settings with |
 | `src/gamedata/bucket_follow.h`, `src/gamedata/bucket_follow.cpp` | a cab camera that does not follow the bucket |
 | `src/gamedata/mirror_view.h`, `src/gamedata/mirror_view.cpp` | how much wider than flat mirrors the machines' mirrors show |
-| `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | keeping the driver's seat still |
+| `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | the driver's seat still or bouncing, as chosen for the mode the game started in |
 | `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
 | `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, the function that sets the aim on foot, the one for the drill's spot, the one that reads the walk's controls and the play screen's action wheel, found in the game's code (unit tested) |
 | `src/gamedata/aim_hook.h`, `src/gamedata/aim_hook.cpp` | a hook on the game's function that sets the ray its tools on foot aim along: the player's line of sight in its place |

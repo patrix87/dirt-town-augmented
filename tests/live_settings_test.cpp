@@ -32,8 +32,7 @@ dtvr::Settings everyOther() {
     constexpr int kFrameRateLimit = 90;              // frames a second
     constexpr dtvr::Vector3 kEyes{0.1, 0.2, 0.3};    // metres
     constexpr dtvr::Vector3 kMirror{5.0, 1.0, 0.0};  // degrees
-    dtvr::Settings other{.seatTravel = true,
-                         .viewKey = 'V',
+    dtvr::Settings other{.viewKey = 'V',
                          .resolution = kResolution,
                          .debug = !dtvr::kDebugBuild,
                          .lookUpOnFoot = true,
@@ -57,6 +56,7 @@ dtvr::Settings everyOther() {
                              .mouseLook = false,
                              .hideDriver = false,
                              .seatCamera = false,
+                             .seatTravel = mode == dtvr::PlayMode::vr,
                              .smoothing = mode == dtvr::PlayMode::vr ? dtvr::Smoothing::taa : dtvr::Smoothing::smaa,
                              .mirrorView = kMirrorView + apart,
                              .outlineInk = kWidths[0] + apart,
@@ -78,8 +78,9 @@ dtvr::Settings everyOther() {
 
 TEST(live_settings_take_every_line_but_the_start_ones) {
     // What a running game cannot take, by its name in the file; every other line is taken at once.
-    constexpr std::array<std::string_view, 6> kAtStart{"seat_travel", "anisotropic", "improved_mirrors",
-                                                       "debug",       "language",    "launcher_stays_open"};
+    constexpr std::array<std::string_view, 7> kAtStart{
+        "seat_travel_vr", "seat_travel_desktop", "anisotropic", "improved_mirrors", "debug",
+        "language",       "launcher_stays_open"};
     const dtvr::Settings started;
     const dtvr::Settings wanted = everyOther();
     const auto startLines = linesOf(started);

@@ -33,6 +33,7 @@ cab_camera_seat = Siège fixe
 cab_camera_game = Celle du jeu
 game_camera_tip = Pas avec la caméra de cabine du jeu, que le jeu déplace lui-même.
 seat_bounces = Mouvement du siège
+seat_bounces_tip = Le siège du conducteur rebondit sur son ressort, et votre vue dans la cabine avec lui, quelle que soit la Caméra de la cabine. Le jeu ne lit ce réglage qu'au lancement : la colonne du mode dans lequel il démarre compte jusqu'à sa fermeture, même si vous retirez ou remettez le casque.
 dominant_eye = Œil dominant
 left_eye = Gauche
 right_eye = Droit

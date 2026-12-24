@@ -105,6 +105,13 @@ bool playsFlat() {
     return length == kFlat.size() && std::string_view(value.data(), length) == kFlat;
 }
 
+// Before the game reads its machines, whether their seats bounce: as the player chose for the mode the game started in,
+// VR with the headset started, else the desktop. The game reads them once, as it starts (docs/architecture.md, the
+// seat's bounce), so the headset taken off or put on changes nothing.
+void chooseSeat(bool headset) {
+    gamedata::setDriverSeat(state().settings.modes[headset ? PlayMode::vr : PlayMode::desktop].seatTravel);
+}
+
 void startHeadset(SDL_GPUDevice *device) {
     HookState &hooks = state();
     if (device == nullptr || hooks.device != nullptr) {
@@ -113,6 +120,7 @@ void startHeadset(SDL_GPUDevice *device) {
     const auto queue = gameQueue(device, hooks.sdlVersion, hooks.sdl.SDL_GetGPUDeviceDriver(device));
     if (!queue) {
         log::write("the game does not draw with Direct3D 12; it stays flat");
+        chooseSeat(false);
         return;
     }
     if (hooks.view.start(device, queue.Get(), hooks.realSdl, hooks.settings, playsFlat())) {
@@ -123,6 +131,7 @@ void startHeadset(SDL_GPUDevice *device) {
         hooks.thread = GetCurrentThreadId();
         hooks.device = device;
     }
+    chooseSeat(hooks.headset);
 }
 
 // Whether the mouse looks around: not while the game shows a cursor, in a menu.
@@ -817,18 +826,18 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     const ModeSettings &inVr = hooks.settings.modes[PlayMode::vr];
     const ModeSettings &onDesktop = hooks.settings.modes[PlayMode::desktop];
     log::info("settings: level horizon {} in VR, {} on the desktop; smoothing {} in VR, {} on the desktop; the "
-              "driver's seat bounces {}; resolution {} %",
+              "driver's seat bounces {} in VR, {} on the desktop; resolution {} %",
               inVr.levelHorizon ? "on" : "off", onDesktop.levelHorizon ? "on" : "off",
               settings_text::smoothingText(inVr.smoothing), settings_text::smoothingText(onDesktop.smoothing),
-              hooks.settings.seatTravel ? "on" : "off", hooks.settings.resolution);
+              inVr.seatTravel ? "on" : "off", onDesktop.seatTravel ? "on" : "off", hooks.settings.resolution);
     gamedata::leaveBucketAlone();
     if (hooks.settings.improvedMirrors) {
         gamedata::setMirrorView(mirrorStartPercent(hooks.settings));
     } else {
         log::info("mirrors: as the game makes them (improved mirrors off)");
     }
-    if (!hooks.settings.seatTravel) {
-        gamedata::holdDriverSeat();
+    if (const bool flat = playsFlat(); mayHoldSeat(hooks.settings, flat)) {
+        gamedata::hookDriverSeat((flat ? onDesktop : inVr).seatTravel);
     }
     hooks.sdlVersion = sdlVersion;
     hooks.realSdl = game;

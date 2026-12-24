@@ -15,7 +15,9 @@ constexpr std::string_view kSeatTravel = "seat_travel";  // metres
 
 struct Hooks {
     MachineReader readMachine = nullptr;
-    std::atomic<bool> seatLogged{false};  // the game loads machines on several threads
+    // The game loads machines on several threads.
+    std::atomic<bool> bounces{true};
+    std::atomic<bool> seatLogged{false};
 };
 
 Hooks &hooks() {
@@ -32,18 +34,24 @@ float readMachine(void *table, const char *name, float valueWhenMissing) {
     if (name == nullptr || name != kSeatTravel) {
         return value;
     }
+    const bool bounces = hooks().bounces.load(std::memory_order_relaxed);
     if (!hooks().seatLogged.exchange(true)) {
-        log::info("the driver's seat stays still; the game bounces it by {} m", value);
+        log::info("the driver's seat {}; the game bounces it by {} m", bounces ? "bounces" : "stays still", value);
     }
-    return 0.0f;
+    return bounces ? value : 0.0f;
 }
 
 }  // namespace
 
-void holdDriverSeat() {
+void hookDriverSeat(bool bounces) {
+    setDriverSeat(bounces);
     if (!replaceReader({kSeatTravel, "seat_hz", "seat_damping"}, &readMachine, hooks().readMachine)) {
         log::write("the game's function that reads its machines was not found; the driver's seat bounces");
     }
+}
+
+void setDriverSeat(bool bounces) {
+    hooks().bounces.store(bounces, std::memory_order_relaxed);
 }
 
 }  // namespace dtvr::gamedata

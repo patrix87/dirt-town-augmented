@@ -32,6 +32,7 @@ cab_camera_seat = Fester Sitz
 cab_camera_game = Die des Spiels
 game_camera_tip = Nicht mit der Kabinenkamera des Spiels, die das Spiel selbst bewegt.
 seat_bounces = Sitzbewegung
+seat_bounces_tip = Der Fahrersitz federt, und die Sicht in der Kabine mit ihm, mit jeder Kabinenkamera. Das Spiel übernimmt das nur beim Start: Die Spalte des Modus, in dem es startet, gilt bis zum Beenden, auch wenn Sie das Headset ab- oder aufsetzen.
 dominant_eye = Dominantes Auge
 left_eye = Links
 right_eye = Rechts

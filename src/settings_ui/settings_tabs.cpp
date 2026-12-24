@@ -138,12 +138,13 @@ std::optional<std::size_t> drawList(const char *label, const std::string &shown,
     return chosen;
 }
 
-// A row of a switch kept for each mode: its name, and its box in each column. A feature of the mod's cab camera
-// (ofSeat) is greyed, as it is kept, in the column of a mode with the game's own cab camera, with why. Whether the
-// player changed one.
-bool drawModeSwitch(SettingsView &view, const std::string &name, bool ModeSettings::*field, bool ofSeat = false) {
+// A row of a switch kept for each mode: its name, and its box in each column, with what it does in a tooltip when there
+// is one. A feature of the mod's cab camera (ofSeat) is greyed, as it is kept, in the column of a mode with the game's
+// own cab camera, with why. Whether the player changed one.
+bool drawModeSwitch(SettingsView &view, const std::string &name, bool ModeSettings::*field, bool ofSeat = false,
+                    const std::string &tip = {}) {
     ImGui::PushID(name.c_str());
-    drawRowName(name, {});
+    drawRowName(name, tip);
     bool changed = false;
     for (const PlayMode mode : kModes) {
         ModeSettings &settings = view.settings.modes[mode];
@@ -153,6 +154,9 @@ bool drawModeSwitch(SettingsView &view, const std::string &name, bool ModeSettin
         } else {
             ImGui::SameLine(columnX(mode));
             changed = ImGui::Checkbox("##on", &(settings.*field)) || changed;
+            if (!tip.empty()) {
+                ImGui::SetItemTooltip("%s", tip.c_str());
+            }
         }
         ImGui::PopID();
     }
@@ -237,8 +241,8 @@ bool drawModeSlider(SettingsView &view, const std::string &name, const std::stri
 
 // Whether the player changed one. The options of first person on foot can be chosen with it off at the start, as its
 // key turns it on in play (product owner, 2026-12-23). Vertical Look on Foot is VR's: on the desktop the mouse always
-// tilts the view (StereoView::renderFlat). The seat's motion is one for both modes, as the game takes it only as it
-// starts.
+// tilts the view (StereoView::renderFlat). The seat's motion is the game's at its start: the note beside it says so in
+// the running game.
 bool drawViewOptions(SettingsView &view) {
     Settings &settings = view.settings;
     const Texts &texts = view.texts;
@@ -254,7 +258,10 @@ bool drawViewOptions(SettingsView &view) {
     changed = drawCabCamera(view) || changed;
     changed = drawModeSwitch(view, texts.of(Text::mouseLook), &ModeSettings::mouseLook, true) || changed;
     changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver, true) || changed;
-    changed = drawSharedSwitch(view, texts.of(Text::seatBounces), settings.seatTravel, true) || changed;
+    changed = drawModeSwitch(view, texts.of(Text::seatBounces), &ModeSettings::seatTravel, false,
+                             texts.of(Text::seatBouncesTip)) ||
+              changed;
+    drawLaterNote(view);
     return changed;
 }
 

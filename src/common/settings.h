@@ -223,6 +223,10 @@ struct ModeSettings {
     // in VR"). The mod's other features of the cab are built on its view: Free Look in Cab, Hide Driver Body, the
     // camera offset and the mirrors' keys do nothing with the game's.
     bool seatCamera = true;
+    // The driver's seat bounces on its spring, as in the game, and the view of the cab with it, the mod's too, as the
+    // driver sits on the part that bounces. Still in VR; the game's own way on the desktop (Settings::modes). The game
+    // reads it as it loads its machines, so the mode the game started in counts until it closes (mayHoldSeat).
+    bool seatTravel = false;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
     int mirrorView = kDefaultMirrorView;   // percent of the game's widening of its mirrors
     // The widths of the types of the game's outlines: the black ink, the dark lines along the edges of things, for
@@ -238,8 +242,7 @@ struct ModeSettings {
 };
 
 struct Settings {
-    PerMode<ModeSettings> modes{ModeSettings{}, ModeSettings{}};  // VR's and the desktop's
-    bool seatTravel = false;                                      // the driver's seat bounces, as in the game
+    PerMode<ModeSettings> modes{ModeSettings{}, ModeSettings{.seatTravel = true}};  // VR's and the desktop's
     char viewKey = 'C';  // the game's key to change the view, to get into the cab view
     // VR only, the rest of this block: percent of the pixels the headset asks for.
     int resolution = 100;
@@ -298,6 +301,12 @@ struct Settings {
 // two modes', as either may be played (mirrorDrawnPercent).
 inline int mirrorStartPercent(const Settings &settings) {
     return std::max(settings.modes[PlayMode::vr].mirrorView, settings.modes[PlayMode::desktop].mirrorView);
+}
+
+// Whether the mod may have to hold the driver's seat still in a game started so, and so hooks how the game reads its
+// machines: flat, by the desktop's choice; else by either, as the game is on the desktop when no headset answers.
+inline bool mayHoldSeat(const Settings &settings, bool flat) {
+    return !settings.modes[PlayMode::desktop].seatTravel || (!flat && !settings.modes[PlayMode::vr].seatTravel);
 }
 
 constexpr int kLeastResolution = 40;  // percent
@@ -655,6 +664,8 @@ inline bool readModeSetting(std::string_view name, std::string_view value, ModeS
         readSwitch(value, mode.hideDriver);
     } else if (name == kCabCamera) {
         mode.seatCamera = value == kSeat || (value != kGame && mode.seatCamera);
+    } else if (name == kSeatTravel) {
+        readSwitch(value, mode.seatTravel);
     } else if (name == kSmoothing) {
         readSmoothing(value, mode.smoothing);
     } else if (name == kMirrorView) {
@@ -699,7 +710,7 @@ inline std::string modeText(const ModeSettings &mode, std::string_view end) {
     };
     return line(kFirstPerson, onOff(mode.firstPerson)) + line(kLevelHorizon, onOff(mode.levelHorizon)) +
            line(kMouseLook, onOff(mode.mouseLook)) + line(kHideDriver, onOff(mode.hideDriver)) +
-           line(kCabCamera, std::string(mode.seatCamera ? kSeat : kGame)) +
+           line(kCabCamera, std::string(mode.seatCamera ? kSeat : kGame)) + line(kSeatTravel, onOff(mode.seatTravel)) +
            line(kSmoothing, std::string(smoothingText(mode.smoothing))) +
            line(kMirrorView, std::to_string(mode.mirrorView)) + line(kOutlineInk, std::to_string(mode.outlineInk)) +
            line(kOutlineSticks, std::to_string(mode.outlineSticks)) +
@@ -741,7 +752,11 @@ inline bool readOnFoot(std::string_view name, std::string_view value, Settings &
 // Lines of "name = on", "name = off" or "name = 100". What is missing or cannot be read keeps its default.
 inline Settings parseSettings(const std::string &text) {
     Settings settings;
-    ModeSettings older;  // the lines of the settings kept for each mode, without a mode: both modes take them
+    // A line of a setting kept for each mode, without a mode: both modes take it.
+    const auto readBoth = [&settings](std::string_view name, std::string_view value) {
+        const bool inVr = settings_text::readModeSetting(name, value, settings.modes[PlayMode::vr]);
+        return settings_text::readModeSetting(name, value, settings.modes[PlayMode::desktop]) || inVr;
+    };
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);) {
         const std::size_t equals = line.find('=');
@@ -753,14 +768,13 @@ inline Settings parseSettings(const std::string &text) {
         if (settings.eyes.read(name, value) || settings.mirrors[PlayMode::vr].read(name, value) ||
             settings.mirrors[PlayMode::desktop].read(name, value) ||
             settings_text::readOlderMirrors(name, value, settings) ||
-            settings_text::readOnFoot(name, value, settings) || settings_text::readModeSetting(name, value, older)) {
+            settings_text::readOnFoot(name, value, settings) || readBoth(name, value)) {
             continue;
         }
-        if (name == settings_text::kSeatTravel) {
-            settings_text::readSwitch(value, settings.seatTravel);
-        } else if (settings_text::readPicture(name, value, settings)) {
+        if (settings_text::readPicture(name, value, settings)) {
             continue;
-        } else if (name == settings_text::kViewKey) {
+        }
+        if (name == settings_text::kViewKey) {
             settings_text::readKey(value, settings.viewKey);
         } else if (name == settings_text::kResolution) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
@@ -777,8 +791,9 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readModKey(name, value, settings.keys);
         }
     }
-    settings_text::olderOutlines(text, older);
-    settings.modes = PerMode<ModeSettings>(older, older);
+    for (ModeSettings &mode : settings.modes.all()) {
+        settings_text::olderOutlines(text, mode);
+    }
     settings_text::readModeLines(text, settings);
     return settings;
 }
@@ -792,7 +807,6 @@ inline std::string formatSettings(const Settings &settings) {
     };
     return settings_text::modeText(settings.modes[PlayMode::vr], settings_text::kModeEnds.at(0)) +
            settings_text::modeText(settings.modes[PlayMode::desktop], settings_text::kModeEnds.at(1)) +
-           line(settings_text::kSeatTravel, settings.seatTravel) +
            text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +

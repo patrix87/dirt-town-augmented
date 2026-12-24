@@ -34,6 +34,7 @@ cab_camera_seat = Fixed Seat
 cab_camera_game = Game's Own
 game_camera_tip = Not with the game's own cab camera, which the game moves itself.
 seat_bounces = Seat Motion
+seat_bounces_tip = The driver's seat bounces on its spring, and your view in the cab with it, with either Cab Camera. The game takes this only as it starts: the column of the mode it starts in counts until you close it, also when you take the headset off or put it on.
 dominant_eye = Dominant Eye
 left_eye = Left
 right_eye = Right

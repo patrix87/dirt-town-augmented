@@ -34,11 +34,11 @@ TEST(sdl_version_from_packed_number) {
 
 TEST(settings_survive_their_file) {
     constexpr int kResolution = 70;  // percent
-    dtvr::Settings changed{.seatTravel = true, .viewKey = 'V', .resolution = kResolution, .debug = !dtvr::kDebugBuild};
+    dtvr::Settings changed{.viewKey = 'V', .resolution = kResolution, .debug = !dtvr::kDebugBuild};
     changed.modes[dtvr::PlayMode::vr] = {
-        .firstPerson = false, .levelHorizon = true, .mouseLook = false, .hideDriver = false};
+        .firstPerson = false, .levelHorizon = true, .mouseLook = false, .hideDriver = false, .seatTravel = true};
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
-    CHECK(inVr(read).levelHorizon && read.seatTravel && !inVr(read).mouseLook);
+    CHECK(inVr(read).levelHorizon && inVr(read).seatTravel && !inVr(read).mouseLook);
     CHECK(!inVr(read).hideDriver && !inVr(read).firstPerson && read.viewKey == 'V' && read.resolution == kResolution);
     CHECK(read.debug == !dtvr::kDebugBuild);
 }
@@ -431,11 +431,35 @@ TEST(older_mirror_turns_start_both_modes) {
     CHECK(dtvr::formatSettings(read).find("\nmirrors ") == std::string::npos);  // written per mode only
 }
 
+// The seat is still in VR and the game's own on the desktop (product owner, 2026-12-24), until the player chooses; an
+// older file's one line is both modes' choice.
+TEST(the_seat_moves_by_the_mode_the_game_starts_in) {
+    using dtvr::PlayMode;
+    const auto seats = [](const dtvr::Settings &settings) {
+        return std::pair(settings.modes[PlayMode::vr].seatTravel, settings.modes[PlayMode::desktop].seatTravel);
+    };
+    CHECK(seats(dtvr::Settings{}) == std::pair(false, true));
+    CHECK(seats(dtvr::parseSettings("")) == std::pair(false, true));
+    CHECK(seats(dtvr::parseSettings("seat_travel = off\n")) == std::pair(false, false));
+    CHECK(seats(dtvr::parseSettings("seat_travel = on\n")) == std::pair(true, true));
+    CHECK(seats(dtvr::parseSettings("seat_travel_vr = on\nseat_travel = off\n")) == std::pair(true, false));
+    dtvr::Settings chosen;
+    chosen.modes[PlayMode::desktop].seatTravel = false;
+    CHECK(seats(dtvr::parseSettings(dtvr::formatSettings(chosen))) == std::pair(false, false));
+    // The hook is left out only where nothing can ask for a still seat.
+    CHECK(dtvr::mayHoldSeat(dtvr::Settings{}, false) && !dtvr::mayHoldSeat(dtvr::Settings{}, true));
+    CHECK(dtvr::mayHoldSeat(chosen, false) && dtvr::mayHoldSeat(chosen, true));
+    chosen.modes[PlayMode::vr].seatTravel = true;
+    CHECK(dtvr::mayHoldSeat(chosen, false));  // no headset may answer: then the desktop's
+    chosen.modes[PlayMode::desktop].seatTravel = true;
+    CHECK(!dtvr::mayHoldSeat(chosen, false));
+}
+
 TEST(damaged_settings_keep_their_defaults) {
     const dtvr::Settings read =
         dtvr::parseSettings("level_horizon = maybe\nno equals sign\n = on\nother = on\r\n\tseat_travel=on \r\n");
     CHECK(!inVr(read).levelHorizon);
-    CHECK(read.seatTravel);
+    CHECK(inVr(read).seatTravel);
     CHECK(inVr(read).mouseLook);  // not in the file
 }
 

@@ -1415,13 +1415,16 @@ __declspec(noinline) float readMachine(void * /*table*/, const char *name, float
     return valueWhenMissing + static_cast<float>(std::string_view(name).size());
 }
 
-// Whether the mod keeps the driver's seat still, and changes nothing else.
-bool seatIsStill() {
+// Whether the driver's seat is as the mode the game started in has it, and nothing else of it changed: still with the
+// headset, also while it is off (vrcap); the game's own flat, but in the flatcap run, which asks for it still there.
+bool seatIsRight(Mode mode) {
     const float rate = readMachine(nullptr, "seat_hz", 1.0f);
     const float damping = readMachine(nullptr, "seat_damping", 1.0f);
     const float travel = readMachine(nullptr, "seat_travel", 1.0f);
     std::printf("fake_game: the seat bounces by %g\n", travel);
-    return travel == 0.0f && rate != 0.0f && damping != 0.0f;
+    constexpr float kGames = 12.0f;  // one, and the name's length (readMachine)
+    const bool still = !isFlat(mode) || mode == Mode::flatCap;
+    return travel == (still ? 0.0f : kGames) && rate != 0.0f && damping != 0.0f;
 }
 
 // Like the game's function that reads its camera settings.
@@ -1500,8 +1503,10 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = "eye_drawing = one_run\ndebug = on\n";  // with the census of a run
     } else if (mode == Mode::flatCap || mode == Mode::vrCap) {
         // And the game's own cab camera on the desktop: the view is fixed to the seat only once the headset is on.
-        settings = std::format("frame_rate_limit = {}\nvsync = {}\ncab_camera_desktop = game\n", capFrames(mode).limit,
-                               mode == Mode::flatCap ? "off" : "on");
+        // And the seat the other way than by default on the desktop: still flat, and with the headset still by VR's.
+        settings =
+            std::format("frame_rate_limit = {0}\nvsync = {1}\ncab_camera_desktop = game\nseat_travel_desktop = {1}\n",
+                        capFrames(mode).limit, mode == Mode::flatCap ? "off" : "on");
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
@@ -1867,7 +1872,7 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode) && picturesOfRun());
     // With NGX's memory to search through, the seat is read later than while the camera stands (logIsRight).
     const bool readInTime = game.readWhileParked || dlssRuns;
-    const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsStill() &&
+    const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsRight(mode) &&
                        bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight &&
                        menuWasRight(game, logFile) && performanceWasRight(game, logFile) && headsetOutOfOrder() == 0;
     close(game);
