@@ -153,10 +153,11 @@ The launcher has its settings in three tabs, and the game's settings menu (F3) h
   Horizon Lock; Free Look in Cab, with the
   mouse and the gamepad; Hide Driver Body; Seat Motion, the driver's seat bouncing; your Dominant Eye, which the
   monitor shows and the tools aim from (the right one by default).
-- **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Lens Mask; Spectator View, what the monitor
-  shows; Performance View (off by default); Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of View;
-  Outline Width for Everything Else, Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and the
-  Colored Highlights; under **Frame Timing (Experimental)**, Steady Game Clock and Wait for the Headset at Frame End
+- **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Lens Mask; Performance View (off by default);
+  Spectator View, what the monitor shows; Frame Rate Limit (Off by default) and V-Sync (As the Game Asks by default), on
+  the desktop and in VR while the headset is off; Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of
+  View; Outline Width for Everything Else, Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and
+  the Colored Highlights; under **Frame Timing (Experimental)**, Steady Game Clock and Wait for the Headset at Frame End
   (both off by default, VR only) and Eye Drawing (Two Runs by default, VR only).
 - **Controls:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any layout
@@ -198,7 +199,8 @@ F2, or **Performance View** in the Graphics tab, shows how smoothly the game run
 left of your view, which moves with your head, and on the monitor too; on the desktop in the top left corner of the
 window. It is off by default, and costs nothing while hidden.
 
-- **The top line:** the headset's refresh rate (on the desktop, the monitor's), the frames a second, the share of late
+- **The top line:** the headset's refresh rate (on the desktop, the monitor's, or the Frame Rate Limit when it is
+  lower), the frames a second, the share of late
   frames in the last second, and the frames dropped since it was shown. Each is green when all is well, yellow when it
   is close, red when not.
 - **CPU:** the processor's time of a frame: the game's own, the mod's, and the total. **GPU:** the graphics card's
@@ -212,6 +214,24 @@ window. It is off by default, and costs nothing while hidden.
 A frame is **late** when the processor or the graphics card took longer than one refresh for it; a frame is
 **dropped** when the headset showed a refresh without a new frame (in VR counted exactly from the times the headset
 gave each frame; on the desktop, from frames that took one and a half refreshes or more).
+
+</details>
+
+<details>
+<summary>Frame Rate Limit and V-Sync (on the desktop, and in VR while the headset is off)</summary>
+
+On the desktop the game can run at hundreds of frames a second in its menus, and its picture then glitches. In the
+Graphics tab, or in the game's menu (F3), where they apply at once:
+
+- **Frame Rate Limit:** the most frames a second the game draws: Off (the default), or 30 to 240. The game waits for
+  each frame's turn just before it reads your input, so the limit adds as little delay as it can.
+- **V-Sync:** whether the window waits for the monitor's refresh. **As the Game Asks** (the default) is On, as the game
+  asks for it; **Off** shows each picture at once, which may tear on some monitors. With a limit, V-Sync Off and a
+  limit just under your monitor's refresh rate is a common choice.
+
+In VR both apply only while the headset is off, as when you take it off with the game running. With the headset on,
+its refresh rate sets the pace and the window never waits for the monitor, which would hold up the headset; to play at
+a lower rate in VR, choose a lower refresh rate in SteamVR (or your headset's app).
 
 </details>
 

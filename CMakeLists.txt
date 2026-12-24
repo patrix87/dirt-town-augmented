@@ -75,6 +75,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/menu_input.h"
     "${SRC}/common/keys.h"
     "${SRC}/common/mod_input.h"
+    "${SRC}/common/frame_pace.h"
     "${SRC}/common/frame_times.h"
     "${SRC}/common/geometry.h"
     "${SRC}/common/graphics_parts.h"
@@ -376,6 +377,8 @@ if(WIN32)
         "${SRC}/mod/hook_clock.cpp"
         "${SRC}/mod/game_clock.h"
         "${SRC}/mod/game_clock.cpp"
+        "${SRC}/mod/frame_limiter.h"
+        "${SRC}/mod/frame_limiter.cpp"
         "${SRC}/mod/input_hiding.h"
         "${SRC}/mod/input_hiding.cpp"
         "${SRC}/mod/mod_texts.h"
@@ -588,8 +591,9 @@ if(DTVR_BUILD_TESTS)
         # with the mod's TAA (flattaa), once with the fake headset and AMD's FSR Native AA (fsr), once flat with the
         # mod's settings menu opened, used and closed (menu), once the same with the fake headset (vrmenu), and with
         # the performance view, flat (perf) and with the fake headset (vrperf), and with the fake headset in real time
-        # and the Steady Game Clock (vrclock) or the headset waited for at the end of each frame (vrwait). None needs a
-        # headset nor starts SteamVR.
+        # and the Steady Game Clock (vrclock) or the headset waited for at the end of each frame (vrwait), and with the
+        # Frame Rate Limit, flat (flatcap) and with the fake headset while it is off (vrcap). None needs a headset nor
+        # starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -643,8 +647,11 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_pair "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_samecam "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_onerun "${DTVR_RUNTIME_vr}")
+        # Flat, with the Frame Rate Limit and V-Sync off; and with the fake headset, limited while it is off.
+        set(DTVR_RUNTIME_flatcap "${DTVR_RUNTIME_flat}")
+        set(DTVR_RUNTIME_vrcap "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait pair
-                samecam onerun)
+                samecam onerun flatcap vrcap)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"

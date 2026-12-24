@@ -67,6 +67,15 @@ enum class MonitorView : std::uint8_t {
     none,  // nothing, black: a copy of one pixel
 };
 
+// Whether the game's window waits for the monitor's refresh while the headset does not pace the game: on the desktop,
+// and in VR with the headset off (the V-Sync setting). With the headset worn the window never waits for the monitor,
+// which would hold up the headset's pictures (src/common/frame_pace.h, windowPace).
+enum class Vsync : std::uint8_t {
+    game,  // as the game asks: it asks for the monitor's refresh (SDL's VSYNC, its log)
+    on,    // the monitor's refresh
+    off,   // no wait: mailbox where the graphics card has it, else immediate, which may tear
+};
+
 // How the game's renderer draws both eyes (the Eye Drawing setting, experimental, VR only).
 enum class EyeDrawing : std::uint8_t {
     twoRuns,     // the renderer once for each eye, from the eye's own place
@@ -166,6 +175,11 @@ constexpr double kFarthestEyes = 5.0;  // metres
 constexpr double kDefaultMirrorsOut = 10.0;  // degrees of the glass
 constexpr double kFarthestMirrors = 60.0;    // degrees, in the settings file
 
+// The Frame Rate Limit's bounds in the settings file, frames a second; the menu offers a list between them
+// (src/settings_ui/settings_tabs.cpp).
+constexpr int kLeastFrameRateLimit = 20;
+constexpr int kMostFrameRateLimit = 1000;
+
 // The game draws each mirror this many times as wide as the player's choice, so that what a turned mirror shows has
 // been drawn: the game leaves out what its mirror's camera does not see (product owner, 2026-12-22: grey zones and no
 // ground behind the truck). The mod shows the player's width (src/stereo/mirror_turn.h). The cost: more of the world
@@ -230,6 +244,12 @@ struct Settings {
     // How the renderer draws both eyes: twice from each eye's place, as before, by default (src/stereo/eye_camera.h,
     // pairCamera, for the others).
     EyeDrawing eyeDrawing = EyeDrawing::twoRuns;
+    // While the headset does not pace the game (on the desktop, or in VR with the headset off): the most frames a
+    // second the game makes, 0 for no limit (src/mod/frame_limiter.h), and whether its window waits for the monitor.
+    // The game misbehaves at very high frame rates: its picture glitches in its main menu at 355 frames a second
+    // (product owner, 2026-12-24). No limit by default: an optional feature that is off costs nothing.
+    int frameRateLimit = 0;
+    Vsync vsync = Vsync::game;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     MachineValues eyes{"eyes ", kFarthestEyes};  // where the player has moved the view in each cab
@@ -279,6 +299,8 @@ constexpr std::string_view kPerformanceView = "performance_view";
 constexpr std::string_view kSteadyClock = "steady_game_clock";
 constexpr std::string_view kWaitAtFrameEnd = "wait_at_frame_end";
 constexpr std::string_view kEyeDrawing = "eye_drawing";
+constexpr std::string_view kFrameRateLimit = "frame_rate_limit";
+constexpr std::string_view kVsync = "vsync";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 // Before 1.0.0 also the view of the edges SMAA found, with the debug setting; now read as SMAA.
@@ -422,6 +444,27 @@ constexpr std::string_view eyeDrawingText(EyeDrawing setting) {
     return kEyeDrawings.front().first;
 }
 
+// Whether the window waits for the monitor, by its name in the file; anything else keeps what it had.
+constexpr std::array<std::pair<std::string_view, Vsync>, 3> kVsyncs{
+    {{"game", Vsync::game}, {"on", Vsync::on}, {"off", Vsync::off}}};
+
+inline void readVsync(std::string_view value, Vsync &setting) {
+    for (const auto &[name, choice] : kVsyncs) {
+        if (value == name) {
+            setting = choice;
+        }
+    }
+}
+
+constexpr std::string_view vsyncText(Vsync setting) {
+    for (const auto &[name, choice] : kVsyncs) {
+        if (setting == choice) {
+            return name;
+        }
+    }
+    return kVsyncs.front().first;
+}
+
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
 inline void readLanguage(std::string_view value, std::string &setting) {
     constexpr std::size_t kLongest = 16;  // longer than any language's code
@@ -450,6 +493,19 @@ inline void readNumber(std::string_view value, int least, int most, int &setting
     if (error == std::errc() && end == value.data() + value.size()) {
         setting = std::clamp(number, least, most);
     }
+}
+
+// The Frame Rate Limit: "off" (0), or frames a second within its bounds; anything else keeps what it had.
+inline void readFrameRateLimit(std::string_view value, int &setting) {
+    if (value == kOff) {
+        setting = 0;
+    } else {
+        readNumber(value, kLeastFrameRateLimit, kMostFrameRateLimit, setting);
+    }
+}
+
+inline std::string frameRateLimitText(int setting) {
+    return setting > 0 ? std::to_string(setting) : std::string(kOff);
 }
 
 // A setting of an earlier version about the black ink: read once the whole file is (olderOutlines). Whether the name
@@ -538,6 +594,10 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         readSwitch(value, settings.waitAtFrameEnd);
     } else if (name == kEyeDrawing) {
         readEyeDrawing(value, settings.eyeDrawing);
+    } else if (name == kFrameRateLimit) {
+        readFrameRateLimit(value, settings.frameRateLimit);
+    } else if (name == kVsync) {
+        readVsync(value, settings.vsync);
     } else {
         return false;
     }
@@ -635,6 +695,8 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kSteadyClock, settings.steadyClock) +
            line(settings_text::kWaitAtFrameEnd, settings.waitAtFrameEnd) +
            text(settings_text::kEyeDrawing, std::string(settings_text::eyeDrawingText(settings.eyeDrawing))) +
+           text(settings_text::kFrameRateLimit, settings_text::frameRateLimitText(settings.frameRateLimit)) +
+           text(settings_text::kVsync, std::string(settings_text::vsyncText(settings.vsync))) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            text(settings_text::kLanguage,

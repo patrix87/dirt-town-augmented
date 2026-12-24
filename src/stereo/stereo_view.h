@@ -14,6 +14,7 @@
 #include <vector>
 #include <d3d12.h>
 #include <wrl/client.h>
+#include "common/frame_pace.h"
 #include "common/frame_times.h"
 #include "common/graphics_parts.h"
 #include "common/live_settings.h"
@@ -24,6 +25,7 @@
 #include "gamedata/player_machine.h"
 #include "menu/menu.h"
 #include "menu/performance_view.h"
+#include "mod/frame_limiter.h"
 #include "mod/hook_clock.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
@@ -135,6 +137,18 @@ class StereoView {
 
     // The game asks for its next window image, with the command buffer that will show it.
     void windowRequested(SDL_GPUCommandBuffer *commands);
+
+    // Whether the headset paces the game now: it is worn and shows the game. Then the game's window never waits for
+    // the monitor, and the Frame Rate Limit does nothing (src/common/frame_pace.h). On the render thread: one reading
+    // of the clock.
+    bool headsetPaces() const {
+        return worn();
+    }
+
+    // The player's V-Sync setting, as the mod runs with it. On the render thread.
+    Vsync vsync() const {
+        return settings_.vsync;
+    }
 
     // How long the game waited for that image, milliseconds.
     void windowWaited(double time) {
@@ -389,6 +403,8 @@ class StereoView {
     double timingNow() const;
     void timed(FrameTimes::Part part, double before);
     void countTime();
+    void limitFrameRate();
+    int frameRateLimit() const;
     void setMeasuring(bool measuring);
     void showPerformance(bool shown);
     void notePerformance();
@@ -444,6 +460,7 @@ class StereoView {
     menu::Menu menu_;                          // the mod's settings in the running game
     menu::PerformanceView performance_;        // its rates and times, while shown
     PerformanceStats performanceStats_;        // the frames since it was shown
+    FrameLimiter limiter_;                     // the Frame Rate Limit, while the headset does not pace the game
     std::optional<double> seatHeading_;        // this frame's, while it is shown (headingOf), radians
     std::optional<TrackingOrigin> menuPlace_;  // where the head was as the menu first showed in the headset
     HiddenArea hiddenArea_;

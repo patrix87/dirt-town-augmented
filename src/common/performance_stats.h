@@ -177,7 +177,7 @@ struct FrameEnd {
 // One frame's numbers, milliseconds.
 struct FrameSample {
     double intervalMs = 0.0;   // since the frame before, on the processor's clock
-    double processorMs = 0.0;  // the game's render thread on it, without its waits for the headset and the window
+    double processorMs = 0.0;  // the game's render thread on it, without its waits (FrameTimes::Last::processor)
     double modMs = 0.0;        // the mod's share of that
     double graphicsMs = 0.0;   // the graphics card's whole time on a frame, the last one known; 0: none known yet
     double graphicsModMs = 0.0;

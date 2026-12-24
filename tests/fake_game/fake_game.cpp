@@ -5,8 +5,8 @@
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
 // mod's smoothing of edges. Usage:
-// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock|vrwait|pair|samecam
-//                <the mod's log>
+// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock|vrwait|pair|samecam|onerun|
+//                flatcap|vrcap <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -44,6 +44,12 @@
 //           at most a thousandth of its pixels apart (ctest runs the pair run first)
 //   onerun  the same with both eyes drawn from one run of the renderer (One Run) and the debug setting: each eye must
 //           be the pair run's, the log must say what was played again, and the census of a run be in it
+//   flatcap flat, with the Frame Rate Limit at 144 frames a second and V-Sync off: over the last 300 frames the game
+//           must make no more than the limit and 5 %, and the log must say the limit and the window's mode
+//   vrcap   with the fake headset, the Frame Rate Limit at 72 and V-Sync on: while the headset is off (its first 200
+//           frames), the game must make no more frames a second than the limit and 5 % (over 75 of them), the window at
+//           the monitor's refresh; once it is put on, the limit must stop and the window no longer wait for the
+//           monitor, and the log must say each
 // The pair runs' renderer draws a shared depth of its own first (as the game's shadows), then the scene into an image
 // of the eye with a pole from a vertex buffer it uploads anew before that pass and again with other places after it (a
 // pass played again later than right after it would draw the pole elsewhere), and last a pass that reads that image
@@ -73,6 +79,7 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <numbers>
@@ -130,6 +137,8 @@ enum class Mode : std::uint8_t {
     pair,     // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
     sameCam,  // the same, both eyes from one camera between them
     oneRun,   // the same, both eyes from one run of the renderer
+    flatCap,  // flat, with the Frame Rate Limit and V-Sync off
+    vrCap,    // with the fake headset and the Frame Rate Limit, limited while it is off
 };
 
 // Whether a run tells the eyes apart by what they see of the world, the same for every way of drawing them: the
@@ -150,7 +159,8 @@ bool opensMenu(Mode mode) {
 
 // Whether a run is without the headset: the mod works on the flat game.
 bool isFlat(Mode mode) {
-    return mode == Mode::flat || mode == Mode::flatTaa || mode == Mode::menu || mode == Mode::perf;
+    return mode == Mode::flat || mode == Mode::flatTaa || mode == Mode::menu || mode == Mode::perf ||
+           mode == Mode::flatCap;
 }
 
 // Whether a run has the mod smooth the eyes over frames, with NVIDIA's DLSS or its own pass: these runs have the
@@ -304,6 +314,9 @@ struct Game {
     // The frames that ended once the headset was on, and those after which the headset's next frame was begun already.
     int endsLooked = 0;
     int endsWaitedAhead = 0;
+    // In the cap runs: SDL's clock at the start of the first and the last frame measured, nanoseconds.
+    Uint64 capFromNs = 0;
+    Uint64 capToNs = 0;
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -960,8 +973,36 @@ void readClocks(Game &game) {
     game.clocks = now;
 }
 
+// The frames over which the cap runs measure the rate, from the first to the last: flat, the last 300; with the fake
+// headset, the last 75 before it is put on (at its 200th frame), after the mod's searches of the game's memory, which
+// take a few frames of 80 to 220 ms up to the 93rd.
+struct CapFrames {
+    int first = 0;
+    int last = 0;
+    int limit = 0;  // frames a second, as writeSettings gives the mod
+};
+
+CapFrames capFrames(Mode mode) {
+    constexpr CapFrames kFlat{.first = 100, .last = 399, .limit = 144};
+    constexpr CapFrames kHeadsetOff{.first = 115, .last = 190, .limit = 72};
+    return mode == Mode::flatCap ? kFlat : kHeadsetOff;
+}
+
+void noteCap(Game &game) {
+    if (game.mode != Mode::flatCap && game.mode != Mode::vrCap) {
+        return;
+    }
+    const CapFrames frames = capFrames(game.mode);
+    if (game.frame == frames.first) {
+        game.capFromNs = SDL_GetTicksNS();
+    } else if (game.frame == frames.last) {
+        game.capToNs = SDL_GetTicksNS();
+    }
+}
+
 bool drawFrame(Game &game) {
     readClocks(game);
+    noteCap(game);
     if (opensMenu(game.mode)) {
         playMenu(game);
     }
@@ -1454,6 +1495,9 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = "eye_drawing = same_camera\n";
     } else if (mode == Mode::oneRun) {
         settings = "eye_drawing = one_run\ndebug = on\n";  // with the census of a run
+    } else if (mode == Mode::flatCap || mode == Mode::vrCap) {
+        settings = std::format("frame_rate_limit = {}\nvsync = {}\n", capFrames(mode).limit,
+                               mode == Mode::flatCap ? "off" : "on");
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
@@ -1693,6 +1737,33 @@ bool clockWasRight(const Game &game, const std::string &log) {
     return !game.clockWentBack && game.farthestClockMs <= mostMs && logRight;
 }
 
+// In the cap runs: the game made no more frames a second than the limit, and 5 % for the clock's and the timer's
+// grain, over the frames measured; the log says the limit and the window's mode, and with the fake headset that both
+// changed once it was put on. In every other run the mod sets no limit, and the window's mode only as the game asks
+// or for the fake headset.
+bool capWasRight(const Game &game, const std::string &log) {
+    const auto said = [&log](std::string_view text) {
+        return log.find(text) != std::string::npos;
+    };
+    if (game.mode != Mode::flatCap && game.mode != Mode::vrCap) {
+        return !said("frame rate:") && !said("(V-Sync");
+    }
+    constexpr double kTolerance = 1.05;
+    const CapFrames frames = capFrames(game.mode);
+    const double seconds = static_cast<double>(game.capToNs - game.capFromNs) / SDL_NS_PER_SECOND;
+    const double rate = seconds > 0.0 ? (frames.last - frames.first) / seconds : 0.0;
+    std::printf("fake_game: %.1f frames a second over %.2f s, at a limit of %d\n", rate, seconds, frames.limit);
+    const bool logRight = said(std::format("frame rate: at most {} frames a second (Frame Rate Limit)", frames.limit));
+    const bool windowRight = game.mode == Mode::flatCap
+                                 ? said("(V-Sync off)")
+                                 : said("window: present mode 0 (V-Sync on)") && said("(the headset paces the game)") &&
+                                       said("frame rate: no limit from the mod");
+    if (!logRight || !windowRight) {
+        std::puts("fake_game: FAILED: the log does not say the limit, or the window's mode");
+    }
+    return rate > 0.0 && rate <= frames.limit * kTolerance && logRight && windowRight;
+}
+
 // The pair run's last pictures of each eye, in the current folder, for the runs that draw the eyes another way.
 std::string pairFile(int eye) {
     return "fake_game_pair_eye" + std::to_string(eye) + ".rgba";
@@ -1782,8 +1853,8 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     close(game);
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
-    const bool right =
-        shown && logIsRight(log, mode, dlssRuns) && clockWasRight(game, log) && (!headset || waitWasRight(game, log));
+    const bool right = shown && logIsRight(log, mode, dlssRuns) && clockWasRight(game, log) && capWasRight(game, log) &&
+                       (!headset || waitWasRight(game, log));
     if (right && overFrames(mode) && !smoothed) {
         // The line of the mod's log that says why.
         const std::size_t why = log.find(vendor.notThere);
@@ -1851,9 +1922,9 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 17> kModes{
-            "flat",   "vr",   "smooth", "dlaa",    "dlss",   "taa",  "flattaa", "fsr",   "menu",
-            "vrmenu", "perf", "vrperf", "vrclock", "vrwait", "pair", "samecam", "onerun"};  // as Mode
+        constexpr std::array<std::string_view, 19> kModes{
+            "flat", "vr",     "smooth",  "dlaa",   "dlss", "taa",     "flattaa", "fsr",     "menu", "vrmenu",
+            "perf", "vrperf", "vrclock", "vrwait", "pair", "samecam", "onerun",  "flatcap", "vrcap"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

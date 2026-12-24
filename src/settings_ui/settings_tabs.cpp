@@ -1,5 +1,6 @@
 // settings_tabs.cpp - the Comfort, Graphics and Controls tabs, drawn with Dear ImGui.
 #include "settings_ui/settings_tabs.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <format>
@@ -299,6 +300,72 @@ bool drawMonitorView(Settings &settings, const Texts &texts) {
     return changed;
 }
 
+// A list of choices as wide as its longest one (or as the choice shown, which may be none of them), with what it does
+// in a tooltip: the index of the choice the player made, when another than current.
+std::optional<std::size_t> drawList(const char *label, const std::string &shown, std::span<const std::string> names,
+                                    std::size_t current, const std::string &tip) {
+    float widest = ImGui::CalcTextSize(shown.c_str()).x;
+    for (const std::string &name : names) {
+        widest = std::max(widest, ImGui::CalcTextSize(name.c_str()).x);
+    }
+    ImGui::SetNextItemWidth(widest + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight());
+    const bool open = ImGui::BeginCombo(label, shown.c_str());
+    ImGui::SetItemTooltip("%s", tip.c_str());
+    if (!open) {
+        return std::nullopt;
+    }
+    std::optional<std::size_t> chosen;
+    for (std::size_t i = 0; i < names.size(); i++) {
+        if (ImGui::Selectable(names[i].c_str(), i == current) && i != current) {
+            chosen = i;
+        }
+    }
+    ImGui::EndCombo();
+    return chosen;
+}
+
+// The pace of the game's frames while the headset does not set it (on the desktop, and in VR with the headset off), in
+// one row, as the tab has room for one more: the Frame Rate Limit, from the usual refresh rates, and V-Sync. Whether
+// the player changed one. A limit from the file that is not in the list is shown, and stays until another is chosen.
+bool drawFramePace(Settings &settings, const Texts &texts) {
+    constexpr std::array<int, 9> kLimits{0, 30, 60, 72, 90, 120, 144, 165, 240};  // frames a second; 0: no limit
+    constexpr std::array<std::pair<Vsync, Text>, 3> kVsyncs{
+        {{Vsync::game, Text::vsyncGame}, {Vsync::on, Text::vsyncOn}, {Vsync::off, Text::vsyncOff}}};
+    const auto limitName = [&texts](int limit) {
+        return limit > 0 ? texts.of(Text::perfFrames, {{.name = "rate", .value = std::to_string(limit)}})
+                         : texts.of(Text::frameRateOff);
+    };
+    std::array<std::string, kLimits.size()> limits{};
+    std::size_t limit = kLimits.size();  // none of them
+    for (std::size_t i = 0; i < kLimits.size(); i++) {
+        limits.at(i) = limitName(kLimits.at(i));
+        limit = kLimits.at(i) == settings.frameRateLimit ? i : limit;
+    }
+    drawName(texts.of(Text::frameRateLimit));
+    const std::optional<std::size_t> newLimit =
+        drawList("##limit", limitName(settings.frameRateLimit), limits, limit, texts.of(Text::frameRateLimitTip));
+    if (newLimit) {
+        settings.frameRateLimit = kLimits.at(*newLimit);
+    }
+    std::array<std::string, kVsyncs.size()> vsyncs{};
+    std::size_t vsync = 0;
+    for (std::size_t i = 0; i < kVsyncs.size(); i++) {
+        vsyncs.at(i) = texts.of(kVsyncs.at(i).second);
+        vsync = kVsyncs.at(i).first == settings.vsync ? i : vsync;
+    }
+    ImGui::SameLine(0.0f, scaled(kPadding));
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(texts.of(Text::vsync).c_str());
+    ImGui::SetItemTooltip("%s", texts.of(Text::vsyncTip).c_str());
+    ImGui::SameLine();
+    const std::optional<std::size_t> newVsync =
+        drawList("##vsync", vsyncs.at(vsync), vsyncs, vsync, texts.of(Text::vsyncTip));
+    if (newVsync) {
+        settings.vsync = kVsyncs.at(*newVsync).first;
+    }
+    return newLimit.has_value() || newVsync.has_value();
+}
+
 // The choices of the smoothing list, those this PC cannot run greyed, with why in a tooltip. Whether the player chose
 // another.
 bool drawSmoothingChoices(SettingsView &view, std::span<const std::pair<Smoothing, Text>> choices) {
@@ -480,11 +547,14 @@ bool drawGraphics(SettingsView &view) {
     changed = drawSmoothing(view) || changed;
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
     ImGui::SetItemTooltip("%s", texts.of(Text::lensMaskTip).c_str());
-    changed = drawMonitorView(settings, texts) || changed;
+    // Beside it, for the room of the frame pace's row (the tab fits in the launcher's window).
+    ImGui::SameLine(0.0f, scaled(kPadding));
     changed =
         ImGui::Checkbox(withKey(texts, Text::performanceView, settings, view.keyLabels, KeyAction::performance).c_str(),
                         &settings.performanceView) ||
         changed;
+    changed = drawMonitorView(settings, texts) || changed;
+    changed = drawFramePace(settings, texts) || changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
     drawLaterNote(view);
     changed = ImGui::Checkbox(texts.of(Text::improvedMirrors).c_str(), &settings.improvedMirrors) || changed;

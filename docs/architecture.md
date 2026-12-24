@@ -36,7 +36,8 @@ as each part is built:
   (`eyes` in `DirtTownAugmented.ini`, `src/common/machine_values.h`): `StereoView::moveEyes` gives it to the seat's and
   the walker's view (`SeatView`, `WalkView`), whose camera both the eyes and the flat picture are drawn from, so a seat
   is the same in VR and flat. What stays VR only: head tracking, the lens mask, the interface panel, the window cut to
-  the eye's shape, the mailbox present mode. Cost flat: the game's own frame, the mod's camera (microseconds) and the
+  the eye's shape; the window's present mode and the Frame Rate Limit are the player's choices flat (below, The pace of
+  the frames). Cost flat: the game's own frame, the mod's camera (microseconds) and the
   looking through the shader constants of the picture's renderer call (tens of microseconds), as for an eye. The flat
   picture is smoothed as an eye's (`keepFlat`, `smoothFlat`): SMAA in the game's commands, which the window shows in the
   same frame; TAA, DLAA and DLSS once the game's commands are on their way, with one picture
@@ -695,9 +696,35 @@ as each part is built:
   pitch too (`src/stereo/steady_camera.cpp`). Whether the game shows its cab view or its chase view is read from the
   game's world (`src/gamedata/player_machine.cpp`): the player's machine index plus one in the cab, 0 behind it. Where
   that is not found, the camera's near distance tells it, and the seat at the camera.
-- **The window does not wait for the monitor** while the mod runs with a headset: SDL then shows its images as they come
-  (`src/mod/sdl_hooks.cpp`). Otherwise the graphics card waits for the monitor on the same queue the headset's pictures
-  go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.
+- **The pace of the frames** (product owner, 2026-12-24: on the desktop the game ran at 355 frames a second in its main
+  menu and its picture glitched, with or without the mod; in VR with the headset off, 112 to 119 while the headset
+  asked for 72). While the headset paces the game (`StereoView::headsetPaces`, its `worn()`: it showed a picture in the
+  last second), the window never waits for the monitor: SDL shows its images as they come, mailbox where the graphics
+  card has it, else immediate. Otherwise the graphics card waits for the monitor on the same queue the headset's
+  pictures go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2. While it does not
+  (launched flat, or the headset off), two settings in the Graphics tab, both taken at once: **V-Sync** (`vsync`: `game`,
+  as the game asks, which is the monitor's refresh, by default; `on`; `off`, mailbox else immediate) and the **Frame
+  Rate Limit** (`frame_rate_limit`: `off` by default, or frames a second, 20 to 1000 in the file, a list of the usual
+  rates from 30 to 240 in the tab). A lower rate in the headset is the runtime's refresh rate's, set in SteamVR. **The
+  window's mode** (`src/mod/sdl_hooks.cpp`): the hooks on `SDL_ClaimWindowForGPUDevice` and
+  `SDL_SetGPUSwapchainParameters` keep the window, its composition and the mode the game asked for; each frame, as the
+  game asks for its window's image (`keepWindowPace`), before it has one, the way it should show its pictures
+  (`windowPace` in `src/common/frame_pace.h`, unit tested) is compared with the one its mode was chosen for, and on a
+  change, as the headset is put on or taken off or the player changes V-Sync, the mode is set again with SDL's own
+  `SDL_SetGPUSwapchainParameters`, which waits for the graphics card and makes the window's images anew (once a
+  change); the log says each mode and why, and a mode SDL refuses once. Under a lock, as the game may claim its window
+  on another thread. **The limit** (`src/mod/frame_limiter.h`): at the end of each frame, once it went to the window and
+  the headset (`StereoView::limitFrameRate`, in `endFrame`, before the wait for the headset at the frame's end), so
+  that the game reads its input and its clock for the next frame after the wait, the render thread waits until the
+  frame's deadline: one period after the last one, a frame late by less than a period not waiting and the next one
+  keeping the pace, a frame later than that starting the pace anew from its end, so that a slow frame never brings a
+  burst (`FramePace`, unit tested). On a high-resolution waitable timer (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, made
+  the first time a limit is set, kept until the game ends), set 0.75 ms short of the deadline, then a spin: here the timer
+  woke 0.02 to 0.56 ms late. The wait is its own part of a frame's times (`limit_ms`), not the processor's work. With
+  the Steady Game Clock it never runs: that clock moves the game's clock only in frames the headset shows. **Cost:** no
+  limit, one branch a frame; with one, a reading of the clock, the timer's wait and at most 0.75 ms of spinning on the
+  processor, nothing on the graphics card; the window's mode, a reading of the clock, a lock and two comparisons a
+  frame.
 - **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod logs what is there only to
   be read: the timing below, what a search for the walker saw, and how much of the player's figure was left out, and
   each frame's times in `DirtTownAugmented-frames.csv` beside the log (one row a frame, a column for each part of the
@@ -845,7 +872,8 @@ as each part is built:
   headset from the display times OpenXR predicts in `xrWaitFrame` (`Headset::displayTimeNs`), which are whole periods
   apart: a step of n periods between two frames is n - 1 refreshes without a new frame (`droppedFrames`). On the
   desktop, from the time between frames against the monitor's refresh (`SDL_GetCurrentDisplayMode` of the window's
-  display, 60 Hz when unknown): one of 1.5 refreshes or more is one the monitor showed again. **A late frame** took
+  display, 60 Hz when unknown), or against a frame at the Frame Rate Limit when that is longer (`desktopBudgetMs` in
+  `src/common/frame_pace.h`): one of 1.5 of them or more is one the monitor showed again. **A late frame** took
   longer than a refresh on the processor or the graphics card (`isLate`): it could not be shown in time but for the two
   overlapping, so late frames warn of dropped ones before they come. **How evenly a machine turns,** the measure of the
   game's clock running apart from the headset's (Laffer's DirtTownVR measured 6.6 to 8.2 % at 72 Hz with the game's own
@@ -1057,6 +1085,7 @@ as each part is built:
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |
 | `src/mod/record_hooks.h`, `src/mod/record_hooks.cpp` | the game's calls inside its renderer only the census of a run and One Run need: the end of a pass, every call that sets its state, compute passes, copies and mipmaps; in the game's table only when needed |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
+| `src/mod/frame_limiter.h`, `src/mod/frame_limiter.cpp` | the Frame Rate Limit's wait at the end of each frame, on a high-resolution waitable timer and a short spin, while the headset does not pace the game |
 | `src/mod/game_clock.h`, `src/mod/game_clock.cpp` | the Steady Game Clock: the game's three SDL clocks hooked in its table while the setting is on, moved on by the headset's display step at each frame's start, and what the log says of them |
 | `src/mod/hook_clock.h`, `src/mod/hook_clock.cpp` | how long the mod's hooks on the game's many short calls take, by the processor's counter of cycles, with the debug setting or while the performance view is shown |
 | `src/xr/openxr_d3d12.h` | OpenXR's headers for Direct3D 12, and owning handles for its objects |
@@ -1153,6 +1182,7 @@ as each part is built:
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, each part's time from the marks, and which parts are the mod's (unit tested) |
 | `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how evenly a machine turns, how each fares, the frames kept for its graph (unit tested) |
+| `src/common/frame_pace.h` | the pace of the frames while the headset does not set it: the Frame Rate Limit's deadlines, how the window waits for the monitor, the performance view's budget on the desktop (unit tested) |
 | `src/common/steady_clock.h` | the game's clock in the headset's rhythm: each frame's step by the display times, resynced past a hitch, held near the real clock and pulled back to it, never going back (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |

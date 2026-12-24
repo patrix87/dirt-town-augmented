@@ -45,6 +45,14 @@ enum class Text : std::uint8_t {
     monitorEye,
     monitorBoth,
     monitorNone,
+    frameRateLimit,  // while the headset does not pace the game: the most frames a second
+    frameRateLimitTip,
+    frameRateOff,
+    vsync,  // and whether the window waits for the monitor
+    vsyncTip,
+    vsyncGame,
+    vsyncOn,
+    vsyncOff,
     headingOutlines,
     outlineInk,
     outlineWhite,
@@ -174,7 +182,7 @@ enum class Text : std::uint8_t {
     perfGraphGraphics,
     perfTurn,
 };
-constexpr std::size_t kTexts = 158;
+constexpr std::size_t kTexts = 166;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -208,6 +216,14 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "monitor_eye",
     "monitor_both",
     "monitor_none",
+    "frame_rate_limit",
+    "frame_rate_limit_tip",
+    "frame_rate_off",
+    "vsync",
+    "vsync_tip",
+    "vsync_game",
+    "vsync_on",
+    "vsync_off",
     "heading_outlines",
     "outline_ink",
     "outline_white",

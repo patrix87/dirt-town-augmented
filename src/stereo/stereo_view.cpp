@@ -624,7 +624,25 @@ void StereoView::endFrame() {
     sceneSubmitted_ = false;
     windowImage_ = nullptr;
     blackWindow_ = false;
+    limitFrameRate();
     waitAtEnd();
+}
+
+// While the headset does not pace the game (launched flat, or the headset off), the Frame Rate Limit: the wait for
+// this frame's deadline (src/mod/frame_limiter.h), here, after the frame went to the window and before the game reads
+// its input and its clock for the next one, so that what the next frame shows is as fresh as can be. Before the wait
+// for the headset at the frame's end, which with the headset off only begins the next frame. Its time is the next
+// frame's, as this one's times are counted. No limit: one branch.
+void StereoView::limitFrameRate() {
+    const double before = timingNow();
+    limiter_.frameEnds(frameRateLimit());
+    timed(FrameTimes::Part::limit, before);
+}
+
+// The Frame Rate Limit now, frames a second: the player's, while the headset does not pace the game; else 0, none. No
+// limit: one branch.
+int StereoView::frameRateLimit() const {
+    return settings_.frameRateLimit > 0 && !worn() ? settings_.frameRateLimit : 0;
 }
 
 // With the Wait for the Headset at Frame End setting, in the headset: the wait for its next frame now, right after
@@ -724,8 +742,9 @@ void StereoView::showPerformance(bool shown) {
     setMeasuring(shown || settings_.debug);
 }
 
-// At the end of a frame, while the view is shown: its times, when it was to be shown in the headset, or the monitor's
-// refresh on the desktop, and the heading of the machine's seat, read in this frame.
+// At the end of a frame, while the view is shown: its times, when it was to be shown in the headset, or on the desktop
+// the monitor's refresh, or a frame at the Frame Rate Limit when that is longer, and the heading of the machine's seat,
+// read in this frame.
 void StereoView::notePerformance() {
     const std::optional<FrameTimes::Last> &last = times_.last();
     if (!last) {
@@ -739,7 +758,8 @@ void StereoView::notePerformance() {
         .graphicsMs = last->graphics,
         .graphicsModMs = last->graphicsMod,
         .displayNs = inHeadset ? std::optional(static_cast<std::int64_t>(headset_.displayTimeNs())) : std::nullopt,
-        .periodMs = inHeadset ? headset_.periodMs() : monitorPeriodMs(performance_.monitorHz()),
+        .periodMs = inHeadset ? headset_.periodMs()
+                              : desktopBudgetMs(monitorPeriodMs(performance_.monitorHz()), frameRateLimit()),
         .heading = std::exchange(seatHeading_, std::nullopt)});
 }
 

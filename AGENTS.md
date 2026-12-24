@@ -101,21 +101,23 @@ its own place (`pair`, which keeps both eyes' pictures), both from one camera (`
 run of the renderer (`onerun`, One Run, with the debug setting: its log must say what was played again, and the census
 of a run), which must show each eye as the pair run did; their renderer draws a shared depth pass, its scene into an
 image of the eye with a pole from a vertex buffer uploaded anew before and after that pass, and a last pass that reads
-that image into the final picture. In every run with the fake headset, each frame's calls must come in their order,
-which it checks as a runtime does. The runs with the fake headset write what the left eye saw to
-`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
-`fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`, `fake_game_vrclock.png`,
-`fake_game_vrwait.png`, `fake_game_pair.png`, `fake_game_samecam.png` and `fake_game_onerun.png` (and
-`fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`,
-before the camera moves, and `fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS
-runs need an NVIDIA RTX graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count
-as skipped; the FSR run runs FSR 3.1 on most graphics cards and is skipped the same way where it cannot (CI's software
-card); the TAA run runs everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
-`build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
-headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
-which writes the time of each part of each frame, on the processor and on the graphics card, to
-`mod/DirtTownAugmented-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the
-place of Quality.
+that image into the final picture; and with the Frame Rate Limit, flat with V-Sync off (`flatcap`) and with the fake
+headset while it is off (`vrcap`, V-Sync on), where the game must make no more frames a second than the limit, and in
+`vrcap` the limit stop and the window's mode change once the headset is put on. In every run with the fake headset, each
+frame's calls must come in their order, which it checks as a runtime does. The runs with the fake headset write what the
+left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`,
+`fake_game_dlaa.png`, `fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`,
+`fake_game_vrclock.png`, `fake_game_vrwait.png`, `fake_game_pair.png`, `fake_game_samecam.png`, `fake_game_onerun.png`
+and `fake_game_vrcap.png` (and `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and
+`fake_game_fsr_parked.png`, before the camera moves, and `fake_game_taa_slid.png`, while the wall moves on its own), to
+look at. The DLAA and DLSS runs need an NVIDIA RTX graphics card: elsewhere, as on CI, they check that the eyes are as
+the game drew them and count as skipped; the FSR run runs FSR 3.1 on most graphics cards and is skipped the same way
+where it cannot (CI's software card); the TAA run runs everywhere. For a look at the mod's pictures and its cost at a
+real headset's size, by hand, in `build/tests/Release`, with the environment of the test (`ctest -V` shows it):
+`DTVR_FAKE_EYE=2848x3168` gives the fake headset eyes of that size (the pictures are then written and not checked),
+`DTVR_FAKE_DEBUG=1` the mod's debug setting, which writes the time of each part of each frame, on the processor and on
+the graphics card, to `mod/DirtTownAugmented-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS
+run that DLSS in the place of Quality.
 
 `python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
 held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians

@@ -29,6 +29,7 @@ dtvr::Settings everyOther() {
     constexpr int kResolution = 70;  // percent, as each of the widths
     constexpr std::array<int, 6> kWidths{10, 20, 30, 40, 50, 60};
     constexpr int kMirrorView = 300;
+    constexpr int kFrameRateLimit = 90;              // frames a second
     constexpr dtvr::Vector3 kEyes{0.1, 0.2, 0.3};    // metres
     constexpr dtvr::Vector3 kMirror{5.0, 1.0, 0.0};  // degrees
     dtvr::Settings other{.levelHorizon = true,
@@ -57,6 +58,8 @@ dtvr::Settings everyOther() {
                          .steadyClock = true,
                          .waitAtFrameEnd = true,
                          .eyeDrawing = dtvr::EyeDrawing::sameCamera,
+                         .frameRateLimit = kFrameRateLimit,
+                         .vsync = dtvr::Vsync::off,
                          .language = "fr"};
     other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kF7, .modifiers = 0});
     other.keys.set(dtvr::KeyAction::recenter, dtvr::PadCombo{.held = dtvr::pad::kNone, .button = dtvr::pad::kButtonY});

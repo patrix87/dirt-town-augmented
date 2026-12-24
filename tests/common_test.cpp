@@ -373,25 +373,28 @@ TEST(frame_times_keep_each_frame_as_a_row) {
     constexpr double kPeriod = 10.0;  // milliseconds
     constexpr double kDay = 1'700'000'000'000.0;
     constexpr double kWaiting = 3.0;
+    constexpr double kLimit = 1.0;  // the Frame Rate Limit's wait, also not the processor's work
     constexpr double kSeat = 1.5;
     dtvr::FrameTimes times;
     times.keepRows();
     for (int i = 0; i <= 2; i++) {
         times.add(dtvr::FrameTimes::Part::headset, kWaiting);
+        times.add(dtvr::FrameTimes::Part::limit, kLimit);
         times.add(dtvr::FrameTimes::Part::seat, kSeat);
         static_cast<void>(times.endFrame(i * kPeriod, kPeriod, kDay + i * kPeriod));
     }
     const std::string rows = times.takeRows();
-    // The day, the frame, the processor's share, 15 parts of the processor, the graphics card's whole time and its
+    // The day, the frame, the processor's share, 16 parts of the processor, the graphics card's whole time and its
     // wait, and its 18 parts.
     const std::string zeros = ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000") +
                               ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000\n";
     const std::string parts =
-        ",3.000,0.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
-    CHECK(rows == "1700000000010,10.000,7.000" + parts + zeros + "1700000000020,10.000,7.000" + parts + zeros);
+        ",3.000,0.000,1.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
+    CHECK(rows == "1700000000010,10.000,6.000" + parts + zeros + "1700000000020,10.000,6.000" + parts + zeros);
     CHECK(times.takeRows().empty());
     const std::string header = dtvr::FrameTimes::rowsHeader();
-    CHECK(header.starts_with("day_ms,frame_ms,processor_ms,headset_ms,window_ms,drawing_ms,seat_ms,uniforms_ms"));
+    CHECK(header.starts_with(
+        "day_ms,frame_ms,processor_ms,headset_ms,window_ms,limit_ms,drawing_ms,seat_ms,uniforms_ms"));
     CHECK(header.ends_with(",gpu_headset_end_ms\n"));
     CHECK(std::ranges::count(header, ',') == std::ranges::count(rows, ',') / 2);
 }

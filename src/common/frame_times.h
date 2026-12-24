@@ -22,6 +22,7 @@ class FrameTimes {
     enum class Part : std::uint8_t {
         headset,    // waiting until the headset wants the next frame
         window,     // waiting for the game's window, or for the graphics card to catch up
+        limit,      // waiting for the Frame Rate Limit, while the headset does not pace the game
         drawing,    // the game's renderer, for both eyes, with the mod's work in it: the next four
         seat,       // the game's renderer, asked where the driver's seat is, with the first three of them
         uniforms,   // in the renderer: the game's shader constants looked through, and the view's replaced
@@ -37,7 +38,7 @@ class FrameTimes {
         measuring,  // the reading of the clock in the hooks, which is in the parts above
     };
 
-    static constexpr std::size_t kParts = 15;
+    static constexpr std::size_t kParts = 16;
 
     // The mod's own work on the processor, for the performance view: its hooks in the game's renderer and outside
     // it, its passes after each eye, the interface's panel, the smoothing's commands, the copies into the headset's
@@ -55,6 +56,7 @@ class FrameTimes {
     static constexpr std::array<Name, kParts> kPartNames{{
         {"headset", "waiting for the headset"},
         {"window", "waiting for the window"},
+        {"limit", "waiting for the frame rate limit"},
         {"drawing", "drawing"},
         {"seat", "asking for the seat"},
         {"uniforms", "the shader constants"},
@@ -102,7 +104,7 @@ class FrameTimes {
         return taken;
     }
 
-    // In each row: the time of day of the frame's end, the frame, the processor's share of it (without the two
+    // In each row: the time of day of the frame's end, the frame, the processor's share of it (without the
     // waits), then the processor's parts, the graphics card's whole time and its wait on the queue, and the graphics
     // card's parts; milliseconds. The graphics card's times are the ones that arrived in that frame, for a frame a few
     // before; 0 when none did, and their average when those of several frames did.
@@ -128,7 +130,7 @@ class FrameTimes {
     // The frame the last endFrame() ended, milliseconds: none when it began the times, or after resume().
     struct Last {
         double frame = 0.0;      // from the end of the frame before
-        double processor = 0.0;  // without the waits for the headset and for the window
+        double processor = 0.0;  // without the waits for the headset, the window and the Frame Rate Limit
         double mod = 0.0;        // the mod's own parts of that (kModParts)
         // The graphics card's whole time of a frame a few before, and the mod's share of it, when one arrived in this
         // frame; their average when several did.
@@ -262,7 +264,7 @@ class FrameTimes {
             sums_.at(i) += parts_.at(i);
             partSpreads_.at(i).add(parts_.at(i));
         }
-        const double waiting = part(parts_, Part::headset) + part(parts_, Part::window);
+        const double waiting = part(parts_, Part::headset) + part(parts_, Part::window) + part(parts_, Part::limit);
         const double processor = std::max(time - waiting, 0.0);
         processor_.add(processor);
         if (graphicsCount_ > 1) {
@@ -322,10 +324,11 @@ class FrameTimes {
         return std::format(
             "timing: {:.0f} frames per second, the headset wants {:.0f}. Graphics card {:.1f} ms, {:.1f} in "
             "the slow ones. Processor {:.1f} ms, {:.1f} in the slow ones: {:.1f} drawing, {:.1f} asking for "
-            "the seat, {:.1f} the game's own. Waiting for the headset {:.1f} ms, for the window {:.1f} ms",
+            "the seat, {:.1f} the game's own. Waiting for the headset {:.1f} ms, for the window {:.1f} ms, for the "
+            "frame rate limit {:.1f} ms",
             frames * kMsPerSecond / time, periodMs > 0.0 ? kMsPerSecond / periodMs : 0.0, graphics_.average(),
             graphics_.mostOfThem(), processor_.average(), processor_.mostOfThem(), average(Part::drawing),
-            average(Part::seat), own, average(Part::headset), average(Part::window));
+            average(Part::seat), own, average(Part::headset), average(Part::window), average(Part::limit));
     }
 
     // Each part's average and, in brackets, what 95 of 100 frames stay under, from the part numbered `first` on.
