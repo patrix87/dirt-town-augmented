@@ -70,6 +70,16 @@ class Headset {
     // nullptr when no picture is wanted now. Valid until the next frame.
     const EyeViews *beginFrame();
 
+    // Waits for the headset's next frame now, at the end of the game's frame, and begins it (the Wait for the Headset
+    // at Frame End setting): the next beginFrame() then only says where the eyes will be, as late as it is called, for
+    // the display time this wait predicted. Nothing when the headset does not run, or a frame was waited for already.
+    void waitAhead();
+
+    // Whether the frame the next beginFrame() begins has been waited for already.
+    bool waitedAhead() const {
+        return waitedAhead_;
+    }
+
     // Ends it, with the eyes' pictures, or with none (nullptr), and panels in front of them, the last one in front of
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
@@ -172,6 +182,7 @@ class Headset {
     std::uint32_t hiddenVersion_ = 0;
 
     bool inFrame_ = false;
+    bool waitedAhead_ = false;  // waitAhead() waited for the frame the next beginFrame() begins
     XrTime displayTime_ = 0;
     double periodMs_ = 0.0;
     std::array<XrView, 2> located_{};  // as OpenXR gave them

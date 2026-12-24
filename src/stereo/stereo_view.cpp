@@ -223,10 +223,13 @@ void StereoView::windowRequested(SDL_GPUCommandBuffer *commands) {
 const xr::EyeViews *StereoView::beginFrame() {
     if (!asked_) {
         asked_ = true;  // once, also when the headset wants no picture: it makes the game wait each time
+        const bool waitedAhead = headset_.waitedAhead();  // at the last frame's end, with the game's clock
         const double before = timingNow();
         views_ = headset_.beginFrame();
         timed(FrameTimes::Part::headset, before);
-        startClockFrame();
+        if (!waitedAhead) {
+            startClockFrame();
+        }
         if (views_ != nullptr) {
             wornMs_ = nowMs();
         } else {
@@ -618,6 +621,29 @@ void StereoView::endFrame() {
     sceneSubmitted_ = false;
     windowImage_ = nullptr;
     blackWindow_ = false;
+    waitAtEnd();
+}
+
+// With the Wait for the Headset at Frame End setting, in the headset: the wait for its next frame now, right after
+// this one was handed to it, and the game's clock moved on from there; the next frame's beginning then only locates the
+// eyes. Its time is the next frame's, as this one's times are counted. The log says when it starts and stops.
+void StereoView::waitAtEnd() {
+    const bool atEnd = headsetStarted_ && settings_.waitAtFrameEnd;
+    if (atEnd != std::exchange(waitsAtEnd_, atEnd)) {
+        log::write(atEnd ? "headset: waits for its next frame at the end of each frame, right after it is handed this "
+                           "one (Wait for the Headset at Frame End on)"
+                         : "headset: waits for its next frame as the game begins to draw it (Wait for the Headset at "
+                           "Frame End off)");
+    }
+    if (!atEnd) {
+        return;
+    }
+    const double before = timingNow();
+    headset_.waitAhead();
+    timed(FrameTimes::Part::headset, before);
+    if (headset_.waitedAhead()) {
+        startClockFrame();  // else as the next frame begins, where the headset is waited for then
+    }
 }
 
 // Whether the headset shows the game. It can miss a picture for a moment, and a change of the scene's size takes time.

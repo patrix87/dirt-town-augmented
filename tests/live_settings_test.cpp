@@ -55,6 +55,7 @@ dtvr::Settings everyOther() {
                          .improvedMirrors = false,
                          .mirrorView = kMirrorView,
                          .steadyClock = true,
+                         .waitAtFrameEnd = true,
                          .language = "fr"};
     other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kF7, .modifiers = 0});
     other.keys.set(dtvr::KeyAction::recenter, dtvr::PadCombo{.held = dtvr::pad::kNone, .button = dtvr::pad::kButtonY});
@@ -108,4 +109,13 @@ TEST(the_running_mod_keeps_the_launchers_own_options_from_the_file) {
     const dtvr::Settings saved = dtvr::settingsToSave(wanted, inFile);
     CHECK(saved.language == "de" && saved.launcherStaysOpen == inFile.launcherStaysOpen && saved.debug == inFile.debug);
     CHECK(saved.improvedMirrors == wanted.improvedMirrors && saved.mirrorView == wanted.mirrorView);
+}
+
+TEST(the_wait_at_frame_end_is_off_by_default_saved_and_taken_in_play) {
+    CHECK(!dtvr::Settings{}.waitAtFrameEnd);
+    dtvr::Settings atEnd;
+    atEnd.waitAtFrameEnd = true;
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(atEnd)).waitAtFrameEnd);
+    CHECK(dtvr::parseSettings("wait_at_frame_end = on\n").waitAtFrameEnd);
+    CHECK(dtvr::runningSettings(dtvr::Settings{}, atEnd).waitAtFrameEnd);
 }

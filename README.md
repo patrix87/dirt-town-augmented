@@ -156,7 +156,8 @@ The launcher has its settings in three tabs, and the game's settings menu (F3) h
 - **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Lens Mask; Spectator View, what the monitor
   shows; Performance View (off by default); Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of View;
   Outline Width for Everything Else, Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and the
-  Colored Highlights; under **Frame Timing (Experimental)**, Steady Game Clock (off by default, VR only).
+  Colored Highlights; under **Frame Timing (Experimental)**, Steady Game Clock and Wait for the Headset at Frame End
+  (both off by default, VR only).
 - **Controls:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any layout
   (AZERTY, QWERTZ, Nordic, Japanese), and the launcher shows letters and signs as printed on yours. Press the gamepad's
@@ -227,6 +228,9 @@ switch on and off.
 - **Steady Game Clock:** the game's clock moves on by exactly one refresh of the headset each frame (two after a
   dropped frame), instead of by the real time the frame took. It never runs backwards and never strays more than 30 ms
   from the real time.
+- **Wait for the Headset at Frame End:** the game waits for the headset's next frame right after handing it this one,
+  instead of when it starts drawing the next. The game then moves the vehicles closer to when the frame is shown, but
+  has less time to draw it: on a PC that is short of time, watch the late frames. Laffer's DirtTownVR does both.
 
 </details>
 

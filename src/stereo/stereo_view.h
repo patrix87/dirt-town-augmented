@@ -273,6 +273,7 @@ class StereoView {
     std::span<const std::byte> replaceConstants(std::span<const std::byte> data, bool forPixels);
     const xr::EyeViews *beginFrame();
     void startClockFrame();
+    void waitAtEnd();
     bool drawsPlayer() const;
     void endFrame();
     void handleKeys(const xr::EyeViews *views);
@@ -442,6 +443,7 @@ class StereoView {
     // The times of each frame are measured: with the debug setting, and while the performance view is shown.
     bool measuring_ = false;
     bool hookClockStarted_ = false;
+    bool waitsAtEnd_ = false;  // the headset is waited for at the end of each frame, as the log said
 
     struct DriverEyes {
         std::string kind;

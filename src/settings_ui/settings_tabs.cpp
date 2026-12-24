@@ -412,8 +412,10 @@ bool drawOutlines(SettingsView &view) {
 // each a switch the game takes at once, VR only, which its tooltip says. Whether the player changed one.
 bool drawFrameTiming(Settings &settings, const Texts &texts) {
     drawHeading(texts.of(Text::headingFrameTiming));
-    const bool changed = ImGui::Checkbox(texts.of(Text::steadyClock).c_str(), &settings.steadyClock);
+    bool changed = ImGui::Checkbox(texts.of(Text::steadyClock).c_str(), &settings.steadyClock);
     ImGui::SetItemTooltip("%s", texts.of(Text::steadyClockTip).c_str());
+    changed = ImGui::Checkbox(texts.of(Text::waitAtFrameEnd).c_str(), &settings.waitAtFrameEnd) || changed;
+    ImGui::SetItemTooltip("%s", texts.of(Text::waitAtFrameEndTip).c_str());
     return changed;
 }
 

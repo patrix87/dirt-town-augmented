@@ -5,7 +5,7 @@
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
 // mod's smoothing of edges. Usage:
-// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock <the mod's log>
+// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock|vrwait <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -33,6 +33,9 @@
 //           game reads its frame timer, must never go back nor stray more than the mod's limit from SDL's, the frames
 //           the headset shows must step the game's clock steadily, and the log must say so. In every other run the
 //           game's clocks must be SDL's own
+//   vrwait  with the fake headset at 90 Hz in real time and the setting to wait for it at the end of each frame: as
+//           each frame of the game ends once the headset is put on, the next frame of the headset must have been waited
+//           for and begun already, and the log must say so. In every other run with the fake headset none must be
 // In every other run the performance view is not shown, and nothing of it is made. In every run with the fake headset,
 // the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
@@ -110,6 +113,7 @@ enum class Mode : std::uint8_t {
     perf,     // flat, with the performance view shown, then hidden by its key
     vrPerf,   // the same with the fake headset: the view on a panel fixed to the head
     vrClock,  // with the fake headset in real time, and the game's clock in its rhythm
+    vrWait,   // with the fake headset in real time, waited for at the end of each frame
 };
 
 // Whether a run shows the performance view.
@@ -266,6 +270,9 @@ struct Game {
     bool clockWentBack = false;
     double farthestClockMs = 0.0;
     std::vector<double> timerSteps;
+    // The frames that ended once the headset was on, and those after which the headset's next frame was begun already.
+    int endsLooked = 0;
+    int endsWaitedAhead = 0;
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -640,6 +647,24 @@ int headsetOutOfOrder() {
     return count;
 }
 
+// Where the fake headset's frame is: 0 none waited for or begun, 1 waited for, 2 begun; -1 without it.
+int headsetFrameState() {
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    const auto state =
+        reinterpret_cast<decltype(&fakeHeadsetFrameState)>(GetProcAddress(headset, "fakeHeadsetFrameState"));
+    return state != nullptr ? state() : -1;
+}
+
+// With the fake headset: in the vrwait run, the headset's next frame was waited for and begun as each of the game's
+// frames ended, and the log says the mod waits there; in the other runs never.
+bool waitWasRight(const Game &game, const std::string &log) {
+    const bool atEnd = game.mode == Mode::vrWait;
+    const bool said = log.find("headset: waits for its next frame at the end of each frame") != std::string::npos;
+    std::printf("fake_game: the headset's next frame was begun already at the end of %d of %d frames\n",
+                game.endsWaitedAhead, game.endsLooked);
+    return game.endsLooked > 0 && game.endsWaitedAhead == (atEnd ? game.endsLooked : 0) && said == atEnd;
+}
+
 // In the performance runs, each frame: the events, as the game polls them; its key, F2, hides the view, which must
 // write the settings file. In the vrperf run the key shows it first, once the headset is put on; its panel is looked
 // at before it is hidden, and the periods the fake headset skipped counted as it shows and as it hides, away from the
@@ -723,8 +748,9 @@ void playMenu(Game &game) {
 
 // At the start of each frame, as a game reads its frame timer: SDL's three clocks, through the mod's hooks when it has
 // put them into the game's table, and Windows' own counter beside SDL's, which on Windows is the same one.
+constexpr int kSteadyFrom = 230;  // frames, well after the fake headset is put on
+
 void readClocks(Game &game) {
-    constexpr int kSteadyFrom = 230;  // frames, well after the fake headset is put on
     LARGE_INTEGER windows{};
     QueryPerformanceCounter(&windows);
     const std::array<Uint64, 3> now{SDL_GetTicksNS(), SDL_GetTicks(), SDL_GetPerformanceCounter()};
@@ -1091,6 +1117,10 @@ bool drawWatchedFrame(Game &game) {
     if (!drawFrame(game) || game.picture == nullptr) {
         return false;
     }
+    if (frame >= kSteadyFrom) {
+        game.endsLooked++;
+        game.endsWaitedAhead += headsetFrameState() == 2 ? 1 : 0;
+    }
     // The last frame before a change, which the mod drew as it does all the time, and the frame of the swap, in
     // which the picture was not where the mod expected it.
     if (frame == kTinted - 1 || frame == kSwapped - 1 || frame == kSwapped) {
@@ -1214,6 +1244,8 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = "performance_view = on\n";
     } else if (mode == Mode::vrClock) {
         settings = "steady_game_clock = on\n";
+    } else if (mode == Mode::vrWait) {
+        settings = "wait_at_frame_end = on\n";
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
@@ -1462,7 +1494,8 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     close(game);
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
-    const bool right = shown && logIsRight(log, mode, dlssRuns) && clockWasRight(game, log);
+    const bool right =
+        shown && logIsRight(log, mode, dlssRuns) && clockWasRight(game, log) && (!headset || waitWasRight(game, log));
     if (right && overFrames(mode) && !smoothed) {
         // The line of the mod's log that says why.
         const std::size_t why = log.find(vendor.notThere);
@@ -1481,7 +1514,7 @@ int play(Mode mode, const char *name, const char *logFile) {
     if (mode == Mode::vrPerf) {
         SetEnvironmentVariableA("DTVR_FAKE_DROPS", "1");  // read by the fake headset, in this process
     }
-    if (mode == Mode::vrClock) {
+    if (mode == Mode::vrClock || mode == Mode::vrWait) {
         SetEnvironmentVariableA("DTVR_FAKE_PACED", "1");
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -1530,9 +1563,9 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 13> kModes{"flat", "vr",      "smooth", "dlaa", "dlss",
-                                                          "taa",  "flattaa", "fsr",    "menu", "vrmenu",
-                                                          "perf", "vrperf",  "vrclock"};  // as Mode
+        constexpr std::array<std::string_view, 14> kModes{"flat", "vr",      "smooth",  "dlaa",  "dlss",
+                                                          "taa",  "flattaa", "fsr",     "menu",  "vrmenu",
+                                                          "perf", "vrperf",  "vrclock", "vrwait"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

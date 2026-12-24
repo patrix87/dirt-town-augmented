@@ -217,6 +217,9 @@ struct Settings {
     // switches in the Graphics tab, off until compared, VR only (on the desktop they change nothing). The game's clock
     // moves on by exactly the headset's display step at each frame's start (src/mod/game_clock.h).
     bool steadyClock = false;
+    // The wait for the headset's next frame comes right after this frame is handed to it, instead of where the game
+    // begins to draw the next one (xr::Headset::waitAhead).
+    bool waitAtFrameEnd = false;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     MachineValues eyes{"eyes ", kFarthestEyes};  // where the player has moved the view in each cab
@@ -264,6 +267,7 @@ constexpr std::string_view kMirrorView = "mirror_view";
 constexpr std::string_view kImprovedMirrors = "improved_mirrors";
 constexpr std::string_view kPerformanceView = "performance_view";
 constexpr std::string_view kSteadyClock = "steady_game_clock";
+constexpr std::string_view kWaitAtFrameEnd = "wait_at_frame_end";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 // Before 1.0.0 also the view of the edges SMAA found, with the debug setting; now read as SMAA.
@@ -498,6 +502,8 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         readSwitch(value, settings.performanceView);
     } else if (name == kSteadyClock) {
         readSwitch(value, settings.steadyClock);
+    } else if (name == kWaitAtFrameEnd) {
+        readSwitch(value, settings.waitAtFrameEnd);
     } else {
         return false;
     }
@@ -593,6 +599,7 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kMonitorView, std::string(settings_text::monitorViewText(settings.monitorView))) +
            line(settings_text::kPerformanceView, settings.performanceView) +
            line(settings_text::kSteadyClock, settings.steadyClock) +
+           line(settings_text::kWaitAtFrameEnd, settings.waitAtFrameEnd) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            text(settings_text::kLanguage,

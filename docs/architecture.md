@@ -888,7 +888,23 @@ as each part is built:
   off, one branch a frame; on, in each of the game's readings SDL's own and a relaxed load, an atomic add and a
   compare-exchange (some 10 to 20 ns more, a few microseconds a frame at the game's 150 readings, estimated: the fake
   game reads three); at each frame's start three readings of SDL's clocks and a few stores; nothing on the graphics
-  card.
+  card. **Wait for the Headset at Frame End** (`wait_at_frame_end`; `xr::Headset::waitAhead`, `StereoView::waitAtEnd`):
+  by default the mod waits for the headset (`xrWaitFrame`, then `xrBeginFrame`) as the game asks for its window image or
+  draws its scene, whichever comes first, after the game has moved its world for the frame; with the setting it waits at
+  the end of each frame instead, right after `xrEndFrame` and the frame's times are counted (the wait's time is the next
+  frame's), and the next frame's beginning only locates the eyes, for the display time that wait predicted. So the wait
+  no longer falls between the game's moving of its world and the mod's drawing: the mod's variable work of a frame (the
+  renderer twice, the mirrors, the smoothing, the hand-over) is before the wait, which absorbs it, and with the Steady
+  Game Clock the frame's start, where the clock is set, comes right before the game's next frame, as in DirtTownVR,
+  which does both. **Latency:** the eyes are located as the game draws, as before, now after the game's own work since
+  the wait, so for the same display time the prediction is shorter by that work: the head's pose is no older. The game
+  moves its world after the wait, closer to when the frame is shown; but its frame's work now all comes after the wait,
+  where by default part of it came before, so a frame that needs more than the headset leaves after its wait comes late:
+  on a PC short of time, compare the late frames. **Taken off:** a frame the headset shows nothing of (`shouldRender`
+  false) is ended at once in the wait, as before, and the game's frame is flat; the wait still paces the game as before;
+  a frame waited for and not yet begun by the game is begun as the next game frame begins (`Headset::waitedAhead`), also
+  when the switch has just gone off; the headset's events are polled before each wait, as before. The log says when the
+  mod starts and stops waiting at the end. **Cost:** none: the same calls, in another place; one flag a frame.
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -959,7 +975,7 @@ as each part is built:
 | `src/mod/hook_clock.h`, `src/mod/hook_clock.cpp` | how long the mod's hooks on the game's many short calls take, by the processor's counter of cycles, with the debug setting or while the performance view is shown |
 | `src/xr/openxr_d3d12.h` | OpenXR's headers for Direct3D 12, and owning handles for its objects |
 | `src/xr/headset.h`, `src/xr/headset.cpp` | the OpenXR session on the game's queue: connecting, following its state, ending |
-| `src/xr/headset_frame.cpp` | the headset's frames: waiting for each, where the eyes will be, showing the pictures and panels |
+| `src/xr/headset_frame.cpp` | the headset's frames: waiting for each, as the game begins to draw or at the end of the frame before, where the eyes will be, showing the pictures and panels |
 | `src/xr/headset_mask.cpp` | the part of each eye's picture the lenses never show, from OpenXR's visibility mask |
 | `src/xr/swapchain.h`, `src/xr/swapchain.cpp` | the images of one picture, an eye's or a panel's, that the OpenXR runtime shows |
 | `src/xr/graphics_marks.h`, `src/xr/graphics_marks.cpp` | marks of time in the graphics card's work on a frame, read back as each part's time, with the debug setting or while the performance view is shown (paused else) |

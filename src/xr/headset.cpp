@@ -60,6 +60,7 @@ void Headset::measure(ID3D12CommandQueue *queue, bool measuring) {
 void Headset::stop() {
     running_ = false;
     inFrame_ = false;
+    waitedAhead_ = false;
     copier_.wait();
     copier_ = {};
     marks_.wait();

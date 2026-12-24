@@ -575,7 +575,8 @@ if(DTVR_BUILD_TESTS)
         # with the mod's TAA (flattaa), once with the fake headset and AMD's FSR Native AA (fsr), once flat with the
         # mod's settings menu opened, used and closed (menu), once the same with the fake headset (vrmenu), and with
         # the performance view, flat (perf) and with the fake headset (vrperf), and with the fake headset in real time
-        # and the Steady Game Clock (vrclock). None needs a headset nor starts SteamVR.
+        # and the Steady Game Clock (vrclock) or the headset waited for at the end of each frame (vrwait). None needs a
+        # headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -622,7 +623,9 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_vrperf "${DTVR_RUNTIME_vr}")
         # With the fake headset at 90 Hz in real time, and the game's clock in its rhythm (Steady Game Clock).
         set(DTVR_RUNTIME_vrclock "${DTVR_RUNTIME_vr}")
-        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock)
+        # The same, with the headset waited for at the end of each frame.
+        set(DTVR_RUNTIME_vrwait "${DTVR_RUNTIME_vr}")
+        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
