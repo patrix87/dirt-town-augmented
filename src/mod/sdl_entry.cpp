@@ -22,7 +22,7 @@ constexpr std::int32_t kNotLoaded = -1;  // SDL_DYNAPI_entry's failure result: t
 std::int32_t start(std::uint32_t apiVersion, void *table, std::uint32_t tableSize) {
     SetEnvironmentVariableW(L"SDL3_DYNAMIC_API", nullptr);  // so the real SDL does not load the mod again
     const std::filesystem::path folder = dtvr::modFolder();
-    dtvr::log::open(folder / "DirtTownVR.log");
+    dtvr::log::open(folder / "DirtTownAugmented.log");
     dtvr::log::info(DTVR_PRODUCT_NAME " {} loaded into {}", DTVR_VERSION_TEXT, dtvr::utf8(dtvr::gameExecutable()));
     dtvr::log::info("game: SDL dynamic API version {}, SDL function table of {} bytes", apiVersion, tableSize);
 

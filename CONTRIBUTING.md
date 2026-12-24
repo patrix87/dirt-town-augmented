@@ -7,9 +7,9 @@ writes it.
 ## Reporting a bug
 
 1. In the launcher, tick **Verbose Logging (for bug reports)**.
-2. Play until the problem happens, then press **Save Bug Report** in the launcher. It writes `DirtTownVR-report.txt`
-   beside the launcher: the mod's log, your versions of Windows and the game, your graphics card and your VR software,
-   without your user folder's name. Read it before you send it.
+2. Play until the problem happens, then press **Save Bug Report** in the launcher. It writes
+   `DirtTownAugmented-report.txt` beside the launcher: the mod's log, your versions of Windows and the game, your
+   graphics card and your VR software, without your user folder's name. Read it before you send it.
 3. [Open an issue](https://github.com/patrix87/dirt-town-augmented/issues) with what you did, what you saw, what you
    expected, in VR or on the desktop, and the report attached.
 
@@ -90,8 +90,8 @@ them again; a new build folder downloads its own.
 **What the build makes,** in `build/Release`:
 
 - `Dirt Town Augmented.exe`, the launcher, with `SDL3.dll` beside it;
-- `mod/DirtTownVR.dll`, the mod, with `SDL3.dll`, NVIDIA's `nvngx_dlss.dll`, AMD's `amd_fidelityfx_loader_dx12.dll` and
-  `amd_fidelityfx_upscaler_dx12.dll`, and the languages in `mod/lang`.
+- `mod/DirtTownAugmented.dll`, the mod, with `SDL3.dll`, NVIDIA's `nvngx_dlss.dll`, AMD's
+  `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll`, and the languages in `mod/lang`.
 
 `cmake --install build --config Release --prefix dist/dirt-town-augmented` gives the release layout in
 `dist/dirt-town-augmented`: the launcher, `mod`, `licenses`, `README.md` and `LICENSE`. It is what players get: the
@@ -145,7 +145,7 @@ With Steam running and Dirt Town installed through it:
 - `python tools/run_game.py` starts the game with the mod from `build/Release/mod`. It looks for the game in
   `C:\Program Files (x86)\Steam\steamapps\common\Dirt Town`; for another Steam library, give its folder:
   `python tools/run_game.py --game "D:/SteamLibrary/steamapps/common/Dirt Town"`. `--mod` takes another build's `mod`
-  folder. The mod writes its log, `DirtTownVR.log`, beside its DLL.
+  folder. The mod writes its log, `DirtTownAugmented.log`, beside its DLL.
 - Or open `build/Release/Dirt Town Augmented.exe`, the launcher, as a player does: it finds the game in Steam's
   libraries and starts it with the mod in `build/Release/mod`.
 
@@ -165,9 +165,9 @@ ctest --test-dir build --output-on-failure
 
 ### When something goes wrong
 
-- **`LNK1104: cannot open file`** on `DirtTownVR.dll` or `Dirt Town Augmented.exe`: the game or the launcher is running
-  from `build/Release` and holds the file. Close it, or build into another folder, which git ignores and which downloads
-  its own copies: `cmake -S . -B build-alt -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON`, then
+- **`LNK1104: cannot open file`** on `DirtTownAugmented.dll` or `Dirt Town Augmented.exe`: the game or the launcher is
+  running from `build/Release` and holds the file. Close it, or build into another folder, which git ignores and which
+  downloads its own copies: `cmake -S . -B build-alt -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON`, then
   `cmake --build build-alt --config Release --parallel`.
 - **A download fails, or a hash does not match:** the configure needs `github.com` and `raw.githubusercontent.com`.
   Check the connection (and a proxy), then configure again: a file in `build/smaa`, `build/dlss` or `build/fsr` that

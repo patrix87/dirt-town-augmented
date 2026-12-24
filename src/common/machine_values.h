@@ -1,7 +1,7 @@
 // machine_values.h - three numbers the player has set for each kind of machine, and the text of them in
-// DirtTownVR.ini: how far the view is moved in each machine's cab and on foot, in the seat's axes (x right, y up, -z
-// ahead, metres). A machine is known by a key: its kind, from its name in the game, such as "large_loader", or "walker"
-// on foot. Machines of the same kind share the values.
+// DirtTownAugmented.ini: how far the view is moved in each machine's cab and on foot, in the seat's axes (x right, y
+// up, -z ahead, metres). A machine is known by a key: its kind, from its name in the game, such as "large_loader", or
+// "walker" on foot. Machines of the same kind share the values.
 #pragma once
 #include <algorithm>
 #include <array>

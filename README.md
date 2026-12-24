@@ -82,7 +82,7 @@ Either way, nothing goes into the game's folder. Then:
 Windows SmartScreen may stop it with that message. Click **More info**, then **Run anyway**. It is the same for the
 installer and for `Dirt Town Augmented.exe` from the zip.
 
-**Your settings** are kept in `DirtTownVR.ini`, in the `mod` folder beside the launcher: once installed, in
+**Your settings** are kept in `DirtTownAugmented.ini`, in the `mod` folder beside the launcher: once installed, in
 `%LOCALAPPDATA%\Programs\Dirt Town Augmented\mod`. The mod's log and the bug report are written there too.
 
 **Updating:** when a newer version is out, the launcher says **Update available** beside its version; it opens the
@@ -92,11 +92,11 @@ release page. Close the launcher and the game first.
   keeps your settings and log. If the launcher or the game is still open, it offers to close them.
 - **From the zip:** unzip the new version over the old one: your settings and log, in the `mod` folder beside the
   launcher, are kept.
-- **From the zip to the installer:** install, then copy `DirtTownVR.ini` from the zip's `mod` folder into the installed
-  one, and delete the zip's folder.
-- **From Dirt Town VR 0.4.0 or earlier:** the mod is renamed, and its launcher and the zip's folder with it, but your
-  settings file keeps its name. Install the new version (or unzip it), copy `DirtTownVR.ini` from the old folder's
-  `mod` folder into the new one, and delete the old folder with its `Dirt Town VR.exe`.
+- **From the zip to the installer:** install, then copy `DirtTownAugmented.ini` from the zip's `mod` folder into the
+  installed one, and delete the zip's folder.
+- **From Dirt Town VR 0.4.0 or earlier:** the mod is renamed, and its launcher, its folder and its files with it, so
+  your settings do not carry over. Install the new version (or unzip it), choose your settings again in the launcher,
+  and delete the old folder with its `Dirt Town VR.exe`.
 
 **Removing:**
 
@@ -108,11 +108,11 @@ release page. Close the launcher and the game first.
 Started from Steam, the game runs without the mod.
 
 **If something does not work:** tick **Verbose Logging (for bug reports)** in the launcher, play until it happens, then
-press **Save Bug Report**. It writes `DirtTownVR-report.txt` beside the launcher, with the mod's log, your versions of
-Windows and the game, your graphics card and your VR software; your user folder's name is left out. Read it, then add
-it to your [bug report](https://github.com/patrix87/dirt-town-augmented/issues). With verbose logging,
-`DirtTownVR.log` beside the mod also tells where each frame's time goes and what the mod's searches saw, and
-`DirtTownVR-frames.csv` beside it has the times of every frame.
+press **Save Bug Report**. It writes `DirtTownAugmented-report.txt` beside the launcher, with the mod's log, your
+versions of Windows and the game, your graphics card and your VR software; your user folder's name is left out. Read it,
+then add it to your [bug report](https://github.com/patrix87/dirt-town-augmented/issues). With verbose logging,
+`DirtTownAugmented.log` beside the mod also tells where each frame's time goes and what the mod's searches saw, and
+`DirtTownAugmented-frames.csv` beside it has the times of every frame.
 
 ## Controls
 
@@ -137,7 +137,7 @@ and gives them gamepad buttons.
   keeps its own offset, and on foot one of its own, the same in VR and on the desktop.
 - **Mirror** keys work with **Enhanced Mirrors** on. The view does not turn while they are held, and each kind of
   machine keeps its own mirrors. The arrows alone still look around, as in the game. Gamepad buttons for the mirror
-  keys are set in `DirtTownVR.ini`, beside the mod (`pad_left_mirror_left` and the others).
+  keys are set in `DirtTownAugmented.ini`, beside the mod (`pad_left_mirror_left` and the others).
 - In the cab, the left stick's button looks ahead again, as in the game.
 - **A short message** says for two seconds what each of these keys did, such as "First Person: On": in VR below the
   middle of your view, on the desktop in the lower middle of the window.
@@ -218,7 +218,7 @@ launcher's tabs are read-only and say to change them in the game.
 - **First person on foot** (F7) **and in the cab.** In first person, getting into a machine takes you to its cab view:
   the mod sets the game's view for you, whatever key changes it. Only if a game update stops that, the log says so and
   the mod presses the game's key instead: if you gave that key another letter, set it as `view_key` in
-  `DirtTownVR.ini`, beside the mod. On the desktop, the mouse and the stick look around, up and down too.
+  `DirtTownAugmented.ini`, beside the mod. On the desktop, the mouse and the stick look around, up and down too.
 - **Head-Based Aiming**, on foot in first person: the spray can, the grade sticks, the drill and the others aim along a
   line from your dominant eye, straight ahead of your head, instead of from the game's own camera behind your character;
   on the desktop, where the middle of the screen looks. A small round spot in the world shows where the tool in your
@@ -355,7 +355,7 @@ of everything it ships:
   [MinHook](https://github.com/TsudaKageyu/minhook) (BSD).
 - [SMAA](https://github.com/iryoku/smaa) (MIT), by Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and
   Diego Gutierrez, whose reference implementation and tables smooth the edges.
-- **NVIDIA DLSS** (`mod/nvngx_dlss.dll`, and NVIDIA's NGX library inside `DirtTownVR.dll`), from the
+- **NVIDIA DLSS** (`mod/nvngx_dlss.dll`, and NVIDIA's NGX library inside `DirtTownAugmented.dll`), from the
   [NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS), runs DLAA and DLSS. It is not open source: it is NVIDIA's, under
   the NVIDIA RTX SDKs licence in `licenses/NVIDIA-DLSS-LICENSE.txt`, which lets it be passed on only as a part of an
   application such as this one, and only for use with NVIDIA graphics cards; the notices of the third-party code in it

@@ -57,7 +57,7 @@ LauncherStatus currentStatus(const std::filesystem::path &modDll) {
 // Beside the launcher, then shows the folder. Empty on success, otherwise why there is no report.
 std::string saveReport(const LauncherStatus &status, const std::filesystem::path &modDll, const dtvr::Texts &texts) {
     const std::filesystem::path folder = modDll.parent_path().parent_path();
-    const std::filesystem::path file = folder / "DirtTownVR-report.txt";
+    const std::filesystem::path file = folder / "DirtTownAugmented-report.txt";
     const auto manifest = activeRuntimeManifest();
     const std::string text = reportText({.version = DTVR_VERSION_TEXT,
                                          .status = status,
@@ -65,7 +65,7 @@ std::string saveReport(const LauncherStatus &status, const std::filesystem::path
                                          .graphicsCards = graphicsCards(),
                                          .runtimeManifest = manifest ? dtvr::utf8(*manifest) : std::string(),
                                          .vrLayers = vrLayers(),
-                                         .log = dtvr::readText(modDll.parent_path() / "DirtTownVR.log"),
+                                         .log = dtvr::readText(modDll.parent_path() / "DirtTownAugmented.log"),
                                          .personalFolder = personalFolder()});
     std::ofstream stream(file, std::ios::binary);
     stream << text;
@@ -267,6 +267,6 @@ int main(int /*argc*/, char ** /*argv*/) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle, SDL_GetError(), nullptr);
         return 1;
     }
-    run(window, dtvr::pathFromUtf8(folder) / "mod" / "DirtTownVR.dll");
+    run(window, dtvr::pathFromUtf8(folder) / "mod" / "DirtTownAugmented.dll");
     return 0;
 }

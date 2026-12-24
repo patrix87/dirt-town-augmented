@@ -187,7 +187,7 @@ void drawKeyNote(const SettingsView &view) {
 }
 
 // The mirrors' twelve keys: a row for each mirror, a column for each way it turns. Their keyboard combos only, to fit
-// the window: gamepad buttons for them can be set in DirtTownVR.ini. Whether the player changed one.
+// the window: gamepad buttons for them can be set in DirtTownAugmented.ini. Whether the player changed one.
 bool drawMirrorKeys(SettingsView &view) {
     constexpr std::array<Text, 3> kMirrors{Text::leftMirror, Text::middleMirror, Text::rightMirror};
     constexpr std::array<Text, kMirrorWays> kWays{Text::mirrorWayLeft, Text::mirrorWayRight, Text::mirrorWayUp,

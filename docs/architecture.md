@@ -5,41 +5,40 @@ How the mod works and where its code is. It grows with the code: every source fi
 
 ## Overview
 
-The mod is a Windows DLL, `DirtTownVR.dll`; under Linux it runs inside the game through Proton. The plan, refined as
-each part is built:
+The mod is a Windows DLL, `DirtTownAugmented.dll`; under Linux it runs inside the game through Proton. The plan, refined
+as each part is built:
 
 - **Loading** (built): the game links SDL 3 into `dirttown.exe` with SDL's dynamic API on. When the `SDL3_DYNAMIC_API`
   environment variable names our DLL, the game's first SDL call loads it and calls its `SDL_DYNAPI_entry` to fill the
   game's table of SDL functions. The mod has the real SDL (SDL's official `SDL3.dll`, beside the mod) fill it, and
-  writes `DirtTownVR.log`. If anything fails, the entry says so and SDL falls back to the copy inside the game: the game
-  runs without the mod. The game files are never changed. Later items replace some table entries to see and change
-  what the game does.
+  writes `DirtTownAugmented.log`. If anything fails, the entry says so and SDL falls back to the copy inside the game:
+  the game runs without the mod. The game files are never changed. Later items replace some table entries to see and
+  change what the game does.
 - **Headset:** when the game creates its SDL GPU device, the mod takes the Direct3D 12 queue out of it and starts an
   OpenXR session on it. SDL has no public way to the queue or to a texture's resource; the mod ships one SDL build,
   pinned by its hash, so a few offsets into its private structures are safe (`src/mod/game_gpu.cpp`). Without a runtime,
   a headset or after an error, the log says so and the game goes on, flat, with the mod's choices (below).
-- **Flat** (release 1.0.0): the mod works on the game's frames with or without the headset (`StereoView::start`
-  always works on a Direct3D 12 device; `headsetStarted()` says whether the headset started). Launched flat (the
-  launcher's "Play on Desktop" puts `DTVR_PLAY=flat` in the game's environment, `playsFlat()` in
-  `src/mod/sdl_hooks.cpp`), without a headset, or in any frame the headset gives no views (taken off), the scene's
-  renderer runs once, from the mod's camera, for the game's window (`StereoView::renderFlat`): first person on foot and
-  in the cab with the mouse and the stick looking around, up and down too, at the game's own field of view; the tools
-  aim along that camera's line of sight in first person on foot (`aimFlat`, `cameraRay` in `src/stereo/eye_camera.h`);
-  the walk goes where the camera looks, as in the game. The picture goes through the eye's path as one eye (`flatEye`:
-  the game's camera seen straight ahead, `drawPicture`, `flatPicture_`): the player's figure is hidden in first person,
-  and the outline choices go into the view block at the scale of the game's own picture, with the view itself left as
-  the game made it. The keys work flat, and their messages show on the window (below, Messages); the recentering key
-  then brings the view back ahead. The eyes' keys move the flat camera as they move the eyes, by the same offset for
-  each kind of machine and on foot (`eyes` in `DirtTownVR.ini`, `src/common/machine_values.h`): `StereoView::moveEyes`
-  gives it to the seat's and the walker's view (`SeatView`, `WalkView`), whose camera both the eyes and the flat picture
-  are drawn from, so a seat is the same in VR and flat. What stays VR only: head tracking, the
-  lens mask, the interface panel, the window cut to the eye's shape, the mailbox present mode. Cost flat: the game's
-  own frame, the mod's camera (microseconds) and the looking through the shader constants of the picture's renderer
-  call (tens of microseconds), as for an eye.
-  The flat picture is smoothed as an eye's (`keepFlat`, `smoothFlat`): SMAA in the game's commands, which the window
-  shows in the same frame; TAA, DLAA and DLSS once the game's commands are on their way, with one picture
-  (`FrameSmoothing::smoothOne`); the picture is shifted in each frame as they are told, by the game's own matrices
-  moved in clip space (`shiftedMatrices` in `src/stereo/eye_motion.h`, in `startReplacement`), so the window shows the
+- **Flat** (release 1.0.0): the mod works on the game's frames with or without the headset (`StereoView::start` always
+  works on a Direct3D 12 device; `headsetStarted()` says whether the headset started). Launched flat (the launcher's
+  "Play on Desktop" puts `DTVR_PLAY=flat` in the game's environment, `playsFlat()` in `src/mod/sdl_hooks.cpp`), without
+  a headset, or in any frame the headset gives no views (taken off), the scene's renderer runs once, from the mod's
+  camera, for the game's window (`StereoView::renderFlat`): first person on foot and in the cab with the mouse and the
+  stick looking around, up and down too, at the game's own field of view; the tools aim along that camera's line of
+  sight in first person on foot (`aimFlat`, `cameraRay` in `src/stereo/eye_camera.h`); the walk goes where the camera
+  looks, as in the game. The picture goes through the eye's path as one eye (`flatEye`: the game's camera seen straight
+  ahead, `drawPicture`, `flatPicture_`): the player's figure is hidden in first person, and the outline choices go into
+  the view block at the scale of the game's own picture, with the view itself left as the game made it. The keys work
+  flat, and their messages show on the window (below, Messages); the recentering key then brings the view back ahead.
+  The eyes' keys move the flat camera as they move the eyes, by the same offset for each kind of machine and on foot
+  (`eyes` in `DirtTownAugmented.ini`, `src/common/machine_values.h`): `StereoView::moveEyes` gives it to the seat's and
+  the walker's view (`SeatView`, `WalkView`), whose camera both the eyes and the flat picture are drawn from, so a seat
+  is the same in VR and flat. What stays VR only: head tracking, the lens mask, the interface panel, the window cut to
+  the eye's shape, the mailbox present mode. Cost flat: the game's own frame, the mod's camera (microseconds) and the
+  looking through the shader constants of the picture's renderer call (tens of microseconds), as for an eye. The flat
+  picture is smoothed as an eye's (`keepFlat`, `smoothFlat`): SMAA in the game's commands, which the window shows in the
+  same frame; TAA, DLAA and DLSS once the game's commands are on their way, with one picture
+  (`FrameSmoothing::smoothOne`); the picture is shifted in each frame as they are told, by the game's own matrices moved
+  in clip space (`shiftedMatrices` in `src/stereo/eye_motion.h`, in `startReplacement`), so the window shows the
   smoothed picture of the frame before, a frame later than the game would (`flatWindowBlit` swaps the copy into the
   window for it, whole). With DLSS the scene is drawn at the size DLSS names for the window's (`flatSceneSize`); the
   game's texture samplers are not made finer flat, as they are made before the window's size is known. Only from the
@@ -566,21 +565,21 @@ each part is built:
   reflection in the turned glass, then back in the glass's own). Each mirror is turned on its own, with four keys of its
   own (twelve actions in `src/common/keys.h`, after the others: the arrows with Ctrl for the left mirror, Shift for the
   middle one and Alt for the right one by default, each a combo the player can change in the Controls tab's grid), 5
-  degrees a second, kept for each kind of machine in `DirtTownVR.ini` as `mirrors <machine>_left = right up 0` (and
-  `_centre`, `_right`), added to the mod's 10 degrees out for the side mirrors. A mirror is known by where its glass is
-  across the machine from where the view stands without the head's moves (the seat's eye place in a cab; the seat's
-  right, or the game's camera's): more than 0.6 m to a side, the left or right one, else the middle one; so leaning does
-  not make the left mirror the middle one. While a mirror's key is held with its modifiers, that key is hidden from the
-  game (`SDL_GetKeyboardState` and `SDL_PollEvent` in `src/mod/sdl_hooks.cpp`) and the mod's looking around stands
-  still: the arrows alone turn the game's camera. Only while the keys turn mirrors (`mirrorKeysTurn`: improved mirrors
-  on, in a cab with the view fixed to its seat, mirrors drawn in the last frame), which the render thread tells the
-  keyboard's readers through an atomic: elsewhere Shift, the game's run key, and the arrows are the game's. Cost: one
-  atomic load in each of the game's keyboard reads; the twelve combos looked at only in a cab with mirrors, and a copy
-  of its 512 keys only while a mirror's key is held. The action bits are 32 now, for the 22 actions. The game cuts off
-  what is behind its glass's plane: with a turned mirror that cut a wedge of the world away (grey, and the ground behind
-  the truck missing), so T also maps the turned glass's plane onto the glass's: a map I + E' s with s.E' = 0, which
-  moves no point off its line from E', so the picture stays (as an oblique near plane does). And the game draws only
-  what its own mirror's camera sees: it draws each mirror 5 times as wide as shown (`kMirrorDrawnWider`,
+  degrees a second, kept for each kind of machine in `DirtTownAugmented.ini` as `mirrors <machine>_left = right up 0`
+  (and `_centre`, `_right`), added to the mod's 10 degrees out for the side mirrors. A mirror is known by where its
+  glass is across the machine from where the view stands without the head's moves (the seat's eye place in a cab; the
+  seat's right, or the game's camera's): more than 0.6 m to a side, the left or right one, else the middle one; so
+  leaning does not make the left mirror the middle one. While a mirror's key is held with its modifiers, that key is
+  hidden from the game (`SDL_GetKeyboardState` and `SDL_PollEvent` in `src/mod/sdl_hooks.cpp`) and the mod's looking
+  around stands still: the arrows alone turn the game's camera. Only while the keys turn mirrors (`mirrorKeysTurn`:
+  improved mirrors on, in a cab with the view fixed to its seat, mirrors drawn in the last frame), which the render
+  thread tells the keyboard's readers through an atomic: elsewhere Shift, the game's run key, and the arrows are the
+  game's. Cost: one atomic load in each of the game's keyboard reads; the twelve combos looked at only in a cab with
+  mirrors, and a copy of its 512 keys only while a mirror's key is held. The action bits are 32 now, for the 22 actions.
+  The game cuts off what is behind its glass's plane: with a turned mirror that cut a wedge of the world away (grey, and
+  the ground behind the truck missing), so T also maps the turned glass's plane onto the glass's: a map I + E' s with
+  s.E' = 0, which moves no point off its line from E', so the picture stays (as an oblique near plane does). And the
+  game draws only what its own mirror's camera sees: it draws each mirror 5 times as wide as shown (`kMirrorDrawnWider`,
   `src/common/settings.h`), so what a turned mirror shows has been drawn; T undoes that width, which costs nothing, but
   the game draws more of the world in each mirror's pass, on the graphics card: not measured yet. Which mirror a pass
   draws is told by its view blocks, each of which starts a mirror, as a pass may draw more than one: the glass whose own
@@ -678,14 +677,14 @@ each part is built:
   go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.
 - **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod measures and logs what is
   there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
-  left out, and each frame's times in `DirtTownVR-frames.csv` beside the log (one row a frame, a column for each part
-  of the timing, written with the log's timing lines every ten seconds; `tools/profile_session.py` sums them up by
-  step, or by the smoothing that ran). Without it none of that is done, not even the measuring: no queries, no marks,
-  no clock is read. With those lines the log also says, for one run of the renderer for each eye, or for the flat
-  picture, where the game's three shadow maps lay (`src/stereo/shadow_probe.cpp`): which picture and the camera the
-  game was given for it (its field of view, shape and far plane), the sun's bearing from the eye, each map's width
-  and depth, the eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and
-  whether the light matrices the maps were drawn with are the ones the pixels look the shadow up with.
+  left out, and each frame's times in `DirtTownAugmented-frames.csv` beside the log (one row a frame, a column for each
+  part of the timing, written with the log's timing lines every ten seconds; `tools/profile_session.py` sums them up by
+  step, or by the smoothing that ran). Without it none of that is done, not even the measuring: no queries, no marks, no
+  clock is read. With those lines the log also says, for one run of the renderer for each eye, or for the flat picture,
+  where the game's three shadow maps lay (`src/stereo/shadow_probe.cpp`): which picture and the camera the game was
+  given for it (its field of view, shape and far plane), the sun's bearing from the eye, each map's width and depth, the
+  eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and whether the
+  light matrices the maps were drawn with are the ones the pixels look the shadow up with.
 - **Timing:** every ten seconds the log has three lines on where the time of a frame goes
   (`src/common/frame_times.h`), each part with its average and what 95 of 100 frames stay under; `docs/performance.md`
   names every part, works out what it should cost and says what it does cost. **The graphics card:** the mod puts
@@ -713,30 +712,30 @@ each part is built:
   off and told as a part of its own. **What the measuring costs,** with `debug = on` only: two more command lists a
   frame on the game's queue, 29 queries written and read back, two readings of the counter in each hooked call, and a
   row of the table; in the bench 0.02 ms of a frame (`docs/performance.md`).
-- **Settings:** `DirtTownVR.ini` beside the mod, read when the game starts. The launcher writes it, and the mod when the
-  player changes a setting in the game (`src/common/settings.h`). The mod keeps three copies (`StereoView`, on the
-  render thread): the settings the game started with, those the player wants now, which the file gets, and those it
+- **Settings:** `DirtTownAugmented.ini` beside the mod, read when the game starts. The launcher writes it, and the mod
+  when the player changes a setting in the game (`src/common/settings.h`). The mod keeps three copies (`StereoView`, on
+  the render thread): the settings the game started with, those the player wants now, which the file gets, and those it
   runs with, the wanted ones but what a running game cannot take (`runningSettings` in `src/common/live_settings.h`,
   unit tested over every line of the file): the seat's travel, anisotropic filtering, the enhanced mirrors and their
-  field of view, which the game takes as it loads, and the launcher's own options. The black ink on machines, or on
-  the ground and nature, gets a width of its own in play only when it had one at start, as the game tags their
-  pipelines as it loads; without, it is drawn with the ink's. `StereoView::applySettings` takes the wanted ones
-  between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the one before when the
-  new one cannot run; the aim and the walk on foot hooked the first time they are on (`hookOnFoot`), passing through
-  while off; the keys published under a lock for the keyboard's readers on other threads (`StereoView::modKeys`, read
-  by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn). Nothing of it runs in a frame:
-  only when the player changes a setting. The mod's keys are kept there by their place on the
-  keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
-  Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its
-  place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events
-  by its scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names for
-  others (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout, from
-  SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the
-  mod reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each
-  action can also have gamepad buttons, none by default: one, or one held and another pressed. The mod reads them on the
-  gamepad the game reads (`src/mod/pad_buttons.cpp`), only when the player gave some, and tells the game a combo's
-  second button is up while its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo
-  with the most modifiers or a held button wins, so a plain key still works with Shift held to run.
+  field of view, which the game takes as it loads, and the launcher's own options. The black ink on machines, or on the
+  ground and nature, gets a width of its own in play only when it had one at start, as the game tags their pipelines as
+  it loads; without, it is drawn with the ink's. `StereoView::applySettings` takes the wanted ones between frames: the
+  smoothing through `chooseSmoothing`, the path of its key, which keeps the one before when the new one cannot run; the
+  aim and the walk on foot hooked the first time they are on (`hookOnFoot`), passing through while off; the keys
+  published under a lock for the keyboard's readers on other threads (`StereoView::modKeys`, read by the mirror keys'
+  check in `src/mod/sdl_hooks.cpp` only while mirrors can turn). Nothing of it runs in a frame: only when the player
+  changes a setting. The mod's keys are kept there by their place on the keyboard, as SDL's scancodes name them
+  (`src/common/keys.h`), so they mean the same on every layout, each with the Ctrl, Shift or Alt held for it. Every key
+  of a US, ISO (European) or Japanese keyboard has a name, US-style by its place (`NonUSBackslash` is the ISO key beside
+  the left Shift); the launcher takes the key pressed from SDL's events by its scancode, not from Dear ImGui, which
+  knows some keys by what they type on the layout and has no names for others (`src/launcher/launcher_window.cpp`), and
+  shows a letter or sign as printed on the player's own layout, from SDL's keymap (`keyLabels` in
+  `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod reads them from SDL's
+  keyboard state, which the game's window fills, with no call to Windows in a frame. Each action can also have gamepad
+  buttons, none by default: one, or one held and another pressed. The mod reads them on the gamepad the game reads
+  (`src/mod/pad_buttons.cpp`), only when the player gave some, and tells the game a combo's second button is up while
+  its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the most modifiers
+  or a held button wins, so a plain key still works with Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
   opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The
   mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy of Dear
@@ -804,26 +803,27 @@ each part is built:
   their own (`src/settings_ui`, built on Dear ImGui's core alone, without SDL), which the mod's in-game menu draws too.
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
   (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
-  name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files keep their names
-  whatever it is (`DirtTownVR.dll`, `DirtTownVR.ini`, `DirtTownVR.log`): a player's settings and the tools look for
-  them.
+  name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files have the name without
+  spaces, written where they are read (`DirtTownAugmented.dll`, `DirtTownAugmented.ini`, `DirtTownAugmented.log`,
+  `DirtTownAugmented-frames.csv`, `DirtTownAugmented-report.txt`). The code's `dtvr` and `DTVR_` prefixes are from the
+  name before 1.0.0, Dirt Town VR; no player sees them.
 - **Installer** (`installer/setup.iss`, Inno Setup 6): the release layout, the files where the zip has them, installed
   for the player alone and without administrator rights, in `%LOCALAPPDATA%\Programs\<product name>`: the mod and the
-  launcher write beside themselves (`DirtTownVR.ini`, `DirtTownVR.log` and `DirtTownVR-frames.csv` in `mod`,
-  `DirtTownVR-report.txt` beside the launcher), which Program Files would not allow. A Start menu shortcut, a desktop
-  one ticked by default, and the launcher started on the last page if the player leaves that ticked. Its `AppId` is
-  fixed for good, a rename included: Windows finds the earlier install by it, so a new version goes into the same
-  folder, replaces every file of the program, whatever their version numbers, and leaves the files written at run time
-  alone, as they are not the installer's. Just before the new files go in, after the launcher and the game, if open,
-  were offered to be closed, the installed version's own uninstaller runs silently, which keeps the run-time files: so a
-  program file the new version no longer ships does not stay behind. Its log lists exactly what that version installed,
-  where a pattern could not tell a dropped language file from a player's own translation. Uninstalling (Installed apps;
-  the entry is the player's own, under `HKEY_CURRENT_USER`) removes the installer's files and shortcuts; when the player
-  answers Yes to its question (No by default), or silently with `/REMOVESETTINGS`, the whole folder too. In English,
-  French and German, as the launcher. The name, version, publisher and address come from the build's generated
-  `dtvr_product.iss`, which CMake writes; `tools/build_installer.py` builds it from a fresh `cmake --install`, and
-  `tools/installer_test.py` updates an older version it builds with files the newer one drops, uninstalls and installs
-  it again, silently in a scratch folder. Not signed. Nothing in the mod changes for it.
+  launcher write beside themselves (`DirtTownAugmented.ini`, `DirtTownAugmented.log` and `DirtTownAugmented-frames.csv`
+  in `mod`, `DirtTownAugmented-report.txt` beside the launcher), which Program Files would not allow. A Start menu
+  shortcut, a desktop one ticked by default, and the launcher started on the last page if the player leaves that ticked.
+  Its `AppId` is fixed for good, a rename included: Windows finds the earlier install by it, so a new version goes into
+  the same folder, replaces every file of the program, whatever their version numbers, and leaves the files written at
+  run time alone, as they are not the installer's. Just before the new files go in, after the launcher and the game, if
+  open, were offered to be closed, the installed version's own uninstaller runs silently, which keeps the run-time
+  files: so a program file the new version no longer ships does not stay behind. Its log lists exactly what that version
+  installed, where a pattern could not tell a dropped language file from a player's own translation. Uninstalling
+  (Installed apps; the entry is the player's own, under `HKEY_CURRENT_USER`) removes the installer's files and
+  shortcuts; when the player answers Yes to its question (No by default), or silently with `/REMOVESETTINGS`, the whole
+  folder too. In English, French and German, as the launcher. The name, version, publisher and address come from the
+  build's generated `dtvr_product.iss`, which CMake writes; `tools/build_installer.py` builds it from a fresh
+  `cmake --install`, and `tools/installer_test.py` updates an older version it builds with files the newer one drops,
+  uninstalls and installs it again, silently in a scratch folder. Not signed. Nothing in the mod changes for it.
 - **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
   `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
   text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
@@ -842,7 +842,7 @@ each part is built:
 | `src/mod/pad_buttons.h`, `src/mod/pad_buttons.cpp` | the buttons of the gamepad the game plays with, for the mod's actions |
 | `src/mod/key_press.h`, `src/mod/key_press.cpp` | pressing a key of the keyboard for the player |
 | `src/mod/input_hiding.h`, `src/mod/input_hiding.cpp` | the game's other readings of the player's input (the mouse's state and motion, the modifiers, joysticks), at rest while the menu is open |
-| `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownVR.log`: timestamped, flushed per line, any thread |
+| `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownAugmented.log`: timestamped, flushed per line, any thread |
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
 | `src/mod/sdl_table.h` | the game's table of SDL functions |
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |

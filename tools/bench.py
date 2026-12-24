@@ -92,7 +92,7 @@ def play(args: argparse.Namespace, choice: Choice, measured: bool) -> Run:
     environment = dict(os.environ)
     environment.update(
         {
-            "SDL3_DYNAMIC_API": str(mod / "DirtTownVR.dll"),
+            "SDL3_DYNAMIC_API": str(mod / "DirtTownAugmented.dll"),
             "XR_RUNTIME_JSON": str(args.build / "tests" / f"fake_headset_{args.config}.json"),
             "DTVR_FAKE_EYE": args.eye,
             "DTVR_FAKE_WINDOW": args.window,
@@ -111,9 +111,9 @@ def play(args: argparse.Namespace, choice: Choice, measured: bool) -> Run:
     environment.pop("DTVR_FAKE_DEBUG", None)
     if measured:
         environment["DTVR_FAKE_DEBUG"] = "1"
-    table = mod / "DirtTownVR-frames.csv"
+    table = mod / "DirtTownAugmented-frames.csv"
     table.unlink(missing_ok=True)
-    command = [str(folder / "dtvr_fake_game.exe"), choice.mode, str(mod / "DirtTownVR.log")]
+    command = [str(folder / "dtvr_fake_game.exe"), choice.mode, str(mod / "DirtTownAugmented.log")]
     done = subprocess.run(command, cwd=folder, env=environment, capture_output=True, text=True, check=False)
     if done.returncode != SKIPPED:
         raise SystemExit(f"bench: the fake game failed for {choice.name} (exit code {done.returncode}):\n{done.stdout}")

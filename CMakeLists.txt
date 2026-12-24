@@ -5,13 +5,12 @@ cmake_minimum_required(VERSION 3.25)
 # The version is not kept in the repository: the release workflow computes it from the last release tag and passes it
 # here. Local and branch builds are 0.0.0.
 set(DTVR_VERSION "0.0.0" CACHE STRING "Release version (X.Y.Z), set by the release workflow")
-project(DirtTownVR VERSION ${DTVR_VERSION} LANGUAGES CXX)
+project(DirtTownAugmented VERSION ${DTVR_VERSION} LANGUAGES CXX)
 
 # The product's name as players see it, the one place to change it: the launcher's exe ("Dirt Town Augmented.exe") and
-# window, its report, the log, the name the VR software is given, and the installer. The mod's own files keep their
-# names (DirtTownVR.dll, DirtTownVR.ini, DirtTownVR.log), which a player's settings and the tools look for, and so does
-# the project (DirtTownVR above, the name of the build's solution) and the code's dtvr prefix: the product was called
-# Dirt Town VR until 1.0.0.
+# window, its report, the log, the name the VR software is given, and the installer. The mod's own files are named
+# without spaces (DirtTownAugmented.dll, .ini, .log, -frames.csv, -report.txt), in the code and the tools where they are
+# read. The code's dtvr and DTVR_ prefixes are from the name before 1.0.0, Dirt Town VR, and seen by no player.
 set(DTVR_PRODUCT_NAME "Dirt Town Augmented")
 
 # What the launcher and the log say the version is. A local build is 0.0.0, so it says where it comes from: the last
@@ -344,7 +343,7 @@ if(WIN32)
     target_link_libraries(dtvr_settings_ui PUBLIC dtvr_common imgui_core)
     dtvr_defaults(dtvr_settings_ui)
 
-    # The mod (src/mod): DirtTownVR.dll, with SDL3.dll beside it, in build/<config>/mod/.
+    # The mod (src/mod): DirtTownAugmented.dll, with SDL3.dll beside it, in build/<config>/mod/.
     add_library(dtvr_mod SHARED
         "${SRC}/mod/dllmain.cpp"
         "${SRC}/mod/sdl_entry.cpp"
@@ -471,7 +470,7 @@ if(WIN32)
         "${SRC}/stereo/call_inspector.cpp"
         "${SRC}/stereo/call_thunks.asm")
     set_target_properties(dtvr_mod PROPERTIES
-        OUTPUT_NAME "DirtTownVR"
+        OUTPUT_NAME "DirtTownAugmented"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>/mod")
     target_include_directories(dtvr_mod PRIVATE "${CMAKE_BINARY_DIR}/generated")
     # SDL's headers only: the mod calls SDL through the game's table and the real SDL it loads, never links it.
@@ -612,13 +611,13 @@ if(DTVR_BUILD_TESTS)
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
-                     COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownVR.log"
+                     COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
                      WORKING_DIRECTORY "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
             set_tests_properties(dtvr_fake_game_${mode} PROPERTIES
                 SKIP_RETURN_CODE 77
                 RESOURCE_LOCK mod_log
                 TIMEOUT 60
-                ENVIRONMENT "SDL3_DYNAMIC_API=${DTVR_FAKE_GAME_MOD}/DirtTownVR.dll;XR_RUNTIME_JSON=${DTVR_RUNTIME_${mode}}")
+                ENVIRONMENT "SDL3_DYNAMIC_API=${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.dll;XR_RUNTIME_JSON=${DTVR_RUNTIME_${mode}}")
         endforeach()
     endif()
 endif()

@@ -428,7 +428,7 @@ class StereoView {
     FrameTimes times_;
     HookClock hookClock_;       // of the hooks on the game's many calls, with the debug setting
     std::ofstream frameTable_;  // each frame's times, with the debug setting
-    static constexpr const char *kFrameTableFile = "DirtTownVR-frames.csv";
+    static constexpr const char *kFrameTableFile = "DirtTownAugmented-frames.csv";
 
     // This frame.
     const xr::EyeViews *views_ = nullptr;

@@ -42,11 +42,11 @@ CSIDL_PROGRAMS = 0x02  # the player's Start menu programs folder
 CSIDL_DESKTOPDIRECTORY = 0x10  # the player's desktop
 UNINSTALL_WAIT_S = 120  # the uninstaller runs a copy of itself and returns before it is done
 RUN_TIME_FILES = {  # what the mod and the launcher write beside themselves, and a translation of the player's own
-    "mod/DirtTownVR.ini": "first_person = off\n",
-    "mod/DirtTownVR.log": "[    0.000] the last game's log\n",
-    "mod/DirtTownVR-frames.csv": "frame,cpu_ms\n1,0.5\n",
+    "mod/DirtTownAugmented.ini": "first_person = off\n",
+    "mod/DirtTownAugmented.log": "[    0.000] the last game's log\n",
+    "mod/DirtTownAugmented-frames.csv": "frame,cpu_ms\n1,0.5\n",
     "mod/lang/xx.txt": "play = Play\n",
-    "DirtTownVR-report.txt": "a report\n",
+    "DirtTownAugmented-report.txt": "a report\n",
 }
 DROPPED_FILES = {  # program files of the older version that the newer one no longer ships
     "mod/dropped_library.dll": b"an older version's library",

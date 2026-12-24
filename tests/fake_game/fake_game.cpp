@@ -29,14 +29,14 @@
 // FSR. For a look at the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment
 // the fake headset's eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and
 // with DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
-// DirtTownVR-frames.csv beside its log. With DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS in
-// the place of Quality (its checks of the log then fail, as they are made for Quality).
-// For measuring, as tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the
-// interface and its panel (nothing is checked then either); DTVR_FAKE_FRAMES=1500 has the game draw so many frames,
-// and say how long each of those after the usual 400 took; DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the
-// end; DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80" adds
-// lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds the graphics card's clock still, as Direct3D 12 does on a
-// PC in Windows' developer mode, so that its times are the same from run to run.
+// DirtTownAugmented-frames.csv beside its log. With DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS
+// in the place of Quality (its checks of the log then fail, as they are made for Quality). For measuring, as
+// tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the interface and its
+// panel (nothing is checked then either); DTVR_FAKE_FRAMES=1500 has the game draw so many frames, and say how long each
+// of those after the usual 400 took; DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the end;
+// DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80" adds lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds
+// the graphics card's clock still, as Direct3D 12 does on a PC in Windows' developer mode, so that its times are the
+// same from run to run.
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -1040,7 +1040,7 @@ bool bucketIsLeftAlone() {
 // The mod reads its settings beside its log, at the game's first SDL call: none but in the runs with smoothing and the
 // flat run, so that each run has the defaults but for what it tests.
 void writeSettings(const char *logFile, Mode mode) {
-    const std::filesystem::path file = std::filesystem::path(logFile).parent_path() / "DirtTownVR.ini";
+    const std::filesystem::path file = std::filesystem::path(logFile).parent_path() / "DirtTownAugmented.ini";
     std::error_code ignored;
     std::filesystem::remove(file, ignored);
     std::string settings;
@@ -1173,7 +1173,7 @@ bool menuWasRight(const Game &game, const char *logFile) {
         return false;
     }
     const std::string file =
-        logText((std::filesystem::path(logFile).parent_path() / "DirtTownVR.ini").string().c_str());
+        logText((std::filesystem::path(logFile).parent_path() / "DirtTownAugmented.ini").string().c_str());
     std::printf("fake_game: with the menu open the game saw W go down %s, held %s, up %s\n",
                 game.keyDownSeen ? "yes" : "no", game.keyHeldSeen ? "yes" : "no", game.keyUpSeen ? "yes" : "no");
     return !game.keyDownSeen && !game.keyHeldSeen && game.keyUpSeen &&

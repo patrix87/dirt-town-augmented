@@ -1,5 +1,5 @@
-// settings.h - what the player can choose, and the text of the file it is kept in: DirtTownVR.ini beside the mod,
-// written by the launcher and by the mod.
+// settings.h - what the player can choose, and the text of the file it is kept in: DirtTownAugmented.ini beside the
+// mod, written by the launcher and by the mod.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -19,7 +19,7 @@
 
 namespace dtvr {
 
-constexpr const char *kSettingsFile = "DirtTownVR.ini";
+constexpr const char *kSettingsFile = "DirtTownAugmented.ini";
 
 #ifdef NDEBUG
 constexpr bool kDebugBuild = false;

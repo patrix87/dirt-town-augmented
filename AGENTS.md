@@ -40,8 +40,8 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Output: the launcher, `build/Release/Dirt Town Augmented.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each
-with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's
+Output: the launcher, `build/Release/Dirt Town Augmented.exe`, and the mod, `build/Release/mod/DirtTownAugmented.dll`,
+each with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's
 `nvngx_dlss.dll` (the same way, with the library the mod calls it through; 63 MB at the first configure) and AMD's
 `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` (the same way, with the headers; 58 MB more).
 The launcher's window is also drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture
@@ -103,8 +103,8 @@ card); the TAA run runs everywhere. For a look at the mod's pictures and its cos
 `build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
 headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
 which writes the time of each part of each frame, on the processor and on the graphics card, to
-`mod/DirtTownVR-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the place of
-Quality.
+`mod/DirtTownAugmented-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the
+place of Quality.
 
 `python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
 held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians

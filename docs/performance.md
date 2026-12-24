@@ -206,9 +206,9 @@ compared part by part. `--only dlaa,off --runs 1` is quicker; `--eye 2468x2740` 
 
 **The game,** with **Verbose Logging** ticked in the launcher (`debug = on`). Every ten seconds the log has three lines
 that begin with `timing`: the frame as a whole (frames a second and what the headset wants, the graphics card, the
-processor, the waits), the mod's parts on the processor, and the graphics card's parts with its wait on the queue;
-each with the average and, in brackets, what 95 of 100 frames stay under. `DirtTownVR-frames.csv` beside the log has
-a row for each frame with every part as a column. Two ways to sum it up:
+processor, the waits), the mod's parts on the processor, and the graphics card's parts with its wait on the queue; each
+with the average and, in brackets, what 95 of 100 frames stay under. `DirtTownAugmented-frames.csv` beside the log has a
+row for each frame with every part as a column. Two ways to sum it up:
 
 ```text
 python tools/profile_session.py                  # a spoken session: sitting, turning, digging, walking

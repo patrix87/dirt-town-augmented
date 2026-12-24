@@ -1,5 +1,5 @@
-"""Smoke test of the built mod, without the game: calls DirtTownVR.dll's SDL_DYNAPI_entry the way the game's SDL does
-and checks the result and the log. Windows only; run by CI after the build.
+"""Smoke test of the built mod, without the game: calls DirtTownAugmented.dll's SDL_DYNAPI_entry the way the game's SDL
+does and checks the result and the log. Windows only; run by CI after the build.
 
   python tools/smoke_test.py build/Release/mod
 
@@ -21,7 +21,7 @@ import tempfile
 
 SDL_DYNAPI_VERSION = 2  # SDL_dynapi.c: the dynamic API version of SDL 3
 TABLE_SLOTS = 1270  # the SDL functions in the game's table (SDL 3.4)
-MOD_FILES = ("DirtTownVR.dll", "SDL3.dll")  # what the mod needs to start: itself and the real SDL beside it
+MOD_FILES = ("DirtTownAugmented.dll", "SDL3.dll")  # what the mod needs to start: itself and the real SDL beside it
 
 
 def call_entry(dll: ctypes.CDLL, api_version: int) -> tuple[int, bool]:
@@ -36,8 +36,8 @@ def call_entry(dll: ctypes.CDLL, api_version: int) -> tuple[int, bool]:
 
 def check(folder: pathlib.Path) -> list[str]:
     """Loads the mod from folder, calls its entry point twice and returns what went wrong."""
-    dll = ctypes.CDLL(str(folder / "DirtTownVR.dll"))
-    log = folder / "DirtTownVR.log"
+    dll = ctypes.CDLL(str(folder / "DirtTownAugmented.dll"))
+    log = folder / "DirtTownAugmented.log"
     failures = []
 
     result, filled = call_entry(dll, SDL_DYNAPI_VERSION)
@@ -72,7 +72,7 @@ def run_on_copy(folder: pathlib.Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mod_folder", type=pathlib.Path, help="the folder of DirtTownVR.dll and SDL3.dll")
+    parser.add_argument("mod_folder", type=pathlib.Path, help="the folder of DirtTownAugmented.dll and SDL3.dll")
     parser.add_argument("--here", action="store_true", help="load the mod from mod_folder itself, not from a copy")
     arguments = parser.parse_args()
     folder = arguments.mod_folder.resolve()

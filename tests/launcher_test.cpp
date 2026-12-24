@@ -116,14 +116,14 @@ TEST(steam_game_found_in_second_library) {
 }
 
 TEST(game_start_names_the_mod_and_the_steam_app) {
-    const auto start = dtvr::launcher::planStart("game", "mod/DirtTownVR.dll");
+    const auto start = dtvr::launcher::planStart("game", "mod/DirtTownAugmented.dll");
     CHECK(start.executable == fs::path("game") / "dirttown.exe");
     CHECK(start.workingFolder == "game");
     CHECK(start.environment.size() == 3);
     CHECK(start.environment[0].first == "SDL3_DYNAMIC_API");
-    CHECK(start.environment[0].second == "mod/DirtTownVR.dll");
+    CHECK(start.environment[0].second == "mod/DirtTownAugmented.dll");
     // Flat: the mod is told so, and the headset is not started.
-    const auto flat = dtvr::launcher::planStart("game", "mod/DirtTownVR.dll", true);
+    const auto flat = dtvr::launcher::planStart("game", "mod/DirtTownAugmented.dll", true);
     CHECK(flat.environment.size() == 4);
     CHECK(flat.environment.back().first == "DTVR_PLAY" && flat.environment.back().second == "flat");
 }
