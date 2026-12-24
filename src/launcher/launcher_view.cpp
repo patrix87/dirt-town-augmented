@@ -18,7 +18,7 @@ using namespace settings_ui;  // the look and the tabs the mod's menu draws too
 
 // Sizes in pixels at a display scale of 100 %.
 constexpr float kTitleSize = 34.0f;
-constexpr float kButtonHeight = 56.0f;
+constexpr float kButtonHeight = 38.0f;  // of the one to start
 constexpr float kDotRadius = 5.0f;
 constexpr float kDotColumn = 20.0f;       // from the left of the dot to its text
 constexpr float kLanguageWidth = 250.0f;  // the list of languages, "System Default" in it
@@ -102,22 +102,28 @@ bool drawLanguage(LauncherView &view) {
     return changed;
 }
 
-// Under the tabs, in one row: the launcher's own options. Whether the player changed one.
-bool drawLauncherOptions(LauncherView &view) {
+// Under the tabs, in one row: the launcher's own options, and beside the detailed log the button that saves the report
+// it is for. What the player changed or asked for.
+LauncherAction drawLauncherOptions(LauncherView &view) {
     bool changed = drawLanguage(view);
     ImGui::SameLine(0.0f, scaled(kPadding));
     changed =
         ImGui::Checkbox(view.tabs.texts.of(Text::keepOpen).c_str(), &view.tabs.settings.launcherStaysOpen) || changed;
     ImGui::SameLine(0.0f, scaled(kPadding));
     changed = ImGui::Checkbox(view.tabs.texts.of(Text::detailedLog).c_str(), &view.tabs.settings.debug) || changed;
-    return changed;
+    ImGui::SameLine();
+    if (drawPlainButton(view.tabs.texts.of(Text::saveReport))) {
+        return LauncherAction::SaveReport;
+    }
+    return changed ? LauncherAction::SaveSettings : LauncherAction::None;
 }
 
 constexpr float kFlatShare = 0.32f;  // of the row, for the button to play flat; the larger one plays in the headset
 
 // The button to start in the headset, and beside it the one to start flat, which needs no VR software. Which one the
 // player pressed.
-LauncherAction drawStartButtons(const LauncherView &view, float height) {
+LauncherAction drawStartButtons(const LauncherView &view) {
+    const float height = scaled(kButtonHeight);
     const float flatWidth = ImGui::GetContentRegionAvail().x * kFlatShare;
     ImGui::BeginDisabled(!canStart(view.status) || view.gameRunning);
     ImGui::PushStyleColor(ImGuiCol_Text, kBackground);
@@ -140,38 +146,9 @@ LauncherAction drawStartButtons(const LauncherView &view, float height) {
     return flat ? LauncherAction::StartFlat : LauncherAction::None;
 }
 
-float smallButtonHeight() {
-    return ImGui::GetFontSize() + scaled(kTallPadding) * 2.0f;
-}
-
-// A plain button, as wide as it is given; -1: the whole width.
-bool drawSmallButton(const std::string &label, float width) {
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {ImGui::GetStyle().FramePadding.x, scaled(kTallPadding)});
-    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
-    ImGui::PushStyleColor(ImGuiCol_Text, kText);
-    const bool pressed = ImGui::Button(label.c_str(), {width, 0.0f});
-    ImGui::PopStyleColor(3);
-    ImGui::PopStyleVar();
-    return pressed;
-}
-
-// How high the bottom of the window is: the launcher's options, the button to start, the report.
+// How high the bottom of the window is: the launcher's options, the button to start.
 float bottomHeight() {
-    const ImGuiStyle &style = ImGui::GetStyle();
-    return ImGui::GetFrameHeight() + scaled(kPadding * 0.5f) + scaled(kButtonHeight) + smallButtonHeight() +
-           style.ItemSpacing.y * 2.0f;
-}
-
-// At the bottom of the window, over its whole width: the one to start, and under it the report.
-LauncherAction drawButtons(const LauncherView &view) {
-    const float height = scaled(kButtonHeight);
-    const LauncherAction start = drawStartButtons(view, height);
-    const bool report = drawSmallButton(view.tabs.texts.of(Text::saveReport), -1.0f);
-    if (start != LauncherAction::None) {
-        return start;
-    }
-    return report ? LauncherAction::SaveReport : LauncherAction::None;
+    return ImGui::GetFrameHeight() + scaled(kPadding * 0.5f) + scaled(kButtonHeight) + ImGui::GetStyle().ItemSpacing.y;
 }
 
 }  // namespace
@@ -211,14 +188,17 @@ LauncherAction drawLauncher(LauncherView &view) {
     ImGui::EndChild();
     ImGui::EndDisabled();
     ImGui::SetCursorPosY(ImGui::GetWindowHeight() - style.WindowPadding.y - bottomHeight());
-    changed = drawLauncherOptions(view) || changed;
+    const LauncherAction option = drawLauncherOptions(view);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f) - style.ItemSpacing.y});
-    const LauncherAction action = drawButtons(view);
+    const LauncherAction start = drawStartButtons(view);
     ImGui::End();
     if (openUpdate) {
         return LauncherAction::OpenUpdate;
     }
-    return changed ? LauncherAction::SaveSettings : action;
+    if (changed) {
+        return LauncherAction::SaveSettings;
+    }
+    return option != LauncherAction::None ? option : start;
 }
 
 }  // namespace dtvr::launcher

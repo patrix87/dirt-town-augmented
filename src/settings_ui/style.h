@@ -8,7 +8,7 @@ namespace dtvr::settings_ui {
 
 // Sizes in pixels at a display scale of 100 %.
 constexpr float kPadding = 24.0f;
-constexpr float kTallPadding = 8.0f;  // above and below the text of the larger buttons and of the tabs' names
+constexpr float kTallPadding = 8.0f;  // above and below the text of the tabs' names
 
 constexpr ImVec4 kBackground{0.11f, 0.10f, 0.09f, 1.0f};
 constexpr ImVec4 kRaised{0.18f, 0.17f, 0.15f, 1.0f};
@@ -36,6 +36,9 @@ float scaled(float size);
 
 // A button that looks like text, for the smaller actions. Whether it was pressed.
 bool drawLink(const char *label, const ImVec4 &colour);
+
+// A plain button, lighter than the boxes, as wide as its words. Whether it was pressed.
+bool drawPlainButton(const std::string &label);
 
 // A heading over a group of options, in the machines' yellow.
 void drawHeading(const std::string &text);

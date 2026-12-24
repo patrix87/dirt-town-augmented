@@ -109,8 +109,8 @@ release page. Close the launcher and the game first.
 
 Started from Steam, the game runs without the mod.
 
-**If something does not work:** tick **Verbose Logging (for bug reports)** in the launcher, play until it happens, then
-press **Save Bug Report**. It writes `DirtTownAugmented-report.txt` beside the launcher, with the mod's log, your
+**If something does not work:** tick **Verbose Logging** in the launcher, play until it happens, then
+press **Save Bug Report** beside it. It writes `DirtTownAugmented-report.txt` beside the launcher, with the mod's log, your
 versions of Windows and the game, your graphics card and your VR software; your user folder's name is left out. Read it,
 then add it to your [bug report](https://github.com/patrix87/dirt-town-augmented/issues). With verbose logging,
 `DirtTownAugmented.log` beside the mod also tells where each frame's time goes and what the mod's searches saw, and
@@ -177,7 +177,7 @@ from before the two columns gives each of its choices to both.
   used twice, shows in red. **Reset to Defaults** puts them all back.
 
 Under the tabs: the **Language**, Windows' own by default (**System Default**); **Keep Launcher Open**, whether the
-launcher stays open while you play and comes back when the game closes; **Verbose Logging (for bug reports)**.
+launcher stays open while you play and comes back when the game closes; **Verbose Logging**, for bug reports.
 
 <details>
 <summary>The settings menu in the game (F3)</summary>

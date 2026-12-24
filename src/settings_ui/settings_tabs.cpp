@@ -744,16 +744,6 @@ bool drawGraphics(SettingsView &view) {
     return changed;
 }
 
-// A plain button, lighter than the boxes, as wide as its words. Whether it was pressed.
-bool drawPlainButton(const std::string &label) {
-    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
-    ImGui::PushStyleColor(ImGuiCol_Text, kText);
-    const bool pressed = ImGui::Button(label.c_str());
-    ImGui::PopStyleColor(3);
-    return pressed;
-}
-
 // In the mod's menu, where the player is now: the camera offset there and the mirrors' turns, each with a button that
 // puts them back. Nothing changes in the settings here: the mod does it, from the place's flags.
 void drawPlace(CurrentPlace &place, const Texts &texts) {

@@ -6,8 +6,8 @@ writes it.
 
 ## Reporting a bug
 
-1. In the launcher, tick **Verbose Logging (for bug reports)**.
-2. Play until the problem happens, then press **Save Bug Report** in the launcher. It writes
+1. In the launcher, tick **Verbose Logging**.
+2. Play until the problem happens, then press **Save Bug Report** beside it. It writes
    `DirtTownAugmented-report.txt` beside the launcher: the mod's log, your versions of Windows and the game, your
    graphics card and your VR software, without your user folder's name. Read it before you send it.
 3. [Open an issue](https://github.com/patrix87/dirt-town-augmented/issues) with what you did, what you saw, what you

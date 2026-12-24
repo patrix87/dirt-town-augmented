@@ -104,7 +104,7 @@ smooth_files_missing = Upscaler files are missing. Extract the whole zip again.
 
 # Under the tabs: the launcher's own options
 keep_open = Keep Launcher Open
-detailed_log = Verbose Logging (for bug reports)
+detailed_log = Verbose Logging
 language = Language:
 same_as_windows = System Default
 

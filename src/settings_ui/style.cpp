@@ -31,6 +31,15 @@ bool drawLink(const char *label, const ImVec4 &colour) {
     return pressed;
 }
 
+bool drawPlainButton(const std::string &label) {
+    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
+    ImGui::PushStyleColor(ImGuiCol_Text, kText);
+    const bool pressed = ImGui::Button(label.c_str());
+    ImGui::PopStyleColor(3);
+    return pressed;
+}
+
 void drawHeading(const std::string &text) {
     ImGui::Spacing();
     ImGui::PushStyleColor(ImGuiCol_Text, kYellow);

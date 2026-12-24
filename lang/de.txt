@@ -101,7 +101,7 @@ smooth_files_missing = Die Dateien dafür fehlen: die ganze Mod erneut entpacken
 
 # Under the tabs: the launcher's own options
 keep_open = Launcher geöffnet lassen
-detailed_log = Ausführliches Protokoll für Fehlerberichte
+detailed_log = Ausführliches Protokoll
 language = Sprache:
 same_as_windows = Wie das Betriebssystem
 
@@ -171,7 +171,7 @@ vr_only_tip = Nur in VR, wenn das Headset das Spiel zeigt.
 desktop_looks_up_tip = Ohne Headset schauen Maus und Stick immer auch nach oben und unten, da kein Kopf es tut.
 headset_pace = Headset
 headset_paces_tip = In VR gibt das Headset den Takt vor: seine Bildwiederholrate, die Sie in SteamVR ändern, und das Fenster wartet nie auf den Monitor. Die Spalte Ohne Headset gilt auch in VR, solange das Headset abgesetzt ist.
-save_report = Probleme? Bericht speichern
+save_report = Bericht speichern
 
 # Problems: {why} and {file} are Windows' own words and a file's place
 game_did_not_start = Dirt Town ist nicht gestartet: {why}

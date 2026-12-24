@@ -102,7 +102,7 @@ smooth_files_missing = Ses fichiers manquent : décompressez de nouveau tout le 
 
 # Under the tabs: the launcher's own options
 keep_open = Garder le lanceur ouvert
-detailed_log = Journal détaillé pour signaler un problème
+detailed_log = Journal détaillé
 language = Langue :
 same_as_windows = Comme le système d'exploitation
 
@@ -172,7 +172,7 @@ vr_only_tip = Seulement en VR, quand le casque montre le jeu.
 desktop_looks_up_tip = Sans casque, la souris et le stick regardent toujours en haut et en bas, puisqu'il n'y a pas de tête pour le faire.
 headset_pace = Casque
 headset_paces_tip = En VR, le casque donne la cadence : sa fréquence d'affichage, à changer dans SteamVR, et la fenêtre n'attend jamais l'écran. La colonne Sans casque s'applique aussi en VR quand le casque est retiré.
-save_report = Un problème? Enregistrer un rapport
+save_report = Enregistrer un rapport
 
 # Problems: {why} and {file} are Windows' own words and a file's place
 game_did_not_start = Dirt Town n'a pas démarré : {why}
