@@ -23,6 +23,7 @@ constexpr int kDigit1 = 30;
 constexpr int kDigit0 = 39;
 constexpr int kF1 = 58;
 constexpr int kF12 = 69;
+constexpr int kF2 = 59;
 constexpr int kF3 = 60;
 constexpr int kKeypad1 = 89;
 constexpr int kKeypad0 = 98;
@@ -102,6 +103,7 @@ enum class KeyAction : std::uint8_t {
     firstPerson,  // first person on foot on or off
     smoothing,    // the mod's smoothing of edges on or off, to see what it does
     menu,         // the mod's settings menu in the game, open or closed
+    performance,  // the performance view shown or hidden
     eyesAhead,    // the six that move the eyes in a cab, or on foot
     eyesBack,
     eyesLeft,
@@ -123,8 +125,8 @@ enum class KeyAction : std::uint8_t {
     rightMirrorUp,
     rightMirrorDown,
 };
-constexpr std::size_t kKeyActions = 23;
-constexpr std::size_t kFirstMirrorAction = 11;  // the mirrors' twelve, the last ones, by mirror then way
+constexpr std::size_t kKeyActions = 24;
+constexpr std::size_t kFirstMirrorAction = 12;  // the mirrors' twelve, the last ones, by mirror then way
 constexpr std::size_t kMirrorWays = 4;          // left, right, up, down
 
 struct KeyActionInfo {
@@ -145,6 +147,11 @@ constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
     {.setting = "key_smoothing", .padSetting = "pad_smoothing", .title = Text::keySmoothing, .defaultKey = key::kF4},
     // F3: free in the game as far as is known (gameUses), beside the mod's F4 to F7; to be checked in the game.
     {.setting = "key_menu", .padSetting = "pad_menu", .title = Text::keyMenu, .defaultKey = key::kF3},
+    // F2: beside the menu's F3, free in the game as far as is known (gameUses), and not in the mod's docs.
+    {.setting = "key_performance",
+     .padSetting = "pad_performance",
+     .title = Text::keyPerformance,
+     .defaultKey = key::kF2},
     {.setting = "key_eyes_ahead",
      .padSetting = "pad_eyes_ahead",
      .title = Text::keyEyesAhead,

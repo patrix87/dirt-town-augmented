@@ -88,6 +88,7 @@ enum class Text : std::uint8_t {
     keyFirstPerson,
     keySmoothing,
     keyMenu,
+    keyPerformance,
     keyEyesAhead,
     keyEyesBack,
     keyEyesLeft,
@@ -149,8 +150,17 @@ enum class Text : std::uint8_t {
     messageSmoothingDlaa,
     messageSmoothingDlss,
     messageSmoothingOff,
+    performanceView,
+    perfRefresh,
+    perfFrames,
+    perfLate,
+    perfDropped,
+    perfProcessor,
+    perfGraphics,
+    perfGraphProcessor,
+    perfGraphGraphics,
 };
-constexpr std::size_t kTexts = 134;
+constexpr std::size_t kTexts = 144;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -227,6 +237,7 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "key_first_person",
     "key_smoothing",
     "key_menu",
+    "key_performance",
     "key_eyes_ahead",
     "key_eyes_back",
     "key_eyes_left",
@@ -288,8 +299,17 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "message_smoothing_dlaa",
     "message_smoothing_dlss",
     "message_smoothing_off",
+    "performance_view",
+    "perf_refresh",
+    "perf_frames",
+    "perf_late",
+    "perf_dropped",
+    "perf_processor",
+    "perf_graphics",
+    "perf_graph_processor",
+    "perf_graph_graphics",
 };
-static_assert(static_cast<std::size_t>(Text::messageSmoothingOff) + 1 == kTexts, "a name for every text");
+static_assert(static_cast<std::size_t>(Text::perfGraphGraphics) + 1 == kTexts, "a name for every text");
 
 // A word in braces in a text, such as {key}, and what it becomes.
 struct Fill {

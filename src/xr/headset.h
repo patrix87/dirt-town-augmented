@@ -40,18 +40,16 @@ class Headset {
   public:
     // Connects to the headset. False when there is none: no OpenXR runtime, no headset, or one on another graphics
     // card. Starting SteamVR can take several seconds.
-    // timed: with the debug setting, each part of a frame's work on the graphics card is measured, and the processor's
-    // time to hand the frame over (src/xr/graphics_marks.h; two more submissions a frame, and four readings of the
-    // clock).
-    bool start(ID3D12CommandQueue *queue, bool timed);
+    bool start(ID3D12CommandQueue *queue);
 
-    // With the debug setting, when the game is played flat from the start: the graphics card's time of each part of a
-    // frame is measured all the same, in frames that flatFrameBegins() begins (src/xr/graphics_marks.h). Whether the
-    // marks could be made.
-    bool startMarks(ID3D12CommandQueue *queue);
+    // Measuring from now on, or no longer: each part of a frame's work on the graphics card (src/xr/graphics_marks.h;
+    // two more submissions a frame; the marks made the first time), and the processor's time to hand a frame over
+    // (four readings of the clock). Also when the game is played flat, in frames that flatFrameBegins() begins. With
+    // the debug setting from start to end; else while the performance view is shown.
+    void measure(ID3D12CommandQueue *queue, bool measuring);
 
-    // A frame the headset does not show begins: launched flat, or the headset off. With the debug setting, its marks
-    // of time get a place, as the headset's own frames' do; endFrame() ends them. Nothing without it.
+    // A frame the headset does not show begins: launched flat, or the headset off. While measuring, its marks of time
+    // get a place, as the headset's own frames' do; endFrame() ends them. Nothing else.
     void flatFrameBegins() {
         if (!inFrame_) {
             marks_.beginFrame();
@@ -76,19 +74,20 @@ class Headset {
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
 
-    static constexpr std::size_t kMostPanels = 4;  // the interface, the cursor, the mod's menu, a message
+    // The interface, the cursor, the mod's menu, the performance view, a message.
+    static constexpr std::size_t kMostPanels = 5;
 
     // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
     void workStarts() {
         marks_.markNow(GraphicsMark::frameBegin);  // nothing outside a frame's marks
     }
 
-    // Where the marks of time in a frame's commands go, with the debug setting; without it, nowhere.
+    // Where the marks of time in a frame's commands go while measuring; else nowhere.
     GraphicsMarks &marks() {
         return marks_;
     }
 
-    // What the render thread spent in the last endFrame(), with the debug setting; milliseconds.
+    // What the render thread spent in the last endFrame(), while measuring; milliseconds.
     struct EndTimes {
         double copies = 0.0;  // the headset's images acquired, the copies recorded and sent, the images released
         double submit = 0.0;  // the frame handed to the headset, xrEndFrame
@@ -101,6 +100,13 @@ class Headset {
     // How often the headset wants a frame, milliseconds; 0 before the first one.
     double periodMs() const {
         return periodMs_;
+    }
+
+    // When the frame begun last will be shown, as OpenXR predicted it (xrWaitFrame): nanoseconds of OpenXR's clock.
+    // Frames are shown a whole number of periods apart: a step of more than one period is a refresh without a new
+    // frame.
+    std::int64_t displayTimeNs() const {
+        return displayTime_;
     }
 
     // The part of an eye's picture (0 left, 1 right) that its lens never shows, as triangles of three points each.
@@ -126,7 +132,8 @@ class Headset {
     bool checkGraphicsCard(ID3D12Device *device);
     bool findEyeSize();
     bool createSession(ID3D12Device *device, ID3D12CommandQueue *queue);
-    bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue, bool timed);
+    bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue);
+    bool startMarks(ID3D12CommandQueue *queue);
     bool createSpace(XrReferenceSpaceType type, SpaceHandle &space);
     void handleEvents();
     void handleState(XrSessionState sessionState);

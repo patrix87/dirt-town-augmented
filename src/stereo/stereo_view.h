@@ -18,10 +18,12 @@
 #include "common/graphics_parts.h"
 #include "common/live_settings.h"
 #include "common/mod_input.h"
+#include "common/performance_stats.h"
 #include "common/settings.h"
 #include "gamedata/play_screen.h"
 #include "gamedata/player_machine.h"
 #include "menu/menu.h"
+#include "menu/performance_view.h"
 #include "mod/hook_clock.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
@@ -134,7 +136,7 @@ class StereoView {
 
     // How long the game waited for that image, milliseconds.
     void windowWaited(double time) {
-        if (settings_.debug) {
+        if (measuring_) {
             times_.add(FrameTimes::Part::window, time);
         }
     }
@@ -146,6 +148,9 @@ class StereoView {
         windowMessage_.windowAcquired(commands, window, image, width, height);
         if (menu_.isOpen()) {
             menu_.windowAcquired(commands, window, image, width, height);
+        }
+        if (performance_.shown()) {
+            performance_.windowAcquired(commands, window, image, width, height);
         }
     }
 
@@ -186,8 +191,8 @@ class StereoView {
     // over the game's interface too (submitting).
     WindowCopy windowBlit(SDL_GPUCommandBuffer *commands, SDL_GPUBlitInfo &info);
 
-    // With the debug setting: a mark of time in commands the game records, for the graphics card's time of each part
-    // of a frame (src/common/graphics_parts.h). Without it, nothing.
+    // While measuring: a mark of time in commands the game records, for the graphics card's time of each part of a
+    // frame (src/common/graphics_parts.h). Else nothing.
     void mark(void *commands, GraphicsMark which);
 
     // The game releases a texture. On any thread.
@@ -259,9 +264,9 @@ class StereoView {
         return eye_ != nullptr || asking_;
     }
 
-    // What counts the time of the mod's hooks on the game's calls, with the debug setting; nullptr without it.
+    // What counts the time of the mod's hooks on the game's calls, while measuring; else nullptr.
     HookClock *hookClock() {
-        return settings_.debug ? &hookClock_ : nullptr;
+        return measuring_ ? &hookClock_ : nullptr;
     }
 
     Picture drawnPicture() const;  // whose picture the game draws now
@@ -314,6 +319,10 @@ class StereoView {
     double timingNow() const;
     void timed(FrameTimes::Part part, double before);
     void countTime();
+    void setMeasuring(bool measuring);
+    void showPerformance(bool shown);
+    void notePerformance();
+    void drawOnWindow(SDL_GPUCommandBuffer *commands);
     void reportScan();
     void startFrameTable();
 
@@ -356,12 +365,15 @@ class StereoView {
     void reportWalk(double now);
 
     SDL_GPUDevice *device_ = nullptr;
+    ID3D12CommandQueue *queue_ = nullptr;  // the game's
     SdlTable sdl_;
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
     ui::KeyMessage message_;
     ui::WindowMessage windowMessage_;          // the same message on the flat game's window
     menu::Menu menu_;                          // the mod's settings in the running game
+    menu::PerformanceView performance_;        // its rates and times, while shown
+    PerformanceStats performanceStats_;        // the frames since it was shown
     std::optional<TrackingOrigin> menuPlace_;  // where the head was as the menu first showed in the headset
     HiddenArea hiddenArea_;
     EdgeSmoothing smoothing_;
@@ -424,6 +436,10 @@ class StereoView {
     bool blackWindow_ = false;                  // this frame's window shows nothing: Spectator View Off
     bool menuChanged_ = false;                  // the player changed a setting since the menu opened
     Hotkey menuKey_;                            // here, with the flags, where it adds no padding
+    Hotkey performanceKey_;
+    // The times of each frame are measured: with the debug setting, and while the performance view is shown.
+    bool measuring_ = false;
+    bool hookClockStarted_ = false;
 
     struct DriverEyes {
         std::string kind;
@@ -433,7 +449,7 @@ class StereoView {
     std::vector<DriverEyes> driverEyes_;  // for each kind of machine the player was in
 
     FrameTimes times_;
-    HookClock hookClock_;       // of the hooks on the game's many calls, with the debug setting
+    HookClock hookClock_;       // of the hooks on the game's many calls, while measuring
     std::ofstream frameTable_;  // each frame's times, with the debug setting
     static constexpr const char *kFrameTableFile = "DirtTownAugmented-frames.csv";
 

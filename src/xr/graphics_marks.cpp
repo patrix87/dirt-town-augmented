@@ -98,10 +98,17 @@ void GraphicsMarks::matchClocks() {
     framesSinceMatch_ = 0;
 }
 
+void GraphicsMarks::pause(bool paused) {
+    if (paused_ && !paused && queue_) {
+        matchClocks();  // the clocks have drifted apart in the pause
+    }
+    paused_ = paused;
+}
+
 void GraphicsMarks::beginFrame() {
     constexpr std::size_t kMatchEvery = 256;  // frames: a few seconds
     // The oldest times have to be read before their place is used again.
-    if (!queue_ || failed_ || open_ || frames_.at(next_).waiting) {
+    if (!queue_ || failed_ || open_ || paused_ || frames_.at(next_).waiting) {
         return;
     }
     Frame &frame = frames_.at(next_);

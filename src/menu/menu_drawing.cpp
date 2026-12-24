@@ -10,6 +10,9 @@
 namespace dtvr::menu {
 namespace {
 
+// Dear ImGui asks for textures no larger: the atlas of the letters at the sizes drawn is some 1024 x 1024.
+constexpr int kLargestTexture = 8192;  // pixels; Direct3D 12 takes 16384
+
 // The buffers start at this size and double as the menu needs: one tab is some 20 000 vertices.
 constexpr std::uint32_t kLeastBuffer = 256U * 1024U;  // bytes
 constexpr std::uint32_t kPixelBytes = 4;              // Dear ImGui's RGBA32 textures
@@ -46,9 +49,21 @@ struct Transform {
 
 }  // namespace
 
-void MenuDrawing::start(SDL_GPUDevice *device, const SdlTable &sdl) {
+void MenuDrawing::prepareContext() {
+    ImGuiIO &input = ImGui::GetIO();
+    input.IniFilename = nullptr;
+    input.LogFilename = nullptr;
+    // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
+    input.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
+    input.BackendRendererName = "dirt-town-augmented";
+    ImGui::GetPlatformIO().Renderer_TextureMaxWidth = kLargestTexture;
+    ImGui::GetPlatformIO().Renderer_TextureMaxHeight = kLargestTexture;
+}
+
+void MenuDrawing::start(SDL_GPUDevice *device, const SdlTable &sdl, const char *name) {
     device_ = device;
     sdl_ = sdl;
+    name_ = name;
 }
 
 void MenuDrawing::stop() {
@@ -305,7 +320,7 @@ bool MenuDrawing::prepare(SDL_GPUTextureFormat format) {
         turnOff("no shaders or pipeline");
         return false;
     }
-    log::info("menu: drawn with a pipeline of the mod's own, into format {}", static_cast<int>(format));
+    log::info("{}: drawn with a pipeline of the mod's own, into format {}", name_, static_cast<int>(format));
     return true;
 }
 
@@ -421,7 +436,7 @@ void MenuDrawing::render(SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass
 
 // Logged once; the game goes on, without the menu.
 void MenuDrawing::turnOff(const char *why) {
-    log::info("menu: it cannot be drawn: {}: {}", why, sdl_.SDL_GetError());
+    log::info("{}: it cannot be drawn: {}: {}", name_, why, sdl_.SDL_GetError());
     off_ = true;
 }
 

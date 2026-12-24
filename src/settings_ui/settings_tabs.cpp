@@ -239,12 +239,14 @@ bool drawKeys(SettingsView &view) {
         ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::keyboard).c_str());
         ImGui::TableSetColumnIndex(2);
         ImGui::TextColored(kFaintText, "%s", view.texts.of(Text::gamepad).c_str());
-        // The settings menu's key first, the one a player looks for (product owner, 2026-12-23); then the others in
-        // their order.
+        // The settings menu's key first, the one a player looks for (product owner, 2026-12-23), and the performance
+        // view's after it; then the others in their order.
         changed = drawKeyRow(view, KeyAction::menu);
+        changed = drawKeyRow(view, KeyAction::performance) || changed;
         for (std::size_t i = 0; i < kFirstMirrorAction; i++) {
-            if (static_cast<KeyAction>(i) != KeyAction::menu) {
-                changed = drawKeyRow(view, static_cast<KeyAction>(i)) || changed;
+            const auto action = static_cast<KeyAction>(i);
+            if (action != KeyAction::menu && action != KeyAction::performance) {
+                changed = drawKeyRow(view, action) || changed;
             }
         }
         ImGui::EndTable();
@@ -433,6 +435,10 @@ bool drawGraphics(SettingsView &view) {
     changed = ImGui::Checkbox(texts.of(Text::lensMask).c_str(), &settings.lensMask) || changed;
     ImGui::SetItemTooltip("%s", texts.of(Text::lensMaskTip).c_str());
     changed = drawMonitorView(settings, texts) || changed;
+    changed =
+        ImGui::Checkbox(withKey(texts, Text::performanceView, settings, view.keyLabels, KeyAction::performance).c_str(),
+                        &settings.performanceView) ||
+        changed;
     changed = ImGui::Checkbox(texts.of(Text::anisotropic).c_str(), &settings.anisotropic) || changed;
     drawLaterNote(view);
     changed = ImGui::Checkbox(texts.of(Text::improvedMirrors).c_str(), &settings.improvedMirrors) || changed;

@@ -34,6 +34,20 @@ constexpr double kMenuWidth = 1.0;
 // The menu over the middle of the window, with a margin around it in which the game is still seen: 900 x 960 pixels
 // of its layout fit 1080 at 0.9 of the height, as the launcher's window does at 100 %.
 constexpr double kWindowMenuShare = 0.9;  // of the window's height, and at most of its width
+// The performance view low in the left of the view, where it hides no road ahead and is read with a glance down and
+// aside: 1 m ahead as the messages, 0.4 m wide (22 degrees), its middle 0.36 m to the left and 0.3 m below the eyes
+// (20 and 17 degrees), clear of the message below the middle of the view; its letters some 0.9 degrees high
+// (performance_view.cpp), a little smaller than the message's, as it is glanced at rather than read. To tune in the
+// headset.
+constexpr double kPerformanceDistance = 1.0;
+constexpr double kPerformanceLeft = 0.36;
+constexpr double kPerformanceBelow = 0.3;
+constexpr double kPerformanceWidth = 0.4;
+// On the window, in its top left corner, where the overlays of other programs show their frame rates: a fifth of the
+// window's height, its letters some 17 pixels high at 1080; never wider than most of a narrow window.
+constexpr double kWindowPerformanceHeight = 0.2;    // of the window's height
+constexpr double kWindowPerformanceMargin = 0.015;  // from its top and left edges, of the window's height
+constexpr double kWindowPerformanceWidest = 0.6;    // of the window's width
 
 }  // namespace
 
@@ -68,6 +82,24 @@ Panel messagePanel(double aspect) {
             .orientation = {},
             .width = kMessageWidth,
             .height = kMessageWidth / aspect};
+}
+
+Panel performancePanel(double aspect) {
+    return {.center = kForward * kPerformanceDistance + Vector3{-kPerformanceLeft, -kPerformanceBelow, 0.0},
+            .orientation = {},
+            .width = kPerformanceWidth,
+            .height = kPerformanceWidth / aspect};
+}
+
+WindowRect windowPerformancePlace(double windowWidth, double windowHeight, double aspect) {
+    double height = std::round(windowHeight * kWindowPerformanceHeight);
+    double width = std::round(height * aspect);
+    if (width > windowWidth * kWindowPerformanceWidest) {
+        width = std::floor(windowWidth * kWindowPerformanceWidest);
+        height = std::round(width / aspect);
+    }
+    const double margin = std::round(windowHeight * kWindowPerformanceMargin);
+    return {.x = margin, .y = margin, .width = width, .height = height};
 }
 
 WindowRect windowMessagePlace(double windowWidth, double windowHeight, double aspect) {

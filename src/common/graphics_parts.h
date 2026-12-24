@@ -116,12 +116,40 @@ inline constexpr std::array<GraphicsPart, kGraphicsMarks> kPartEnded{
     GraphicsPart::gameRest,   GraphicsPart::headsetEyes,   GraphicsPart::headsetPanels, GraphicsPart::headsetEnd,
 };
 
+// Whether a part of the graphics card's work is the mod's own, for the performance view: the game's renderer, for the
+// eyes and for the seat, its other commands, its interface and its window are the game's; the lens mask's black, the
+// copies, the smoothing and the headset's images are the mod's, and so is what the headset's software puts on the
+// queue, which a game played flat would not have.
+constexpr bool isModsPart(GraphicsPart part) {
+    switch (part) {
+        case GraphicsPart::gameBefore:
+        case GraphicsPart::seat:
+        case GraphicsPart::firstEye:
+        case GraphicsPart::lastEye:
+        case GraphicsPart::monitor:
+        case GraphicsPart::gameRest:
+        case GraphicsPart::gameInterface:
+            return false;
+        default:
+            return true;
+    }
+}
+
 // The graphics card's time of one frame, milliseconds.
 struct GraphicsTimes {
     std::array<double, kGraphicsParts> parts{};
     double whole = 0.0;   // from the frame's first mark to its last: the parts' sum
     double queued = 0.0;  // how long the frame's first commands waited on the queue before the graphics card began
 };
+
+// The mod's share of a frame's time on the graphics card, milliseconds.
+inline double modsShare(const GraphicsTimes &times) {
+    double share = 0.0;
+    for (std::size_t i = 0; i < kGraphicsParts; i++) {
+        share += isModsPart(static_cast<GraphicsPart>(i)) ? times.parts.at(i) : 0.0;
+    }
+    return share;
+}
 
 // A frame's times from its marks: `ticks` is each mark's time as the graphics card counts it, `set` has a bit for
 // each mark the frame's commands had (bit 0: frameBegin). A mark that was set and never run, as in commands the game

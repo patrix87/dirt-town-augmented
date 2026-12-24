@@ -1,0 +1,42 @@
+// performance_window.h - what the performance view shows, with Dear ImGui in the current context: a top line of the
+// refresh rate, the frames a second, the late and the dropped frames, each in the colour of how it fares; the
+// processor's and the graphics card's times, the game's and the mod's; and a graph of each over the last seconds, a
+// bar for each frame. On the game's render thread.
+#pragma once
+#include <string>
+#include "common/performance_stats.h"
+#include "common/texts.h"
+
+namespace dtvr::menu {
+
+// The view's layout at 100 %, pixels: the four lines of text and the two graphs.
+constexpr float kPerformanceWidth = 440.0f;
+constexpr float kPerformanceHeight = 250.0f;
+
+// The view's words, made from the numbers a few times a second and not in every frame: the texts are filled anew then
+// (a few allocations).
+struct PerformanceLines {
+    std::string refresh;
+    std::string frames;
+    std::string late;
+    std::string dropped;
+    std::string processor;
+    std::string graphics;
+    std::string processorGraph;  // the graphs' names
+    std::string graphicsGraph;
+    // The colour of each of those, after how it fares.
+    Rating framesRating = Rating::good;
+    Rating lateRating = Rating::good;
+    Rating droppedRating = Rating::good;
+    Rating processorRating = Rating::good;
+    Rating graphicsRating = Rating::good;
+    bool empty = true;  // made of no frames: made again in the next frame
+};
+
+// The last second of these numbers, in the player's words.
+PerformanceLines performanceLines(const PerformanceStats &stats, const Texts &texts);
+
+// The view, filling the current context's display, in a frame of it.
+void drawPerformanceWindow(const PerformanceLines &lines, const PerformanceStats &stats);
+
+}  // namespace dtvr::menu

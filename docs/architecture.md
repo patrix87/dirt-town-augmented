@@ -698,16 +698,17 @@ as each part is built:
 - **The window does not wait for the monitor** while the mod runs with a headset: SDL then shows its images as they come
   (`src/mod/sdl_hooks.cpp`). Otherwise the graphics card waits for the monitor on the same queue the headset's pictures
   go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2.
-- **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod measures and logs what is
-  there only to be read: the timing below, what a search for the walker saw, and how much of the player's figure was
-  left out, and each frame's times in `DirtTownAugmented-frames.csv` beside the log (one row a frame, a column for each
-  part of the timing, written with the log's timing lines every ten seconds; `tools/profile_session.py` sums them up by
-  step, or by the smoothing that ran). Without it none of that is done, not even the measuring: no queries, no marks, no
-  clock is read. With those lines the log also says, for one run of the renderer for each eye, or for the flat picture,
-  where the game's three shadow maps lay (`src/stereo/shadow_probe.cpp`): which picture and the camera the game was
-  given for it (its field of view, shape and far plane), the sun's bearing from the eye, each map's width and depth, the
-  eye's place in it and how far towards the sun it reaches, whether the eye is in the cab map's box, and whether the
-  light matrices the maps were drawn with are the ones the pixels look the shadow up with.
+- **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod logs what is there only to
+  be read: the timing below, what a search for the walker saw, and how much of the player's figure was left out, and
+  each frame's times in `DirtTownAugmented-frames.csv` beside the log (one row a frame, a column for each part of the
+  timing, written with the log's timing lines every ten seconds; `tools/profile_session.py` sums them up by step, or by
+  the smoothing that ran). Without it none of that is done, and nothing is measured but while the performance view is
+  shown (above): no queries, no marks, no clock is read. With those lines the log also says, for one run of the renderer
+  for each eye, or for the flat picture, where the game's three shadow maps lay (`src/stereo/shadow_probe.cpp`): which
+  picture and the camera the game was given for it (its field of view, shape and far plane), the sun's bearing from the
+  eye, each map's width and depth, the eye's place in it and how far towards the sun it reaches, whether the eye is in
+  the cab map's box, and whether the light matrices the maps were drawn with are the ones the pixels look the shadow up
+  with.
 - **Timing:** every ten seconds the log has three lines on where the time of a frame goes
   (`src/common/frame_times.h`), each part with its average and what 95 of 100 frames stay under; `docs/performance.md`
   names every part, works out what it should cost and says what it does cost. **The graphics card:** the mod puts
@@ -727,7 +728,7 @@ as each part is built:
   longer, and that program's own work is in none of them. The line also tells how long a frame's first commands waited
   on the queue before the graphics card began them, from the graphics card's clock matched with the processor's: the
   card was busy with the frame before, or with another program. On the desktop, launched flat or with the headset
-  off, the frames have their marks too (`Headset::startMarks` and `flatFrameBegins`; before, the graphics card's line
+  off, the frames have their marks too (`Headset::measure` and `flatFrameBegins`; before, the graphics card's line
   said 0.0 for every part there): the flat picture's renderer is the dominant eye's part, and where the window's next
   image is waited for on the queue (V-Sync), that wait is in the game's part before the eyes (4.1 of a 4.2 ms frame in
   the fake game, flat). **The processor,** on the game's render thread: the
@@ -736,9 +737,11 @@ as each part is built:
   panel; DLSS's commands; the copies into the headset's images; handing the frame to the headset. The long parts are
   timed with Windows' clock; the hooks on the game's many short calls with the processor's counter of cycles
   (`src/mod/hook_clock.h`), as such a call takes less than a tick of that clock, and the reading's own share is taken
-  off and told as a part of its own. **What the measuring costs,** with `debug = on` only: two more command lists a
-  frame on the game's queue, 29 queries written and read back, two readings of the counter in each hooked call, and a
-  row of the table; in the bench 0.02 ms of a frame (`docs/performance.md`).
+  off and told as a part of its own. **What the measuring costs,** with `debug = on`, or while the performance view is
+  shown, only (`StereoView::setMeasuring`; the marks are paused, `GraphicsMarks::pause`, and the hooks get no clock
+  when it ends): two more command lists a frame on the game's queue, 29 queries written and read back, two readings of
+  the counter in each hooked call, and with `debug = on` a row of the table; in the bench 0.02 ms of a frame
+  (`docs/performance.md`).
 - **Settings:** `DirtTownAugmented.ini` beside the mod, read when the game starts. The launcher writes it, and the mod
   when the player changes a setting in the game (`src/common/settings.h`). The mod keeps three copies (`StereoView`, on
   the render thread): the settings the game started with, those the player wants now, which the file gets, and those it
@@ -782,8 +785,8 @@ as each part is built:
   centred, 0.9 of the window's height (`windowMenuPlace` in `src/ui/panel_layout.cpp`), its layout (900 x 800,
   `kMenuWidth` and `kMenuHeight`) scaled to it with its letters drawn at their size. In the headset it is drawn into a
   picture of its own (1125 x 1000 pixels, the layout 1.25 times as large, `R8G8B8A8_UNORM`, cleared to transparent, its
-  colours premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a fourth
-  panel (`xr::Headset::kMostPanels`), between the interface's cursor and a key's message: fixed in the room where the
+  colours premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a third
+  panel (`xr::Headset::kMostPanels`), between the interface's cursor and the performance view: fixed in the room where the
   player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
   (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the game's cursor panel is not shown while it is open. The
   same picture's triangles are drawn again onto the window, over the spectator view, at the window's place for the
@@ -811,6 +814,45 @@ as each part is built:
   kept as it is, not copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows
   where the player is (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of
   each mirror, each with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
+- **Performance view** (`src/menu/performance_view.h`): for the product owner's tests and for players, the refresh
+  rate against the frames a second, the late and the dropped frames, the processor's and the graphics card's times and
+  a graph of the last four seconds. Shown and hidden by its key (F2 by default, `KeyAction::performance`, free in the
+  game as far as is known) or the Graphics tab's switch (`performance_view`, off by default), and saved with the
+  settings. **Its numbers** (`src/common/performance_stats.h`, unit tested) come from the timing below, which is
+  measured only while it is shown or with the debug setting (`StereoView::setMeasuring`: the hooks' clock, the
+  graphics card's marks, made the first time it is shown, and the headset's hand-over, `Headset::measure`); hidden, it
+  measures nothing, draws nothing and its context is not made, at the cost of one branch a frame. At each frame's end
+  (`notePerformance`) the frame's times (`FrameTimes::last`): the time since the frame before, the render thread's
+  time without its waits, the mod's own parts of it (`FrameTimes::kModParts`: its hooks, its passes after each eye, the
+  interface's panel, the smoothing's commands, the copies and the hand-over to the headset; the game's renderer, also
+  when asked for the seat, is the game's), and the graphics card's whole time and the mod's share of it
+  (`isModsPart` in `src/common/graphics_parts.h`: the lens mask's black, the copies, SMAA, the smoothing, the panel and
+  the headset's images and its own commands), from the last frame whose marks came in. **Dropped frames** are counted
+  exactly in the headset from the display times OpenXR predicts in `xrWaitFrame` (`Headset::displayTimeNs`), which are
+  whole periods apart: a step of n periods between two frames is n - 1 refreshes without a new frame (`droppedFrames`).
+  On the desktop, from the time between frames against the monitor's refresh (`SDL_GetCurrentDisplayMode` of the
+  window's display, 60 Hz when unknown): one of 1.5 refreshes or more is one the monitor showed again. **A late
+  frame** took longer than a refresh on the processor or the graphics card (`isLate`): it could not be shown in time
+  but for the two overlapping, so late frames warn of dropped ones before they come. **What it shows**
+  (`src/menu/performance_window.cpp`): a top line, the refresh rate, the frames a second (green within 3 % of the
+  rate, yellow within 10 %, red below), the late share of the last second (green under 1 %, yellow under 5 %) and the
+  frames dropped since it was shown (red when one was dropped in the last second, yellow in the graph's four, green
+  else); the processor's line, the game's, the mod's and the total, and the graphics card's, the total and the mod's
+  (each green under 80 % of a refresh, yellow up to it, red over), its words made four times a second; and a graph for
+  each, a bar for each frame as wide as its time on the clock and as high as its time to twice a refresh, the
+  refresh's line in yellow in the middle, the bar in yellow or red as the line's colours, and a red mark at the top of a
+  frame after dropped ones, so that every stutter shows as a spike; frames narrower than a pixel go together in one
+  bar, so a graph has some hundreds of rectangles at most. **Where:** its own Dear ImGui context, apart from the game's
+  and the menu's, as its frames are made in every frame of the game and the menu's are not, drawn with the menu's
+  renderer (`MenuDrawing`, a second instance of it, which logs as "performance view"). Flat, in the top left corner of
+  the game's window, a fifth of its height (`windowPerformancePlace` in `src/ui/panel_layout.cpp`, unit tested), after
+  the menu and before a key's message; in the headset into a picture of its own (616 x 350 pixels, its 440 x 250 layout
+  1.4 times as large), shown on a fifth panel (`xr::Headset::kMostPanels`) between the menu's and a key's message,
+  fixed to the head low in the left of the view, 1 m ahead, 0.36 m to the left and 0.3 m below the eyes, 0.4 m wide
+  (`performancePanel`, unit tested), where it hides no road ahead; and its triangles drawn again in the window's
+  corner, for the monitor. When the menu is open both show. **Cost:** hidden, one branch a frame in the key's handling
+  and in each of the window's paths. Shown, the measuring (below) and a Dear ImGui frame of four lines and two graphs,
+  one copy pass and one render pass on the graphics card, and in the headset its panel's copy (`docs/performance.md`).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -877,18 +919,18 @@ as each part is built:
 | `src/mod/sdl_table.h` | the game's table of SDL functions |
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
-| `src/mod/hook_clock.h`, `src/mod/hook_clock.cpp` | how long the mod's hooks on the game's many short calls take, by the processor's counter of cycles, with the debug setting |
+| `src/mod/hook_clock.h`, `src/mod/hook_clock.cpp` | how long the mod's hooks on the game's many short calls take, by the processor's counter of cycles, with the debug setting or while the performance view is shown |
 | `src/xr/openxr_d3d12.h` | OpenXR's headers for Direct3D 12, and owning handles for its objects |
 | `src/xr/headset.h`, `src/xr/headset.cpp` | the OpenXR session on the game's queue: connecting, following its state, ending |
 | `src/xr/headset_frame.cpp` | the headset's frames: waiting for each, where the eyes will be, showing the pictures and panels |
 | `src/xr/headset_mask.cpp` | the part of each eye's picture the lenses never show, from OpenXR's visibility mask |
 | `src/xr/swapchain.h`, `src/xr/swapchain.cpp` | the images of one picture, an eye's or a panel's, that the OpenXR runtime shows |
-| `src/xr/graphics_marks.h`, `src/xr/graphics_marks.cpp` | marks of time in the graphics card's work on a frame, read back as each part's time, with the debug setting |
+| `src/xr/graphics_marks.h`, `src/xr/graphics_marks.cpp` | marks of time in the graphics card's work on a frame, read back as each part's time, with the debug setting or while the performance view is shown (paused else) |
 | `src/xr/queue_commands.h`, `src/xr/queue_commands.cpp` | commands of the mod's own on the game's Direct3D 12 queue, after the work already on it: a list, three allocators and a fence |
 | `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue, in such commands |
 | `src/ui/interface_mirror.h`, `src/ui/interface_mirror.cpp` | the game's interface as a picture of its own, and the panels for it and the cursor |
 | `src/ui/interface_hooks.h`, `src/ui/interface_hooks.cpp` | the SDL functions the game draws its interface with, repeated for that picture |
-| `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room, and a message in the headset and on the flat window (unit tested) |
+| `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room, the menu, a message and the performance view in the headset and on the window (unit tested) |
 | `src/ui/message_image.h`, `src/ui/message_image.cpp` | a message's picture, drawn with Windows' font: white letters on a dark plate |
 | `src/stereo/foot_look.h`, `src/stereo/foot_look.cpp` | the player's own tilt of the view on foot, from the mouse and the stick at the game's speed (unit tested) |
 | `src/ui/key_message.h`, `src/ui/key_message.cpp` | a message for two seconds when a key of the mod changes something: its picture, and its panel in the headset |
@@ -964,7 +1006,8 @@ as each part is built:
 | `src/common/menu_input.h` | what the game still gets of the player's input while the menu is open, and the menu's pointer (unit tested) |
 | `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
-| `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, and each part's time from the marks (unit tested) |
+| `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, each part's time from the marks, and which parts are the mod's (unit tested) |
+| `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how each fares, the frames kept for its graph (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
 | `src/common/sdl_version.h` | SDL's packed version number as text (unit tested) |
 | `src/common/settings.h` | what the player can choose, and the file it is kept in (unit tested) |
@@ -985,7 +1028,9 @@ as each part is built:
 | `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in three tabs, Comfort, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: in the game, "(after restart)" after what the game takes only as it starts |
 | `src/menu/menu.h`, `src/menu/menu.cpp` | the in-game menu: its Dear ImGui context, made when it first opens, its frames, where it is drawn |
 | `src/menu/menu_input.h`, `src/menu/menu_input.cpp` | the game's SDL events into the menu's Dear ImGui context: keys by where they are, the mouse and its pointer, the wheel, typed text |
-| `src/menu/menu_drawing.h`, `src/menu/menu_drawing.cpp` | the menu's renderer: Dear ImGui's textures and triangles drawn through SDL's own functions, in a copy pass and a render pass |
+| `src/menu/menu_drawing.h`, `src/menu/menu_drawing.cpp` | the menu's renderer, and the performance view's: Dear ImGui's textures and triangles drawn through SDL's own functions, in a copy pass and a render pass |
+| `src/menu/performance_view.h`, `src/menu/performance_view.cpp` | the performance view: its Dear ImGui context, made when it is first shown, its frames, its picture for the headset and its place on the window |
+| `src/menu/performance_window.h`, `src/menu/performance_window.cpp` | what the performance view shows: its lines in colour and its two graphs, with Dear ImGui |
 | `src/menu/menu.hlsl`, `src/menu/menu_shaders.h`, `src/menu/menu_shaders.cpp` | the shaders that draw the menu, and their compiled DXIL code |
 | `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the font, the colours, and the small widgets both draw (a link, a heading) |
 | `src/settings_ui/key_labels.h` | what is printed on the keys of the player's layout, from SDL's keymap, for the launcher and the menu |
@@ -1019,9 +1064,9 @@ as each part is built:
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card), flat with that smoothing, in VR with AMD's FSR Native AA and the wall (skipped where FSR cannot run), and flat and in VR with the mod's settings menu opened, used and closed by keys sent to its window; `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card), flat with that smoothing, in VR with AMD's FSR Native AA and the wall (skipped where FSR cannot run), flat and in VR with the mod's settings menu opened, used and closed by keys sent to its window, and flat and in VR with the performance view shown and hidden by its key, in VR counting the frames the fake headset drops; `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, and the wall of the DLAA and DLSS runs, drawn through the game's view; and their compiled code |
-| `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown; its eyes can have a real headset's size, by hand |
+| `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, of 90 Hz, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown, the eyes' and the panels'; its eyes can have a real headset's size, by hand, and it can skip display periods, as if frames were dropped |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
 | `tools/run_game.py` | starts Dirt Town with the mod from a build folder, for testing in the game |
 | `tools/game_memory.py` | finds what the mod reads in the game's exe: texts, the code using them, patterns (`docs/game-memory.md`) |

@@ -4,7 +4,8 @@
 // the picture gets blue too, and then the game draws it into a new image: the headset must be shown each change.
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
-// mod's smoothing of edges. Usage: dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu <the mod's log>
+// mod's smoothing of edges. Usage:
+// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -23,6 +24,12 @@
 //   menu    flat, with the mod's settings menu opened by F3, a setting changed with the keyboard, a key pressed that
 //           the game must not see go down but must see go up, and closed, which must write the settings file
 //   vrmenu  the same with the fake headset: the menu must be on a panel of its own, and the game's cursor not shown
+//   perf    flat, with the setting for the performance view: it must be drawn over the window, and F2 must hide it and
+//           write the settings file
+//   vrperf  with the fake headset, which skips two display periods every 40 frames once it is put on: F2 must show the
+//           view, on a panel fixed to the head low in the left, which must count exactly the frames dropped while
+//           shown, and F2 hide it again
+// In every other run the performance view is not shown, and nothing of it is made.
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
 // look at.
 // Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no
@@ -60,6 +67,7 @@
 #include "fake_game/fake_scene_shaders.h"
 #include "fake_headset/fake_headset.h"
 #include "stereo/game_camera.h"
+#include "ui/panel_layout.h"
 
 namespace {
 
@@ -93,7 +101,14 @@ enum class Mode : std::uint8_t {
     fsr,      // with AMD's FSR Native AA
     menu,     // flat, with the mod's settings menu opened, used and closed by keys
     vrMenu,   // the same with the fake headset: the menu on a panel of its own
+    perf,     // flat, with the performance view shown, then hidden by its key
+    vrPerf,   // the same with the fake headset: the view on a panel fixed to the head
 };
+
+// Whether a run shows the performance view.
+bool showsPerformance(Mode mode) {
+    return mode == Mode::perf || mode == Mode::vrPerf;
+}
 
 // Whether a run opens the mod's settings menu.
 bool opensMenu(Mode mode) {
@@ -102,7 +117,7 @@ bool opensMenu(Mode mode) {
 
 // Whether a run is without the headset: the mod works on the flat game.
 bool isFlat(Mode mode) {
-    return mode == Mode::flat || mode == Mode::flatTaa || mode == Mode::menu;
+    return mode == Mode::flat || mode == Mode::flatTaa || mode == Mode::menu || mode == Mode::perf;
 }
 
 // Whether a run has the mod smooth the eyes over frames, with NVIDIA's DLSS or its own pass: these runs have the
@@ -232,6 +247,11 @@ struct Game {
     // In the vrmenu run, while the menu was open: the headset was shown it on a panel of its own, 1 m wide, in front of
     // the interface's, and not the game's cursor.
     bool menuPanelShown = false;
+    // In the vrperf run: the performance view on its panel, and the display periods the fake headset had skipped as
+    // its key showed it and as it hid it.
+    bool viewPanelShown = false;
+    int droppedAtShow = -1;
+    int droppedAtHide = -1;
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -540,6 +560,87 @@ void sendKey(SDL_Window *window, WPARAM virtualKey, unsigned scancode, bool exte
     PostMessageW(hwnd, down ? WM_KEYDOWN : WM_KEYUP, virtualKey, static_cast<LPARAM>(place));
 }
 
+// A panel's picture as a PNG file in the current folder, to look at. Nothing is tested with it.
+void savePanel(int index, const char *file) {
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    const auto picture =
+        reinterpret_cast<decltype(&fakeHeadsetPanelPicture)>(GetProcAddress(headset, "fakeHeadsetPanelPicture"));
+    int width = 0;
+    const int count = picture != nullptr ? picture(index, nullptr, 0, &width) : 0;
+    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(count));
+    constexpr int kBytes = 4;
+    SDL_Surface *const surface =
+        count == 0 || width == 0 || picture(index, pixels.data(), count, &width) != count
+            ? nullptr
+            : SDL_CreateSurfaceFrom(width, count / width, SDL_PIXELFORMAT_RGBA32, pixels.data(), width * kBytes);
+    if (surface == nullptr || !SDL_SavePNG(surface, file)) {
+        std::printf("fake_game: no picture written: %s\n", SDL_GetError());
+    }
+    SDL_DestroySurface(surface);
+}
+
+// The headset's panel of the performance view: fixed to the head where the mod puts it (performancePanel, in the head's
+// space), drawn in its middle.
+bool performancePanelIsRight() {
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    const auto panels = reinterpret_cast<decltype(&fakeHeadsetPanels)>(GetProcAddress(headset, "fakeHeadsetPanels"));
+    const auto panel = reinterpret_cast<decltype(&fakeHeadsetPanel)>(GetProcAddress(headset, "fakeHeadsetPanel"));
+    if (panels == nullptr || panel == nullptr) {
+        return false;
+    }
+    constexpr double kAspect = 440.0 / 250.0;  // menu::PerformanceView::kAspect
+    const dtvr::Panel wanted = dtvr::ui::performancePanel(kAspect);
+    constexpr double kNear = 1e-4;  // metres
+    for (int i = 0; i < panels(); i++) {
+        FakePanel shown;
+        panel(i, &shown);
+        if (std::abs(shown.x - wanted.center.x) < kNear && std::abs(shown.y - wanted.center.y) < kNear &&
+            std::abs(shown.z - wanted.center.z) < kNear && std::abs(shown.width - wanted.width) < kNear) {
+            std::printf("fake_game: performance view %g x %g m at %g %g %g, middle pixel %08x\n", shown.width,
+                        shown.height, shown.x, shown.y, shown.z, shown.middle);
+            savePanel(i, "fake_game_vrperf_view.png");
+            return shown.middle != 0;
+        }
+    }
+    std::printf("fake_game: FAILED: the headset was shown no performance view in %d panels\n", panels());
+    return false;
+}
+
+// The display periods the fake headset has skipped so far; -1 without it.
+int headsetDropped() {
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    const auto dropped = reinterpret_cast<decltype(&fakeHeadsetDropped)>(GetProcAddress(headset, "fakeHeadsetDropped"));
+    return dropped != nullptr ? dropped() : -1;
+}
+
+// In the performance runs, each frame: the events, as the game polls them; its key, F2, hides the view, which must
+// write the settings file. In the vrperf run the key shows it first, once the headset is put on; its panel is looked
+// at before it is hidden, and the periods the fake headset skipped counted as it shows and as it hides, away from the
+// frames it skips (every 40th from 200 on).
+void playPerformance(Game &game) {
+    constexpr int kShow = 222;
+    constexpr int kLook = 298;
+    constexpr int kHide = 302;
+    constexpr unsigned kF2Place = 0x3C;  // set 1
+    const bool inHeadset = game.mode == Mode::vrPerf;
+    for (const int key : {inHeadset ? kShow : -1, kHide}) {
+        if (game.frame == key || game.frame == key + 2) {
+            sendKey(game.window, VK_F2, kF2Place, false, game.frame == key);
+        }
+    }
+    for (SDL_Event event; SDL_PollEvent(&event);) {
+    }
+    if (inHeadset && game.frame == kShow) {
+        game.droppedAtShow = headsetDropped();
+    }
+    if (inHeadset && game.frame == kLook) {
+        game.viewPanelShown = performancePanelIsRight();
+    }
+    if (inHeadset && game.frame == kHide) {
+        game.droppedAtHide = headsetDropped();
+    }
+}
+
 // In the menu run, each frame: the events, as the game polls them, and the keys of the test, a frame or two apart, as
 // Dear ImGui takes one press a frame. F3 opens the mod's menu; Down, to the first setting (First Person: keyboard
 // navigation starts on the first item it goes down to), and Space turn it off (in the vrmenu run the keypad's 2 and 5);
@@ -596,6 +697,9 @@ void playMenu(Game &game) {
 bool drawFrame(Game &game) {
     if (opensMenu(game.mode)) {
         playMenu(game);
+    }
+    if (showsPerformance(game.mode)) {
+        playPerformance(game);
     }
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(game.device);
     SDL_GPUTexture *window = nullptr;
@@ -1059,6 +1163,8 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = std::string("smoothing = dlss_") + (given ? byHand.data() : "quality") + "\n";
     } else if (mode == Mode::flat) {
         settings = "mirror_view = 50\n";  // another share of the game's widening (mirrorsAreRight)
+    } else if (mode == Mode::perf) {
+        settings = "performance_view = on\n";
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
@@ -1072,6 +1178,27 @@ void writeSettings(const char *logFile, Mode mode) {
     }
 }
 
+// Whether the log tells of the performance view what a run should have done: shown from the start, or by its key in
+// the vrperf run, drawn (onto the window; in the vrperf run also into its picture, a pipeline for each format), hidden
+// by its key, what it saw in the log; in every other run nothing of it.
+bool performanceLogIsRight(const std::string &log, Mode mode) {
+    const auto times = [&log](std::string_view text) {
+        int count = 0;
+        for (std::size_t at = log.find(text); at != std::string::npos; at = log.find(text, at + 1)) {
+            count++;
+        }
+        return count;
+    };
+    if (!showsPerformance(mode)) {
+        return times("performance view") == 0;
+    }
+    const int pictures = isFlat(mode) ? 0 : 1;
+    return times("performance view: shown") == 1 && times("performance view: hidden") == 1 &&
+           times("performance view: drawn with a pipeline of the mod's own") == 1 + pictures &&
+           times("frames since it was shown") == 1 && times("performance view: it cannot be drawn") == 0 &&
+           times("performance view: drawn into a picture of 616 x 350 pixels for the headset") == pictures;
+}
+
 // Whether the mod's log tells what a run should have done. dlssRuns: in the dlaa run, DLSS runs here.
 bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     const auto times = [&log](std::string_view text) {
@@ -1083,6 +1210,10 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     };
     // The game ended as a game does, with SDL_Quit, and the log's last lines say so.
     if (times("game: the game releases its graphics device") != 1 || times("game: the game ends normally") != 1) {
+        return false;
+    }
+    if (!performanceLogIsRight(log, mode)) {
+        std::puts("fake_game: FAILED: the performance view's lines in the log are not as they should be");
         return false;
     }
     if (isFlat(mode)) {
@@ -1143,6 +1274,32 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
            times("100 x 110 pixels are smoothed over frames with AMD FSR Native AA") ==
                (dlssRuns && mode == Mode::fsr ? 1 : 0) &&
            times("could not be smoothed") == 0 && times("the eyes are not smoothed any more") == 0;
+}
+
+// In the performance runs: its key hid the view, which the settings file says; in the vrperf run the view was on its
+// panel, and counted exactly the frames the fake headset dropped while it was shown.
+bool performanceWasRight(const Game &game, const char *logFile) {
+    if (!showsPerformance(game.mode)) {
+        return true;
+    }
+    const std::filesystem::path folder = std::filesystem::path(logFile).parent_path();
+    const bool saved = logText((folder / "DirtTownAugmented.ini").string().c_str()).find("performance_view = off") !=
+                       std::string::npos;
+    if (game.mode == Mode::perf) {
+        return saved;
+    }
+    const std::string log = logText(logFile);
+    constexpr std::string_view kLate = " of them late, ";
+    const std::size_t found = log.find(kLate);
+    int dropped = -1;
+    if (found != std::string::npos) {
+        const char *const from = log.data() + found + kLate.size();
+        std::from_chars(from, log.data() + log.size(), dropped);
+    }
+    const int expected = game.droppedAtHide - game.droppedAtShow;
+    std::printf("fake_game: the view counted %d dropped frames, the headset dropped %d while it was shown\n", dropped,
+                expected);
+    return saved && game.viewPanelShown && game.droppedAtShow >= 0 && expected > 0 && dropped == expected;
 }
 
 // The fake headset's eyes had another size, by hand: the pictures are written, to look at, and nothing is checked.
@@ -1212,7 +1369,8 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     // With NGX's memory to search through, the seat is read later than while the camera stands (logIsRight).
     const bool readInTime = game.readWhileParked || dlssRuns;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsStill() &&
-                       bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight && menuWasRight(game, logFile);
+                       bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight &&
+                       menuWasRight(game, logFile) && performanceWasRight(game, logFile);
     close(game);
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
@@ -1232,6 +1390,9 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
 
 int play(Mode mode, const char *name, const char *logFile) {
     writeSettings(logFile, mode);
+    if (mode == Mode::vrPerf) {
+        SetEnvironmentVariableA("DTVR_FAKE_DROPS", "1");  // read by the fake headset, in this process
+    }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return fail("SDL_Init");
     }
@@ -1278,8 +1439,8 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 10> kModes{"flat", "vr",      "smooth", "dlaa", "dlss",
-                                                          "taa",  "flattaa", "fsr",    "menu", "vrmenu"};  // as Mode
+        constexpr std::array<std::string_view, 12> kModes{"flat", "vr",   "smooth", "dlaa", "dlss",  "taa", "flattaa",
+                                                          "fsr",  "menu", "vrmenu", "perf", "vrperf"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

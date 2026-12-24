@@ -89,6 +89,7 @@ key_horizon = Toggle Horizon Lock
 key_first_person = Toggle First Person
 key_smoothing = Cycle Anti-Aliasing
 key_menu = Toggle Settings Menu
+key_performance = Toggle Performance View
 key_eyes_ahead = Camera Offset: Forward
 key_eyes_back = Camera Offset: Back
 key_eyes_left = Camera Offset: Left
@@ -156,3 +157,14 @@ message_smoothing_taa = Anti-Aliasing: TAA
 message_smoothing_dlaa = Anti-Aliasing: NVIDIA DLAA
 message_smoothing_dlss = Anti-Aliasing: {mode}
 message_smoothing_off = Anti-Aliasing: Off
+
+# The performance view, in a corner of the view: the words in braces are numbers, the times in milliseconds
+performance_view = Performance View ({key})
+perf_refresh = {rate} Hz
+perf_frames = {rate} FPS
+perf_late = Late {percent}%
+perf_dropped = Dropped {count}
+perf_processor = CPU: Game {game} · Mod {mod} · Total {total} ms
+perf_graphics = GPU: Total {total} · Mod {mod} ms
+perf_graph_processor = CPU
+perf_graph_graphics = GPU

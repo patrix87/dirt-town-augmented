@@ -40,7 +40,8 @@ extern "C" __declspec(dllexport) int fakeHeadsetPictures();
 // How many frames it wanted a picture and got none.
 extern "C" __declspec(dllexport) int fakeHeadsetMissed();
 
-// A panel that hangs in the room, as last shown: its middle and size in metres, and its top left pixel, as below.
+// A panel that hangs in the room, as last shown: its middle and size in metres, and its top left pixel and the one in
+// its middle, as below.
 struct FakePanel {
     float x = 0.0f;
     float y = 0.0f;
@@ -48,11 +49,19 @@ struct FakePanel {
     float width = 0.0f;
     float height = 0.0f;
     std::uint32_t pixel = 0;
+    std::uint32_t middle = 0;
 };
+
+// The display periods it skipped so far, as if frames were dropped: with DTVR_FAKE_DROPS in the environment, two
+// every 40 frames once it is put on.
+extern "C" __declspec(dllexport) int fakeHeadsetDropped();
 
 // How many panels the last frame had, the one furthest in front last.
 extern "C" __declspec(dllexport) int fakeHeadsetPanels();
 extern "C" __declspec(dllexport) void fakeHeadsetPanel(int index, FakePanel *panel);
+
+// All of a panel's picture, as fakeHeadsetPicture gives an eye's, and its width in pixels.
+extern "C" __declspec(dllexport) int fakeHeadsetPanelPicture(int index, std::uint32_t *pixels, int room, int *width);
 
 // The top left pixel last shown to an eye (0 left, 1 right): red in the lowest byte, then green, blue and alpha.
 extern "C" __declspec(dllexport) std::uint32_t fakeHeadsetPixel(int eye);

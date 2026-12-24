@@ -17,8 +17,6 @@
 namespace dtvr::menu {
 namespace {
 
-// Dear ImGui asks for textures no larger: the atlas of the letters at the sizes drawn is some 1024 x 1024.
-constexpr int kLargestTexture = 8192;            // pixels; Direct3D 12 takes 16384
 constexpr double kShortestFrame = 1.0 / 1000.0;  // seconds, for Dear ImGui's time between frames
 constexpr float kScaleStep = 0.01f;  // a change of the layout's scale smaller than this keeps the look as it is
 // In the headset the layout is drawn 1.25 times as large as at 100 %: 1125 x 1000 pixels on a panel 1 m wide at 1 m
@@ -49,7 +47,7 @@ void Menu::ContextEnd::operator()(ImGuiContext *context) const {
 void Menu::start(SDL_GPUDevice *device, const SdlTable &sdl) {
     device_ = device;
     sdl_ = sdl;
-    drawing_.start(device, sdl);
+    drawing_.start(device, sdl, "menu");
 }
 
 void Menu::stop() {
@@ -79,18 +77,12 @@ bool Menu::makeContext() {
         return false;
     }
     ImGui::SetCurrentContext(context_.get());
+    MenuDrawing::prepareContext();
     ImGuiIO &input = ImGui::GetIO();
-    input.IniFilename = nullptr;
-    input.LogFilename = nullptr;
-    // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
-    input.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     // NOLINTBEGIN(bugprone-signed-bitwise): Dear ImGui defines its flags as int
-    input.BackendFlags |=
-        ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_HasGamepad;
+    input.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+    input.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     // NOLINTEND(bugprone-signed-bitwise)
-    input.BackendRendererName = "dirt-town-augmented";
-    ImGui::GetPlatformIO().Renderer_TextureMaxWidth = kLargestTexture;
-    ImGui::GetPlatformIO().Renderer_TextureMaxHeight = kLargestTexture;
     settings_ui::addFont();
     view_.upscalers = filesBesideTheMod();
     view_.keyLabels = settings_ui::keyLabels([this](int code) {

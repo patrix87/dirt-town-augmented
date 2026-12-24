@@ -50,6 +50,7 @@ struct Runtime {
     XrTime time = 1;
     int pictures = 0;
     int wanted = 0;                  // pictures
+    int dropped = 0;                 // display periods skipped, with DTVR_FAKE_DROPS
     bool hiddenAreaChanged = false;  // said so, once it was put on
 };
 
@@ -192,8 +193,19 @@ XrResult XRAPI_CALL createSpace(XrSession /*session*/, const XrReferenceSpaceCre
 }
 
 XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*info*/, XrFrameState *frame) {
-    frame->predictedDisplayTime = runtime().time++;
-    frame->predictedDisplayPeriod = 1;
+    // With DTVR_FAKE_DROPS in the environment, once it is put on, every 40th frame comes three periods after the one
+    // before, as if two were dropped: for the performance view's count.
+    constexpr XrTime kDropEvery = 40;
+    constexpr int kDropped = 2;
+    static const bool drops = GetEnvironmentVariableA("DTVR_FAKE_DROPS", nullptr, 0) != 0;
+    if (drops && runtime().time > kPutOnAt && runtime().time % kDropEvery == 0) {
+        runtime().time += kDropped;
+        runtime().dropped += kDropped;
+    }
+    // The display times of a 90 Hz headset, one period for each step of the count.
+    constexpr XrDuration kPeriod = 11'111'111;  // nanoseconds
+    frame->predictedDisplayTime = runtime().time++ * kPeriod;
+    frame->predictedDisplayPeriod = kPeriod;
     frame->shouldRender = runtime().time > kPutOnAt ? XR_TRUE : XR_FALSE;
     runtime().wanted += frame->shouldRender == XR_TRUE ? 1 : 0;
     return XR_SUCCESS;
@@ -493,6 +505,20 @@ int fakeHeadsetPicture(int eye, std::uint32_t *pixels, int room) {
     return static_cast<int>(picture.pixels.size());
 }
 
+int fakeHeadsetPanelPicture(int index, std::uint32_t *pixels, int room, int *width) {
+    const XrCompositionLayerQuad &shown = runtime().panels.at(static_cast<std::size_t>(index));
+    const Picture picture = shownPicture(swapchainOf(shown.subImage.swapchain));
+    if (picture.pixels.size() <= static_cast<std::size_t>(room)) {
+        std::ranges::copy(picture.pixels, pixels);
+    }
+    *width = static_cast<int>(picture.width);
+    return static_cast<int>(picture.pixels.size());
+}
+
+int fakeHeadsetDropped() {
+    return runtime().dropped;
+}
+
 int fakeHeadsetPanels() {
     return static_cast<int>(runtime().panels.size());
 }
@@ -504,5 +530,6 @@ void fakeHeadsetPanel(int index, FakePanel *panel) {
               .z = shown.pose.position.z,
               .width = shown.size.width,
               .height = shown.size.height,
-              .pixel = shownPixel(swapchainOf(shown.subImage.swapchain))};
+              .pixel = shownPixel(swapchainOf(shown.subImage.swapchain)),
+              .middle = shownPixel(swapchainOf(shown.subImage.swapchain), true)};
 }

@@ -38,6 +38,8 @@ changed in each version is on the [releases page](https://github.com/patrix87/di
 - **Enhanced Mirrors:** convex truck mirrors, wider than the game's, and each one turns with its own keys.
 - **A settings menu in the game (F3):** change the mod's settings while you play, with the mouse, the keyboard or a
   gamepad.
+- **A performance view (F2):** the refresh rate against your frames a second, late and dropped frames, the processor's
+  and the graphics card's times, and a graph of the last seconds where every stutter shows as a spike.
 - **Controls your way:** every key of the mod can be changed, on any keyboard layout, and given gamepad buttons.
 - **Fixes:** the view no longer follows the bucket.
 - **A launcher in English, French and German** that checks everything is ready, says when an update is out, and saves a
@@ -121,6 +123,7 @@ and gives them gamepad buttons.
 
 | Key | What it does |
 | --- | --- |
+| **F2** | Show or hide the performance view. |
 | **F3** | Open or close the settings menu in the game. |
 | **F4** | Cycle anti-aliasing, to compare: Off, SMAA, TAA, NVIDIA DLAA, each NVIDIA DLSS, each AMD FSR, Off; what your graphics card cannot run is skipped. |
 | **F5** | Recenter the view; in VR it also brings the panel of menus back in front of you. Hold for a second: reset the camera offset. |
@@ -150,9 +153,10 @@ The launcher has its settings in three tabs, and the game's settings menu (F3) h
   Horizon Lock; Free Look in Cab, with the
   mouse and the gamepad; Hide Driver Body; Seat Motion, the driver's seat bouncing; your Dominant Eye, which the
   monitor shows and the tools aim from (the right one by default).
-- **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Lens Mask; Spectator View, what the
-  monitor shows; Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of View; Outline Width for Everything Else,
-  Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and the Colored Highlights.
+- **Graphics:** Render Scale, from 40 to 150 %; Anti-Aliasing & Upscaling; Lens Mask; Spectator View, what the monitor
+  shows; Performance View (off by default); Anisotropic Filtering; Enhanced Mirrors and their Mirror Field of View;
+  Outline Width for Everything Else, Vehicles, Terrain & Foliage and Grade Sticks, the Interaction Highlight and the
+  Colored Highlights.
 - **Controls:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any layout
   (AZERTY, QWERTZ, Nordic, Japanese), and the launcher shows letters and signs as printed on yours. Press the gamepad's
@@ -183,6 +187,28 @@ What you change applies at once, except what the game can only take as it starts
 Motion, Anisotropic Filtering, and Enhanced Mirrors and their Mirror Field of View. The settings are saved when the menu
 closes. While it is open the game does not see your keys, mouse or gamepad, and in VR the game's cursor is hidden. While
 the game runs, the launcher's tabs are read-only and say to change them in the game.
+
+</details>
+
+<details>
+<summary>The performance view (F2)</summary>
+
+F2, or **Performance View** in the Graphics tab, shows how smoothly the game runs: in VR on a small panel low in the
+left of your view, which moves with your head, and on the monitor too; on the desktop in the top left corner of the
+window. It is off by default, and costs nothing while hidden.
+
+- **The top line:** the headset's refresh rate (on the desktop, the monitor's), the frames a second, the share of late
+  frames in the last second, and the frames dropped since it was shown. Each is green when all is well, yellow when it
+  is close, red when not.
+- **CPU:** the processor's time of a frame: the game's own, the mod's, and the total. **GPU:** the graphics card's
+  time of a frame, and the mod's share of it.
+- **Two graphs** of the last four seconds, the processor's and the graphics card's, a bar for each frame, with a
+  yellow line at the time one refresh allows. A bar over the line is red, and a red mark at the top is a frame after
+  dropped ones: every stutter shows as a spike.
+
+A frame is **late** when the processor or the graphics card took longer than one refresh for it; a frame is
+**dropped** when the headset showed a refresh without a new frame (in VR counted exactly from the times the headset
+gave each frame; on the desktop, from frames that took one and a half refreshes or more).
 
 </details>
 

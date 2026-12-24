@@ -38,6 +38,14 @@ class FrameTimes {
 
     static constexpr std::size_t kParts = 14;
 
+    // The mod's own work on the processor, for the performance view: its hooks in the game's renderer and outside
+    // it, its passes after each eye, the interface's panel, the smoothing's commands, the copies into the headset's
+    // images and the frame handed to the headset. The game's renderer itself, also when it is asked for the seat, is
+    // the game's; the measuring is in the parts it measures.
+    static constexpr std::array<Part, 9> kModParts{Part::uniforms,  Part::draws,   Part::passes,
+                                                   Part::eyePasses, Part::outside, Part::panels,
+                                                   Part::smoothing, Part::copies,  Part::submit};
+
     struct Name {
         std::string_view column;  // in the table of frames
         std::string_view words;   // in the log
@@ -115,10 +123,34 @@ class FrameTimes {
         std::string graphics;
     };
 
+    // The frame the last endFrame() ended, milliseconds: none when it began the times, or after resume().
+    struct Last {
+        double frame = 0.0;      // from the end of the frame before
+        double processor = 0.0;  // without the waits for the headset and for the window
+        double mod = 0.0;        // the mod's own parts of that (kModParts)
+        // The graphics card's whole time of a frame a few before, and the mod's share of it, when one arrived in this
+        // frame; their average when several did.
+        std::optional<double> graphics;
+        double graphicsMod = 0.0;
+    };
+
+    const std::optional<Last> &last() const {
+        return last_;
+    }
+
+    // Measuring again after a pause: the next frame begins at the next endFrame(), and the time between is no frame.
+    void resume() {
+        frameStartMs_.reset();
+        parts_ = {};
+        graphicsNow_ = {};
+        graphicsCount_ = 0;
+    }
+
     // At the end of each frame, with the time now and how often the headset wants a frame, and the time of day for the
     // rows. Every ten seconds, the lines for the log.
     std::optional<Report> endFrame(double nowMs, double periodMs, double dayMs = 0.0) {
         constexpr double kReportEveryMs = 10'000.0;
+        last_.reset();
         if (frameStartMs_) {
             addFrame(nowMs - *frameStartMs_, dayMs);
         }
@@ -240,7 +272,14 @@ class FrameTimes {
                 value /= frames;
             }
         }
+        double mod = 0.0;
+        for (const Part which : kModParts) {
+            mod += part(parts_, which);
+        }
+        last_ = Last{.frame = time, .processor = processor, .mod = mod, .graphics = std::nullopt, .graphicsMod = 0.0};
         if (graphicsCount_ != 0) {
+            last_->graphics = graphicsNow_.whole;
+            last_->graphicsMod = modsShare(graphicsNow_);
             queued_.add(graphicsNow_.queued);
             for (std::size_t i = 0; i < kGraphicsParts; i++) {
                 graphicsSpreads_.at(i).add(graphicsNow_.parts.at(i));
@@ -313,6 +352,7 @@ class FrameTimes {
     int graphicsCount_ = 0;      // of how many frames
     bool keepingRows_ = false;
     std::string rows_;
+    std::optional<Last> last_;
 };
 
 }  // namespace dtvr

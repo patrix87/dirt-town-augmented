@@ -18,6 +18,15 @@ class GraphicsMarks {
     // Without it there are no times, and nothing else changes.
     HRESULT start(ID3D12Device *device, ID3D12CommandQueue *queue);
 
+    // Whether start() succeeded.
+    bool started() const {
+        return queue_ != nullptr;
+    }
+
+    // No frame gets marks while paused, as without start(); the times of those that have them still come. For the
+    // performance view, which measures only while it is shown.
+    void pause(bool paused);
+
     // A frame begins: its marks get a place of their own, when one is free. The place of the oldest frame is free once
     // its times are taken.
     void beginFrame();
@@ -68,6 +77,7 @@ class GraphicsMarks {
     std::size_t oldest_ = 0;  // the next one to read
     bool open_ = false;       // a frame's marks are being set
     bool failed_ = false;     // a list could not be recorded: no more times
+    bool paused_ = false;
 
     // The same moment on the graphics card's clock and on the processor's, to tell how long a frame's first commands
     // waited on the queue: matched again every so many frames, as the two drift apart.

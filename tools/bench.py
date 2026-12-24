@@ -66,6 +66,7 @@ CHOICES = (
     Choice("fsr_balanced", "fsr", settings="smoothing = fsr_balanced"),
     Choice("fsr_performance", "fsr", settings="smoothing = fsr_performance"),
     Choice("menu_open", "vrmenu", menu_open=True),
+    Choice("performance_view", "vr", settings="performance_view = on"),
 )
 
 

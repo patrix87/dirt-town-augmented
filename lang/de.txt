@@ -86,6 +86,7 @@ key_horizon = Horizont fixieren an/aus
 key_first_person = Ego-Perspektive an/aus
 key_smoothing = Kantenglättung an/aus
 key_menu = Einstellungsmenü ein- oder ausblenden
+key_performance = Leistungsanzeige ein- oder ausblenden
 key_eyes_ahead = Kopf nach vorne versetzen
 key_eyes_back = Kopf nach hinten versetzen
 key_eyes_left = Kopf nach links versetzen
@@ -153,3 +154,14 @@ message_smoothing_taa = Kantenglättung: TAA
 message_smoothing_dlaa = Kantenglättung: DLAA
 message_smoothing_dlss = Kantenglättung: {mode}
 message_smoothing_off = Kantenglättung: aus
+
+# Die Leistungsanzeige
+performance_view = Leistungsanzeige ({key})
+perf_refresh = {rate} Hz
+perf_frames = {rate} FPS
+perf_late = Verspätet {percent} %
+perf_dropped = Verworfen {count}
+perf_processor = CPU: Spiel {game} · Mod {mod} · Gesamt {total} ms
+perf_graphics = GPU: Gesamt {total} · Mod {mod} ms
+perf_graph_processor = CPU
+perf_graph_graphics = GPU

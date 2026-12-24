@@ -1,7 +1,7 @@
-// menu_drawing.h - Dear ImGui's draw data of the mod's settings menu, drawn with the game's graphics device through
-// SDL's own functions: the textures Dear ImGui asks for (its letters' atlas), the triangles, one render pass. A
-// renderer of the mod's own, as Dear ImGui's SDL_GPU backend calls SDL's exports, which the mod never links. Everything
-// runs on the game's render thread; nothing is made before the menu is first drawn.
+// menu_drawing.h - Dear ImGui's draw data of the mod's settings menu, or of its performance view, drawn with the game's
+// graphics device through SDL's own functions: the textures Dear ImGui asks for (its letters' atlas), the triangles,
+// one render pass. A renderer of the mod's own, as Dear ImGui's SDL_GPU backend calls SDL's exports, which the mod
+// never links. Everything runs on the game's render thread; nothing is made before the first draw.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -23,8 +23,12 @@ struct MenuTarget {
 
 class MenuDrawing {
   public:
-    // With SDL's own functions, without any hooks.
-    void start(SDL_GPUDevice *device, const SdlTable &sdl);
+    // The current Dear ImGui context set up to be drawn by this renderer: no files of its own (imgui.ini), the
+    // textures made as Dear ImGui asks (its letters' atlas), large lists of triangles.
+    static void prepareContext();
+
+    // With SDL's own functions, without any hooks. name: what it draws, in the log.
+    void start(SDL_GPUDevice *device, const SdlTable &sdl, const char *name);
 
     // Everything made, given back; the textures Dear ImGui knows of are forgotten in its current context.
     void stop();
@@ -48,6 +52,7 @@ class MenuDrawing {
 
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
+    const char *name_ = "menu";
     SDL_GPUSampler *sampler_ = nullptr;
 
     // A pipeline for each format drawn into: the window's, and the menu's own picture in the headset.

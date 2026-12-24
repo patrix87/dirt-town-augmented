@@ -75,6 +75,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     settings_ = settings;
     sharedKeys_ = settings.keys;
     device_ = device;
+    queue_ = queue;
     sdl_ = sdl;
     playerMachine_.find();
     playScreen_.find();
@@ -88,19 +89,11 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     if (flat) {
         log::write("flat: the launcher asked to play flat; the headset is not started");
     }
-    headsetStarted_ = !flat && headset_.start(queue, settings_.debug);
+    headsetStarted_ = !flat && headset_.start(queue);
     if (!headsetStarted_) {
         log::write("flat: the game is played flat, with the mod's choices");
     }
-    if (!headsetStarted_ && settings_.debug) {
-        static_cast<void>(headset_.startMarks(queue));  // the graphics card's times on the desktop too
-    }
-    if (settings_.debug) {
-        hookClock_.start();
-        if (headsetStarted_) {
-            interface_.measure(headset_.marks(), hookClock_);
-        }
-    }
+    setMeasuring(settings_.debug);  // the graphics card's times on the desktop too
     if (headsetStarted_) {
         hiddenArea_.start(device, sdl);
     }
@@ -117,9 +110,13 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     }
     message_.start(device, sdl);
     windowMessage_.start(device, sdl);
-    menu_.start(device, sdl);  // nothing is made until it first opens
+    menu_.start(device, sdl);         // nothing is made until it first opens
+    performance_.start(device, sdl);  // nor until it is first shown
     hookOnFoot();
     texts_ = modTexts(modFolder() / kLanguageFolder, settings_.language);
+    if (settings_.performanceView) {
+        showPerformance(true);
+    }
     return true;
 }
 
@@ -179,6 +176,10 @@ PictureSize StereoView::shownSize() const {
 }
 
 void StereoView::stop() {
+    if (performance_.shown()) {
+        showPerformance(false);  // what it saw, in the log
+    }
+    performance_.stop();
     menu_.stop();
     message_.stop();
     windowMessage_.stop();
@@ -226,7 +227,7 @@ const xr::EyeViews *StereoView::beginFrame() {
         if (views_ != nullptr) {
             wornMs_ = nowMs();
         } else {
-            headset_.flatFrameBegins();  // with the debug setting, the graphics card's times of a flat frame
+            headset_.flatFrameBegins();  // while measuring, the graphics card's times of a flat frame
         }
         handleKeys(views_);
     }
@@ -242,6 +243,13 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
                         {.keys = sdl_.SDL_GetKeyboardState(nullptr), .buttons = pad_.down(sdl_, padButtons_)});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     handleMenu(views, now);
+    if (performanceKey_.pressed(held_.has(KeyAction::performance))) {
+        showPerformance(!performance_.shown());
+        save();
+    }
+    if (performance_.shown()) {
+        performance_.frame(performanceStats_, worn(), nowMs());
+    }
     const bool recenterPressed = recenterKey_.pressed(held_.has(KeyAction::recenter));
     if (recenterPressed || looksAhead || (views != nullptr && !origin_)) {
         if (origin_ || views == nullptr) {  // not the first frame's, which the player did not ask for
@@ -374,6 +382,9 @@ void StereoView::applySettings(const Settings &wanted) {
     if (smoothing != settings_.smoothing) {
         chooseSmoothing(smoothing, static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND, false);
     }
+    if (settings_.performanceView != performance_.shown()) {
+        showPerformance(settings_.performanceView);
+    }
     padButtons_ = padButtonsUsed(settings_.keys);
     {
         const std::scoped_lock lock(keysLock_);
@@ -496,24 +507,38 @@ void StereoView::moveEyes(double now) {
 
 // Flat, launched so or with the headset off, a key's message goes over all the game drew into its window, its interface
 // too, as the commands that draw it are submitted: nothing when no message shows, one small pass for two seconds when
-// one does. The menu, while open, goes over it the same way flat; in the headset into its own picture for its panel,
-// and the same picture onto the monitor too, for whoever watches or lifts the headset (product owner, 2026-12-23):
-// one more small pass while it is open, none while it is closed.
+// one does. The menu, while open, and the performance view, while shown, go over it the same way flat; in the headset
+// each into its own picture for its panel, and the same picture onto the monitor too, for whoever watches or lifts the
+// headset (product owner, 2026-12-23): one more small pass each while it shows, none else.
 void StereoView::submitting(SDL_GPUCommandBuffer *commands) {
-    if (commands != nullptr && commands == windowCommands_ && std::exchange(blackWindow_, false)) {
-        blackenWindow(commands);  // Spectator View Off: first, so that the menu is over it
-    }
-    if (commands != nullptr && commands == windowCommands_ && menu_.isOpen() && worn()) {
-        menu_.drawPicture(commands);   // in the headset: for its panel, before the frame goes to it
-        menu_.drawOnWindow(commands);  // and on the monitor, over the spectator view
-    } else if (commands != nullptr && commands == windowCommands_ && !worn()) {
-        menu_.drawOnWindow(commands);  // first, so that a key's message is over it
-        if (windowMessage_.drawsWindow(commands)) {
-            windowMessage_.draw(commands,
-                                message_.picture(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND));
-        }
+    if (commands != nullptr && commands == windowCommands_) {
+        drawOnWindow(commands);
     }
     headset_.workStarts();
+}
+
+void StereoView::drawOnWindow(SDL_GPUCommandBuffer *commands) {
+    if (std::exchange(blackWindow_, false)) {
+        blackenWindow(commands);  // Spectator View Off: first, so that the menu is over it
+    }
+    if (worn()) {
+        if (menu_.isOpen()) {
+            menu_.drawPicture(commands);   // in the headset: for its panel, before the frame goes to it
+            menu_.drawOnWindow(commands);  // and on the monitor, over the spectator view
+        }
+        if (performance_.shown()) {
+            performance_.drawPicture(commands);
+            performance_.drawOnWindow(commands);
+        }
+        return;
+    }
+    menu_.drawOnWindow(commands);  // first, so that a key's message is over it
+    if (performance_.shown()) {
+        performance_.drawOnWindow(commands);
+    }
+    if (windowMessage_.drawsWindow(commands)) {
+        windowMessage_.draw(commands, message_.picture(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND));
+    }
 }
 
 void StereoView::submitted(SDL_GPUCommandBuffer *commands) {
@@ -525,9 +550,9 @@ void StereoView::submitted(SDL_GPUCommandBuffer *commands) {
 }
 
 void StereoView::endFrame() {
-    // Each in its own place, as the headset keeps one picture for each: the interface, the cursor, the mod's menu, a
-    // message, each in front of the ones before. While the menu is open the game's cursor is not shown: the menu has
-    // the mouse, and draws its own pointer.
+    // Each in its own place, as the headset keeps one picture for each: the interface, the cursor, the mod's menu, the
+    // performance view, a message, each in front of the ones before. While the menu is open the game's cursor is not
+    // shown: the menu has the mouse, and draws its own pointer.
     constexpr std::size_t kMenuPanel = ui::InterfaceMirror::kPanels;
     std::array<xr::PanelImage, xr::Headset::kMostPanels> panels{};
     const auto interfacePanels = origin_ ? interface_.panels(*origin_) : std::span<const xr::PanelImage>();
@@ -539,7 +564,13 @@ void StereoView::endFrame() {
                                  .unchanged = menu_.unchanged(),
                                  .onHead = false};
     }
-    panels.at(kMenuPanel + 1) = message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
+    if (const SDL_GPUTexture *const view = performance_.picture(); view != nullptr) {
+        panels.at(kMenuPanel + 1) = {.image = textureResource(view),
+                                     .panel = ui::performancePanel(menu::PerformanceView::kAspect),
+                                     .unchanged = false,
+                                     .onHead = true};
+    }
+    panels.at(kMenuPanel + 2) = message_.panel(static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND);
     if (sceneSubmitted_ && flatFrame_) {
         smoothFlat();
         headset_.endFrame(nullptr, panels);
@@ -597,19 +628,84 @@ double StereoView::nowMs() const {
     return static_cast<double>(sdl_.SDL_GetTicksNS()) * kMsPerNs;
 }
 
-// The time now for the log's timing, milliseconds; nothing is measured without the debug setting.
+// The time now for the frame's timing, milliseconds; nothing is measured but with the debug setting or the
+// performance view.
 double StereoView::timingNow() const {
-    return settings_.debug ? nowMs() : 0.0;
+    return measuring_ ? nowMs() : 0.0;
 }
 
 void StereoView::timed(FrameTimes::Part part, double before) {
-    if (settings_.debug) {
+    if (measuring_) {
         times_.add(part, nowMs() - before);
     }
 }
 
+// Measuring each frame's times from now on, or no longer: the render thread's parts, the hooks' calls, the graphics
+// card's marks and the frame's hand-over to the headset. With the debug setting from start to end; else only while
+// the performance view is shown, so that it costs nothing hidden. The hooks' clock is set up the first time: a
+// fraction of a millisecond, once.
+void StereoView::setMeasuring(bool measuring) {
+    if (measuring == measuring_) {
+        return;
+    }
+    measuring_ = measuring;
+    if (measuring && !std::exchange(hookClockStarted_, true)) {
+        hookClock_.start();
+    }
+    if (measuring) {
+        // Nothing of before the pause: the hooks' times, and those of the frames marked before it.
+        static_cast<void>(hookClock_.take());
+        while (headset_.marks().take()) {
+        }
+        times_.resume();
+    }
+    headset_.measure(queue_, measuring);
+    if (headsetStarted_) {
+        interface_.measure(measuring ? &headset_.marks() : nullptr, measuring ? &hookClock_ : nullptr);
+    }
+}
+
+// The performance view shown or hidden, by its key or the menu's switch: shown, the mod measures each frame as with
+// the debug setting (setMeasuring), and the view keeps the frames from now on; hidden, the log gets what it saw.
+void StereoView::showPerformance(bool shown) {
+    settings_.performanceView = shown;
+    wanted_.performanceView = shown;
+    if (shown == performance_.shown()) {
+        return;
+    }
+    if (shown && !performance_.show(texts_)) {
+        return;
+    }
+    if (shown) {
+        performanceStats_.restart();
+    } else {
+        log::info("performance view: {} frames since it was shown, {} of them late, {} dropped",
+                  performanceStats_.framesTotal(), performanceStats_.lateTotal(), performanceStats_.droppedTotal());
+        performance_.hide();
+    }
+    setMeasuring(shown || settings_.debug);
+}
+
+// At the end of a frame, while the view is shown: its times, and when it was to be shown in the headset, or the
+// monitor's refresh on the desktop.
+void StereoView::notePerformance() {
+    const std::optional<FrameTimes::Last> &last = times_.last();
+    if (!last) {
+        return;  // the first frame measured
+    }
+    const bool inHeadset = views_ != nullptr;
+    performanceStats_.add(FrameEnd{
+        .intervalMs = last->frame,
+        .processorMs = last->processor,
+        .modMs = last->mod,
+        .graphicsMs = last->graphics,
+        .graphicsModMs = last->graphicsMod,
+        .displayNs = inHeadset ? std::optional(static_cast<std::int64_t>(headset_.displayTimeNs())) : std::nullopt,
+        .periodMs = inHeadset ? headset_.periodMs() : monitorPeriodMs(performance_.monitorHz())});
+}
+
 void StereoView::countTime() {
-    if (!settings_.debug) {
+    if (!measuring_) {
         return;
     }
     using Part = FrameTimes::Part;
@@ -629,7 +725,11 @@ void StereoView::countTime() {
     times_.add(Part::submit, headset_.endTimes().submit);
     scan_.frames++;
     const auto day = std::chrono::duration<double, std::milli>(std::chrono::system_clock::now().time_since_epoch());
-    if (const std::optional<FrameTimes::Report> report = times_.endFrame(nowMs(), headset_.periodMs(), day.count())) {
+    const std::optional<FrameTimes::Report> report = times_.endFrame(nowMs(), headset_.periodMs(), day.count());
+    if (performance_.shown()) {
+        notePerformance();
+    }
+    if (report && settings_.debug) {
         log::write(report->whole);
         log::write(report->processor);
         log::write(report->graphics);
@@ -664,7 +764,7 @@ void StereoView::reportScan() {
 }
 
 void StereoView::mark(void *commands, GraphicsMark which) {
-    if (!settings_.debug) {
+    if (!measuring_) {
         return;
     }
     ID3D12GraphicsCommandList *const list = commandList(static_cast<const SDL_GPUCommandBuffer *>(commands), device_);
