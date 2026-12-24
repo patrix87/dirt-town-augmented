@@ -47,11 +47,18 @@ void drawStatus(const LauncherStatus &status, const Texts &texts) {
     }
 }
 
-// The title, the version, and a newer one when it is out. Whether the player asked to see it.
+// The title, and beside it on its baseline the version, and a newer one when it is out: in one line, as the Graphics
+// tab needs the room. Whether the player asked to see the newer one.
 bool drawTitle(const LauncherView &view) {
+    constexpr float kAscent = 0.8f;  // of a font's size, from its top to its baseline: about Segoe UI's
+    const float top = ImGui::GetCursorPosY();
     ImGui::PushFont(nullptr, kTitleSize);
     ImGui::TextUnformatted(DTVR_PRODUCT_NAME);
     ImGui::PopFont();
+    const float lower =
+        top + scaled(kTitleSize) * kAscent - ImGui::GetFontSize() * kAscent - ImGui::GetStyle().FramePadding.y;
+    ImGui::SameLine(0.0f, scaled(kPadding));
+    ImGui::SetCursorPosY(lower);
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(kFaintText, "%s",
                        view.tabs.texts.of(Text::version, {{.name = "version", .value = view.version}}).c_str());
@@ -59,6 +66,7 @@ bool drawTitle(const LauncherView &view) {
         return false;
     }
     ImGui::SameLine();
+    ImGui::SetCursorPosY(lower);
     const std::string label =
         view.tabs.texts.of(Text::updateAvailable, {{.name = "version", .value = view.update->version}});
     return drawLink(label.c_str(), kYellow);

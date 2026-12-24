@@ -682,8 +682,7 @@ bool drawEyeDrawing(Settings &settings, const Texts &texts) {
 }
 
 // The experiments of frame timing (product owner, 2026-12-23), to compare in the headset with the performance view:
-// each a choice the game takes at once, VR only. In the Comfort tab, as the Graphics tab has no room left for them
-// with its two columns. Whether the player changed one.
+// each a choice the game takes at once, VR only. Whether the player changed one.
 bool drawFrameTiming(Settings &settings, const Texts &texts) {
     const std::string &vrOnly = texts.of(Text::vrOnlyTip);
     drawHeading(texts.of(Text::headingFrameTiming));
@@ -740,6 +739,7 @@ bool drawGraphics(SettingsView &view) {
                              {kLeastMirrorView, kMostMirrorView}) ||
               changed;
     ImGui::EndDisabled();
+    changed = drawFrameTiming(settings, texts) || changed;
     changed = drawOutlines(view) || changed;
     return changed;
 }
@@ -775,13 +775,12 @@ void drawPlace(CurrentPlace &place, const Texts &texts) {
     place.resetMirrors = drawPlainButton(texts.of(Text::resetMirrors, {{.name = "mode", .value = texts.of(mode)}}));
 }
 
-// The Comfort tab: how the player sits, looks and walks, in VR and on the desktop, and the frame timing experiments.
-// Whether the player changed one.
+// The Comfort tab: how the player sits, looks and walks, in VR and on the desktop. Whether the player changed
+// one.
 bool drawComfort(SettingsView &view) {
     drawColumnHeads(view);
     bool changed = drawViewOptions(view);
     changed = drawDominantEye(view.settings, view.texts) || changed;
-    changed = drawFrameTiming(view.settings, view.texts) || changed;
     if (view.place) {
         drawPlace(*view.place, view.texts);
     }

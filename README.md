@@ -162,13 +162,14 @@ from before the two columns gives each of its choices to both.
   With it, Free Look in Cab, Hide Driver Body, the camera offset and the mirror keys do nothing in that mode. In VR
   only: Vertical Look on Foot, with the mouse and the stick (on the desktop they always look up and down), and your
   Dominant Eye, which the monitor shows and the tools aim from (the right one by default). For both: Seat Motion, the
-  driver's seat bouncing. Under **Frame Timing (Experimental)**, VR only: Steady Game Clock and Wait for the Headset at
-  Frame End (both off by default) and Eye Drawing (Two Runs by default).
+  driver's seat bouncing.
 - **Graphics:** for each mode, Anti-Aliasing & Upscaling, the Mirror Field of View, and the Outline Width for Vehicles,
   Terrain & Foliage, Grade Sticks and Everything Else, the Interaction Highlight and the Colored Highlights. In VR
   only: Render Scale, from 40 to 150 %; Lens Mask; Spectator View, what the monitor shows. On the desktop only (and in
   VR while the headset is off): Frame Rate Limit (Off by default) and V-Sync (As the Game Asks by default). For both:
-  Performance View (off by default), Anisotropic Filtering and Enhanced Mirrors.
+  Performance View (off by default), Anisotropic Filtering and Enhanced Mirrors. Under **Frame Timing
+  (Experimental)**, VR only: Steady Game Clock and Wait for the Headset at Frame End (both off by default) and Eye
+  Drawing (Two Runs by default).
 - **Controls:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want,
   with Ctrl, Shift or Alt if you like; Escape keeps the old one. Every key of your keyboard can be chosen, on any layout
   (AZERTY, QWERTZ, Nordic, Japanese), and the launcher shows letters and signs as printed on yours. Press the gamepad's
@@ -251,7 +252,7 @@ a lower rate in VR, choose a lower refresh rate in SteamVR (or your headset's ap
 
 Some players feel vehicles stutter when turning in a cab, while turning the head stays smooth. The game moves its
 vehicles by how long its last frame took, and in VR that time varies a little from frame to frame even when no frame is
-late, so a vehicle turns in uneven steps. These switches, in the Comfort tab under **Frame Timing (Experimental)**, are
+late, so a vehicle turns in uneven steps. These switches, in the Graphics tab under **Frame Timing (Experimental)**, are
 experiments to find what helps; they are off by default, apply at once, and do nothing on the desktop. Show the
 performance view (F2), drive a vehicle round a turn, and compare its **Turn Steps** and late and dropped frames with a
 switch on and off.

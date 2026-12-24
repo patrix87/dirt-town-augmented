@@ -11,7 +11,7 @@ constexpr float kTextSize = 18.0f;
 constexpr float kRounding = 6.0f;
 constexpr float kFramePadding = 10.0f;     // to the sides of a box's or a button's text
 constexpr float kFramePaddingHigh = 3.0f;  // above and below it
-constexpr float kRowGap = 5.0f;            // between rows
+constexpr float kRowGap = 3.0f;            // between rows
 
 constexpr const char *kWindowsFont = "C:\\Windows\\Fonts\\segoeui.ttf";
 

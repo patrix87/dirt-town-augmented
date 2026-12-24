@@ -269,7 +269,7 @@ struct Settings {
     // (src/menu/performance_view.h). Off, it costs nothing. One for both modes: it measures the mode played.
     bool performanceView = false;
     // Frame timing, experiments to compare in the headset with the performance view (product owner, 2026-12-23):
-    // switches in the Comfort tab, off until compared, VR only (on the desktop they change nothing). The game's clock
+    // switches in the Graphics tab, off until compared, VR only (on the desktop they change nothing). The game's clock
     // moves on by exactly the headset's display step at each frame's start (src/mod/game_clock.h).
     bool steadyClock = false;
     // The wait for the headset's next frame comes right after this frame is handed to it, instead of where the game

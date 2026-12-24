@@ -18,8 +18,8 @@
 namespace dtvr::settings_ui {
 
 enum class SettingsTab : std::uint8_t {
-    comfort,   // how the player sits, looks and walks, and the frame timing experiments
-    graphics,  // what the picture is made of
+    comfort,   // how the player sits, looks and walks
+    graphics,  // what the picture is made of, and the frame timing experiments
     keybinds,  // the mod's keys and gamepad buttons
 };
 

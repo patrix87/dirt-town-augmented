@@ -959,9 +959,8 @@ as each part is built:
   window's paths. Shown, the measuring (below) and a Dear ImGui frame of four lines and two graphs, one copy pass and
   one render pass on the graphics card, and in the headset its panel's copy (`docs/performance.md`).
 - **Frame timing** (experimental, VR only, off by default; product owner, 2026-12-23): switches under Frame Timing
-  (Experimental) in the Comfort tab (the Graphics tab has no room for them beside its two columns), taken at once, to
-  compare in the headset with the performance view's turn steps: a machine that turns in uneven steps while no frame is
-  late. **Steady Game Clock** (`steady_game_clock`;
+  (Experimental) in the Graphics tab, taken at once, to compare in the headset with the performance view's turn steps: a
+  machine that turns in uneven steps while no frame is late. **Steady Game Clock** (`steady_game_clock`;
   `src/mod/game_clock.h`, its maths in `src/common/steady_clock.h`, unit tested): the game moves its machines by the
   time its clock says its last frame took. It reads three of SDL's clocks, by DirtTownVR's count in the game (its log,
   2026-12-23): `SDL_GetTicksNS` some 145 times a frame, `SDL_GetTicks` some 3 and `SDL_GetPerformanceCounter` once, its
@@ -1005,7 +1004,7 @@ as each part is built:
   when the switch has just gone off; the headset's events are polled before each wait, as before. The log says when the
   mod starts and stops waiting at the end. **Cost:** none: the same calls, in another place; one flag a frame.
 - **Eye drawing** (experimental, VR only, `eye_drawing`; product owner, 2026-12-24): how the game's renderer draws both
-  eyes, a choice under Frame Timing (Experimental) in the Comfort tab, taken at once. **Two Runs** (`two_runs`, the
+  eyes, a choice under Frame Timing (Experimental) in the Graphics tab, taken at once. **Two Runs** (`two_runs`, the
   default): the renderer once for each eye, from the eye's own place, as described above. **Same Camera**
   (`same_camera`): once for each eye, both from one camera (`pairCamera` in `src/stereo/eye_camera.cpp`, unit tested):
   it looks along the middle of the two eyes' ways, with the head's lean, from behind the eyes' middle by as much as its

@@ -118,18 +118,29 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
     return true;
 }
 
+// Whether the two tallest tabs fit under the longest checklist too: Graphics as shown, and Controls with a gamepad
+// button being chosen.
+bool tallestFit(const LauncherView &notReady, const LauncherView &graphics, const LauncherView &keys,
+                const dtvr::Texts &texts) {
+    LauncherView tallest = notReady;
+    tallest.tabs = graphics.tabs;
+    tallest.tabs.texts = texts;
+    if (!savePreview(tallest, nullptr)) {
+        return false;
+    }
+    tallest.tabs = keys.tabs;
+    tallest.tabs.texts = texts;
+    tallest.tabs.choosingKey = dtvr::KeyAction::eyesDown;
+    tallest.tabs.choosingPad = true;
+    return savePreview(tallest, nullptr);
+}
+
 // Each tab, the last with a key used twice and again with a gamepad button being chosen, in the language of the file
-// named code; and the tallest tab under the longest checklist, which must fit too. shown: the Graphics tab.
+// named code; and the tallest tabs under the longest checklist. shown: the Graphics tab.
 bool saveTranslation(LauncherView ready, const LauncherView &keys, const LauncherView &shown,
                      const LauncherView &notReady, const std::filesystem::path &folder, const std::string &code) {
     ready.tabs.texts = dtvr::launcher::loadTexts(folder, code);
-    LauncherView tallest = notReady;
-    tallest.tabs.texts = ready.tabs.texts;
-    tallest.tabs.settings = keys.tabs.settings;
-    tallest.tabs.tab = SettingsTab::keybinds;
-    tallest.tabs.choosingKey = dtvr::KeyAction::eyesDown;
-    tallest.tabs.choosingPad = true;
-    if (!savePreview(tallest, nullptr)) {
+    if (!tallestFit(notReady, shown, keys, ready.tabs.texts)) {
         return false;
     }
     LauncherView graphics = shown;
@@ -209,7 +220,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
         !savePreview(graphics, "launcher_graphics.png") || !savePreview(keys, "launcher_keys.png") ||
-        !saveMenus(graphics.tabs, "")) {
+        !saveMenus(graphics.tabs, "") || !tallestFit(notReady, graphics, keys, graphics.tabs.texts)) {
         return false;
     }
     if (languageFolder.empty()) {
