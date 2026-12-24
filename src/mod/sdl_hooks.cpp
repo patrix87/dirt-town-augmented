@@ -467,9 +467,9 @@ SDL_GPUShader *SDLCALL createShader(SDL_GPUDevice *device, const SDL_GPUShaderCr
     state().view.outlineShaderMade(true);
     const Settings &settings = state().settings;
     log::info(
-        "outlines: the game draws them with the mod's shader, on whole pixels: the black ink {} % on everything "
-        "else, {} % around grade sticks, {} % on machines, {} % on the ground and nature; the white edge {} %; the "
-        "coloured highlights {} %",
+        "outlines: the game draws them with the mod's shader, on whole pixels, fainter below one: the black ink {} "
+        "% on everything else, {} % around grade sticks, {} % on machines, {} % on the ground and nature; the white "
+        "edge {} %; the coloured highlights {} %",
         settings.outlineInk, settings.outlineSticks, settings.outlineMachines, settings.outlineNature,
         settings.outlineWhite, settings.outlineColour);
     return shader;

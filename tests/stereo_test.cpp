@@ -142,31 +142,43 @@ TEST(eye_leans_with_the_game) {
     CHECK_NEAR(tilted.camera.roll, leaning.roll + 0.1, kTolerance);
 }
 
-TEST(outlines_are_thinner_but_never_lost_and_on_whole_pixels) {
+TEST(outlines_are_on_whole_pixels_and_fainter_below_one) {
     constexpr double kGameWidth = 2.91;  // pixels, the game's for a picture 2240 pixels high (the product owner's log)
     constexpr double kScale = 0.35;      // a Valve Index
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.8), 1.0, kTolerance);        // 0.81, not less than one
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.01), 1.0, kTolerance);       // nor at the least share
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 1.0), 1.0, kTolerance);        // 1.02
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth * 2.0, kScale, 1.0), 2.0, kTolerance);  // 2.04
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, 1.0, 1.0), 3.0, kTolerance);           // the game's view: 2.91
-    CHECK(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.0) == 0.0);  // none, as the player asked
+    const auto width = [](double game, double scale, double share) {
+        return dtvr::stereo::outlineWidth(game, scale, share);
+    };
+    // In a headset all of it is about a pixel: a pixel wide, and the player's share is the line's strength.
+    CHECK_NEAR(width(kGameWidth, kScale, 0.25).pixels, 1.0, kTolerance);
+    CHECK_NEAR(width(kGameWidth, kScale, 0.25).strength, 0.255, 0.001);  // 0.25 of 1.02 pixels
+    CHECK_NEAR(width(kGameWidth, kScale, 0.5).strength, 0.509, 0.001);
+    CHECK_NEAR(width(kGameWidth, kScale, 0.01).strength, 0.0102, 0.0001);  // faint, but there
+    CHECK_NEAR(width(kGameWidth, kScale, 1.0).pixels, 1.0, kTolerance);    // 1.02: one pixel, all of it
+    CHECK_NEAR(width(kGameWidth, kScale, 1.0).strength, 1.0, kTolerance);
+    CHECK_NEAR(width(kGameWidth * 2.0, kScale, 1.0).pixels, 2.0, kTolerance);  // 2.04
+    // On the desktop, the game's view: 2.91 is 3 pixels, nearly all of their strength; 1.46 one pixel, all of it.
+    CHECK_NEAR(width(kGameWidth, 1.0, 1.0).pixels, 3.0, kTolerance);
+    CHECK_NEAR(width(kGameWidth, 1.0, 1.0).strength, 0.97, kTolerance);
+    CHECK_NEAR(width(kGameWidth, 1.0, 0.5).pixels, 1.0, kTolerance);
+    CHECK_NEAR(width(kGameWidth, 1.0, 0.5).strength, 1.0, kTolerance);
+    CHECK(width(kGameWidth, kScale, 0.0).pixels == 0.0);  // none, as the player asked
+    CHECK(width(kGameWidth, kScale, 0.0).strength == 0.0);
 }
 
-TEST(each_type_of_outline_has_its_width_and_its_choices_in_one_number) {
+TEST(each_type_of_outline_has_its_width_and_its_choices_in_two_numbers) {
     constexpr double kGameWidth = 5.82;  // pixels: a picture 4480 pixels high
     constexpr double kScale = 0.35;
-    constexpr int kLittle = 40;  // percent: 0.81 pixels, so one
+    constexpr int kLittle = 40;  // percent: 0.81 pixels, so one, 0.81 strong
     dtvr::Settings settings;
     settings.outlineInk = 0;
     settings.outlineMachines = 0;
     settings.outlineNature = 0;
     settings.outlineSticks = 0;
     settings.outlineWhite = kLittle;
-    settings.outlineColour = dtvr::kMostOutline;  // 2.04 pixels: two
+    settings.outlineColour = dtvr::kMostOutline;  // 2.04 pixels: two, all of it
     const dtvr::stereo::OutlineWidths widths = dtvr::stereo::outlineWidths(kGameWidth, kScale, settings);
-    CHECK(widths.ink == 0.0 && widths.white == 1.0 && widths.colour == 2.0);
-    CHECK(widths.sticks == 0.0 && widths.machines == 0.0 && widths.nature == 0.0);
+    CHECK(widths.ink.pixels == 0.0 && widths.white.pixels == 1.0 && widths.colour.pixels == 2.0);
+    CHECK(widths.sticks.pixels == 0.0 && widths.machines.pixels == 0.0 && widths.nature.pixels == 0.0);
 
     // As outline.hlsl takes it apart: a mark, then 4 bits each for the widths of the white edge, the coloured
     // highlights, the ink around grade sticks, on machines and on the ground and nature, then the bit of things
@@ -176,17 +188,17 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_one_number) {
     constexpr float kTagged = 1048576.0f;
     constexpr float kMostWidth = 15.0f;  // pixels: a width has 4 bits
     CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f);
-    constexpr float kSticks = 3.0f;  // pixels
-    constexpr float kMachines = 4.0f;
-    constexpr float kNature = 5.0f;
-    constexpr dtvr::stereo::OutlineWidths kEach{.ink = 1.0,
-                                                .sticks = kSticks,
-                                                .machines = kMachines,
-                                                .nature = kNature,
-                                                .white = 2.0 * kMostWidth,
-                                                .colour = 0.0};
+    constexpr double kSticks = 3.0;  // pixels
+    constexpr double kMachines = 4.0;
+    constexpr double kNature = 5.0;
+    constexpr dtvr::stereo::OutlineWidths kEach{.ink = {.pixels = 1.0, .strength = 1.0},
+                                                .sticks = {.pixels = kSticks, .strength = 1.0},
+                                                .machines = {.pixels = kMachines, .strength = 1.0},
+                                                .nature = {.pixels = kNature, .strength = 1.0},
+                                                .white = {.pixels = 2.0 * kMostWidth, .strength = 1.0},
+                                                .colour = {}};
     CHECK(dtvr::stereo::outlineChoices(kEach, settings) ==
-          kMark + kMostWidth + kNext * kNext * (kSticks + kNext * (kMachines + kNext * kNature)));
+          kMark + kMostWidth + kNext * kNext * static_cast<float>(kSticks + kNext * (kMachines + kNext * kNature)));
     // Things tagged, machines or the ground and nature, when their ink has another width than everything else's.
     settings.outlineInk = kLittle;
     settings.outlineMachines = kLittle;
@@ -198,17 +210,32 @@ TEST(each_type_of_outline_has_its_width_and_its_choices_in_one_number) {
     settings.outlineMachines = dtvr::kMostOutline;
     CHECK(dtvr::stereo::outlineChoices(widths, settings) == kMark + 1.0f + kNext * 2.0f + kTagged);
     // The largest number is whole in a float.
-    constexpr dtvr::stereo::OutlineWidths kMost{.ink = 1.0,
-                                                .sticks = kMostWidth,
-                                                .machines = kMostWidth,
-                                                .nature = kMostWidth,
-                                                .white = kMostWidth,
-                                                .colour = kMostWidth};
+    constexpr dtvr::stereo::OutlineWidth kWidest{.pixels = kMostWidth, .strength = 1.0};
+    constexpr dtvr::stereo::OutlineWidths kMost{
+        .ink = kWidest, .sticks = kWidest, .machines = kWidest, .nature = kWidest, .white = kWidest, .colour = kWidest};
     const float most = dtvr::stereo::outlineChoices(kMost, settings);
     constexpr float kWholeUpTo = 16777216.0f;  // 2^24: every whole number below it is a float
     CHECK(most < kWholeUpTo && most == std::floor(most));
-    // No shader of the game reads the float the choices are in, and the game's view block has it.
+
+    // The strengths: 4 bits each for the ink on everything else, the white edge, the coloured highlights, the ink
+    // around grade sticks, on machines and on the ground and nature, 16 less sixteenths of the line; all of it is 0,
+    // and so is a type of no width.
+    CHECK(dtvr::stereo::outlineStrengths(kMost) == 0.0f);
+    // The white edge 0.81 strong: 13 sixteenths, so 3; the coloured highlights all of it, 0.
+    constexpr float kWhiteLess = 3.0f;
+    CHECK(dtvr::stereo::outlineStrengths(widths) == kNext * kWhiteLess);
+    constexpr dtvr::stereo::OutlineWidth kFaintest{.pixels = 1.0, .strength = 0.001};  // a sixteenth, the least
+    constexpr dtvr::stereo::OutlineWidths kFaint{.ink = kFaintest,
+                                                 .sticks = kFaintest,
+                                                 .machines = kFaintest,
+                                                 .nature = kFaintest,
+                                                 .white = kFaintest,
+                                                 .colour = kFaintest};
+    constexpr float kAllFaint = 16777215.0f;  // 2^24 - 1: every type 15, whole in a float
+    CHECK(dtvr::stereo::outlineStrengths(kFaint) == kAllFaint);
+    // No shader of the game reads the floats they are in, and the game's view block has them.
     CHECK(dtvr::stereo::kOutlineChoicesAt < dtvr::stereo::kViewBlockFloats);
+    CHECK(dtvr::stereo::kOutlineStrengthsAt < dtvr::stereo::kViewBlockFloats);
 }
 
 TEST(the_outline_shader_is_swapped_only_for_the_games_known_one) {

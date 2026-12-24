@@ -27,7 +27,7 @@
 // How far across and up the ring's 4 diagonal places are, as a share of its 4 straight ones. The game's is 0.7071:
 // between pixels at a width of one pixel, where a stick a pixel or two wide is missed by the pixel next to it, which
 // gives distant sticks lines beside them. At 0.5 every place is on a pixel (the width is in whole pixels,
-// src/stereo/eye_camera.cpp). tools/outline_check.py compiles this file with the game's value to compare the two.
+// src/stereo/outline_choices.cpp). tools/outline_check.py compiles this file with the game's value to compare the two.
 #ifndef RING_DIAGONAL
 #define RING_DIAGONAL 0.5
 #endif
@@ -47,7 +47,7 @@ cbuffer View : register(b0, space3) {
     float4 caveB : packoffset(c57);        // z: over 0.5, marked things get their edge
     float4 grainD : packoffset(c91);       // z: where depth edges start on things with a normal shorter than 0.92
     float4 toolRing : packoffset(c117);    // rgb: the edge of kind 2; w: no shader of the game reads it: kChoices
-    float4 gateRing : packoffset(c118);    // rgb: the edge of kind 3
+    float4 gateRing : packoffset(c118);    // rgb: the edge of kind 3; w: no shader of the game reads it: kStrengths
 };
 
 // The player's choices, which the mod writes where no shader of the game reads (src/stereo/outline_choices.h, which
@@ -56,11 +56,18 @@ cbuffer View : register(b0, space3) {
 // tagged. The black ink's width on everything else is the game's own constant, outline.x, which the game's ground
 // shaders read too, for the dark rings they draw. A width is in whole pixels; 0 is none of that type. Under 2^24, so a
 // float holds it exactly.
-// Without the mark the constants are the game's own: its one width for every type, around things.
+// With the mark, the strength of each type is in gateRing.w, which no shader of the game reads either: 4 bits each,
+// for the black ink on everything else, the white edge, the coloured highlights, the black ink around grade sticks,
+// on machines and on the ground and nature, each 16 less sixteenths of the line drawn: 0 is all of it, 15 a
+// sixteenth. A width below a whole pixel is drawn a pixel wide and that much fainter, so the player's share changes
+// the look from the least to all of it, also where 100 % is a pixel (a headset's eye), and the ring stays on whole
+// pixels (the reason is above, at RING_DIAGONAL). Under 2^24 too.
+// Without the mark the constants are the game's own: its one width for every type, around things, all of the line.
 // tools/outline_check.py compiles this file with GAME_CHOICES, which leaves the choices out, to compare it with the
 // game's shader.
 static const float kChoicesMark = 8388608.0;  // 2^23
 static const uint kTaggedBit = 20;
+static const float kSixteenths = 16.0;
 
 // A tagged thing, a machine or the ground and nature: the mod has the game's pipelines that draw it (by their pixel
 // shader, src/stereo/outline_tags.h) write, for a machine, its normal kMachineScale times as short, with the blend
@@ -85,7 +92,19 @@ struct Choices {
     float machines;  // the black ink on machines
     float nature;    // and on the ground and nature
     bool tagged;     // some things are tagged
+    // How much of each type's line is drawn, 1/16 to 1, in the same order.
+    float inkStrength;
+    float whiteStrength;
+    float colourStrength;
+    float sticksStrength;
+    float machinesStrength;
+    float natureStrength;
 };
+
+// How much of a line is drawn, from its 4 bits in kStrengths: 16 less that many sixteenths.
+float strengthAt(uint bits, uint at) {
+    return (kSixteenths - (float)((bits >> at) & 15)) / kSixteenths;
+}
 
 Choices choicesOf() {
     Choices choices;
@@ -96,6 +115,12 @@ Choices choicesOf() {
     choices.machines = outline.x;
     choices.nature = outline.x;
     choices.tagged = false;
+    choices.inkStrength = 1.0;
+    choices.whiteStrength = 1.0;
+    choices.colourStrength = 1.0;
+    choices.sticksStrength = 1.0;
+    choices.machinesStrength = 1.0;
+    choices.natureStrength = 1.0;
 #ifndef GAME_CHOICES
     if (toolRing.w >= kChoicesMark) {
         const uint bits = (uint)(toolRing.w - kChoicesMark);
@@ -105,6 +130,13 @@ Choices choicesOf() {
         choices.machines = (float)((bits >> 12) & 15);
         choices.nature = (float)((bits >> 16) & 15);
         choices.tagged = ((bits >> kTaggedBit) & 1) != 0;
+        const uint strengths = (uint)gateRing.w;
+        choices.inkStrength = strengthAt(strengths, 0);
+        choices.whiteStrength = strengthAt(strengths, 4);
+        choices.colourStrength = strengthAt(strengths, 8);
+        choices.sticksStrength = strengthAt(strengths, 12);
+        choices.machinesStrength = strengthAt(strengths, 16);
+        choices.natureStrength = strengthAt(strengths, 20);
     }
 #endif
     return choices;
@@ -116,6 +148,14 @@ float inkWidthOf(uint type, Choices choices) {
         return choices.machines;
     }
     return type == kNature ? choices.nature : choices.ink;
+}
+
+// How much of the black ink is drawn on a thing of this type.
+float inkStrengthOf(uint type, Choices choices) {
+    if (type == kMachine) {
+        return choices.machinesStrength;
+    }
+    return type == kNature ? choices.natureStrength : choices.inkStrength;
 }
 
 Texture2D<float4> litTexture : register(t0, space2);
@@ -160,6 +200,14 @@ float inkLeft(float2 ndc, float depth) {
 float4 inked(float3 lit, float amount) {
     const float3 dark = (ink.rgb + lit) * 0.35;
     return float4((dark - lit) * amount + lit, 1.0);
+}
+
+// A highlight's colour over the picture, as much of it as its type's strength: all of it as the game draws it.
+float4 highlighted(float3 lit, float3 colour, float strength) {
+    if (strength >= 1.0) {
+        return float4(colour, 1.0);
+    }
+    return float4((colour - lit) * strength + lit, 1.0);
 }
 
 // The normal and depth at a place, a tagged thing's made whole again; type: of the thing there.
@@ -294,15 +342,15 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
         }
         if (strongest > 0.4) {
             if (strongest > 1.5) {
-                return float4(1.0, 1.0, 1.0, 1.0);
+                return highlighted(lit, float3(1.0, 1.0, 1.0), choices.whiteStrength);
             }
             if (strongest > 0.75) {
-                return float4(toolRing.rgb, 1.0);
+                return highlighted(lit, toolRing.rgb, choices.colourStrength);
             }
-            return float4(gateRing.rgb, 1.0);
+            return highlighted(lit, gateRing.rgb, choices.colourStrength);
         }
         if (strongest > 0.0) {
-            return inked(lit, inkLeft(ndc, nearest));
+            return inked(lit, inkLeft(ndc, nearest) * choices.sticksStrength);
         }
     }
 
@@ -384,7 +432,7 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
 
     const float normalEdge = saturate((turn - 0.25) * 3.0 * outline.w);
     const float edge = saturate(outline.y * max(depthEdge, normalEdge));
-    float amount = inkLeft(ndc, nd.w) * edge;
+    float amount = inkLeft(ndc, nd.w) * edge * inkStrengthOf(type, choices);
     if (fade >= 0.0) {
         amount = amount * fade;
     }

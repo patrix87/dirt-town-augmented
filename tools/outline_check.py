@@ -25,8 +25,10 @@ into float pictures, with the game's own vertex shader:
   tagged as machines or as the ground and nature (a machine's normals 64 times as short, the others' depth negated),
   with no ink of their type
   no ink but the lines around marked things, their marks as before, and nothing changed beyond the reach of the ink;
-  with a width of their own, the ink on them as on untagged things at that width. Copies of outline.hlsl with one
-  change each in those parts must fail these checks.
+  with a width of their own, the ink on them as on untagged things at that width; each type at a quarter and at half
+  of its strength (a width below a pixel), every pixel of it that share of the way from the picture to the line in
+  full, every other pixel as before. Copies of outline.hlsl with one change each in those parts must fail these
+  checks.
 - **What the mod ships:** the bytes in outline_shaders.cpp are what dxc makes of outline.hlsl today.
 
 It never starts the game.
@@ -82,8 +84,8 @@ FAULTS = (
     ("kind 1 seen from kind 1", "found = placeKind < 2.5;", "found = placeKind < 3.5;"),
     (
         "white",
-        "return float4(1.0, 1.0, 1.0, 1.0);",
-        "return float4(1.0, 1.0, 0.9, 1.0);",
+        "highlighted(lit, float3(1.0, 1.0, 1.0), choices.whiteStrength);",
+        "highlighted(lit, float3(1.0, 1.0, 0.9), choices.whiteStrength);",
     ),
     ("the tool's colour", "if (strongest > 0.75) {", "if (strongest > 1.25) {"),
     ("the ink of kind 4", "return forInk ? 0.25 : 0.0;", "return forInk ? 0.5 : 0.0;"),
@@ -195,6 +197,26 @@ CHOICE_FAULTS = (
         "choices.sticks = (float)((bits >> 8) & 15);",
         "choices.sticks = (float)((bits >> 12) & 15);",
     ),
+    (
+        "the strength of the ink on edges",
+        "float amount = inkLeft(ndc, nd.w) * edge * inkStrengthOf(type, choices);",
+        "float amount = inkLeft(ndc, nd.w) * edge;",
+    ),
+    (
+        "the strength of the ink around grade sticks",
+        "return inked(lit, inkLeft(ndc, nearest) * choices.sticksStrength);",
+        "return inked(lit, inkLeft(ndc, nearest));",
+    ),
+    (
+        "the white edge's strength",
+        "choices.whiteStrength = strengthAt(strengths, 4);",
+        "choices.whiteStrength = strengthAt(strengths, 8);",
+    ),
+    (
+        "the coloured highlights' strength",
+        "            return highlighted(lit, gateRing.rgb, choices.colourStrength);",
+        "            return float4(gateRing.rgb, 1.0);",
+    ),
 )
 
 
@@ -245,7 +267,10 @@ def write_shader(code: bytes, version: str) -> None:
     if len(pattern.findall(text)) != 1:
         fail(f"{SHADERS_CPP.name} has no array k{SHIPPED} to fill")
     text = pattern.sub(lambda _match: array_text(SHIPPED, code), text)
-    text, count = re.subn(r"\(made with: [^\n]*\)", f"(made with: {version})", text)
+    # The whole of what it was made with, over as many comment lines as the formatter wrapped it to.
+    text, count = re.subn(
+        r"\(made with: .*?\), which signs", f"(made with: {version}), which signs", text, flags=re.DOTALL
+    )
     if count != 1:
         fail(f"{SHADERS_CPP.name} has no '(made with: ...)' to fill")
     SHADERS_CPP.write_text(text, encoding="utf-8", newline="\n")
@@ -795,6 +820,8 @@ WIDTH_PLACES = (
     65536,
 )  # of the widths after everything else's: white, colour, sticks, machines, nature
 TAGGED = 1048576  # 2^20: some things tagged
+STRENGTHS_AT = ROW_GATE * 4 + 3  # another float no shader of the game reads
+SIXTEENTHS = 16  # a type's strength is 16 less that many sixteenths, 4 bits each, in the order of the widths
 MACHINE_SCALE = 64.0  # a machine's normals are that much shorter in the normals image; the ground's and nature's depth
 # is negated
 
@@ -817,12 +844,20 @@ def w(
     )
 
 
-def chosen(view: array.array, widths: Widths, tagged: bool = False) -> array.array:
-    """The view block with a width for each type, and whether some things are tagged."""
+# How much of each type's line is drawn, 1/16 to 1, in the order of the widths.
+Strengths = tuple[float, float, float, float, float, float]
+FULL: Strengths = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+
+
+def chosen(view: array.array, widths: Widths, tagged: bool = False, strengths: Strengths = FULL) -> array.array:
+    """The view block with a width and a strength for each type, and whether some things are tagged."""
     with_choices = array.array("f", view)
     with_choices[ROW_OUTLINE * 4] = float(widths[0])
     number = sum(place * width for place, width in zip(WIDTH_PLACES, widths[1:], strict=True))
     with_choices[CHOICES_AT] = CHOICES_MARK + number + (TAGGED if tagged else 0)
+    with_choices[STRENGTHS_AT] = float(
+        sum(SIXTEENTHS**at * (SIXTEENTHS - round(strength * SIXTEENTHS)) for at, strength in enumerate(strengths))
+    )
     return with_choices
 
 
@@ -970,8 +1005,8 @@ class Choices:
         if self.tell:
             print(text)
 
-    def draw(self, widths: Widths, tagged: bool = False) -> array.array:
-        return self.gpu.draw(self.shader, "nearest", chosen(self.view, widths, tagged))
+    def draw(self, widths: Widths, tagged: bool = False, strengths: Strengths = FULL) -> array.array:
+        return self.gpu.draw(self.shader, "nearest", chosen(self.view, widths, tagged, strengths))
 
     def drawn(self, picture: array.array, lit: array.array, kind: int, x: int, y: int) -> bool:
         """Whether this pixel shows the line of a marked thing of this kind: its colour, or for the ink any change."""
@@ -1191,6 +1226,36 @@ class Choices:
         )
         return good and changed > 0 and far == 0 and others == 0
 
+    def strengths(self, scenes: list[Scene]) -> bool:
+        """A type drawn at a share of its strength, a quarter and a half: every pixel of it is that share of the way
+        from the picture to the line drawn in full, and every pixel of the other types is as it was."""
+        good = True
+        counts = {outline.name: 0 for outline in TYPES}
+        for scene in scenes:
+            show(self.gpu, scene)
+            full = self.draw(w(1, 1, 1))
+            for outline in TYPES:
+                for share in (0.25, 0.5):
+                    each = [share if index in outline.at else 1.0 for index in range(6)]
+                    faint = self.draw(w(1, 1, 1), strengths=(each[0], each[1], each[2], each[3], each[4], each[5]))
+                    for x, y in everywhere():
+                        was = colour_at(full, x, y)
+                        if outline is INK:
+                            own = was not in (WHITE, self.tool, self.gate)
+                        else:
+                            own = was == WHITE if outline is WHITE_EDGE else was in (self.tool, self.gate)
+                        lit = colour_at(scene.lit, x, y)
+                        now = colour_at(faint, x, y)
+                        expected = tuple(b + (a - b) * share for a, b in zip(was, lit, strict=True)) if own else was
+                        good = good and all(abs(a - b) <= 1e-5 for a, b in zip(now, expected, strict=True))
+                        counts[outline.name] += own and was != lit
+        self.say(
+            "  a quarter and half of the strength: "
+            + "; ".join(f"{name}: {count} pixels that share of the way" for name, count in counts.items())
+            + ", every other pixel as before"
+        )
+        return good and all(count > 0 for count in counts.values())
+
     def good(self, scenes: list[Scene]) -> bool:
         good = True
         for outline in TYPES:
@@ -1198,6 +1263,7 @@ class Choices:
                 good = self.where(outline, kind) and good
         good = self.kept(scenes) and good
         good = self.rings(scenes) and good
+        good = self.strengths(scenes) and good
         good = self.tagged(scenes) and good
         return self.no_sticks(scenes) and good
 

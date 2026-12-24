@@ -75,16 +75,20 @@ as each part is built:
      height (2.91 for 2240), for the game's narrow view. It is made smaller by as much as things are smaller in the
      eye's wide view (0.35 on a Valve Index), then to a share the player chooses in the launcher, and rounded to whole
      pixels, at least one: 1 at most headsets' resolutions; a share of 0 is no width, none of that outline
-     (`src/stereo/outline_choices.cpp`). The player sets each type of outline's width (0 to 100 %, 80 % by default: the
-     outside tester's best, in DirtTownVR whose percent is ours): the black ink, **Outline Width** in the launcher,
-     on everything else (**General**, `outline_width`), on machines (**Vehicles**, `outline_machines_width`), on the
-     ground and nature (**Terrain & Foliage**, `outline_nature_width`) and around grade sticks (**Grade Sticks**,
-     `outline_sticks_width`); the white edge of what the player is about to use (**Interaction Highlight**,
-     `outline_white_width`) and the coloured highlights (**Colored Highlights**, `outline_colour_width`). An older
-     settings file is read whole (`olderOutlines` in `src/common/settings.h`): without the widths by type, its one ink
-     width is every type's; the boxes of 1.0.0's development builds (`outline_sticks`, `outline_vehicles`,
-     `outline_nature`) set to off leave their type at 0; v0.4.0's `outline_ink = off` had no black ink at all, so every
-     type's is 0; its `edge` and `around` are gone (the ink on the edge only made things harder to see).
+     (`src/stereo/outline_choices.cpp`). A line thinner than its whole pixels is drawn as much fainter: a quarter of
+     a pixel is a pixel at a quarter of its strength, 2.81 is 3 pixels at 0.94, so in a headset, where all of it is
+     about a pixel, the share is the line's strength and every percent shows (rounded alone, 1 % and 100 % were the
+     same line: product owner, 2026-12-23); rounded down, as 1 to 1.5 pixels are, the line is all of its pixel. The
+     player sets each type of outline's width (0 to 100 %, 80 % by default: the outside tester's best, in DirtTownVR
+     whose percent is ours): the black ink, **Outline Width** in the launcher, on everything else (**General**,
+     `outline_width`), on machines (**Vehicles**, `outline_machines_width`), on the ground and nature (**Terrain &
+     Foliage**, `outline_nature_width`) and around grade sticks (**Grade Sticks**, `outline_sticks_width`); the white
+     edge of what the player is about to use (**Interaction Highlight**, `outline_white_width`) and the coloured
+     highlights (**Colored Highlights**, `outline_colour_width`). An older settings file is read whole (`olderOutlines`
+     in `src/common/settings.h`): without the widths by type, its one ink width is every type's; the boxes of 1.0.0's
+     development builds (`outline_sticks`, `outline_vehicles`, `outline_nature`) set to off leave their type at 0;
+     v0.4.0's `outline_ink = off` had no black ink at all, so every type's is 0; its `edge` and `around` are gone (the
+     ink on the edge only made things harder to see).
      *The game's outline shader,* `outline_fs`, is one pass over the picture, with an image of normals and depth in
      which the length of a normal says what a thing is (read in its compiled code with `dxc -dumpbin`, and in `part_fs`,
      which writes it): 1 for an ordinary thing, and 1.5, 2, 2.5 or 3 for a marked thing of kind 1 to 4. A pixel that is
@@ -113,8 +117,11 @@ as each part is built:
      float 471 (looked for with `dxc -dumpbin` in the 63 shaders that have the block): a mark (2^23) that says the
      number is the mod's, 4 bits each for the widths of the white edge, the coloured highlights, and the black ink
      around grade sticks, on machines and on the ground and nature, and a bit for things tagged: under 2^24, so a float
-     holds it exactly (`src/stereo/outline_choices.h`). The mod writes it with the constants it replaces anyway, only
-     when the game got the mod's shader; without the mark the shader draws as the game's does.
+     holds it exactly (`src/stereo/outline_choices.h`). The strength of each type's line is in the fourth float of
+     `gateRing`, at 475, which no shader of the game reads either: 4 bits each for the six types, 16 less sixteenths
+     of the line, so 0 is all of it. The mod writes both with the constants it replaces anyway, only when the game got
+     the mod's shader; without the mark the shader draws as the game's does. The ink's width at float 100 stays in
+     whole pixels, as the game's ground shaders read it.
      *A width each:* the white edge, the coloured highlights and the black ink around grade sticks (kind 4) are found
      on a ring of their own width. Types of one width share a ring, so with one width for all three the pass reads the
      game's 8 places; a type of no width needs none; each other width is a ring of 8 more. The black ink of every other
@@ -168,7 +175,7 @@ as each part is built:
      pixels wide the ink on them as on untagged things at 2 pixels. 13 copies with one change in those parts all fail
      these checks. Last,
      the bytes in `outline_shaders.cpp` are what `outline.hlsl` compiles to.
-     *Cost:* on the processor, three widths rounded and one number put together where one width was rounded, each time
+     *Cost:* on the processor, six widths rounded and two numbers put together where one width was rounded, each time
      the game gives its view block, and one shader handed over while the game loads. On the graphics card the game's own
      pass with the same reads of textures, measured by the same tool at 2016 x 2240 on an RTX 4090 (a busy made-up
      picture, the clock not held, so rough): the game's 0.27 ms; one width for every type 0.27, also without the ink
@@ -897,7 +904,7 @@ as each part is built:
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
 | `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
 | `src/stereo/outline_tags.h`, `src/stereo/outline_tags.cpp` | which of the game's draws are machines and which the ground and nature, by their pixel shader, for no black ink on either (unit tested) |
-| `src/stereo/outline_choices.h`, `src/stereo/outline_choices.cpp` | the width of each type of the game's outlines in the eye's picture, in whole pixels, and the player's other choices for them as the one number the mod's outline shader reads |
+| `src/stereo/outline_choices.h`, `src/stereo/outline_choices.cpp` | the width of each type of the game's outlines in the eye's picture, in whole pixels and a strength below them, and the player's other choices for them as the two numbers the mod's outline shader reads |
 | `src/stereo/outline.hlsl`, `src/stereo/outline_shaders.h`, `src/stereo/outline_shaders.cpp` | the mod's copy of the game's outline shader, with the steps of its ring on whole pixels, so distant grade sticks keep their outline, and each type of outline as the player chooses: its width, and the black ink around grade sticks or not; its compiled code, with the command that makes it; and how the game's own file is known |
 | `src/stereo/steady_camera.h`, `src/stereo/steady_camera.cpp` | telling a cab from other views, and the level horizon (unit tested) |
 | `src/stereo/shadow_probe.h`, `src/stereo/shadow_probe.cpp` | where the game's shadow maps lie around an eye or the flat picture, from its shader constants, for the log (unit tested) |

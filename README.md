@@ -285,12 +285,13 @@ The game's outlines, by type: the **Outline Width** of the dark lines along the 
 (and pickets, and the round spot your tool aims at); the **Interaction Highlight**, the white edge of what you are about
 to use (a truck, a button); and the **Colored Highlights**.
 
-Each width is a share of the game's width on a monitor, in whole pixels: from 1 to 100 % it is one pixel at most
-headsets' resolutions, which keeps grade sticks and pickets outlined whole far away, where the game alone draws two
-lines beside them; it is two or more only at very high resolutions, where distant sticks then get lines beside them
-again. **0 % draws none of that type**: with all four Outline Width sliders at 0 the game has no dark lines at all, and
-the highlights stay. An Outline Width at 0 also leaves the edges against its type without a line; the dark ring the
-game draws on the ground around the spot your tool aims at stays.
+Each width is a share of the game's width on a monitor, drawn on whole pixels, which keeps grade sticks and pickets
+outlined whole far away, where the game alone draws two lines beside them: a line thinner than a pixel is drawn a pixel
+wide and as much fainter, so in a headset, where the whole width is about one pixel, 25 % is a faint line, 50 % a
+half-strong one and 100 % the full line. On a monitor the widest lines are two or three pixels, also a little fainter
+where the width is rounded up. **0 % draws none of that type**: with all four Outline Width sliders at 0 the game has no
+dark lines at all, and the highlights stay. An Outline Width at 0 also leaves the edges against its type without a line;
+the dark ring the game draws on the ground around the spot your tool aims at stays.
 
 All start at 80 %. The widths of General, Vehicles and Terrain & Foliage cost nothing more; a width of Grade Sticks, the
 Interaction Highlight or the Colored Highlights that differs from the others costs the graphics card a little more;
