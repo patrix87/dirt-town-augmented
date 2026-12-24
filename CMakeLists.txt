@@ -631,7 +631,12 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_vrclock "${DTVR_RUNTIME_vr}")
         # The same, with the headset waited for at the end of each frame.
         set(DTVR_RUNTIME_vrwait "${DTVR_RUNTIME_vr}")
-        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait)
+        # With the fake headset, the eyes told apart by a pole's parallax: each from its own place (pair), then both
+        # from one camera (samecam), which must show what the pair run did.
+        set(DTVR_RUNTIME_pair "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_samecam "${DTVR_RUNTIME_vr}")
+        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait pair
+                samecam)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
@@ -642,5 +647,8 @@ if(DTVR_BUILD_TESTS)
                 TIMEOUT 60
                 ENVIRONMENT "SDL3_DYNAMIC_API=${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.dll;XR_RUNTIME_JSON=${DTVR_RUNTIME_${mode}}")
         endforeach()
+        # The pair run's pictures are what the other ways of drawing the eyes are compared with.
+        set_tests_properties(dtvr_fake_game_pair PROPERTIES FIXTURES_SETUP pair_pictures)
+        set_tests_properties(dtvr_fake_game_samecam PROPERTIES FIXTURES_REQUIRED pair_pictures)
     endif()
 endif()

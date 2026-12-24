@@ -302,7 +302,7 @@ class StereoView {
     GameCamera cabCamera(const GameCamera &game, const GameCamera &seat, double now);
     GameCamera outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now);
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
-    bool drawEye(RenderFunction original, const RenderCall &call, const EyeView &view, std::size_t index);
+    std::optional<std::array<EyeCamera, 2>> eyeCameras(const GameCamera &camera, const xr::EyeViews &views);
     bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto);
     bool keepEye(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto,
                  const EyeCamera &eye);
@@ -450,7 +450,10 @@ class StereoView {
     // The times of each frame are measured: with the debug setting, and while the performance view is shown.
     bool measuring_ = false;
     bool hookClockStarted_ = false;
-    bool waitsAtEnd_ = false;  // the headset is waited for at the end of each frame, as the log said
+    bool waitsAtEnd_ = false;      // the headset is waited for at the end of each frame, as the log said
+    bool drawsPaired_ = false;     // both eyes are drawn from one camera, as the log said
+    bool pairWideLogged_ = false;  // the log says that one camera cannot see all of the eyes
+    bool oneRunLogged_ = false;    // and that One Run is drawn as Same Camera
 
     struct DriverEyes {
         std::string kind;

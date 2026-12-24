@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <numbers>
 
 namespace dtvr::stereo {
@@ -66,7 +67,100 @@ float cullingFov(const EyeView &eye, double aspect) {
     return static_cast<float>(2.0 * std::atan(std::max(upright, sideways / aspect) * kMargin) * kDegrees);
 }
 
+// A place moved by an offset, in front of a matrix: the translation's own matrix, by columns.
+Matrix4 translation(const Vector3 &offset) {
+    return {1.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            1.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            1.0f,
+            0.0f,
+            static_cast<float>(offset.x),
+            static_cast<float>(offset.y),
+            static_cast<float>(offset.z),
+            1.0f};
+}
+
+// The middle of two rotations: their quaternions added, on the same side, and made whole again.
+Rotation middleOf(const Rotation &one, const Rotation &other) {
+    const double side = one.x * other.x + one.y * other.y + one.z * other.z + one.w * other.w < 0.0 ? -1.0 : 1.0;
+    const Rotation sum{one.x + side * other.x, one.y + side * other.y, one.z + side * other.z, one.w + side * other.w};
+    const double length = std::sqrt(sum.x * sum.x + sum.y * sum.y + sum.z * sum.z + sum.w * sum.w);
+    constexpr double kLeastLength = 1e-9;  // two opposite rotations have no middle: no headset's eyes are
+    if (length < kLeastLength) {
+        return one;
+    }
+    return {sum.x / length, sum.y / length, sum.z / length, sum.w / length};
+}
+
+// How far a camera must see to each side and upwards, as tangents, for every corner of an eye's picture, from the
+// camera's axes (the eye's ways turned into them). Ways at or behind the camera's side cannot be seen: infinity.
+struct Reach {
+    double across = 0.0;
+    double upright = 0.0;
+};
+
+Reach reachOf(const EyeCamera &eye, const Rotation &cameraFromWorld) {
+    Reach reach;
+    for (const double side : {eye.view.left, eye.view.right}) {
+        for (const double height : {eye.view.down, eye.view.up}) {
+            const Vector3 way = rotate(cameraFromWorld, rotate(eye.worldFromEye, {side, height, -1.0}));
+            if (way.z >= 0.0) {
+                return {.across = std::numeric_limits<double>::infinity(),
+                        .upright = std::numeric_limits<double>::infinity()};
+            }
+            reach.across = std::max(reach.across, std::fabs(way.x / way.z));
+            reach.upright = std::max(reach.upright, std::fabs(way.y / way.z));
+        }
+    }
+    return reach;
+}
+
 }  // namespace
+
+Vector3 eyePlace(const EyeCamera &eye) {
+    return placeOf(eye.camera) + eye.drawnFrom;
+}
+
+EyePair pairCamera(const EyeCamera &left, const EyeCamera &right, double aspect) {
+    constexpr double kMargin = 1.05;  // as an eye's own culling
+    constexpr double kWidestDegrees = 170.0;
+    constexpr double kDegrees = 180.0 / std::numbers::pi;  // per radian
+    const Vector3 middle = (eyePlace(left) + eyePlace(right)) * 0.5;
+    EyePair pair{.camera = left.camera, .eyes = {left, right}};
+    turnTo(pair.camera, middleOf(left.worldFromEye, right.worldFromEye));
+    // The camera's turn as the game makes it, its pitch held short of straight up or down.
+    const Rotation cameraFromWorld = inverse(turnOf(pair.camera));
+    const Reach leftReach = reachOf(left, cameraFromWorld);
+    const Reach rightReach = reachOf(right, cameraFromWorld);
+    const double widest = std::tan(kWidestDegrees * 0.5 / kDegrees);
+    const double needed =
+        std::max({leftReach.upright, rightReach.upright, leftReach.across / aspect, rightReach.across / aspect}) *
+        kMargin;
+    pair.covers = needed <= widest;
+    const double upright = std::min(needed, widest);
+    const double across = upright * aspect;
+    // Each eye inside the camera's view: behind it by as much as its place to the side and up needs.
+    for (const EyeCamera *eye : {&left, &right}) {
+        const Vector3 offset = rotate(cameraFromWorld, eyePlace(*eye) - middle);
+        pair.pulledBackM = std::max(pair.pulledBackM,
+                                    offset.z + std::max(std::fabs(offset.x) / across, std::fabs(offset.y) / upright));
+    }
+    const Vector3 place = middle + rotate(turnOf(pair.camera), {0.0, 0.0, pair.pulledBackM});
+    pair.camera.position = {place.x, place.y, place.z, 0.0};
+    pair.camera.fovDegrees = static_cast<float>(2.0 * std::atan(upright) * kDegrees);
+    for (EyeCamera &eye : pair.eyes) {
+        eye.drawnFrom = eyePlace(eye) - place;
+        eye.camera = pair.camera;
+    }
+    return pair;
+}
 
 TrackingOrigin originAt(const EyeView &leftEye, const EyeView &rightEye) {
     const Vector3 ahead = rotate(leftEye.orientation, kForward) + rotate(rightEye.orientation, kForward);
@@ -78,7 +172,7 @@ EyeCamera eyeCamera(const GameCamera &game, const TrackingOrigin &origin, const 
     const Rotation worldFromEye = worldFromRoom * eye.orientation;
     const Vector3 offset = rotate(worldFromRoom, eye.position - origin.position);
 
-    EyeCamera result{.camera = game, .view = eye, .worldFromEye = worldFromEye};
+    EyeCamera result{.camera = game, .view = eye, .worldFromEye = worldFromEye, .drawnFrom = {}};
     GameCamera &camera = result.camera;
     camera.position[0] += offset.x;
     camera.position[1] += offset.y;
@@ -104,7 +198,8 @@ EyeCamera flatEye(const GameCamera &camera, double aspect) {
     return {
         .camera = camera,
         .view = {.position = {}, .orientation = {}, .left = -across, .right = across, .up = upward, .down = -upward},
-        .worldFromEye = turnOf(camera)};
+        .worldFromEye = turnOf(camera),
+        .drawnFrom = {}};
 }
 
 AimRay cameraRay(const GameCamera &camera) {
@@ -119,9 +214,10 @@ double pictureScale(const GameCamera &game, const EyeView &eye) {
 
 ViewMatrices eyeMatrices(const EyeCamera &eye, const DepthRange &depth) {
     ViewMatrices matrices;
-    matrices.view = rotationMatrix(inverse(eye.worldFromEye));
+    matrices.view = multiply(rotationMatrix(inverse(eye.worldFromEye)), translation(eye.drawnFrom * -1.0));
     matrices.viewProjection = multiply(projectionMatrix(eye.view, depth), matrices.view);
-    matrices.inverse = multiply(rotationMatrix(eye.worldFromEye), inverseProjection(eye.view, depth));
+    matrices.inverse = multiply(translation(eye.drawnFrom),
+                                multiply(rotationMatrix(eye.worldFromEye), inverseProjection(eye.view, depth)));
     return matrices;
 }
 

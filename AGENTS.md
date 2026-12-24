@@ -96,20 +96,22 @@ as Windows sends them), and the same with the fake headset, the menu on a panel 
 headset with the performance view, shown and hidden by its key, which in the headset must count exactly the frames the
 fake headset drops (`fake_game_vrperf_view.png` is its panel); and with the fake headset at 90 Hz in real time and the
 Steady Game Clock, where the game's clocks must never go back nor stray beyond the mod's limit, or the headset waited
-for at the end of each frame. In every run with the fake headset, each frame's calls must come in their order, which it
-checks as a runtime does. The runs with the fake headset write what the left eye saw to
+for at the end of each frame; and with the fake headset and the eyes told apart by a pole's parallax, drawn each from
+its own place (`pair`, which keeps both eyes' pictures) and both from one camera (`samecam`, Same Camera), which must
+show each eye as the pair run did. In every run with the fake headset, each frame's calls must come in their order,
+which it checks as a runtime does. The runs with the fake headset write what the left eye saw to
 `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
-`fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`, `fake_game_vrclock.png` and
-`fake_game_vrwait.png` (and `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and
-`fake_game_fsr_parked.png`, before the camera moves, and `fake_game_taa_slid.png`, while the wall moves on its own), to
-look at. The DLAA and DLSS runs need an NVIDIA RTX graphics card: elsewhere, as on CI, they check that the eyes are as
-the game drew them and count as skipped; the FSR run runs FSR 3.1 on most graphics cards and is skipped the same way
-where it cannot (CI's software card); the TAA run runs everywhere. For a look at the mod's pictures and its cost at a
-real headset's size, by hand, in `build/tests/Release`, with the environment of the test (`ctest -V` shows it):
-`DTVR_FAKE_EYE=2848x3168` gives the fake headset eyes of that size (the pictures are then written and not checked),
-`DTVR_FAKE_DEBUG=1` the mod's debug setting, which writes the time of each part of each frame, on the processor and on
-the graphics card, to `mod/DirtTownAugmented-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS
-run that DLSS in the place of Quality.
+`fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`, `fake_game_vrclock.png`,
+`fake_game_vrwait.png`, `fake_game_pair.png` and `fake_game_samecam.png` (and `fake_game_taa_parked.png`,
+`fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`, before the camera moves, and
+`fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX
+graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the FSR run
+runs FSR 3.1 on most graphics cards and is skipped the same way where it cannot (CI's software card); the TAA run runs
+everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in `build/tests/Release`,
+with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake headset eyes of that
+size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting, which writes the time
+of each part of each frame, on the processor and on the graphics card, to `mod/DirtTownAugmented-frames.csv`, and
+`DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the place of Quality.
 
 `python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
 held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians

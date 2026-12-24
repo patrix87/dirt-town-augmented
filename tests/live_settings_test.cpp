@@ -56,6 +56,7 @@ dtvr::Settings everyOther() {
                          .mirrorView = kMirrorView,
                          .steadyClock = true,
                          .waitAtFrameEnd = true,
+                         .eyeDrawing = dtvr::EyeDrawing::sameCamera,
                          .language = "fr"};
     other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kF7, .modifiers = 0});
     other.keys.set(dtvr::KeyAction::recenter, dtvr::PadCombo{.held = dtvr::pad::kNone, .button = dtvr::pad::kButtonY});
@@ -118,4 +119,16 @@ TEST(the_wait_at_frame_end_is_off_by_default_saved_and_taken_in_play) {
     CHECK(dtvr::parseSettings(dtvr::formatSettings(atEnd)).waitAtFrameEnd);
     CHECK(dtvr::parseSettings("wait_at_frame_end = on\n").waitAtFrameEnd);
     CHECK(dtvr::runningSettings(dtvr::Settings{}, atEnd).waitAtFrameEnd);
+}
+
+TEST(the_eyes_are_drawn_in_two_runs_by_default_and_the_choice_is_saved_and_taken_in_play) {
+    CHECK(dtvr::Settings{}.eyeDrawing == dtvr::EyeDrawing::twoRuns);
+    for (const dtvr::EyeDrawing drawing : {dtvr::EyeDrawing::sameCamera, dtvr::EyeDrawing::oneRun}) {
+        dtvr::Settings chosen;
+        chosen.eyeDrawing = drawing;
+        CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).eyeDrawing == drawing);
+        CHECK(dtvr::runningSettings(dtvr::Settings{}, chosen).eyeDrawing == drawing);
+    }
+    CHECK(dtvr::parseSettings("eye_drawing = one_run\n").eyeDrawing == dtvr::EyeDrawing::oneRun);
+    CHECK(dtvr::parseSettings("eye_drawing = sideways\n").eyeDrawing == dtvr::EyeDrawing::twoRuns);
 }

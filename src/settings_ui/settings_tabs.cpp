@@ -408,14 +408,49 @@ bool drawOutlines(SettingsView &view) {
     return changed;
 }
 
+// How the renderer draws both eyes, a choice with a tooltip for each. Whether the player changed it.
+bool drawEyeDrawing(Settings &settings, const Texts &texts) {
+    struct Choice {
+        EyeDrawing drawing;
+        Text name;
+        Text tip;
+    };
+
+    constexpr std::array<Choice, 3> kChoices{{{EyeDrawing::twoRuns, Text::eyeDrawingTwo, Text::eyeDrawingTwoTip},
+                                              {EyeDrawing::sameCamera, Text::eyeDrawingSame, Text::eyeDrawingSameTip},
+                                              {EyeDrawing::oneRun, Text::eyeDrawingOne, Text::eyeDrawingOneTip}}};
+    Text name = Text::eyeDrawingTwo;
+    for (const Choice &choice : kChoices) {
+        name = choice.drawing == settings.eyeDrawing ? choice.name : name;
+    }
+    drawName(texts.of(Text::eyeDrawing));
+    const bool open = ImGui::BeginCombo("##eyes", texts.of(name).c_str());
+    ImGui::SetItemTooltip("%s", texts.of(Text::eyeDrawingTip).c_str());
+    if (!open) {
+        return false;
+    }
+    bool changed = false;
+    for (const Choice &choice : kChoices) {
+        if (ImGui::Selectable(texts.of(choice.name).c_str(), choice.drawing == settings.eyeDrawing) &&
+            choice.drawing != settings.eyeDrawing) {
+            settings.eyeDrawing = choice.drawing;
+            changed = true;
+        }
+        ImGui::SetItemTooltip("%s", texts.of(choice.tip).c_str());
+    }
+    ImGui::EndCombo();
+    return changed;
+}
+
 // The experiments of frame timing (product owner, 2026-12-23), to compare in the headset with the performance view:
-// each a switch the game takes at once, VR only, which its tooltip says. Whether the player changed one.
+// each a choice the game takes at once, VR only, which its tooltip says. Whether the player changed one.
 bool drawFrameTiming(Settings &settings, const Texts &texts) {
     drawHeading(texts.of(Text::headingFrameTiming));
     bool changed = ImGui::Checkbox(texts.of(Text::steadyClock).c_str(), &settings.steadyClock);
     ImGui::SetItemTooltip("%s", texts.of(Text::steadyClockTip).c_str());
     changed = ImGui::Checkbox(texts.of(Text::waitAtFrameEnd).c_str(), &settings.waitAtFrameEnd) || changed;
     ImGui::SetItemTooltip("%s", texts.of(Text::waitAtFrameEndTip).c_str());
+    changed = drawEyeDrawing(settings, texts) || changed;
     return changed;
 }
 

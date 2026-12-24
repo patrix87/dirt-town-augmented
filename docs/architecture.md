@@ -918,6 +918,32 @@ as each part is built:
   a frame waited for and not yet begun by the game is begun as the next game frame begins (`Headset::waitedAhead`), also
   when the switch has just gone off; the headset's events are polled before each wait, as before. The log says when the
   mod starts and stops waiting at the end. **Cost:** none: the same calls, in another place; one flag a frame.
+- **Eye drawing** (experimental, VR only, `eye_drawing`; product owner, 2026-12-24): how the game's renderer draws both
+  eyes, a choice under Frame Timing (Experimental) in the Graphics tab, taken at once. **Two Runs** (`two_runs`, the
+  default): the renderer once for each eye, from the eye's own place, as described above. **Same Camera**
+  (`same_camera`): once for each eye, both from one camera (`pairCamera` in `src/stereo/eye_camera.cpp`, unit tested):
+  it looks along the middle of the two eyes' ways, with the head's lean, from behind the eyes' middle by as much as its
+  field of view needs for each eye's own place to be inside it, and its field of view, symmetric as the game's, covers
+  every corner of both pictures as they go out from each eye (every corner ray from 5 cm to 1 km inside it, in the
+  tests), with an eye's 5 % margin, at most 170 degrees upright (beyond, the log says once that things at the edges may
+  be left out). For a Valve Index at 0.9 of width over height that is some 126 degrees upright and 18 mm behind the
+  middle; the fake headset's eyes 106 degrees and 24 mm (its log). The game then works out its shadow maps, its culling
+  and its level of detail once, the same for both eyes: the product owner saw the right eye's sharp shadows reach
+  farther than the left's (the game fits its sun map ahead of each camera it is given). Each eye keeps its own picture:
+  the game's shaders get places relative to the camera it was given, so the eye's view takes them on by the eye's
+  offset from it, `drawnFrom` (`eyeMatrices`: the view R⁻¹ T(-d), its inverse T(d) R P⁻¹, so the view at float 48 of
+  the view block is no longer a rotation alone), and a place on the screen is where it is from the eye's own camera
+  (the clip positions equal, in the tests; the fake game's `samecam` run shows each eye exactly as its `pair` run, which
+  draws each eye from its own place: 0 pixels apart). What is not the eye's own any more: what the game works out from
+  its camera's place in its shaders (the light on water, specular highlights: from 18 to 35 mm off), the level of
+  detail, which may change with the wide view (to look at in the headset), and the mirrors, which the game draws from
+  that camera's reflection, so both eyes see the same picture in them: no depth in the mirrors until they are drawn
+  for each eye. Where the mod needs the eye's own place (TAA's, DLSS's and FSR's motion, the mirrors' places) it takes
+  `eyePlace`, the camera's place and `drawnFrom`. **One Run** (`one_run`): not built yet, drawn as Same Camera, which
+  the log says once. The log says which, as it changes, with the camera's distance behind the eyes and its field of
+  view. **Cost:** Same Camera, on the processor a few hundred sums a frame for the camera; on the graphics card, in the
+  game, each eye's run draws what the wider camera sees, the other eye's part too (estimated 0.1 to 0.4 ms a frame),
+  and the same shadows; in the bench, nothing told apart (the fake game's scene leaves nothing out).
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).

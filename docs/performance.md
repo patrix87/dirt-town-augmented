@@ -133,8 +133,10 @@ run: Direct3D 12's `SetStablePowerState`, which needs Windows' developer mode, a
 (`DTVR_FAKE_STABLE`), never by the mod. The table goes to `build/tests/Release/bench.md`. It does not run while the game
 does. `steady_clock` has the Steady Game Clock on: the fake headset does not hold the frames back, so the clock is held
 at its 30 ms limit, and only what it costs is measured (within the noise of `off`, 2026-12-24); `wait_at_end` the wait
-for the headset at the end of each frame (the same, 2026-12-24). What either does to a turn's steps and to late frames
-is for the headset to tell (the performance view's Turn Steps).
+for the headset at the end of each frame (the same, 2026-12-24); `same_camera` both eyes drawn from one camera (Eye
+Drawing: Same Camera; the same to 0.001 ms in every part, 2026-12-24: the fake game's scene leaves nothing out, so the
+wider camera costs nothing here, where in the game each eye draws what the other sees too). What either does to a turn's
+steps and to late frames is for the headset to tell (the performance view's Turn Steps).
 
 The fake game's scene costs next to nothing (0.03 ms an eye), so the bench tells the mod's parts, not the game's
 drawing. Its interface is one sheet over the whole window.

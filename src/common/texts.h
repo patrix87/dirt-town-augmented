@@ -67,6 +67,14 @@ enum class Text : std::uint8_t {
     steadyClockTip,
     waitAtFrameEnd,
     waitAtFrameEndTip,
+    eyeDrawing,  // how the renderer draws both eyes, VR only
+    eyeDrawingTip,
+    eyeDrawingTwo,
+    eyeDrawingTwoTip,
+    eyeDrawingSame,
+    eyeDrawingSameTip,
+    eyeDrawingOne,
+    eyeDrawingOneTip,
     smoothEdges,
     smoothOff,
     smoothSmaa,
@@ -166,7 +174,7 @@ enum class Text : std::uint8_t {
     perfGraphGraphics,
     perfTurn,
 };
-constexpr std::size_t kTexts = 150;
+constexpr std::size_t kTexts = 158;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -222,6 +230,14 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "steady_clock_tip",
     "wait_at_frame_end",
     "wait_at_frame_end_tip",
+    "eye_drawing",
+    "eye_drawing_tip",
+    "eye_drawing_two",
+    "eye_drawing_two_tip",
+    "eye_drawing_same",
+    "eye_drawing_same_tip",
+    "eye_drawing_one",
+    "eye_drawing_one_tip",
     "smooth_edges",
     "smooth_off",
     "smooth_smaa",

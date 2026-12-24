@@ -69,6 +69,7 @@ CHOICES = (
     Choice("performance_view", "vr", settings="performance_view = on"),
     Choice("steady_clock", "vr", settings="steady_game_clock = on"),
     Choice("wait_at_end", "vr", settings="wait_at_frame_end = on"),
+    Choice("same_camera", "vr", settings="eye_drawing = same_camera"),
 )
 
 

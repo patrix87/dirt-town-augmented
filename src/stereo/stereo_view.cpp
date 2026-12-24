@@ -1050,7 +1050,7 @@ std::span<const std::byte> StereoView::inMirror(std::span<const std::byte> data,
         changed = forPixels ? replacement_->applyForPixels(copy, Picture::otherCamera)
                             : replacement_->apply(copy, Picture::otherCamera);
     }
-    mirrorTurns_.eyeFromSeat = eye_ != nullptr ? placeOf(eye_->camera) - steadyPlace_ : Vector3{};
+    mirrorTurns_.eyeFromSeat = eye_ != nullptr ? eyePlace(*eye_) - steadyPlace_ : Vector3{};
     changed += mirrors_.apply(copy, view, forPixels, eyeIndex_, mirrorTurns_);
     replacements_ += changed;
     return changed == 0 ? data : std::as_bytes(copy);
@@ -1283,11 +1283,12 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     // The dominant eye last: the game then shows it in its window.
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
-    const bool firstDrawn = drawEye(original, steady, views->at(first), first);
+    const std::optional<std::array<EyeCamera, 2>> eyes = eyeCameras(camera, *views);
+    const bool firstDrawn = eyes && drawPicture(original, steady, eyes->at(first), first);
     if (figures_.found() && (viewIsFixed_ || walkView_.walker())) {
         (role_ == Role::driver ? seatMemory_ : walkerMemory_).check(*figures_.found());
     }
-    const bool lastDrawn = drawEye(original, steady, views->at(last), last);
+    const bool lastDrawn = eyes && drawPicture(original, steady, eyes->at(last), last);
     timed(FrameTimes::Part::drawing, before);
     aimTools(call, camera, *views);
     steerWalk(call, camera, *views);
@@ -1802,17 +1803,44 @@ std::optional<Pose> StereoView::figureNow(RenderFunction original, const RenderC
     return figures_.found();
 }
 
-// One call of the game's renderer, with the eye's camera, and its picture kept. The post-processing goes into the same
-// commands as the scene: in others, it would run after both eyes, on the last one's picture.
-bool StereoView::drawEye(RenderFunction original, const RenderCall &call, const EyeView &view, std::size_t index) {
+// The cameras the game's renderer draws the eyes with in this frame, as the Eye Drawing setting has them: each from the
+// eye's own place (Two Runs), or both from one camera just behind their middle (Same Camera; One Run until it is
+// built), so that the game works out its shadows, culling and details once for both eyes. None before the first
+// recenter. The log says which, as it changes. A few hundred sums a frame.
+std::optional<std::array<EyeCamera, 2>> StereoView::eyeCameras(const GameCamera &camera, const xr::EyeViews &views) {
     if (!origin_) {
-        return false;
+        return std::nullopt;
     }
     const double aspect = static_cast<double>(sceneImage_.width) / std::max(sceneImage_.height, 1U);
-    return drawPicture(original, call, eyeCamera(*call.camera, *origin_, view, aspect), index);
+    const std::array<EyeCamera, 2> own{eyeCamera(camera, *origin_, views[0], aspect),
+                                       eyeCamera(camera, *origin_, views[1], aspect)};
+    if (settings_.eyeDrawing == EyeDrawing::oneRun && !std::exchange(oneRunLogged_, true)) {
+        log::write("stereo: One Run is not built yet; both eyes are drawn as with Same Camera");
+    }
+    const bool paired = settings_.eyeDrawing != EyeDrawing::twoRuns;
+    if (!paired) {
+        if (std::exchange(drawsPaired_, false)) {
+            log::write("stereo: each eye is drawn from its own place (Eye Drawing: Two Runs)");
+        }
+        return own;
+    }
+    const EyePair pair = pairCamera(own[0], own[1], aspect);
+    constexpr double kMmPerM = 1000.0;
+    if (!std::exchange(drawsPaired_, true)) {
+        log::info("stereo: both eyes are drawn from one camera {:.0f} mm behind their middle, {:.0f} degrees upright "
+                  "(Eye Drawing: Same Camera)",
+                  pair.pulledBackM * kMmPerM, pair.camera.fovDegrees);
+    }
+    if (!pair.covers && !std::exchange(pairWideLogged_, true)) {
+        log::info("stereo: the eyes see more than one camera can, {:.0f} degrees upright: the game may leave out "
+                  "things at the edges",
+                  pair.camera.fovDegrees);
+    }
+    return pair.eyes;
 }
 
-// One call of the game's renderer for a picture: an eye's, or the flat game's (flatPicture_).
+// One call of the game's renderer for a picture: an eye's, or the flat game's (flatPicture_). The post-processing goes
+// into the same commands as the scene: in others, it would run after both eyes, on the last one's picture.
 bool StereoView::drawPicture(RenderFunction original, const RenderCall &call, const EyeCamera &eye, std::size_t index) {
     EyeCamera shaded = eye;
     if (shift_) {
@@ -1981,13 +2009,11 @@ void StereoView::keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index
     }
     constexpr int kFixed = 1;
     constexpr int kWalks = 2;
-    const DrawnEye drawn{.frame = {.place = placeOf(eye.camera),
-                                   .worldFromEye = eye.worldFromEye,
-                                   .view = eye.view,
-                                   .depth = *eyeDepth_},
-                         .carried = viewIsFixed_ ? seatView_.seat() : std::nullopt,
-                         .view = (viewIsFixed_ ? kFixed : 0) + (walkView_.walker() ? kWalks : 0),
-                         .time = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND};
+    const DrawnEye drawn{
+        .frame = {.place = eyePlace(eye), .worldFromEye = eye.worldFromEye, .view = eye.view, .depth = *eyeDepth_},
+        .carried = viewIsFixed_ ? seatView_.seat() : std::nullopt,
+        .view = (viewIsFixed_ ? kFixed : 0) + (walkView_.walker() ? kWalks : 0),
+        .time = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND};
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     if (frameSmoothing_.keep(commands, index, sceneDepth_, textureInfo(target_), drawn)) {
         (index == last ? smoothedWindow_ : otherWindow_) = frameSmoothing_.shown(index);

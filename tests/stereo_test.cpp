@@ -471,7 +471,7 @@ TEST(hidden_area_is_where_the_eye_projects_it) {
     CHECK_NEAR(vertices[0].y, 1.0, kTolerance);
     CHECK_NEAR(vertices[1].x, 1.0, kTolerance);  // the right and the bottom edge
     CHECK_NEAR(vertices[1].y, -1.0, kTolerance);
-    const dtvr::stereo::EyeCamera eye{.camera = kCamera, .view = kEye, .worldFromEye = {}};
+    const dtvr::stereo::EyeCamera eye{.camera = kCamera, .view = kEye, .worldFromEye = {}, .drawnFrom = {}};
     const std::array<double, 4> projected =
         project(matricesOf(eye).viewProjection, {points[2].x, points[2].y, -1.0, 1.0});
     CHECK_NEAR(vertices[2].x, projected[0], kTolerance);

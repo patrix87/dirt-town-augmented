@@ -106,7 +106,8 @@ TEST(a_shifted_view_moves_what_is_seen_by_that_many_pixels) {
 // inverse still undoes them (the review of 2026-12-23: the flat picture was told of a shift it never got).
 TEST(the_game_s_own_matrices_shift_as_a_shifted_view_does) {
     constexpr PixelShift kShift{.x = 0.25, .y = -0.4};
-    const dtvr::stereo::EyeCamera camera{.camera = {}, .view = kEye, .worldFromEye = dtvr::aboutUp(0.3)};
+    const dtvr::stereo::EyeCamera camera{
+        .camera = {}, .view = kEye, .worldFromEye = dtvr::aboutUp(0.3), .drawnFrom = {}};
     dtvr::stereo::EyeCamera moved = camera;
     moved.view = dtvr::stereo::shifted(kEye, kShift, kWidth, kHeight);
     const dtvr::stereo::ViewMatrices game = dtvr::stereo::eyeMatrices(camera, kDepth);

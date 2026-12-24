@@ -5,7 +5,8 @@
 // Over that it draws yellow wherever its depth test lets it: in the headset, everywhere but in the part the lenses
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
 // mod's smoothing of edges. Usage:
-// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock|vrwait <the mod's log>
+// dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock|vrwait|pair|samecam
+//                <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -36,6 +37,11 @@
 //   vrwait  with the fake headset at 90 Hz in real time and the setting to wait for it at the end of each frame: as
 //           each frame of the game ends once the headset is put on, the next frame of the headset must have been waited
 //           for and begun already, and the log must say so. In every other run with the fake headset none must be
+//   pair    with the fake headset, each eye drawn from its own place (Eye Drawing: Two Runs), and the picture of each
+//           eye cleared to the same grey, with a pole 1 m ahead and the dlaa run's wall: the eyes must differ (the
+//           pole's parallax), and both are written to fake_game_pair_eye0.rgba and eye1.rgba for the next run
+//   samecam the same with both eyes drawn from one camera between them (Same Camera): each eye must be the pair run's,
+//           at most a thousandth of its pixels apart (ctest runs the pair run first)
 // In every other run the performance view is not shown, and nothing of it is made. In every run with the fake headset,
 // the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
@@ -114,7 +120,15 @@ enum class Mode : std::uint8_t {
     vrPerf,   // the same with the fake headset: the view on a panel fixed to the head
     vrClock,  // with the fake headset in real time, and the game's clock in its rhythm
     vrWait,   // with the fake headset in real time, waited for at the end of each frame
+    pair,     // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
+    sameCam,  // the same, both eyes from one camera between them
 };
+
+// Whether a run tells the eyes apart by what they see of the world, the same for every way of drawing them: the
+// picture cleared to grey whatever the camera, a pole 1 m ahead and the wall.
+bool isPairRun(Mode mode) {
+    return mode == Mode::pair || mode == Mode::sameCam;
+}
 
 // Whether a run shows the performance view.
 bool showsPerformance(Mode mode) {
@@ -360,6 +374,25 @@ void uploadWall(SDL_GPUCommandBuffer *commands, const GameCamera &eye, double as
     SDL_PushGPUVertexUniformData(commands, 1, corners.data(), sizeof corners);
 }
 
+// The pole of the pair runs: 10 cm wide and 80 cm tall, 1 m ahead of where the camera stands, facing it. Its corners
+// from the camera, for the wall's shader.
+void uploadPole(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
+    constexpr double kAhead = 1.0;  // metres
+    constexpr double kHalfWidth = 0.05;
+    constexpr double kHalfHeight = 0.4;
+    constexpr std::size_t kCorners = 4;
+    std::array<float, kCorners * 4> corners{};
+    for (std::size_t corner = 0; corner < kCorners; corner++) {
+        const std::array<double, 3> place{kCamera.position[0] + ((corner & 1U) != 0 ? kHalfWidth : -kHalfWidth),
+                                          kCamera.position[1] + (corner >= 2 ? kHalfHeight : -kHalfHeight),
+                                          kCamera.position[2] - kAhead};
+        for (std::size_t i = 0; i < 3; i++) {
+            corners.at(corner * 4 + i) = static_cast<float>(place.at(i) - eye.position.at(i));
+        }
+    }
+    SDL_PushGPUVertexUniformData(commands, 1, corners.data(), sizeof corners);
+}
+
 // How far the wall has moved aside on its own by a frame, metres: only in the taa run.
 double wallAside(const Game &game) {
     return game.mode == Mode::taa ? kSlidePerFrame * std::clamp(game.frame - kSlideFrom + 1, 0, kSlideFrames) : 0.0;
@@ -393,6 +426,10 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     target.texture = game->picture;
     target.clear_color = {camera->position[0] < kCameraX ? 1.0f : 0.0f, camera->position[0] > kCameraX ? 1.0f : 0.0f,
                           static_cast<float>(blueAt(game->frame)) / static_cast<float>(kAllBlue), 1.0f};
+    if (isPairRun(game->mode)) {
+        constexpr float kGrey = 0.2f;  // whatever the camera: the eyes are told apart by what they see
+        target.clear_color = {kGrey, kGrey, target.clear_color.b, 1.0f};
+    }
     // Reversed depth, as in the game: cleared to 0, the far end, and the greater depth is the nearer.
     SDL_GPUDepthStencilTargetInfo depth{};
     depth.texture = game->depth;
@@ -410,6 +447,10 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
         uploadWall(commands, *camera, wallAside(*game));
         SDL_BindGPUGraphicsPipeline(pass, game->wall);
         SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
+        if (isPairRun(game->mode)) {
+            uploadPole(commands, *camera);
+            SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
+        }
     }
     SDL_EndGPURenderPass(pass);
 }
@@ -821,7 +862,7 @@ bool open(Game &game) {
     }
     resize(&game, size.width, size.height, 1.0f);
     game.scene = scenePipeline(game.device, false);
-    game.wall = overFrames(game.mode) ? scenePipeline(game.device, true) : nullptr;
+    game.wall = overFrames(game.mode) || isPairRun(game.mode) ? scenePipeline(game.device, true) : nullptr;
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
     ImGui::GetIO().DisplaySize = {static_cast<float>(size.width), static_cast<float>(size.height)};
@@ -829,7 +870,7 @@ bool open(Game &game) {
     backend.Device = game.device;
     backend.ColorTargetFormat = SDL_GetGPUSwapchainTextureFormat(game.device, game.window);
     return ImGui_ImplSDLGPU3_Init(&backend) && game.picture != nullptr && game.depth != nullptr &&
-           game.scene != nullptr && (!overFrames(game.mode) || game.wall != nullptr);
+           game.scene != nullptr && ((!overFrames(game.mode) && !isPairRun(game.mode)) || game.wall != nullptr);
 }
 
 void close(const Game &game) {
@@ -875,7 +916,7 @@ bool eyesAreRight(Uint8 blue, Mode mode) {
     }
     std::printf("fake_game: %d pictures, left %08x, right %08x in the hidden corner, %08x and %08x in the middle\n",
                 pictures(), pixel(0), pixel(1), middle(0), middle(1));
-    return overFrames(mode) ||
+    return overFrames(mode) || isPairRun(mode) ||
            (pixel(0) == (kRed | tint) && pixel(1) == kBlack && middle(0) == kYellow && middle(1) == kYellow);
 }
 
@@ -1246,6 +1287,8 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = "steady_game_clock = on\n";
     } else if (mode == Mode::vrWait) {
         settings = "wait_at_frame_end = on\n";
+    } else if (mode == Mode::sameCam) {
+        settings = "eye_drawing = same_camera\n";
     }
     // Asked of Windows: the game's first SDL call loads the mod, which then reads its settings.
     if (GetEnvironmentVariableA("DTVR_FAKE_DEBUG", nullptr, 0) != 0) {
@@ -1462,6 +1505,58 @@ bool clockWasRight(const Game &game, const std::string &log) {
     return !game.clockWentBack && game.farthestClockMs <= mostMs && logRight;
 }
 
+// The pair run's last pictures of each eye, in the current folder, for the runs that draw the eyes another way.
+std::string pairFile(int eye) {
+    return "fake_game_pair_eye" + std::to_string(eye) + ".rgba";
+}
+
+// How many pixels of two pictures differ by more than rounding in a colour; all of them when the sizes differ.
+std::size_t pixelsApart(const std::vector<std::uint32_t> &one, const std::vector<std::uint32_t> &other) {
+    if (one.empty() || one.size() != other.size()) {
+        return std::max(one.size(), std::max<std::size_t>(other.size(), 1));
+    }
+    constexpr int kRounding = 2;  // of 255
+    std::size_t apart = 0;
+    for (std::size_t i = 0; i < one.size(); i++) {
+        for (std::uint32_t colour = 0; colour < 3; colour++) {
+            if (std::abs(static_cast<int>(part(one[i], colour)) - static_cast<int>(part(other[i], colour))) >
+                kRounding) {
+                apart++;
+                break;
+            }
+        }
+    }
+    return apart;
+}
+
+// In the pair runs: the eyes differ by the pole's parallax; the pair run keeps them, and the others must show what it
+// did, at most a thousandth of the pixels apart (the edges of the pole, rounded another way), the lens's corners too.
+bool pairPicturesAreRight(Mode mode) {
+    const std::array<std::vector<std::uint32_t>, 2> eyes{shownPicture(0), shownPicture(1)};
+    const std::size_t parallax = pixelsApart(eyes[0], eyes[1]);
+    constexpr std::size_t kLeastParallax = 40;  // the pole's two edges, some 4 pixels apart over 30 rows
+    std::printf("fake_game: the eyes are %zu pixels apart\n", parallax);
+    bool right = parallax >= kLeastParallax && !eyes[0].empty();
+    for (int eye = 0; eye < 2; eye++) {
+        const std::vector<std::uint32_t> &picture = eyes.at(static_cast<std::size_t>(eye));
+        if (mode == Mode::pair) {
+            std::ofstream(pairFile(eye), std::ios::binary)
+                .write(reinterpret_cast<const char *>(picture.data()),
+                       static_cast<std::streamsize>(picture.size() * sizeof(std::uint32_t)));
+            continue;
+        }
+        std::ifstream stream(pairFile(eye), std::ios::binary);
+        std::vector<std::uint32_t> drawn(picture.size());
+        stream.read(reinterpret_cast<char *>(drawn.data()),
+                    static_cast<std::streamsize>(drawn.size() * sizeof(std::uint32_t)));
+        const std::size_t apart = stream ? pixelsApart(picture, drawn) : picture.size();
+        std::printf("fake_game: eye %d is %zu pixels apart from the pair run's\n", eye, apart);
+        constexpr std::size_t kPerMost = 1000;  // at most one pixel in so many apart
+        right = right && apart * kPerMost <= picture.size() && picture.front() == drawn.front();
+    }
+    return right;
+}
+
 // After the last frame: what the headset was shown, what the game's readers were given and what the mod logged. The
 // run's exit code.
 int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
@@ -1484,8 +1579,13 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     }
     // The mod's own pass runs on every graphics card.
     const bool smoothed = dlssRuns || mode == Mode::taa;
-    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode) &&
-                                   (overFrames(mode) ? dlaaIsRight(game, smoothed) : picturesAreRight(mode)));
+    const auto picturesOfRun = [&] {
+        if (isPairRun(mode)) {
+            return pairPicturesAreRight(mode);
+        }
+        return overFrames(mode) ? dlaaIsRight(game, smoothed) : picturesAreRight(mode);
+    };
+    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode) && picturesOfRun());
     // With NGX's memory to search through, the seat is read later than while the camera stands (logIsRight).
     const bool readInTime = game.readWhileParked || dlssRuns;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsStill() &&
@@ -1563,9 +1663,9 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 14> kModes{"flat", "vr",      "smooth",  "dlaa",  "dlss",
-                                                          "taa",  "flattaa", "fsr",     "menu",  "vrmenu",
-                                                          "perf", "vrperf",  "vrclock", "vrwait"};  // as Mode
+        constexpr std::array<std::string_view, 16> kModes{"flat",    "vr",     "smooth", "dlaa",   "dlss", "taa",
+                                                          "flattaa", "fsr",    "menu",   "vrmenu", "perf", "vrperf",
+                                                          "vrclock", "vrwait", "pair",   "samecam"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

@@ -67,6 +67,13 @@ enum class MonitorView : std::uint8_t {
     none,  // nothing, black: a copy of one pixel
 };
 
+// How the game's renderer draws both eyes (the Eye Drawing setting, experimental, VR only).
+enum class EyeDrawing : std::uint8_t {
+    twoRuns,     // the renderer once for each eye, from the eye's own place
+    sameCamera,  // once for each eye, both from one camera between the eyes: the same shadows, culling and details
+    oneRun,      // once for both, from that camera, each pass of the eye drawn again for the other right after it
+};
+
 // Whether the game draws fewer pixels with this choice, which DLSS enlarges.
 constexpr bool isDlss(Smoothing smoothing) {
     return smoothing == Smoothing::dlssQuality || smoothing == Smoothing::dlssBalanced ||
@@ -220,6 +227,9 @@ struct Settings {
     // The wait for the headset's next frame comes right after this frame is handed to it, instead of where the game
     // begins to draw the next one (xr::Headset::waitAhead).
     bool waitAtFrameEnd = false;
+    // How the renderer draws both eyes: twice from each eye's place, as before, by default (src/stereo/eye_camera.h,
+    // pairCamera, for the others).
+    EyeDrawing eyeDrawing = EyeDrawing::twoRuns;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     MachineValues eyes{"eyes ", kFarthestEyes};  // where the player has moved the view in each cab
@@ -268,6 +278,7 @@ constexpr std::string_view kImprovedMirrors = "improved_mirrors";
 constexpr std::string_view kPerformanceView = "performance_view";
 constexpr std::string_view kSteadyClock = "steady_game_clock";
 constexpr std::string_view kWaitAtFrameEnd = "wait_at_frame_end";
+constexpr std::string_view kEyeDrawing = "eye_drawing";
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 // Before 1.0.0 also the view of the edges SMAA found, with the debug setting; now read as SMAA.
@@ -390,6 +401,27 @@ constexpr std::string_view monitorViewText(MonitorView setting) {
     return kMonitorViews.front().first;
 }
 
+// How the eyes are drawn, by its name in the file; anything else keeps what it had.
+constexpr std::array<std::pair<std::string_view, EyeDrawing>, 3> kEyeDrawings{
+    {{"two_runs", EyeDrawing::twoRuns}, {"same_camera", EyeDrawing::sameCamera}, {"one_run", EyeDrawing::oneRun}}};
+
+inline void readEyeDrawing(std::string_view value, EyeDrawing &setting) {
+    for (const auto &[name, drawing] : kEyeDrawings) {
+        if (value == name) {
+            setting = drawing;
+        }
+    }
+}
+
+constexpr std::string_view eyeDrawingText(EyeDrawing setting) {
+    for (const auto &[name, drawing] : kEyeDrawings) {
+        if (setting == drawing) {
+            return name;
+        }
+    }
+    return kEyeDrawings.front().first;
+}
+
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
 inline void readLanguage(std::string_view value, std::string &setting) {
     constexpr std::size_t kLongest = 16;  // longer than any language's code
@@ -504,6 +536,8 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         readSwitch(value, settings.steadyClock);
     } else if (name == kWaitAtFrameEnd) {
         readSwitch(value, settings.waitAtFrameEnd);
+    } else if (name == kEyeDrawing) {
+        readEyeDrawing(value, settings.eyeDrawing);
     } else {
         return false;
     }
@@ -600,6 +634,7 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kPerformanceView, settings.performanceView) +
            line(settings_text::kSteadyClock, settings.steadyClock) +
            line(settings_text::kWaitAtFrameEnd, settings.waitAtFrameEnd) +
+           text(settings_text::kEyeDrawing, std::string(settings_text::eyeDrawingText(settings.eyeDrawing))) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            text(settings_text::kLanguage,
