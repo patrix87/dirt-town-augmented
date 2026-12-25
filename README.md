@@ -39,6 +39,16 @@ The mod starts light, for the best frame rate. Anti-aliasing and Enhanced Mirror
 
 ## Screenshots
 
+| Anti-aliasing: the game's FXAA, and NVIDIA DLAA |
+| --- |
+| ![Distant trees twice: broken, dotted branches with the game's FXAA, clean ones with NVIDIA DLAA](docs/images/anti_aliasing.png) |
+| Distant trees at 4K, not zoomed in. |
+
+| First person in the cab, with Enhanced Mirrors | First person on foot |
+| --- | --- |
+| ![The cab in first person, with three mirrors, the left one being turned with its keys](docs/images/cab_mirrors.jpg) | ![A work site with a wheel loader and grade sticks, seen in first person](docs/images/first_person.jpg) |
+| Turn each mirror with its own keys. | On your monitor, or all around you in VR. |
+
 | The launcher | The settings menu in the game (F3) |
 | --- | --- |
 | ![The launcher's Comfort tab, ready to play in VR](docs/images/launcher_ready.png) | ![The settings menu's Comfort tab, with the camera offset and the mirrors of the machine the player sits in](docs/images/menu_comfort.png) |
