@@ -41,6 +41,7 @@ UNINSTALLER = re.compile(r"^unins\d{3}\.(exe|dat|msg)$")
 CSIDL_PROGRAMS = 0x02  # the player's Start menu programs folder
 CSIDL_DESKTOPDIRECTORY = 0x10  # the player's desktop
 UNINSTALL_WAIT_S = 120  # the uninstaller runs a copy of itself and returns before it is done
+FOLDER_WAIT_S = 30  # then for the folder to go
 RUN_TIME_FILES = {  # what the mod and the launcher write beside themselves, and a translation of the player's own
     "mod/DirtTownAugmented.ini": "first_person = off\n",
     "mod/DirtTownAugmented-performance.txt": "version = 1\n",
@@ -97,6 +98,14 @@ def uninstall(folder: pathlib.Path, key: str, *extra: str) -> None:
     deadline = time.monotonic() + UNINSTALL_WAIT_S
     while (entry(key) is not None or any(folder.glob("unins*.exe"))) and time.monotonic() < deadline:
         time.sleep(0.5)
+
+
+def is_gone(folder: pathlib.Path) -> bool:
+    """Whether the folder goes: the uninstaller removes it last, a moment after its own files and its entry."""
+    deadline = time.monotonic() + FOLDER_WAIT_S
+    while folder.exists() and time.monotonic() < deadline:
+        time.sleep(0.5)
+    return not folder.exists()
 
 
 class Checks:
@@ -182,12 +191,12 @@ def run(setup: pathlib.Path, older: pathlib.Path, layout: set[str], folder: path
     install(setup, folder)
     checks.check(run_time_files_kept(folder), "installed again: the settings kept are there")
     uninstall(folder, key, "/REMOVESETTINGS")
-    checks.check(not folder.exists(), "uninstalled with /REMOVESETTINGS: the folder is gone")
+    checks.check(is_gone(folder), "uninstalled with /REMOVESETTINGS: the folder is gone")
     check_gone(checks, key, links, "uninstalled with /REMOVESETTINGS")
 
     install(setup, folder)
     uninstall(folder, key)
-    checks.check(not folder.exists(), "installed and uninstalled with no run-time files: the folder is gone")
+    checks.check(is_gone(folder), "installed and uninstalled with no run-time files: the folder is gone")
     check_gone(checks, key, links, "uninstalled again")
     return checks.failures
 
