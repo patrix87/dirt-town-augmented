@@ -10,7 +10,7 @@
 [![Download the latest release](https://img.shields.io/badge/Download-latest%20release-f2b321?style=for-the-badge)](https://github.com/patrix87/dirt-town-augmented/releases/latest)
 
 A free, open-source mod for **Dirt Town** on Windows. Play the whole game in a PC VR headset, or get better graphics
-and first person on your monitor. Nothing is added to the game's folder.
+and first person on your monitor.
 
 ## Features
 
