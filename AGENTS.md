@@ -46,18 +46,19 @@ each with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by i
 `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` (the same way, with the headers; 58 MB more).
 The launcher's window is also drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture
 for each tab (`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`; `launcher_desktop.png` is the first
-without SteamVR running), and in each translation
-(`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see
-that its words fit, and so is the mod's in-game menu, each tab in each language (`menu_comfort.png`,
-`menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...); the test fails when a tab does not fit in the window or
-the menu. `cmake --install build --config Release --prefix dist/dirt-town-augmented` gives the release layout, defined
-once by the install rules in `CMakeLists.txt`. `python tools/build_installer.py` builds the Windows installer from that
-layout with Inno Setup 6 (`installer/setup.iss`), into `dist/dirt-town-augmented-setup-v0.0.0.exe`, and
-`python tools/installer_test.py dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs,
-updates and uninstalls it silently in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name
-players see is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs
-from the release workflow. The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with
-warnings as errors.
+without SteamVR running, `launcher_short.png` the Graphics tab scrolling on a monitor too low for the window), and in
+each translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
+`launcher_choosing_fr.png`...), to see that its words fit, and so is the mod's in-game menu, each tab in each language
+(`menu_comfort.png`, `menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...), and the performance view without
+and with its legend (`performance.png`, `performance_legend.png`, `performance_legend_fr.png`...); the test fails when a
+tab does not fit in the window or the menu, or the legend in the view. `cmake --install build --config Release --prefix
+dist/dirt-town-augmented` gives the release layout, defined once by the install rules in `CMakeLists.txt`. `python
+tools/build_installer.py` builds the Windows installer from that layout with Inno Setup 6 (`installer/setup.iss`), into
+`dist/dirt-town-augmented-setup-v0.0.0.exe`, and `python tools/installer_test.py
+dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs, updates and uninstalls it silently
+in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see is set once,
+`DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow.
+The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
 
@@ -94,32 +95,37 @@ NVIDIA's DLAA, with it and NVIDIA's DLSS, with it and AMD's FSR Native AA, flat 
 and flat with the mod's settings menu opened by its key, a setting changed with the keyboard, a key pressed that the
 game must not see go down but must see go up, and closed, which writes the settings file (keys sent to the game's window
 as Windows sends them), and the same with the fake headset, the menu on a panel of its own; and flat and with the fake
-headset with the performance view, shown and hidden by its key, which in the headset must count exactly the frames the
-fake headset drops (`fake_game_vrperf_view.png` is its panel); and with the fake headset at 90 Hz in real time and the
-Steady Game Clock, where the game's clocks must never go back nor stray beyond the mod's limit, or the headset waited
-for at the end of each frame; and with the fake headset and the eyes told apart by a pole's parallax, drawn each from
-its own place (`pair`, which keeps both eyes' pictures), both from one camera (`samecam`, Same Camera) and both from one
-run of the renderer (`onerun`, One Run, with the debug setting: its log must say what was played again, and the census
-of a run), which must show each eye as the pair run did; their renderer draws a shared depth pass, its scene into an
-image of the eye with a pole from a vertex buffer uploaded anew before and after that pass, and a last pass that reads
-that image into the final picture; and with the Frame Rate Limit, flat with V-Sync off (`flatcap`) and with the fake
-headset while it is off (`vrcap`, V-Sync on), where the game must make no more frames a second than the limit, and in
-`vrcap` the limit stop, the window's mode change and the mod play in VR (with VR's mirror turns) once the headset is put
-on. In every run with the fake headset, each frame's calls must come in their order, which it checks as a runtime
-does. The runs with the fake headset write what the
-left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`,
+headset with the performance view, its legend shown and both hidden by its key, which in the headset must count exactly
+the frames the fake headset drops (`fake_game_vrperf_view.png` and `fake_game_vrperf_legend.png` are its panel); and
+with the fake headset at 90 Hz in real time and the Steady Game Clock, where the game's clocks must never go back nor
+stray beyond the mod's limit, or the headset waited for at the end of each frame, or how long the frames worked kept in
+a file for the recommendations (`vradvice`), in the place of a damaged one; and with the fake headset and the eyes told
+apart by a pole's parallax, drawn each from its own place (`pair`, which keeps both eyes' pictures), both from one
+camera (`samecam`, Same Camera) and both from one run of the renderer (`onerun`, One Run, with the debug setting: its
+log must say what was played again, and the census of a run), which must show each eye as the pair run did; their
+renderer draws a shared depth pass, its scene into an image of the eye with a pole from a vertex buffer uploaded anew
+before and after that pass, and a last pass that reads that image into the final picture; and with the Frame Rate Limit,
+flat with V-Sync off (`flatcap`) and with the fake headset while it is off (`vrcap`, V-Sync on), where the game must
+make no more frames a second than the limit, and in `vrcap` the limit stop, the window's mode change and the mod play in
+VR (with VR's mirror turns) once the headset is put on; both have the game's own cab camera on the desktop, with the
+driver's head turned aside, and two mirrors, which must be placed by the seat all the same. The runs set what they test
+themselves, so that the mod's defaults may change without changing what they cover. In every run with the fake headset,
+each frame's calls must come in their order, which it checks as a runtime does. The runs with the fake headset write
+what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`,
 `fake_game_dlaa.png`, `fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`,
-`fake_game_vrclock.png`, `fake_game_vrwait.png`, `fake_game_pair.png`, `fake_game_samecam.png`, `fake_game_onerun.png`
-and `fake_game_vrcap.png` (and `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and
-`fake_game_fsr_parked.png`, before the camera moves, and `fake_game_taa_slid.png`, while the wall moves on its own), to
-look at. The DLAA and DLSS runs need an NVIDIA RTX graphics card: elsewhere, as on CI, they check that the eyes are as
-the game drew them and count as skipped; the FSR run runs FSR 3.1 on most graphics cards and is skipped the same way
-where it cannot (CI's software card); the TAA run runs everywhere. For a look at the mod's pictures and its cost at a
-real headset's size, by hand, in `build/tests/Release`, with the environment of the test (`ctest -V` shows it):
-`DTVR_FAKE_EYE=2848x3168` gives the fake headset eyes of that size (the pictures are then written and not checked),
-`DTVR_FAKE_DEBUG=1` the mod's debug setting, which writes the time of each part of each frame, on the processor and on
-the graphics card, to `mod/DirtTownAugmented-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS
-run that DLSS in the place of Quality.
+`fake_game_vrclock.png`, `fake_game_vrwait.png`, `fake_game_vradvice.png`, `fake_game_pair.png`,
+`fake_game_samecam.png`, `fake_game_onerun.png` and `fake_game_vrcap.png` (and `fake_game_taa_parked.png`,
+`fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`, before the camera moves, and
+`fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX
+graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the FSR run
+runs FSR 3.1 on most graphics cards and is skipped the same way where it cannot (CI's software card); the TAA run runs
+everywhere. CI runs the fake headset's runs in a step of their own, as its administrator's OpenXR loader takes the
+runtime from the registry only: they have the label `fake_headset`, which `CMakeLists.txt` gives each run that uses it.
+For a look at the mod's pictures and its cost at a real headset's size, by hand, in `build/tests/Release`, with the
+environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake headset eyes of that size (the
+pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting, which writes the time of each
+part of each frame, on the processor and on the graphics card, to `mod/DirtTownAugmented-frames.csv`, and
+`DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the place of Quality.
 
 `python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
 held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians
@@ -147,6 +153,8 @@ build.
 | `src/xr` | the headset: the OpenXR session and its frames |
 | `src/ui` | the game's interface and the mouse cursor in the headset |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
+| `src/advice` | the measuring of a VR session for the recommendations |
+| `src/steam` | where Steam is, and SteamVR's settings, only read |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
 | `src/settings_ui` | the settings' tabs, drawn by the launcher and by the mod's in-game menu, with Dear ImGui |
 | `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |

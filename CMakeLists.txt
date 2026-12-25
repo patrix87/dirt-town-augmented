@@ -68,8 +68,10 @@ endfunction()
 
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
+    "${SRC}/common/advice_words.h"
     "${SRC}/common/aim_ray.h"
     "${SRC}/common/aim_spot.h"
+    "${SRC}/common/even_turn.h"
     "${SRC}/common/eye_view.h"
     "${SRC}/common/machine_values.h"
     "${SRC}/common/menu_input.h"
@@ -84,15 +86,20 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/pad_capture.h"
     "${SRC}/common/panel.h"
     "${SRC}/common/play_mode.h"
+    "${SRC}/common/performance_advice.h"
     "${SRC}/common/performance_stats.h"
+    "${SRC}/common/play_record.h"
     "${SRC}/common/steady_clock.h"
+    "${SRC}/common/steamvr_settings.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"
     "${SRC}/common/text_file.h"
     "${SRC}/common/texts.h"
     "${SRC}/common/walk_way.h"
+    "${SRC}/common/turn_evenness.h"
     "${SRC}/common/upscalers.h"
-    "${SRC}/common/utf8.h")
+    "${SRC}/common/utf8.h"
+    "${SRC}/common/work_history.h")
 target_include_directories(dtvr_common INTERFACE "${SRC}")
 
 # The maths of the stereo view (src/stereo): portable, so the tests run it on Linux too.
@@ -134,6 +141,7 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/enlarging.h"
     "${SRC}/stereo/enlarging.cpp"
     "${SRC}/stereo/taa_maths.h"
+    "${SRC}/stereo/mirror_seat.h"
     "${SRC}/stereo/mirror_turn.h"
     "${SRC}/stereo/mirror_turn.cpp"
     "${SRC}/stereo/mirror_pass.h"
@@ -165,6 +173,15 @@ add_library(dtvr_gamedata_search STATIC
 target_link_libraries(dtvr_gamedata_search PUBLIC dtvr_common)
 dtvr_defaults(dtvr_gamedata_search)
 
+# Where Steam is, and SteamVR's settings (src/steam), for the launcher and the mod.
+if(WIN32)
+    add_library(dtvr_steam STATIC
+        "${SRC}/steam/steam_folder.h"
+        "${SRC}/steam/steam_folder.cpp")
+    target_link_libraries(dtvr_steam PUBLIC dtvr_common PRIVATE advapi32)
+    dtvr_defaults(dtvr_steam)
+endif()
+
 # The launcher's logic (src/launcher): finding the game and planning its start. Portable, so the tests run it on Linux
 # too; the registry and process start are Windows code.
 add_library(dtvr_launcher_core STATIC
@@ -194,7 +211,7 @@ if(WIN32)
         "${SRC}/launcher/windows_system.cpp"
         "${SRC}/launcher/windows_web.h"
         "${SRC}/launcher/windows_web.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE advapi32 winhttp dxgi)
+    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 winhttp dxgi)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 target_include_directories(dtvr_launcher_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
@@ -437,6 +454,8 @@ if(WIN32)
         "${SRC}/ui/window_message_shaders.cpp"
         "${SRC}/ui/panel_picture.h"
         "${SRC}/ui/panel_picture.cpp"
+        "${SRC}/advice/play_watch.h"
+        "${SRC}/advice/play_watch.cpp"
         "${SRC}/menu/menu.h"
         "${SRC}/menu/menu.cpp"
         "${SRC}/menu/menu_drawing.h"
@@ -454,6 +473,7 @@ if(WIN32)
         "${SRC}/stereo/run_census.h"
         "${SRC}/stereo/run_census.cpp"
         "${SRC}/stereo/stereo_pair.cpp"
+        "${SRC}/stereo/stereo_turns.cpp"
         "${SRC}/stereo/pass_replay.h"
         "${SRC}/stereo/pass_replay.cpp"
         "${SRC}/stereo/eye_twins.h"
@@ -502,7 +522,7 @@ if(WIN32)
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}"
                                "${SMAA_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
-                          dtvr_settings_ui openxr_loader minhook ngx ffx_api d3d12 dxgi)
+                          dtvr_settings_ui dtvr_steam openxr_loader minhook ngx ffx_api d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} "$<TARGET_FILE_DIR:dtvr_mod>")
@@ -525,7 +545,7 @@ if(WIN32)
         OUTPUT_NAME "${DTVR_PRODUCT_NAME}"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
     target_include_directories(dtvr_launcher PRIVATE "${CMAKE_BINARY_DIR}/generated")
-    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view)
+    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view dtvr_steam)
     dtvr_defaults(dtvr_launcher)
     add_dependencies(dtvr_launcher dtvr_mod)
     add_custom_command(TARGET dtvr_launcher POST_BUILD
@@ -576,7 +596,8 @@ if(DTVR_BUILD_TESTS)
 
     # Draws the launcher's view into PNG files, without a window.
     if(WIN32)
-        add_executable(dtvr_launcher_preview "${CMAKE_SOURCE_DIR}/tests/launcher_preview/launcher_preview.cpp")
+        add_executable(dtvr_launcher_preview "${CMAKE_SOURCE_DIR}/tests/launcher_preview/launcher_preview.cpp"
+                       "${SRC}/menu/performance_window.h" "${SRC}/menu/performance_window.cpp")
         set_target_properties(dtvr_launcher_preview PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_link_libraries(dtvr_launcher_preview PRIVATE dtvr_launcher_view)
@@ -643,6 +664,8 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_vrclock "${DTVR_RUNTIME_vr}")
         # The same, with the headset waited for at the end of each frame.
         set(DTVR_RUNTIME_vrwait "${DTVR_RUNTIME_vr}")
+        # With the fake headset at 90 Hz in real time: how long the frames worked, kept in a file for the advice.
+        set(DTVR_RUNTIME_vradvice "${DTVR_RUNTIME_vr}")
         # With the fake headset, the eyes told apart by a pole's parallax: each from its own place (pair), then both
         # from one camera (samecam) and from one run of the renderer (onerun), which must show what the pair run did.
         set(DTVR_RUNTIME_pair "${DTVR_RUNTIME_vr}")
@@ -651,8 +674,8 @@ if(DTVR_BUILD_TESTS)
         # Flat, with the Frame Rate Limit and V-Sync off; and with the fake headset, limited while it is off.
         set(DTVR_RUNTIME_flatcap "${DTVR_RUNTIME_flat}")
         set(DTVR_RUNTIME_vrcap "${DTVR_RUNTIME_vr}")
-        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait pair
-                samecam onerun flatcap vrcap)
+        foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait
+                vradvice pair samecam onerun flatcap vrcap)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
@@ -662,6 +685,10 @@ if(DTVR_BUILD_TESTS)
                 RESOURCE_LOCK mod_log
                 TIMEOUT 60
                 ENVIRONMENT "SDL3_DYNAMIC_API=${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.dll;XR_RUNTIME_JSON=${DTVR_RUNTIME_${mode}}")
+            # CI runs these in a step of their own (.github/workflows/build.yml).
+            if(DTVR_RUNTIME_${mode} STREQUAL DTVR_RUNTIME_vr)
+                set_tests_properties(dtvr_fake_game_${mode} PROPERTIES LABELS fake_headset)
+            endif()
         endforeach()
         # The pair run's pictures are what the other ways of drawing the eyes are compared with.
         set_tests_properties(dtvr_fake_game_pair PROPERTIES FIXTURES_SETUP pair_pictures)
