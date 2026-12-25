@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <cwchar>
 #include <format>
 #include <memory>
 #include <type_traits>
 #include <windows.h>
+#include <dxgi.h>
+#include <tlhelp32.h>
+#include <wrl/client.h>
 #include "common/utf8.h"
 
 namespace dtvr::launcher {
@@ -33,6 +37,12 @@ std::wstring environmentText(const wchar_t *name) {
 struct KeyCloser {
     void operator()(HKEY key) const {
         RegCloseKey(key);
+    }
+};
+
+struct HandleCloser {
+    void operator()(HANDLE handle) const {
+        CloseHandle(handle);
     }
 };
 
@@ -72,6 +82,23 @@ std::vector<std::string> vrLayers() {
     return layers;
 }
 
+bool processRunning(const wchar_t *executable) {
+    void *const taken = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (taken == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    const std::unique_ptr<void, HandleCloser> snapshot(taken);
+    PROCESSENTRY32W process{};
+    process.dwSize = sizeof process;
+    for (BOOL more = Process32FirstW(snapshot.get(), &process); more != FALSE;
+         more = Process32NextW(snapshot.get(), &process)) {
+        if (_wcsicmp(std::data(process.szExeFile), executable) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string windowsVersion() {
     return std::format("{}, build {}", utf8(std::filesystem::path(machineText(kWindowsKey, L"DisplayVersion"))),
                        utf8(std::filesystem::path(machineText(kWindowsKey, L"CurrentBuildNumber"))));
@@ -89,6 +116,25 @@ std::vector<std::string> graphicsCards() {
         }
     }
     return cards;
+}
+
+std::vector<GraphicsAdapter> graphicsAdapters() {
+    std::vector<GraphicsAdapter> adapters;
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+        return adapters;
+    }
+    Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+    for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; i++) {
+        DXGI_ADAPTER_DESC1 description{};
+        if (SUCCEEDED(adapter->GetDesc1(&description))) {
+            adapters.push_back({.vendor = description.VendorId,
+                                .name = utf8(std::filesystem::path(std::wstring(description.Description))),
+                                .software = (description.Flags & static_cast<UINT>(DXGI_ADAPTER_FLAG_SOFTWARE)) != 0U});
+        }
+        adapter.Reset();
+    }
+    return adapters;
 }
 
 std::filesystem::path gameDataFolder() {

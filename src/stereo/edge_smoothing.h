@@ -24,12 +24,10 @@ class EdgeSmoothing {
     // values: draws it with its edges smoothed, in these commands, into a texture of the mod made like it, which is
     // returned and stays as it is until the same eye's next call. `picture` is only read. nullptr: nothing was
     // drawn, and the picture is to be shown as it is.
-    // showEdges: the texture gets what SMAA found instead, to look at: the picture dimmed, and in colours over it
-    // the edges (red: to the pixel on the left, green: to the one above) and the pixels it would mix (blue with them).
-    // Three passes either way, and no copy of the picture.
+    // Three passes, and no copy of the picture.
     // The textures are made at the first call and when the picture's size or format changes; a frame allocates
     // nothing.
-    SDL_GPUTexture *smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye, bool showEdges);
+    SDL_GPUTexture *smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye);
 
   private:
     // One of the three passes: a triangle over all of `into`, with these textures.
@@ -45,7 +43,6 @@ class EdgeSmoothing {
     bool upload(SDL_GPUTexture *table, std::span<const unsigned char> bytes, Uint32 width, Uint32 height);
     bool createPipelines(SDL_GPUTextureFormat picture);
     SDL_GPUShader *createVertexShader();
-    SDL_GPUGraphicsPipeline *edgesViewPipeline();
     SDL_GPUGraphicsPipeline *createPipeline(SDL_GPUShader *vertexShader, std::span<const std::uint8_t> code,
                                             const char *entry, Uint32 textures, SDL_GPUTextureFormat format);
     bool createTextures(const SDL_GPUTextureCreateInfo &picture);
@@ -57,7 +54,6 @@ class EdgeSmoothing {
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
     bool off_ = false;                       // after a failure, until the game ends
-    bool noEdgesView_ = false;               // its pipeline could not be made: not tried again
     SDL_GPUSampler *mixing_ = nullptr;       // gives a mix of the pixels around a place
     SDL_GPUSampler *single_ = nullptr;       // gives the pixel at a place
     SDL_GPUTexture *areaTable_ = nullptr;    // SMAA's: how much of a pixel an edge of some shape covers
@@ -65,8 +61,7 @@ class EdgeSmoothing {
     SDL_GPUGraphicsPipeline *edgesPipeline_ = nullptr;
     SDL_GPUGraphicsPipeline *weightsPipeline_ = nullptr;
     SDL_GPUGraphicsPipeline *blendPipeline_ = nullptr;
-    SDL_GPUGraphicsPipeline *edgesViewPipeline_ = nullptr;  // in the place of the blend, to look at the edges
-    SDL_GPUTextureFormat blendFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;  // of the picture the last two draw into
+    SDL_GPUTextureFormat blendFormat_ = SDL_GPU_TEXTUREFORMAT_INVALID;  // of the picture the blend draws into
     // Of the pictures' size. The edges and the weights are used by one eye after the other.
     SDL_GPUTexture *edges_ = nullptr;
     SDL_GPUTexture *weights_ = nullptr;

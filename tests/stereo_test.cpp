@@ -10,6 +10,8 @@
 #include "stereo/game_camera.h"
 #include "stereo/hidden_mesh.h"
 #include "stereo/mirror_crop.h"
+#include "stereo/outline_tags.h"
+#include "stereo/outline_choices.h"
 #include "stereo/outline_shaders.h"
 #include "stereo/steady_camera.h"
 
@@ -140,13 +142,92 @@ TEST(eye_leans_with_the_game) {
     CHECK_NEAR(tilted.camera.roll, leaning.roll + 0.1, kTolerance);
 }
 
-TEST(outlines_are_thinner_but_never_lost_and_on_whole_pixels) {
+TEST(outlines_are_on_whole_pixels_and_fainter_below_one) {
     constexpr double kGameWidth = 2.91;  // pixels, the game's for a picture 2240 pixels high (the product owner's log)
     constexpr double kScale = 0.35;      // a Valve Index
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 0.8), 1.0, kTolerance);        // 0.81, not less than one
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, kScale, 1.0), 1.0, kTolerance);        // 1.02
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth * 2.0, kScale, 1.0), 2.0, kTolerance);  // 2.04
-    CHECK_NEAR(dtvr::stereo::outlineWidth(kGameWidth, 1.0, 1.0), 3.0, kTolerance);           // the game's view: 2.91
+    const auto width = [](double game, double scale, double share) {
+        return dtvr::stereo::outlineWidth(game, scale, share);
+    };
+    // In a headset all of it is about a pixel: a pixel wide, and the player's share is the line's strength.
+    CHECK_NEAR(width(kGameWidth, kScale, 0.25).pixels, 1.0, kTolerance);
+    CHECK_NEAR(width(kGameWidth, kScale, 0.25).strength, 0.255, 0.001);  // 0.25 of 1.02 pixels
+    CHECK_NEAR(width(kGameWidth, kScale, 0.5).strength, 0.509, 0.001);
+    CHECK_NEAR(width(kGameWidth, kScale, 0.01).strength, 0.0102, 0.0001);  // faint, but there
+    CHECK_NEAR(width(kGameWidth, kScale, 1.0).pixels, 1.0, kTolerance);    // 1.02: one pixel, all of it
+    CHECK_NEAR(width(kGameWidth, kScale, 1.0).strength, 1.0, kTolerance);
+    CHECK_NEAR(width(kGameWidth * 2.0, kScale, 1.0).pixels, 2.0, kTolerance);  // 2.04
+    // On the desktop, the game's view: 2.91 is 3 pixels, nearly all of their strength; 1.46 one pixel, all of it.
+    CHECK_NEAR(width(kGameWidth, 1.0, 1.0).pixels, 3.0, kTolerance);
+    CHECK_NEAR(width(kGameWidth, 1.0, 1.0).strength, 0.97, kTolerance);
+    CHECK_NEAR(width(kGameWidth, 1.0, 0.5).pixels, 1.0, kTolerance);
+    CHECK_NEAR(width(kGameWidth, 1.0, 0.5).strength, 1.0, kTolerance);
+    CHECK(width(kGameWidth, kScale, 0.0).pixels == 0.0);  // none, as the player asked
+    CHECK(width(kGameWidth, kScale, 0.0).strength == 0.0);
+}
+
+TEST(each_type_of_outline_has_its_width_and_its_choices_in_two_numbers) {
+    constexpr double kGameWidth = 5.82;  // pixels: a picture 4480 pixels high
+    constexpr double kScale = 0.35;
+    constexpr int kLittle = 40;  // percent: 0.81 pixels, so one, 0.81 strong
+    dtvr::ModeSettings settings;
+    settings.outlineInk = 0;
+    settings.outlineMachines = 0;
+    settings.outlineNature = 0;
+    settings.outlineSticks = 0;
+    settings.outlineWhite = kLittle;
+    settings.outlineColour = dtvr::kMostOutline;  // 2.04 pixels: two, all of it
+    const dtvr::stereo::OutlineWidths widths = dtvr::stereo::outlineWidths(kGameWidth, kScale, settings);
+    CHECK(widths.ink.pixels == 0.0 && widths.white.pixels == 1.0 && widths.colour.pixels == 2.0);
+    CHECK(widths.sticks.pixels == 0.0 && widths.machines.pixels == 0.0 && widths.nature.pixels == 0.0);
+
+    // As outline.hlsl takes it apart: a mark, then 4 bits each for the widths of the white edge, the coloured
+    // highlights, the ink around grade sticks, on machines and on the ground and nature, then the bit of things
+    // tagged.
+    constexpr float kMark = 8388608.0f;
+    constexpr float kNext = 16.0f;
+    constexpr float kTagged = 1048576.0f;
+    constexpr float kMostWidth = 15.0f;  // pixels: a width has 4 bits
+    CHECK(dtvr::stereo::outlineChoices(widths, false) == kMark + 1.0f + kNext * 2.0f);
+    constexpr double kSticks = 3.0;  // pixels
+    constexpr double kMachines = 4.0;
+    constexpr double kNature = 5.0;
+    constexpr dtvr::stereo::OutlineWidths kEach{.ink = {.pixels = 1.0, .strength = 1.0},
+                                                .sticks = {.pixels = kSticks, .strength = 1.0},
+                                                .machines = {.pixels = kMachines, .strength = 1.0},
+                                                .nature = {.pixels = kNature, .strength = 1.0},
+                                                .white = {.pixels = 2.0 * kMostWidth, .strength = 1.0},
+                                                .colour = {}};
+    CHECK(dtvr::stereo::outlineChoices(kEach, false) ==
+          kMark + kMostWidth + kNext * kNext * static_cast<float>(kSticks + kNext * (kMachines + kNext * kNature)));
+    // Machines tagged: the game made a pipeline that scales their normals, whatever the widths.
+    CHECK(dtvr::stereo::outlineChoices(widths, true) == kMark + 1.0f + kNext * 2.0f + kTagged);
+    // The largest number is whole in a float.
+    constexpr dtvr::stereo::OutlineWidth kWidest{.pixels = kMostWidth, .strength = 1.0};
+    constexpr dtvr::stereo::OutlineWidths kMost{
+        .ink = kWidest, .sticks = kWidest, .machines = kWidest, .nature = kWidest, .white = kWidest, .colour = kWidest};
+    const float most = dtvr::stereo::outlineChoices(kMost, true);
+    constexpr float kWholeUpTo = 16777216.0f;  // 2^24: every whole number below it is a float
+    CHECK(most < kWholeUpTo && most == std::floor(most));
+
+    // The strengths: 4 bits each for the ink on everything else, the white edge, the coloured highlights, the ink
+    // around grade sticks, on machines and on the ground and nature, 16 less sixteenths of the line; all of it is 0,
+    // and so is a type of no width.
+    CHECK(dtvr::stereo::outlineStrengths(kMost) == 0.0f);
+    // The white edge 0.81 strong: 13 sixteenths, so 3; the coloured highlights all of it, 0.
+    constexpr float kWhiteLess = 3.0f;
+    CHECK(dtvr::stereo::outlineStrengths(widths) == kNext * kWhiteLess);
+    constexpr dtvr::stereo::OutlineWidth kFaintest{.pixels = 1.0, .strength = 0.001};  // a sixteenth, the least
+    constexpr dtvr::stereo::OutlineWidths kFaint{.ink = kFaintest,
+                                                 .sticks = kFaintest,
+                                                 .machines = kFaintest,
+                                                 .nature = kFaintest,
+                                                 .white = kFaintest,
+                                                 .colour = kFaintest};
+    constexpr float kAllFaint = 16777215.0f;  // 2^24 - 1: every type 15, whole in a float
+    CHECK(dtvr::stereo::outlineStrengths(kFaint) == kAllFaint);
+    // No shader of the game reads the floats they are in, and the game's view block has them.
+    CHECK(dtvr::stereo::kOutlineChoicesAt < dtvr::stereo::kViewBlockFloats);
+    CHECK(dtvr::stereo::kOutlineStrengthsAt < dtvr::stereo::kViewBlockFloats);
 }
 
 TEST(the_outline_shader_is_swapped_only_for_the_games_known_one) {
@@ -162,16 +243,10 @@ TEST(the_outline_shader_is_swapped_only_for_the_games_known_one) {
     CHECK(!dtvr::stereo::isGameOutlineShader(std::span(game).first(kStart.size())));
     CHECK(!dtvr::stereo::isGameOutlineShader({}));
 
-    // One shader for each choice of the ink, each a container of DXIL code, none of them the game's.
-    const std::array inks{dtvr::OutlineInk::around, dtvr::OutlineInk::onEdge, dtvr::OutlineInk::off};
-    for (const dtvr::OutlineInk ink : inks) {
-        const std::span<const std::uint8_t> code = dtvr::stereo::outlineShader(ink);
-        CHECK(code.size() > kStart.size() && std::ranges::equal(code.first(4), std::span(kStart).first(4)));
-        CHECK(!dtvr::stereo::isGameOutlineShader(code));
-        for (const dtvr::OutlineInk other : inks) {
-            CHECK(other == ink || !std::ranges::equal(code, dtvr::stereo::outlineShader(other)));
-        }
-    }
+    // The mod's own is a container of DXIL code, and not the game's.
+    const std::span<const std::uint8_t> code = dtvr::stereo::outlineShader();
+    CHECK(code.size() > kStart.size() && std::ranges::equal(code.first(4), std::span(kStart).first(4)));
+    CHECK(!dtvr::stereo::isGameOutlineShader(code));
 }
 
 TEST(the_picture_is_smaller_in_a_wider_view) {
@@ -287,6 +362,55 @@ TEST(object_matrices_move_to_the_other_view) {
     }
 }
 
+TEST(the_games_draws_are_told_by_their_pixel_shader) {
+    using dtvr::stereo::OutlineTag;
+    CHECK(dtvr::stereo::outlineTagOf("part_fs") == OutlineTag::machine);
+    CHECK(dtvr::stereo::outlineTagOf("mesh_glass_paint_over_fs") == OutlineTag::machine);
+    CHECK(dtvr::stereo::outlineTagOf("terrain_fs") == OutlineTag::nature);
+    CHECK(dtvr::stereo::outlineTagOf("tree_fade_fs") == OutlineTag::nature);
+    CHECK(dtvr::stereo::outlineTagOf("water_patch_culvert_fs") == OutlineTag::nature);
+    CHECK(dtvr::stereo::outlineTagOf("mesh_fs") == OutlineTag::none);  // buildings, poles, wheels: not known yet
+    CHECK(dtvr::stereo::outlineTagOf("outline_fs") == OutlineTag::none);
+    CHECK(dtvr::stereo::outlineTagOf("part_vs") == OutlineTag::none);
+    CHECK(dtvr::stereo::outlineTagOf("") == OutlineTag::none);
+
+    // outline.hlsl makes a machine's normal whole again: kMachineScale there; exact in a float.
+    constexpr float kMachineWhole = 64.0f;
+    CHECK(dtvr::stereo::kMachineScale * kMachineWhole == 1.0f);
+}
+
+TEST(objects_in_a_mirrors_picture_stay_in_its_view) {
+    const auto mine = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.4f), {}, eyeAt({}, {}), 1.5));
+    const auto other = matricesOf(dtvr::stereo::eyeCamera(gameCamera(0.6f), {}, eyeAt({}, {}), 1.5));
+    // A mirror 1.2 m to the left, facing right: its camera has the game's projection, and looks from the eye's place
+    // reflected in the glass, through a reflection of the world (x to -x about the glass).
+    Matrix4 reflection = dtvr::rotationMatrix({});
+    constexpr float kGlassX = -1.2f;
+    constexpr std::size_t kAcrossX = 0;  // column 0, row 0
+    constexpr std::size_t kMoveX = 12;   // column 3, row 0
+    reflection.at(kAcrossX) = -1.0f;
+    reflection.at(kMoveX) = 2.0f * kGlassX;
+    const Matrix4 mirror = dtvr::multiply(mine.viewProjection, reflection);
+    Matrix4 object = dtvr::rotationMatrix(dtvr::aboutUp(1.0));
+    constexpr std::array<float, 3> kPlace{3.0f, -1.0f, 8.0f};
+    std::ranges::copy(kPlace, object.end() - 4);
+    const Matrix4 drawn = dtvr::multiply(mirror, object);
+
+    std::vector<float> block(drawn.begin(), drawn.end());
+    std::ranges::copy(object, std::back_inserter(block));
+    const std::vector<float> asDrawn = block;
+    // It looks like the view times an object's place: in the camera's picture it would move to the eye's view.
+    std::vector<float> changed = block;
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(changed) == 1);
+    // In the mirror's own picture it stays, and so does the rest.
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(block, dtvr::stereo::Picture::otherCamera) == 0);
+    CHECK(block == asDrawn);
+    // The camera's own view is still the eye's there.
+    std::vector<float> view(dtvr::stereo::kViewBlockFloats, kFiller);
+    std::ranges::copy(mine.viewProjection, view.begin());
+    CHECK(dtvr::stereo::ViewReplacement(mine, other).apply(view, dtvr::stereo::Picture::otherCamera) == 1);
+}
+
 TEST(camera_is_told_from_other_memory) {
     CHECK(dtvr::stereo::plausible(gameCamera(0.0f)));
     CHECK(!dtvr::stereo::plausible(GameCamera{}));
@@ -347,7 +471,7 @@ TEST(hidden_area_is_where_the_eye_projects_it) {
     CHECK_NEAR(vertices[0].y, 1.0, kTolerance);
     CHECK_NEAR(vertices[1].x, 1.0, kTolerance);  // the right and the bottom edge
     CHECK_NEAR(vertices[1].y, -1.0, kTolerance);
-    const dtvr::stereo::EyeCamera eye{.camera = kCamera, .view = kEye, .worldFromEye = {}};
+    const dtvr::stereo::EyeCamera eye{.camera = kCamera, .view = kEye, .worldFromEye = {}, .drawnFrom = {}};
     const std::array<double, 4> projected =
         project(matricesOf(eye).viewProjection, {points[2].x, points[2].y, -1.0, 1.0});
     CHECK_NEAR(vertices[2].x, projected[0], kTolerance);
@@ -395,4 +519,38 @@ TEST(mirror_shows_the_eye_in_the_windows_shape) {
     const dtvr::stereo::PictureRect same =
         dtvr::stereo::mirrorCrop(kWindowWidth, kWindowHeight, kWindowWidth, kWindowHeight, eye);
     CHECK(same.x == 0 && same.y == 0 && same.width == kWindowWidth && same.height == kWindowHeight);
+}
+
+// The flat game's picture as an eye: the game's camera seen straight ahead, at its field of view; its line of sight is
+// where the camera looks.
+TEST(the_flat_picture_is_the_games_camera_seen_straight_ahead) {
+    constexpr float kFov = 60.0f;  // degrees upright
+    constexpr double kAspect = 16.0 / 9.0;
+    constexpr double kHalfTurn = std::numbers::pi;
+    GameCamera camera{};
+    camera.fovDegrees = kFov;
+    camera.yaw = static_cast<float>(kQuarterTurn);  // looking along +x
+    const dtvr::stereo::EyeCamera eye = dtvr::stereo::flatEye(camera, kAspect);
+    const double upward = std::tan(static_cast<double>(kFov) * kHalfTurn / 360.0);
+    CHECK_NEAR(eye.view.up, upward, kTolerance);
+    CHECK_NEAR(eye.view.down, -upward, kTolerance);
+    CHECK_NEAR(eye.view.right, upward * kAspect, kTolerance);
+    CHECK_NEAR(dtvr::stereo::pictureScale(camera, eye.view), 1.0, kTolerance);
+    const dtvr::AimRay sight = dtvr::stereo::cameraRay(camera);
+    CHECK_NEAR(sight.direction.x, 1.0, kTolerance);
+    CHECK_NEAR(sight.direction.z, 0.0, kTolerance);
+    const Vector3 ahead = dtvr::rotate(eye.worldFromEye, dtvr::kForward);
+    CHECK_NEAR(ahead.x, 1.0, kTolerance);
+}
+
+// Both eyes on the monitor: each in half of the window, side by side, covering all of it.
+TEST(both_eyes_share_the_window_side_by_side) {
+    constexpr std::uint32_t kLeft = 10;
+    constexpr std::uint32_t kTop = 20;
+    constexpr std::uint32_t kWidth = 1921;  // odd
+    constexpr std::uint32_t kHeight = 1080;
+    const std::array<dtvr::stereo::PictureRect, 2> halves = dtvr::stereo::windowHalves(kLeft, kTop, kWidth, kHeight);
+    CHECK(halves[0].x == kLeft && halves[0].y == kTop && halves[0].height == kHeight);
+    CHECK(halves[1].x == halves[0].x + halves[0].width && halves[1].y == kTop && halves[1].height == kHeight);
+    CHECK(halves[0].width + halves[1].width == kWidth && halves[1].width - halves[0].width == 1);
 }

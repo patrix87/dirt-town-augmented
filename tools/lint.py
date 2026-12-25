@@ -12,7 +12,8 @@
   ci      actionlint on the GitHub Actions workflows in .github/workflows.
   docs    pymarkdown (.pymarkdown.json) on every Markdown file.
   tidy    clang-tidy (.clang-tidy) on every source file, through the compile commands of a Ninja build in build-lint/
-          (configured on the first run and whenever a source file is missing from it; needs Visual Studio on Windows).
+          (configured on the first run, whenever a source file is missing from it and whenever CMakeLists.txt changed;
+          needs Visual Studio on Windows).
 
 Tools: python -m pip install -r tools/requirements-lint.txt
 """
@@ -32,7 +33,7 @@ from typing import NoReturn
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LINT_BUILD = ROOT / "build-lint"
-LLVM_DIRS = [pathlib.Path(r"C:\Program Files\LLVM\bin")]
+LLVM_DIRS = [r"C:\Program Files\LLVM\bin"]  # an LLVM installed on its own, for clang-format and clang-tidy
 CPP_SUFFIXES = {".cpp", ".h"}
 sys.path.insert(0, str(ROOT / "tools"))
 import check_repo  # noqa: E402  (tools/ is not a package)
@@ -69,24 +70,12 @@ def fatal(msg: str) -> NoReturn:
 
 
 def tool(name: str) -> str:
+    """A command-line tool of tools/requirements-lint.txt: on PATH, else in the Python scripts folders (pip --user puts
+    them in one that is often not on PATH), else, for clang-format and clang-tidy, in LLVM's own folder."""
     found = shutil.which(name)
     if found:
         return found
-    for folder in LLVM_DIRS:
-        candidate = folder / f"{name}.exe"
-        if candidate.exists():
-            return str(candidate)
-    fatal(f"lint: {name} not found: python -m pip install -r tools/requirements-lint.txt")
-
-
-def script(name: str) -> str:
-    """A command-line tool installed by pip: on PATH, or in the Python scripts folders (pip --user puts it in one that
-    is often not on PATH)."""
-    found = shutil.which(name)
-    if found:
-        return found
-    for scheme in (None, f"{os.name}_user"):
-        folder = sysconfig.get_path("scripts", scheme) if scheme else sysconfig.get_path("scripts")
+    for folder in (sysconfig.get_path("scripts"), sysconfig.get_path("scripts", f"{os.name}_user"), *LLVM_DIRS):
         found = shutil.which(name, path=folder)
         if found:
             return found
@@ -176,7 +165,7 @@ def run_docs():
 
 def run_workflows():
     print("== actionlint")
-    result = subprocess.run([script("actionlint"), "-oneline"], cwd=ROOT, capture_output=True, text=True)
+    result = subprocess.run([tool("actionlint"), "-oneline"], cwd=ROOT, capture_output=True, text=True)
     for line in (result.stdout + result.stderr).splitlines():
         problem(line)
     print("workflows ok" if result.returncode == 0 else "  (see https://github.com/rhysd/actionlint)")
@@ -195,12 +184,18 @@ def vcvars():
 
 
 def configure_lint_build():
-    """Configure build-lint, again whenever a source file is missing from its compile commands: CMake globs tests/*.cpp
-    at configure time, so a new file would otherwise never be linted here (CI configures from scratch and would)."""
+    """Configure build-lint, again whenever a source file is missing from its compile commands, or CMakeLists.txt
+    changed since: CMake globs tests/*.cpp and writes the generated headers at configure time, so a new file would
+    otherwise never be linted here, and a new definition never seen (CI configures from scratch and would)."""
     database = LINT_BUILD / "compile_commands.json"
     sources = {p.resolve() for p in cpp_files() if p.suffix == ".cpp"}
     generated = [LINT_BUILD / "generated" / name for name in ("dtvr_version.h", "dtvr_english.h")]  # by CMake
-    if database.exists() and all(p.exists() for p in generated):
+    cmake_lists = ROOT / "CMakeLists.txt"
+    if (
+        database.exists()
+        and all(p.exists() for p in generated)
+        and cmake_lists.stat().st_mtime <= database.stat().st_mtime
+    ):
         compiled = {pathlib.Path(e["file"]).resolve() for e in json.loads(database.read_text(encoding="utf-8"))}
         if sources <= compiled:
             return database
@@ -216,6 +211,7 @@ def configure_lint_build():
     if result.returncode != 0 or not database.exists():
         print(result.stdout[-3000:], result.stderr[-3000:])
         fatal("lint: configuring build-lint failed")
+    database.touch()  # CMake leaves a file that has not changed as it was: this configure saw CMakeLists.txt as it is
     return database
 
 

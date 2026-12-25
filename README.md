@@ -1,166 +1,276 @@
-# Dirt Town VR
+# Dirt Town Augmented
 
-A VR mod for **Dirt Town**: install it in one step and play the whole game in VR, on foot, in every machine and in the
-menus, with any PC VR headset that has an OpenXR runtime (SteamVR, Meta Quest Link, Virtual Desktop, Pimax, WMR).
+**Play in VR, or in first person on your monitor. Sharper picture, mirrors you can use.**
 
-**Status: beta, playable; in development.** The plan and the order of the work are in `docs/product.md`. Releases,
-with what changed in each, are on the [releases page](https://github.com/patrix87/dirt-town-vr/releases).
+[![Build](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml/badge.svg)](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/patrix87/dirt-town-augmented?include_prereleases&label=release)](https://github.com/patrix87/dirt-town-augmented/releases)
+[![Downloads](https://img.shields.io/github/downloads/patrix87/dirt-town-augmented/total)](https://github.com/patrix87/dirt-town-augmented/releases)
+[![Licence](https://img.shields.io/github/license/patrix87/dirt-town-augmented)](LICENSE)
 
-## Using it
+[![Download the latest release](https://img.shields.io/badge/Download-latest%20release-f2b321?style=for-the-badge)](https://github.com/patrix87/dirt-town-augmented/releases/latest)
 
-1. Unzip the whole mod anywhere, for example in your documents. Nothing goes into the game's folder.
-2. With Steam running, open `Dirt Town VR.exe`. It finds Dirt Town by itself and says if anything is missing.
-3. Press **Start Dirt Town**.
+A free, open-source mod for **Dirt Town** on Windows. Play the whole game in a PC VR headset, or get better graphics
+and first person on your monitor. Nothing is added to the game's folder.
 
-If something does not work, press **Save a report** in the launcher. It writes `DirtTownVR-report.txt` beside the
-launcher, with the mod's log, your versions of Windows and the game, your graphics card and your VR software. Your user
-folder's name is left out. Read it, then add it to your bug report.
+## Features
 
-In the headset (the keys are those the mod starts with; the launcher's Keys change them):
+### In VR
 
-- **F5** recenters the view.
-- **F7** switches between first and third person on foot. In first person, getting into a machine takes you to its cab
-  view: the mod sets the game's view for you, whatever key changes it. Only if a game update stops that, the log says
-  so and the mod presses the game's key instead: if you gave that key another letter, set it as `view_key` in
-  `DirtTownVR.ini`, beside the mod.
-- On foot in first person, the game's tools (the spray can, the grade sticks, the drill and the others) can aim
-  **where you look**: along a line from your dominant eye, straight ahead of your head, instead of from the game's own
-  camera behind your character. Turn your head to aim; the mouse and the stick still turn you. It is an experiment,
-  off until you tick it in the launcher ("On foot, tools aim where you look"). The game's own crosshair, on the panel
-  of the HUD, does not show that spot: a small round spot in the world does, where the tool in your hand would hit the
-  ground or an object within your reach, as the game shows for its drill, a little smaller. Tell us how it works for
-  you.
-- On foot in first person, you can also **walk where you look**: forward is where your head points, not where the
-  game's camera does, as in most VR games. The mouse and the stick still turn you, and looking up or down changes
-  nothing. It is an experiment too, off until you tick it in the launcher ("On foot, walk where you look").
-- **F6** switches between a view that leans with the cab and one that keeps the horizon level.
-- **F4** switches the smoothing of edges, to compare: off, SMAA, TAA, DLAA where your graphics card has it, and off
-  again (the launcher's "Smooth edges" choice is where it starts). The first time it gets to DLAA the picture stands
-  still for two or three seconds, while NVIDIA's software starts. If you started the game with DLSS, F4 gets to that
-  DLSS after DLAA; DLSS itself can only be chosen in the launcher, before the game starts. With the detailed log on, the
-  press after SMAA shows what SMAA found instead: a dark picture with every jagged edge drawn in bright colours.
-- Each of these keys shows what it did for two seconds, below the middle of your view, such as "First person: on",
-  in the launcher's language.
-- In a cab, the view stays with the driver's seat. Look around with your head, and turn the view with the mouse or the
-  right stick if you like, as fast as the game's own settings say; F5 or the left stick's button looks ahead again. The
-  launcher has a setting to switch that off.
-- The game's menus and HUD hang in front of you as a large panel, with a large mouse cursor. F5 brings the panel back in
-  front of you when you have turned away from it.
-- The picture has the resolution your VR software asks for. If the game does not run smoothly, lower the resolution in
-  the launcher: at 70 % the graphics card draws 70 % of the pixels. It works with every headset.
-- The corners of the picture that the lenses of your headset never show are left out, where your VR software tells
-  them: less work for the graphics card. On the monitor those corners are black; if you show your monitor to others,
-  you can switch it off in the launcher, under More.
-- **Outlines** around grade sticks and pickets stay whole far away, where the game alone draws two lines beside them.
-  **Outline width** (launcher, More): the game's black outlines in the headset, as a share of their width on a monitor,
-  in whole pixels: at 80 %, one pixel at most headsets' resolutions, the width that keeps thin sticks outlined; raise it
-  if outlines flicker, but distant sticks then get lines beside them again.
-  **Black outlines** (launcher, More) chooses where the game's dark lines go. *Around things* is the game's look: a
-  dark line around grade sticks and on both sides of every edge. *On the edge* draws them on the thing itself: a
-  distant grade stick is one dark line with nothing beside it, and the edges of machines and buildings are thinner.
-  *Off* draws no dark lines at all. The white edge of what you are about to use (a truck, a button) and the game's
-  coloured highlights are there with every choice. **Sharp textures at a slant** (on) keeps the ground ahead sharp.
-- The monitor shows your dominant eye in the window's shape, not stretched: the middle of what that eye sees.
-- **Smoother edges**, if your graphics card has time to spare: choose **SMAA**, **TAA**, **DLAA** or **DLSS** beside
-  **Smooth edges** in the launcher, under More. Each takes the place of the game's own FXAA, which blurs more, and shows
-  on the monitor too. All are off by default.
-  - **SMAA** smooths the jagged edges of each picture on its own: three more passes over every picture, which a fast
-    card hardly notices and a slower one does. Edges still crawl and thin lines still flicker while your head moves.
-  - **TAA** is the mod's own smoothing over several frames, on **every graphics card**: it steadies the edges that
-    shimmer in the distance and the thin lines that flicker while your head moves, which SMAA cannot. Try it first. It
-    costs little: about 0.35 ms of the graphics card's time in every frame for a Valve Index at 100 % on an RTX 4090, a
-    seventh of DLAA, and some 280 MB of the card's memory. The picture is a little softer than DLAA's while you move,
-    and things that move on their own (other machines, your own machine seen from behind, the boom and the bucket) get
-    softer while they move, as the game does not tell how they move. It is new and not yet tested in a headset.
-  - **DLAA** is NVIDIA DLSS at the picture's full size: it smooths each eye over several frames, which is what steadies
-    crawling edges and flickering lines. It needs an **NVIDIA RTX** graphics card with a recent driver; on any other
-    card the choice does nothing, and the mod's log says why. It is heavy: about 2.5 ms of the graphics card's time in
-    every frame for a Valve Index at 100 % on an RTX 4090, several times that on older RTX cards, and some 850 MB of the
-    card's memory. Things that move on their own (other machines, your own machine seen from behind, the boom and the
-    bucket) may leave short trails or lose their smoothing, as the game does not tell how they move.
-  - **DLSS Ultra Quality, Quality, Balanced** and **Performance** (NVIDIA RTX too) have the game draw fewer pixels,
-    0.77, two thirds, 58 % or half of each side, and NVIDIA DLSS makes the full picture of them, smoothed over frames
-    like DLAA: less work for the graphics card than DLAA, with a picture that is a little softer. The resolution setting
-    still says how large the picture in the headset is. DLSS's own work costs about as much as DLAA's, whatever the
-    choice; what you save is the game's own drawing. Ultra Quality is the sharpest of them and keeps thin things best;
-    so try Ultra Quality or Quality first, and compare it with DLAA and with Off by the frame timing of your VR
-    software. Choose it in the launcher: the game's textures are set up for it when the game starts. With another
-    choice, F4 gets to DLSS Ultra Quality after DLAA, with the textures a little softer. It is new and not yet tested in
-    a headset: the same trails as with DLAA may show, and the game's black outlines may be a little wider.
-  If the game no longer runs smoothly with one of them, switch it off again or lower the resolution.
-- **Choosing your headset's refresh rate.** Pick the highest rate your PC holds without dropping frames. The game moves
-  its world 60 times a second; while you dig, one of those steps can take longer than a frame lasts at 120 Hz or more,
-  so frames come late there. At rates that are not a multiple of 60 (80, 90 Hz) the world moves on most frames but not
-  all, which some players notice.
-- The **six keys above the arrows** move your eyes in the cab: Home and End ahead and back, Delete and Page Down to
-  the left and right, Page Up and Insert up and down. Holding F5 for a second puts them back. Each kind of machine
-  keeps its own place. In third person they do nothing.
-- The view does not follow the bucket: the launcher switches off the game's options for it ("Cab follows the bucket"
-  and "Chase follows the bucket") each time it starts the game.
+- **The whole game in your headset:** on foot, in every machine and in the menus. It works with OpenXR: SteamVR, Meta
+  Quest Link, Virtual Desktop, Pimax, WMR. We test on a Valve Index with SteamVR.
+- **A steady seat in the cab,** with the horizon kept level.
+- **Tools aim where you look,** and you walk where you look.
+- **Take the headset off** and the game goes on on your monitor. Put it back on and you are in VR again.
+- **Recommendations** after three minutes of play: what limits your PC, which settings to try and which refresh rate
+  fits.
+- **Spectator View** for streaming: one eye, both eyes or nothing on the monitor.
 
-The launcher has every setting on one page:
+### In VR and on the desktop
 
-- **View:** first person view, also on foot; vertical camera movement on foot with the mouse and the stick; tools on
-  foot that aim where you look, and walking where you look (two experiments, off by default); horizon lock; the mouse
-  and the gamepad looking around in the cab; the driver hidden in the cab; the driver's seat bouncing.
-- **Keys:** every action of the mod, with a key and gamepad buttons. Press the key's box, then the key you want, with
-  Ctrl, Shift or Alt if you like; Escape keeps the old one. Press the gamepad's box, then a button, or hold one and
-  press another (the game does not see the second while the first is held); Backspace takes them away. Actions have no
-  buttons until you give them some. A key the game or Steam uses, or one used twice, shows in red. **Reset keybinds**
-  puts them all back.
-- **More:** the resolution; your dominant eye, which the monitor shows (the right one by default); whether what the
-  lenses hide is drawn; smoother edges, with SMAA, DLAA or DLSS; whether the launcher stays open while you play, and
-  comes back when the game closes; a detailed log for problem reports; the language, Windows' own by default.
+- **First person** on foot and in the cab.
+- **Anti-aliasing and upscaling:** SMAA, TAA, NVIDIA DLAA and DLSS, AMD FSR.
+- **Enhanced Mirrors:** wide, convex mirrors that you can turn.
+- **Outlines** as thin as you like, or none, by type.
+- **A settings menu in the game** (F3), and a **performance view** (F2).
+- **Keys and gamepad buttons** of your choice, on any keyboard layout.
+- **English, French and German.**
 
-When a newer version is out, the launcher says **Update available** beside its version; it opens the download page.
-The mod, its settings and its log are in the `mod` folder beside the launcher. To update, unzip the new version over
-the old one, which keeps them; to remove the mod, delete its folder. Started from Steam, the game runs without the mod.
-To report a problem, tick the detailed log, play until it happens, then press **Save a report**: the log,
-`DirtTownVR.log` beside the mod, then also tells where each frame's time goes and what the mod's searches saw, and
-`DirtTownVR-frames.csv` beside it has the times of every frame.
+The mod starts light, for the best frame rate. Anti-aliasing and Enhanced Mirrors are off until you turn them on.
 
-The launcher is in English, French and German: it follows Windows' language, or the one chosen under **Language**.
-To translate it, copy `mod/lang/en.txt` to a file named after your language, such as `mod/lang/it.txt`, and change the
-words after each `=`; keep words in braces, such as `{key}`, which the launcher fills in. It shows up in the launcher's
-list of languages at once. Send it to us to have it in the next version.
+## Screenshots
+
+| The launcher | The settings menu in the game (F3) |
+| --- | --- |
+| ![The launcher's Comfort tab, ready to play in VR](docs/images/launcher_ready.png) | ![The settings menu's Comfort tab, with the camera offset and the mirrors of the machine the player sits in](docs/images/menu_comfort.png) |
+| Ready to play in VR, or on the desktop. | In a machine, the menu shows its camera offset and mirrors. |
+| ![The Graphics tab, with a choice this PC cannot run greyed out](docs/images/menu_graphics.png) | ![The Controls tab, with a key used twice in red](docs/images/menu_keys.png) |
+| Graphics: what your PC cannot run is greyed out. | Controls: a key used twice shows in red. |
+
+## Install
+
+Download the [latest release](https://github.com/patrix87/dirt-town-augmented/releases/latest):
+
+- **Installer** (`dirt-town-augmented-setup-vX.Y.Z.exe`), the easy way. It needs no administrator rights.
+- **Zip** (`dirt-town-augmented-vX.Y.Z.zip`): unzip all of it anywhere.
+
+If Windows says it **protected your PC**, click **More info**, then **Run anyway**. The mod is not signed.
+
+## Play
+
+1. Start Steam. To play in VR, start SteamVR too.
+2. Open **Dirt Town Augmented**. It finds the game and says if anything is missing.
+3. Press **Play in VR** or **Play on Desktop**. The button follows SteamVR: running, you play in VR.
+
+With other VR software, the launcher cannot tell whether a headset is ready. The button says **Play in VR**, and the
+game starts on the desktop if no headset answers.
+
+Started from Steam, the game runs without the mod.
+
+## Controls
+
+You can change every key in the **Controls** tab, and add gamepad buttons.
+
+| Key | What it does |
+| --- | --- |
+| **F2** | Performance view. Again: add its legend. Again: hide it. |
+| **F3** | Settings menu |
+| **F4** | Next anti-aliasing, to compare |
+| **F5** | Recenter the view. Hold: reset the camera offset. |
+| **F6** | Horizon Lock on or off |
+| **F7** | First or third person on foot |
+| **Home**, **End** | Camera offset: forward, back |
+| **Delete**, **Page Down** | Camera offset: left, right |
+| **Page Up**, **Insert** | Camera offset: up, down |
+| **Ctrl** + arrows | Turn the left mirror |
+| **Shift** + arrows | Turn the rearview mirror |
+| **Alt** + arrows | Turn the right mirror |
+
+- Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
+- The mirror keys need **Enhanced Mirrors**.
+- Pushing in the left stick also recenters the view in a cab with the Fixed Seat camera. To recenter everywhere from
+  the gamepad, choose another button.
+
+## Settings
+
+Change them in the launcher, or in the game with F3. **VR** and **Desktop** have a column each, so the two can differ.
+Greyed settings do not apply to that mode. Point at a setting to see what it does.
+
+<details>
+<summary>Comfort</summary>
+
+| Setting | What it does | VR | Desktop |
+| --- | --- | --- | --- |
+| **First Person View** | First person on foot, and in the cab from the start. | On | On |
+| **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
+| **Horizon Lock** | Keeps the horizon level. | On | On |
+| **Cab Camera** | **Fixed Seat** stays still above the seat. **Game's Own** moves with the driver's head. | Fixed Seat | Game's Own |
+| **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
+| **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. | On | |
+| **Seat Motion** | The seat bounces on its spring. Changes after a restart. | Off | On |
+| **Dominant Eye** | The eye that tools aim from, and that the monitor shows. | Right | |
+
+</details>
+
+<details>
+<summary>Graphics</summary>
+
+| Setting | What it does | VR | Desktop |
+| --- | --- | --- | --- |
+| **Anti-Aliasing & Upscaling** | Smoother edges, or a higher frame rate. See below. | Off | Off |
+| **Render Scale** | Fewer pixels for speed, more for sharpness: 40 to 150 %. | 100 % | |
+| **Lens Mask** | Skips what your lenses never show. Faster. | On | |
+| **Spectator View** | What the monitor shows while you play in VR. | Dominant eye | |
+| **Frame Rate Limit** | The most frames a second. | | Off |
+| **V-Sync** | Holds the frame rate to your monitor's refresh rate. | | Off |
+| **Enhanced Mirrors** | Wide, convex mirrors. Heavy. Changes after a restart. | Off | Off |
+| **Mirror Field of View** | How much Enhanced Mirrors show. | 250 % | 250 % |
+| **Anisotropic Filtering** | Sharp ground ahead. Changes after a restart. | On | On |
+| **Outline Width** | 100 % is the game's own, 0 % is none. | 80 %, grade sticks 0 % | 100 % |
+
+**If the game's main menu glitches on the desktop,** it is running at hundreds of frames a second. Set a **Frame Rate
+Limit**.
+
+</details>
+
+<details>
+<summary>Anti-Aliasing & Upscaling: which one to choose</summary>
+
+| Choice | Graphics card | In short | Time per frame |
+| --- | --- | --- | --- |
+| **SMAA** | Any | Smooths edges. Thin lines still flicker. | |
+| **TAA** | Any | Steadies flicker, a little softer. **Try it first.** | 0.35 ms |
+| **NVIDIA DLAA** | NVIDIA RTX | The steadiest picture, and heavy. | 2.5 ms |
+| **NVIDIA DLSS** | NVIDIA RTX | Draws fewer pixels and enlarges them, so the game itself draws faster. | About as DLAA |
+| **AMD FSR Native AA** | Any | Like DLAA. | 2 ms |
+| **AMD FSR** | Any | Like DLSS. | 1.1 to 1.3 ms |
+
+- The times are for both eyes of a Valve Index at 100 % on an RTX 4090. Slower cards take longer.
+- For DLSS and FSR, **Quality** looks better and **Performance** runs faster.
+- For the sharpest textures in VR, choose DLSS or FSR before you start the game.
+- AMD cards from the RX 6000 on run FSR 4, all others FSR 3.1. We have **not tested FSR 4** yet.
+- DLAA or DLSS can freeze the picture for two or three seconds the first time it starts.
+- All but SMAA show each picture one frame later.
+
+</details>
+
+<details>
+<summary>Enhanced Mirrors</summary>
+
+The mirrors become convex, as on real trucks, and you can turn each one with its keys. They are heavy: the game draws
+a much wider picture for each mirror. Turn them on in the **Graphics** tab, then restart the game.
+
+**Mirror Field of View** at 100 % is as wide as the game's own mirrors, and 0 % is flat. VR and the desktop keep their
+own mirror positions. **Reset Mirrors** in the F3 menu puts them back.
+
+</details>
+
+<details>
+<summary>Performance view (F2)</summary>
+
+It shows your refresh rate and frame rate, late and dropped frames, how long the processor (CPU) and the graphics card
+(GPU) take, and a graph of the last four seconds.
+
+- **Late:** the frame took longer than one refresh.
+- **Dropped:** a refresh had no new frame. You see it as a stutter.
+- **Turn Steps:** how evenly a machine turns, with the Fixed Seat camera. Under 4 % is smooth.
+
+Red bars are late frames. Press F2 again for the full legend.
+
+</details>
+
+<details>
+<summary>Recommendations (VR)</summary>
+
+Play three minutes in VR, then open the **Comfort** tab. It says whether your PC holds your refresh rate, what limits
+it, up to two settings to try, and a refresh rate that fits.
+
+A rate fits when 98 % of frames are ready in time. Nothing is changed for you. The measurements stay on your PC.
+
+</details>
+
+<details>
+<summary>Frame Timing (VR)</summary>
+
+The defaults suit most PCs. Change these only to compare.
+
+- **Steady Game Clock** (on): the game's time follows the headset's refreshes, so machines turn more evenly.
+- **Wait for the Headset at Frame End** (on): the game moves the world closer to when you see it, but has less time to
+  draw it.
+- **Eye Drawing:** **One Run**, the default, draws both eyes at once and is the fastest. Its mirrors have no depth,
+  and it uses about 250 MB more graphics memory. **Two Runs** draws each eye on its own, with depth in the mirrors.
+  **Same Camera** is there for comparing.
+
+</details>
+
+<details>
+<summary>Good to know</summary>
+
+- **Stutter in VR?** Your PC is probably just missing your headset's refresh rate. Follow the Recommendations, lower
+  the **Render Scale**, or choose a lower refresh rate in SteamVR or your headset's app.
+- **Taking the headset off** switches to the Desktop column's settings. The frame rate stays at the headset's.
+- **Your view in VR** follows the stick and the mouse smoothly, for comfort.
+- **The view does not follow the bucket:** the launcher turns that option off in the game.
+- **F3 with a gamepad:** give **Toggle Settings Menu** a button in the Controls tab. In the menu, use the D-pad, A, B,
+  LB and RB.
+- **If your key for changing the view is not C,** set it as `view_key` in `DirtTownAugmented.ini`.
+
+</details>
+
+## Update, remove and report a bug
+
+- **Update:** the launcher says when a new version is out. Close the game and the launcher, then run the new
+  installer, or unzip over the old folder. Your settings are kept.
+- **From Dirt Town VR (0.4.0 or older):** the mod has a new name, so your settings do not carry over. Install it, then
+  delete the old folder.
+- **Remove:** uninstall it in Windows' settings, or delete the unzipped folder.
+- **Report a bug:** tick **Verbose Logging**, play until it happens, then press **Save Bug Report**. Read the file,
+  and add it to an [issue](https://github.com/patrix87/dirt-town-augmented/issues). It has your log and your versions
+  of Windows, the game, the graphics card and the VR software, without your user name.
+
+Settings and logs are in the `mod` folder beside the launcher. The installer puts it in `%LOCALAPPDATA%\Programs\Dirt
+Town Augmented`.
 
 ## Known issues
 
-- Shadows flicker at some camera angles. The game does it without the mod too, so the mod cannot fix it.
-- Trees far away shimmer: their leaves are thinner than a pixel there, which shows more in a headset. Smoothing
-  edges with SMAA (above) helps the edges of larger things, not that; DLAA, on an NVIDIA RTX card, is made for it.
-- With the sun to your left or right, shadows right around you can turn lighter or disappear: the game places its
-  detailed shadows ahead of where you look, and the headset's wide view pushes them too far ahead. It will stay so.
+- Shadows flicker at some angles, and distant ones switch between sharp and coarse. The game does it without the mod
+  too.
+- In VR, with the sun to your side, shadows close to you can fade.
+- Distant trees shimmer. TAA, DLAA, DLSS and FSR help.
+- With those four, moving machines look softer or leave short trails.
+- A mirror turned very far may miss some ground at its edge.
+- The chain's pointer points at the ground.
 
-## Acknowledgements
+## Translate and contribute
 
-This mod builds on two earlier Dirt Town VR mods. They showed what works and how; their ideas are reimplemented here,
-not copied. Thank you to their authors:
+Copy `mod/lang/en.txt` to a file named after your language, such as `it.txt`, and translate the words after each `=`.
+Keep the words in braces. The launcher lists it at once. Send it to us, and it comes with the next version.
 
-- [DirtTownVR](https://github.com/Laffer/DirtTownVR) by **Laffer**: the SDL3 dynamic-API approach that needs no
-  injection, the launcher, the cockpit lock, and much of what makes the mod comfortable to use.
-- [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by **Erik Abrahamsson (ecke101)**: rendering through
-  the game's own renderer with hooks found at runtime, resolution that follows the headset, horizon lock, held seat,
-  VR controllers and Linux support.
+Bug reports, translations and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The edges are smoothed with [SMAA](https://github.com/iryoku/smaa) by Jorge Jimenez, Jose I. Echevarria, Belen Masia,
-Fernando Navarro and Diego Gutierrez, whose reference implementation and tables the mod uses.
+## Licence and third-party software
 
-DLAA and DLSS are both NVIDIA DLSS, which the mod runs through NVIDIA's NGX software, from the
-[NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS). © NVIDIA Corporation. NVIDIA, NVIDIA RTX and DLSS are trademarks
-and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries. This mod is not sponsored or
-endorsed by NVIDIA.
+The mod's own code is under the MIT licence: see [LICENSE](LICENSE). The release's `licenses` folder holds the licence
+of everything it ships:
 
-## Building
+- [SDL 3](https://github.com/libsdl-org/SDL) (zlib licence), [Dear ImGui](https://github.com/ocornut/imgui) (MIT),
+  the [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) (Apache 2.0) and
+  [MinHook](https://github.com/TsudaKageyu/minhook) (BSD).
+- [SMAA](https://github.com/iryoku/smaa) (MIT), by Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro and
+  Diego Gutierrez, whose reference implementation and tables smooth the edges.
+- **NVIDIA DLSS** (`mod/nvngx_dlss.dll`, and NVIDIA's NGX library inside `DirtTownAugmented.dll`), from the
+  [NVIDIA DLSS SDK](https://github.com/NVIDIA/DLSS), runs DLAA and DLSS. It is not open source: it is NVIDIA's, under
+  the NVIDIA RTX SDKs licence in `licenses/NVIDIA-DLSS-LICENSE.txt`, which lets it be passed on only as a part of an
+  application such as this one, and only for use with NVIDIA graphics cards; the notices of the third-party code in it
+  are in `licenses/NVIDIA-DLSS-third-party-notices.txt`. Without `nvngx_dlss.dll` the mod runs without DLAA and DLSS.
+  © NVIDIA Corporation. NVIDIA, NVIDIA RTX and DLSS are trademarks and/or registered trademarks of NVIDIA Corporation
+  in the U.S. and other countries.
+- **AMD FSR** (`mod/amd_fidelityfx_loader_dx12.dll` and `mod/amd_fidelityfx_upscaler_dx12.dll`, signed by AMD), from
+  the [AMD FSR SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (formerly the FidelityFX SDK), v2.4.0,
+  under the MIT licence in `licenses/AMD-FSR-LICENSE.txt`. Without them the mod runs without AMD FSR. © Advanced Micro
+  Devices, Inc. AMD and FSR are trademarks of Advanced Micro Devices, Inc.
 
-Developers: see `AGENTS.md` for the build, the tests and the lint.
+This mod is not sponsored or endorsed by NVIDIA or AMD.
 
-## Licence
-
-MIT, see `LICENSE`, for the mod's own code. The mod ships SDL 3 (zlib licence), Dear ImGui (MIT), the OpenXR loader
-(Apache 2.0), MinHook (BSD) and SMAA (MIT); their licences are in the release's `licenses` folder. It also ships
-NVIDIA DLSS (`mod/nvngx_dlss.dll`, and NVIDIA's NGX library inside `DirtTownVR.dll`), which is not open source: it is
-NVIDIA's, under the NVIDIA RTX SDKs licence in `licenses/NVIDIA-DLSS-LICENSE.txt`, which lets it be passed on only as
-a part of an application such as this one, and only for use with NVIDIA graphics cards; the notices of the third-party
-code in it are in `licenses/NVIDIA-DLSS-third-party-notices.txt`. Without `nvngx_dlss.dll` the mod runs as before,
-without DLAA and DLSS.
+<sub>Thanks to the two earlier VR mods for Dirt Town this one learnt from, their ideas reimplemented here, not copied:
+[DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer and
+[dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by Erik Abrahamsson (ecke101).</sub>

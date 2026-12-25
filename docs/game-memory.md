@@ -71,7 +71,7 @@ To find it again: `disasm` the old build's check, `find` its first bytes with th
 the world, `0x15500` in build 27366926, 0x10 after controls. It holds the player's machine index plus one in the cab
 view, and 0 in the chase view; the mod reads it only in a machine, and stops when it holds anything else.
 
-How it was found: `tools/memory_watch.py` while the product owner pressed C six times in a large loader (index 1): the
+How it was found: `tools/memory_watch.py` while a player pressed C six times in a large loader (index 1): the
 place took 2 and 0 in turn, once at each press, and nothing else in the world did. `find "?? ?? 00 55 01 00"` then
 showed what reads and writes it (31 places); the code that gets the player into a machine loads it, takes one off and
 jumps when below zero (`8B 96 [view] 83 EA 01 0F 88`, at `0x1047694`), and no other load of that shape has a place so
@@ -95,13 +95,20 @@ bytes of the load and of the play screen's copy, `0x910da0`.
 ### Setting readers
 
 `src/gamedata/named_reader.cpp` finds the functions the game reads its settings with, by the setting names they are
-given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`) and
-the cab's following of the bucket (`src/gamedata/bucket_follow.cpp`). `docs/architecture.md` explains it.
+given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`), the
+cab's following of the bucket (`src/gamedata/bucket_follow.cpp`) and the mirrors' widths (`machine.mirror_wide`,
+`machine.cab_mirror_wide`, `src/gamedata/mirror_view.cpp`). `docs/architecture.md` explains it.
+
+The machines' look, with the mirrors' widths, is read as the game loads, not in every frame: in the logs of the
+product owner's tests (2026-12-23) at the start and then each time the player took another machine, just before the
+log names it (three times in a session of 90 seconds). Whether each machine keeps the width it was made with is not
+known (from the logs only, not the game's code): the mod sets it once, from the start's choice, and shows the player's
+own width itself.
 
 ### The aim on foot
 
-`findAimSetter` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_hook.cpp` hooks it, for the setting
-`aim_from_eye`. Read in the exe of build 27535554 on 2026-12-20, code only: not seen at work in the game yet.
+`findAimSetter` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_hook.cpp` hooks it, for the aim on
+foot. Read in the exe of build 27535554 on 2026-12-20, code only: not seen at work in the game yet.
 
 **One ray for every tool.** The world keeps the ray the player's tools on foot aim along: a byte at world +0x249d8
 that says there is one, its origin as four doubles at +0x249e0 (x, y, z in the world, metres, and one more) and its
@@ -119,7 +126,7 @@ four doubles at world +0x35cc0, the direction is made by `0x939bc0` from the flo
 yaw and a pitch. That is the layout of the camera the renderer is given (`GameCamera` in
 `src/stereo/game_camera.h`: the place, then yaw and pitch 0x20 and 0x24 after it): the game's camera, kept in the
 world. On foot it is behind the walker, so the game aims from behind the walker through the middle of its picture,
-as DirtTownVR found by trying (`docs/upstream.md`). The mouse's place is not read for it.
+as DirtTownVR found by trying. The mouse's place is not read for it.
 
 The other caller, `0xfac0e0` at `0xfb03fd`, applies recorded actions at a tick (`shoot`, `[[belt]]`, `[[bore]]`): its
 ray starts at the walker's place plus 0.9 times the float at world +0x13884 upwards, towards a point of the action.
@@ -151,10 +158,9 @@ To find it again after an update: the middle of it alone, `C5 FE 6F 12 C5 FE 7F 
 +0xaa0 (`refs`), then the function that copies 0xb4 bytes there (`find "C5 FE 7F 83 A0 0A 00 00"`), then `refs` of
 that function for the play screen's call.
 
-What is sure: the code above. What is not, and what the log's `aim:` lines with `debug = on` tell
-(`tools/aim_session.py` sums them up): that the play screen calls it once in every frame, and on which thread;
-that the camera at world +0x35cc0 is the one the renderer gets (the game's ray then starts 0.000 m from it); and,
-for the product owner's eyes only, that no tool reads the camera by another way.
+What is sure: the code above. What is not, and what the log's `aim:` lines with `debug = on` tell: that the play screen
+calls it once in every frame, and on which thread; that the camera at world +0x35cc0 is the one the renderer gets (the
+game's ray then starts 0.000 m from it); and, for a player's eyes only, that no tool reads the camera by another way.
 
 **The walker's camera** has settings of its own, which the function at `0x65e9a0` reads with the reader at
 `0x657670` (`void f(table, name, float *value)`) into the figure's settings: `camera.distance` at +0x660,
@@ -163,8 +169,8 @@ for the product owner's eyes only, that no tool reads the camera by another way.
 
 ### The drill's spot
 
-`findAimSpot` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_spot_hook.cpp` hooks it, for the setting
-`aim_from_eye`: the spot the game draws for its drill, for the other tools on foot too. Read in the exe of build
+`findAimSpot` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_spot_hook.cpp` hooks it, for the aim
+on foot: the spot the game draws for its drill, for the other tools on foot too. Read in the exe of build
 27535554 on 2026-12-21, code only: not seen at work in the game yet.
 
 **The tool in the hand** is an int32 at world +0xa88, in the order of the game's own list (the message for a wrong
@@ -231,13 +237,13 @@ it stores them; or `refs` of the function behind the F8 dump's `drill_spot valid
 called by the renderer is this one.
 
 What is sure: the code above. What is not, and what the log's `aim spot:` line with `debug = on` tells: that the
-renderer asks in every run on foot (its byte at +0xa28), and on the render thread. For the product owner's eyes only:
+renderer asks in every run on foot (its byte at +0xa28), and on the render thread. For a player's eyes only:
 which surfaces the game's shaders draw the spot on (the ground, rock, machines, trees), and how it looks on them.
 
 ### The walk on foot
 
 `findWalkControls` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/walk_hook.cpp` hooks it, for the
-setting `walk_where_you_look`. Read in the exe of build 27535554 on 2026-12-21, code only: not seen at work in the
+walk on foot. Read in the exe of build 27535554 on 2026-12-21, code only: not seen at work in the
 game yet.
 
 **The play screen makes the walk's direction, from its camera's yaw.** Where the player is on foot (a branch of the
@@ -293,7 +299,92 @@ call one function three times with `r8d` 0, 1 and 2 and add the results.
 What is sure: the code above. What is not, and what the log's `walk:` line with `debug = on` tells: that the play
 screen reads the two controls once in every frame on foot, and on which thread; that reading a control twice in a
 frame changes nothing (the reader's own writes seen are into its caller's buffers; the functions below it were not
-all read); and, for the product owner's feet only, that left is left.
+all read); and, for a player's feet only, that left is left.
+
+### The action wheel
+
+`findActionWheel` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/play_screen.cpp` reads it, so that the
+view stands still while the game's circular menu is open (in first person on foot the view
+still tilted with the mouse while that menu was open, where the game's camera does not turn). Read in the exe of build
+27535554 on 2026-12-22, code only: not seen at work in the game yet.
+
+**The play screen's state is in its stack frame, not in the world.** The play screen (`0x969d30` to `0x98285e`) runs
+as long as the player is on a site: one call, with a frame of 0x50ea8 bytes, and what the play is in lives in its local
+variables. The world itself is one of them (`lea rax, [rsp + 0x1b0af]; and rax, -32; mov r14, rax` at `0x969db3`), as
+dirttown-vr-mod knows, which reads the pause menu's flag the same way. The names below are the game's own: for its F8
+dump (`inputs %s`, then `look, as picked for this situation`) the play screen names the situation, at `0x97a584` and
+`0x97e9c7`:
+
+| Situation | When |
+| --- | --- |
+| `esc menu` | the byte at `[rsp + 0xaad]` is set |
+| `prompt` | the byte at `[rsp + 0xab8]`, `[rsp + 0xa9b]` or `[rsp + 0xa9c]` is set |
+| `ride` | the int32 at `[rsp + 0x800]` is 0 or more |
+| `wheel` | the byte at `[rsp + 0x20b0]` is set |
+| `play` | none of them |
+
+**The wheel** is the menu of the control `player.wheel` ("Action wheel", "Open or close the action wheel."): an object
+at `[rsp + 0x20b0]`, 0xa8 bytes or more. Its first byte is 1 while it is open; the int32 at +4 is the item the pointer
+is on, the one at +0x18 the count of items. `0x138a990` opens it with a list of items (it sets the byte at
+`0x138ab3f`), called by the play screen's handler of a pressed control (`0x9669f0`, at `0x966f1b`) and by the pick of
+an item that opens another list (`0x968790`, at `0x96894a`: one wheel for every list). `0x968790` closes it (`mov
+byte [rax], 0` at `0x9687c5` and `0x96885a`), on Esc, on a pick, and on the number keys 1 to 9 and 0, which pick an
+item. `0x1396050` draws it.
+
+**While it is open the game's camera gets nothing.** A mouse motion event (SDL's `0x400`) with the mouse captured
+(`[rsp + 0x250]`) goes to the wheel's pointer instead of the look (`0x97091f`: the two floats at `[rsp + 0xae8]`, kept
+within a circle), and after the controls are read the play screen clears all 0x400 bytes of its readings, the look
+among them (`0x9719a2`), and gives the stick and the pointer to the wheel (`0x1387890`). The cursor stays hidden and
+the mouse stays captured, which is why SDL does not tell (`StereoView::inPlay`). The d-pad and the arrows move on the
+wheel too (the hint `Arrows or d-pad: move on the wheel.`).
+
+**Finding the frame.** The mod's hook on the renderer runs below the play screen on the same stack: the play screen
+calls `0x9a3fd0` (at `0x97526e`), which calls the play screen's own closure (`0x939e30`, through `0x93a200`), which
+calls the renderer (`0xcb3b30`, at `0x93a0c8`). So the mod goes up the stack from its hook, a caller at a time, with
+Windows' own unwinding (`RtlLookupFunctionEntry`, `RtlVirtualUnwind`: `src/gamedata/caller_frame.cpp`), until a
+return address is in the play screen's code: the stack pointer there is the `rsp` of the offsets above. All three
+functions have unwind tables, with no frame register. It does so when the world or the place of the renderer's return
+address on the stack change, that is when the player gets to a site, and the log says what it found; each frame then
+reads one byte. A byte that is neither 0 nor 1 turns the reading off, with a line in the log. In a menu the play
+screen is not among the callers, and nothing is read.
+
+The code is found once, by the two texts it names (code of the same shape names other pairs: `world` and `owned` at
+`0xa7b284`, `disable` and `enable` at `0xb27384`):
+
+```text
+48 8D 15 [to "play"] 80 BC 24 [wheel] 00 48 8D 05 [to "wheel"] 48 0F 45 D0
+```
+
+`lea rdx, [rip + "play"]; cmp byte [rsp + wheel], 0; lea rax, [rip + "wheel"]; cmovne rdx, rax`, at `0x97e9f9`. The
+play screen is the function that code is in, by Windows' table. `tests/gamedata_test.cpp` holds the real bytes,
+`tests/windows/caller_frame_test.cpp` goes up a real stack.
+
+To find it again after an update: `strings wheel` for the text between `esc menu` and `prompt`, `refs` of it for the
+play screen's code, and the `cmp byte [rsp + ..], 0` before it.
+
+What is sure: the code above. What is not, and what the log tells: that the renderer's hook runs on the play screen's
+thread, below it (`the game's play screen calls its renderer, its stack frame at ...`), and that the byte follows the
+wheel (with `debug = on`: `stereo: the game's action wheel is open` at each opening and `closed` at each closing).
+Not decoded: which other controls open the wheel (the tool belt's menu, `player.belt`, may be the same wheel), and
+whether the game lets the walker walk while it is open.
+
+### The game's SDL
+
+The game's SDL calls go to the SDL the mod ships (`SDL3_DYNAMIC_API` names the mod's DLL), so that one must be the
+release the game's own is built from: another numbers some controllers' axes otherwise, and the game's saved bindings
+then point at other axes (with SDL 3.4.0 a tester's pedals were "pedal x" and "pedal y" where the game without the mod
+names them "pedal y" and "pedal axis3"), or crashes the game at start-up where it looks up its graphics adapter
+(3.4.22). The game's own SDL is inside the exe, which exports nothing, so the mod cannot pass the calls to it.
+
+The exe says "SDL-vendored" and has no version text; its strings tell the release. In build 27535554 it has every
+string that SDL's releases up to 3.4.16 added, such as the hint `SDL_ENABLE_STEAM_SCREEN_KEYBOARD` (3.4.12) and the
+"ZUIKI EVOTOP AXIS" controller (3.4.16), none that 3.4.18 added, and the ones 3.4.18 removed, such as
+`SDL_JOYSTICK_CHECK_EZFRD64`: SDL 3.4.16, which `CMakeLists.txt` downloads.
+
+To check it again after an update: `strings` for the hints and controller names that SDL's release notes and its
+`SDL_hints.h` and controller database add and remove from one release to the next, the newest found and the oldest
+missing; then the same release in `CMakeLists.txt`, with its hash. The mod reads SDL's Direct3D 12 structures as 3.4.16
+has them (`src/mod/game_gpu.cpp`): a newer release is checked for a change in the fields it reads.
 
 ## Leads
 
@@ -316,7 +407,9 @@ Not read yet. Each one would replace a guess the mod makes now; in order of valu
   measuring. (`figure.sit_eye`, also three numbers, is the walker's own setting, in the code that reads `figure.*`.)
   The seat's frame, below, has the eye in it already.
 - **In play or in a menu.** dirttown-vr-mod reads Dear ImGui's `WantCaptureMouse` and `WantCaptureKeyboard`, and the
-  pause menu's flag in the play screen's code. The mod guesses from SDL's cursor now (`StereoView::inPlay`).
+  pause menu's flag in the play screen's code. The mod guesses from SDL's cursor now (`StereoView::inPlay`), and reads
+  the action wheel from the play screen's stack frame ("The action wheel", above, which names the other flags: the
+  Esc menu at `[rsp + 0xaad]`, the prompts). Read the same way, they would replace the guess.
 
 ### The seat's frame and the walker
 

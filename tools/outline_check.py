@@ -4,21 +4,32 @@ shader changes: the game's file is not ours to ship, so CI cannot.
 
   py -3.12 tools/outline_check.py           # the check
   py -3.12 tools/outline_check.py --write   # compiles outline.hlsl into outline_shaders.cpp first
-  py -3.12 tools/outline_check.py --time 2016x2240   # also a rough cost of each shader at an eye's size
+  py -3.12 tools/outline_check.py --time 2016x2240   # also a rough cost of the pass with each choice
 
-It compiles outline.hlsl with the Windows SDK's dxc, once for each choice of the ink, and draws with Direct3D 12
-through the SDL the build downloaded, into float pictures, with the game's own vertex shader:
+It compiles outline.hlsl with the Windows SDK's dxc and draws with Direct3D 12 through the SDL the build downloaded,
+into float pictures, with the game's own vertex shader:
 
-- **The same as the game's:** outline.hlsl with the game's ring (RING_DIAGONAL=0.7071, the only difference from what
-  the mod ships as "around") beside the game's shaders/outline_fs.dxil, over made-up pictures of normals and depth
-  with every kind of marked thing, sticks one and two pixels wide, steps in depth, things without normals and things
-  that reach far, and one of noise, each with several sets of the game's constants and both ways of reading textures.
-  Every pixel must be the same but for rounding; the largest difference is printed.
+- **The same as the game's:** outline.hlsl with the game's ring and without the player's choices (RING_DIAGONAL=0.7071
+  and GAME_CHOICES) beside the game's shaders/outline_fs.dxil, over made-up pictures of normals and depth with every
+  kind of marked thing, sticks one and two pixels wide, steps in depth, things without normals and things that reach
+  far, and one of noise, each with several sets of the game's constants and both ways of reading textures. Every pixel
+  must be the same but for rounding; the largest difference is printed.
 - **It would catch a fault:** copies of outline.hlsl with one number changed each, one for every part of the shader,
   must all fail that comparison.
-- **The choices:** over a picture of sticks, "around" inks the pixels beside a stick and not the stick, "on the edge"
-  the stick and not the pixels beside it, "off" nothing; and "off" keeps white and the two colours where the game
-  draws them.
+- **One width:** what the mod ships, given one width for every type and the ink around grade sticks, or the game's
+  own constants, draws what that shader does with the mod's ring (GAME_CHOICES alone).
+- **The choices:** for the black ink, the white edge and the coloured highlights each: it is on the pixels beside a
+  stick and not on the stick, with a width of 0 nowhere, and then every pixel of the other types is as it was; with a
+  width each, each type is where that width puts it; without the ink around grade sticks nothing is drawn beside them
+  nor on them, every pixel that changes is next to one, and sticks of the other kinds are as they were; on things
+  tagged as machines or as the ground and nature (a machine's normals 64 times as short, the others' depth negated),
+  with no ink of their type
+  no ink but the lines around marked things, their marks as before, and nothing changed beyond the reach of the ink;
+  with a width of their own, the ink on them as on untagged things at that width, and with the same width as the rest
+  no pixel changed, with either sampler (they are always tagged); each type at a quarter and at half
+  of its strength (a width below a pixel), every pixel of it that share of the way from the picture to the line in
+  full, every other pixel as before. Copies of outline.hlsl with one change each in those parts must fail these
+  checks.
 - **What the mod ships:** the bytes in outline_shaders.cpp are what dxc makes of outline.hlsl today.
 
 It never starts the game.
@@ -43,7 +54,7 @@ KITS = pathlib.Path(r"C:\Program Files (x86)\Windows Kits\10\bin")
 HLSL = ROOT / "src" / "stereo" / "outline.hlsl"
 SHADERS_CPP = ROOT / "src" / "stereo" / "outline_shaders.cpp"
 ENTRY = b"outline_fs"
-INKS = ("Around", "OnEdge", "Off")  # the names of the arrays in outline_shaders.cpp, by OUTLINE_INK
+SHIPPED = "Outline"  # the array in outline_shaders.cpp, kOutline, and the name of that shader here
 GAME_DIAGONAL = "0.7071"  # the game's kRingTaps, 0x3F350481
 
 WIDTH = 96  # pixels, of the made-up pictures
@@ -69,19 +80,23 @@ ROW_GATE = 118
 # One number changed in a copy of outline.hlsl, for every part of the shader: each must fail the comparison.
 FAULTS = (
     ("a marked thing's least length", "static const float kMarked = 1.25;", "static const float kMarked = 1.3;"),
-    ("the ring's reach", "outline.x * 2.0 / post01.xy", "outline.x * 3.0 / post01.xy"),
+    ("the ring's reach", "width * 2.0 / post01.xy", "width * 3.0 / post01.xy"),
     ("the ring's depth test", "static const float kNotBehind = 0.97;", "static const float kNotBehind = 0.9;"),
     ("kind 1 seen from kind 1", "found = placeKind < 2.5;", "found = placeKind < 3.5;"),
-    ("white", "return float4(1.0, 1.0, 1.0, 1.0);", "return float4(1.0, 1.0, 0.9, 1.0);"),
+    (
+        "white",
+        "highlighted(lit, float3(1.0, 1.0, 1.0), choices.whiteStrength);",
+        "highlighted(lit, float3(1.0, 1.0, 0.9), choices.whiteStrength);",
+    ),
     ("the tool's colour", "if (strongest > 0.75) {", "if (strongest > 1.25) {"),
-    ("the ink of kind 4", "        return 0.25;", "        return 0.5;"),
+    ("the ink of kind 4", "return forInk ? 0.25 : 0.0;", "return forInk ? 0.5 : 0.0;"),
     ("the ink's depth on the ring", "nearest = min(nearest, place.w);", "nearest = max(nearest, place.w);"),
     ("the ink's fading", "exp(-lengthOf(to) * ground.x)", "exp(-lengthOf(to) * ground.x * 0.9)"),
     ("the ink's mix", "(ink.rgb + lit) * 0.35", "(ink.rgb + lit) * 0.36"),
     (
         "no ink on kind 4",
-        "    if (kind > 3.5) {\n#if OUTLINE_INK == INK_ON_EDGE",
-        "    if (kind > 4.5) {\n#if OUTLINE_INK == INK_ON_EDGE",
+        "if (inkWidth < 0.5 || kind > 3.5) {",
+        "if (inkWidth < 0.5 || kind > 4.5) {",
     ),
     ("no ink on short normals", "normalLength < 0.7)", "normalLength < 0.6)"),
     (
@@ -112,6 +127,96 @@ FAULTS = (
         "the edge's strength",
         "saturate(outline.y * max(depthEdge, normalEdge))",
         "saturate(outline.y * 0.8 * max(depthEdge, normalEdge))",
+    ),
+)
+
+
+# One change in a copy of outline.hlsl, for each part of the player's choices: each must fail the checks of the choices.
+CHOICE_FAULTS = (
+    (
+        "the white edge's own ring",
+        "                width = choices.white;",
+        "                width = choices.sticks;",
+    ),
+    (
+        "the coloured highlights' own ring",
+        "                width = choices.colour;",
+        "                width = choices.sticks;",
+    ),
+    (
+        "the white edge without the ink",
+        "const bool whiteWithInk = white && choices.white == choices.sticks;",
+        "const bool whiteWithInk = white;",
+    ),
+    (
+        "the ink around grade sticks at its own width",
+        "            float width = choices.sticks;",
+        "            float width = choices.ink;",
+    ),
+    (
+        "no ink edges against grade sticks",
+        "(choices.sticks < 0.5 && lengthOf(place.xyz) > 2.75);",
+        "false;",
+    ),
+    (
+        "a machine's normal made whole",
+        "place.xyz = place.xyz * kMachineScale;",
+        "place.xyz = place.xyz * 32.0;",
+    ),
+    (
+        "a natural thing's depth made whole",
+        "        place.w = -place.w;",
+        "        place.w = place.w;",
+    ),
+    (
+        "no ink against a thing whose type has none",
+        "return hasNoNormal(place) || inkWidthOf(type, choices) < 0.5 ||",
+        "return hasNoNormal(place) ||",
+    ),
+    (
+        "tagged marks found on the ring",
+        "const float4 place = ndAt(kRing[i] * ring + uv, tagged, type);",
+        "const float4 place = ndAt(kRing[i] * ring + uv, false, type);",
+    ),
+    (
+        "the bit of tagged things",
+        "static const uint kTaggedBit = 20;",
+        "static const uint kTaggedBit = 21;",
+    ),
+    (
+        "machines and nature apart",
+        "        return choices.machines;",
+        "        return choices.nature;",
+    ),
+    (
+        "a tagged thing's own width",
+        "const float2 pixel = inkWidth / post01.xy;",
+        "const float2 pixel = choices.ink / post01.xy;",
+    ),
+    (
+        "the bits of the grade sticks' width",
+        "choices.sticks = (float)((bits >> 8) & 15);",
+        "choices.sticks = (float)((bits >> 12) & 15);",
+    ),
+    (
+        "the strength of the ink on edges",
+        "float amount = inkLeft(ndc, nd.w) * edge * inkStrengthOf(type, choices);",
+        "float amount = inkLeft(ndc, nd.w) * edge;",
+    ),
+    (
+        "the strength of the ink around grade sticks",
+        "return inked(lit, inkLeft(ndc, nearest) * choices.sticksStrength);",
+        "return inked(lit, inkLeft(ndc, nearest));",
+    ),
+    (
+        "the white edge's strength",
+        "choices.whiteStrength = strengthAt(strengths, 4);",
+        "choices.whiteStrength = strengthAt(strengths, 8);",
+    ),
+    (
+        "the coloured highlights' strength",
+        "            return highlighted(lit, gateRing.rgb, choices.colourStrength);",
+        "            return float4(gateRing.rgb, 1.0);",
     ),
 )
 
@@ -156,29 +261,28 @@ def array_text(name: str, code: bytes) -> str:
     return f"constexpr std::array<std::uint8_t, {len(code)}> k{name}{{\n{body},\n}};\n"
 
 
-def write_shaders(codes: dict[str, bytes], version: str) -> None:
-    """Puts the compiled shaders, and the compiler they were made with, in outline_shaders.cpp."""
+def write_shader(code: bytes, version: str) -> None:
+    """Puts the compiled shader, and the compiler it was made with, in outline_shaders.cpp."""
     text = SHADERS_CPP.read_text(encoding="utf-8")
-    for name, code in codes.items():
-        pattern = re.compile(rf"constexpr std::array<std::uint8_t, \d+> k{name}\{{.*?\n\}};\n", re.DOTALL)
-        if len(pattern.findall(text)) != 1:
-            fail(f"{SHADERS_CPP.name} has no array k{name} to fill")
-        text = pattern.sub(lambda _match, name=name, code=code: array_text(name, code), text)
-    text, count = re.subn(r"\(made with: [^\n]*\)", f"(made with: {version})", text)
+    pattern = re.compile(rf"constexpr std::array<std::uint8_t, \d+> k{SHIPPED}\{{.*?\n\}};\n", re.DOTALL)
+    if len(pattern.findall(text)) != 1:
+        fail(f"{SHADERS_CPP.name} has no array k{SHIPPED} to fill")
+    text = pattern.sub(lambda _match: array_text(SHIPPED, code), text)
+    # The whole of what it was made with, over as many comment lines as the formatter wrapped it to.
+    text, count = re.subn(
+        r"\(made with: .*?\), which signs", f"(made with: {version}), which signs", text, flags=re.DOTALL
+    )
     if count != 1:
         fail(f"{SHADERS_CPP.name} has no '(made with: ...)' to fill")
     SHADERS_CPP.write_text(text, encoding="utf-8", newline="\n")
 
 
-def read_shaders() -> dict[str, bytes]:
+def read_shader() -> bytes:
     text = SHADERS_CPP.read_text(encoding="utf-8")
-    codes = {}
-    for name in INKS:
-        found = re.search(rf"constexpr std::array<std::uint8_t, \d+> k{name}\{{(.*?)\n\}};", text, re.DOTALL)
-        if found is None:
-            sys.exit(f"outline_check: {SHADERS_CPP.name} has no array k{name}")
-        codes[name] = bytes(int(byte, 16) for byte in re.findall(r"0x([0-9A-F]{2})", found.group(1)))
-    return codes
+    found = re.search(rf"constexpr std::array<std::uint8_t, \d+> k{SHIPPED}\{{(.*?)\n\}};", text, re.DOTALL)
+    if found is None:
+        sys.exit(f"outline_check: {SHADERS_CPP.name} has no array k{SHIPPED}")
+    return bytes(int(byte, 16) for byte in re.findall(r"0x([0-9A-F]{2})", found.group(1)))
 
 
 # --- Direct3D 12, through SDL ---------------------------------------------------------------------------------------
@@ -643,22 +747,27 @@ def noise_scene(generator: random.Random) -> Scene:
     return scene
 
 
-STICK_KIND = 4
 STICK_DEPTH = 6.0
 GROUND_DEPTH = 40.0
+INK_KIND = 4
+WHITE_KIND = 1
+TOOL_KIND = 2
+GATE_KIND = 3
+STICK_ROWS = range(10, 60)
+WHOLE_STICKS = (12, 28, 29)  # across: the upright sticks one and two pixels wide
 
 
-def sticks_scene(generator: random.Random) -> Scene:
-    """Sticks of kind 4, one to three pixels wide, far apart, in front of a flat wall: for the choices of the ink."""
-    scene = empty_scene("sticks", generator)
+def sticks_scene(generator: random.Random, kind: int) -> Scene:
+    """Sticks of one kind, one to three pixels wide, far apart, in front of a flat wall: for where a type goes."""
+    scene = empty_scene(f"sticks of kind {kind}", generator)
     for y in range(scene.height):
         for x in range(scene.width):
             scene.put(x, y, (0.0, 0.0, 1.0), 1.0, GROUND_DEPTH)
     for index, wide in enumerate((1, 2, 3, 1, 2)):
-        for y in range(10, 60):
+        for y in STICK_ROWS:
             for x in range(wide):
                 lean = (y - 10) // 12 if index > 2 else 0  # noqa: PLR2004: the last two lean
-                scene.put(12 + index * 16 + x + lean, y, (0.0, 0.0, 1.0), kind_length(STICK_KIND), STICK_DEPTH)
+                scene.put(12 + index * 16 + x + lean, y, (0.0, 0.0, 1.0), kind_length(kind), STICK_DEPTH)
     return scene
 
 
@@ -701,6 +810,58 @@ def view_blocks(generator: random.Random) -> list[tuple[str, array.array]]:
     ]
 
 
+# The player's choices as the mod writes them for outline.hlsl (src/stereo/outline_choices.h has the same numbers).
+CHOICES_AT = ROW_TOOL * 4 + 3  # a float no shader of the game reads
+CHOICES_MARK = 8388608.0  # 2^23
+WIDTH_PLACES = (
+    1,
+    16,
+    256,
+    4096,
+    65536,
+)  # of the widths after everything else's: white, colour, sticks, machines, nature
+TAGGED = 1048576  # 2^20: some things tagged
+STRENGTHS_AT = ROW_GATE * 4 + 3  # another float no shader of the game reads
+SIXTEENTHS = 16  # a type's strength is 16 less that many sixteenths, 4 bits each, in the order of the widths
+MACHINE_SCALE = 64.0  # a machine's normals are that much shorter in the normals image; the ground's and nature's depth
+# is negated
+
+# The widths in pixels of the black ink on everything else, the white edge, the coloured highlights, the black ink
+# around grade sticks, on machines, and on the ground and nature.
+Widths = tuple[int, int, int, int, int, int]
+
+
+def w(
+    ink: int, white: int, colour: int, sticks: int | None = None, machines: int | None = None, nature: int | None = None
+) -> Widths:
+    """The widths, the black ink's of each type as everything else's unless given."""
+    return (
+        ink,
+        white,
+        colour,
+        ink if sticks is None else sticks,
+        ink if machines is None else machines,
+        ink if nature is None else nature,
+    )
+
+
+# How much of each type's line is drawn, 1/16 to 1, in the order of the widths.
+Strengths = tuple[float, float, float, float, float, float]
+FULL: Strengths = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+
+
+def chosen(view: array.array, widths: Widths, tagged: bool = False, strengths: Strengths = FULL) -> array.array:
+    """The view block with a width and a strength for each type, and whether some things are tagged."""
+    with_choices = array.array("f", view)
+    with_choices[ROW_OUTLINE * 4] = float(widths[0])
+    number = sum(place * width for place, width in zip(WIDTH_PLACES, widths[1:], strict=True))
+    with_choices[CHOICES_AT] = CHOICES_MARK + number + (TAGGED if tagged else 0)
+    with_choices[STRENGTHS_AT] = float(
+        sum(SIXTEENTHS**at * (SIXTEENTHS - round(strength * SIXTEENTHS)) for at, strength in enumerate(strengths))
+    )
+    return with_choices
+
+
 # --- the comparisons ------------------------------------------------------------------------------------------------
 
 
@@ -720,12 +881,16 @@ class Difference:
                 self.where = f"{where}, pixel {index // 4 % WIDTH}, {index // 4 // WIDTH}"
 
 
+def show(gpu: Gpu, scene: Scene) -> None:
+    gpu.fill(gpu.lit, scene.lit)
+    gpu.fill(gpu.marks, scene.marks)
+
+
 def compare(gpu: Gpu, scenes: list[Scene], views: list[tuple[str, array.array]], ours: str, stop: bool) -> Difference:
     """How far the shader `ours` is from the game's, over every picture, set of constants and sampler."""
     difference = Difference()
     for scene in scenes:
-        gpu.fill(gpu.lit, scene.lit)
-        gpu.fill(gpu.marks, scene.marks)
+        show(gpu, scene)
         for view_name, view in views:
             for sampler in gpu.samplers:
                 where = f"{scene.name}, {view_name}, {sampler}"
@@ -762,70 +927,383 @@ def check_faults(
     return not missed
 
 
-def check_choices(gpu: Gpu, sticks: Scene, things: Scene, views: list[tuple[str, array.array]]) -> bool:
-    """What each choice of the ink does to sticks of kind 4, and that "off" keeps white and the colours."""
-    view = views[0][1]  # 1 pixel wide
-    gpu.fill(gpu.lit, sticks.lit)
-    gpu.fill(gpu.marks, sticks.marks)
-    pictures = {name: gpu.draw(name, "nearest", view) for name in INKS}
-    counts = {name: {"stick": 0, "beside": 0} for name in INKS}
-    sticks_pixels = 0
-    for y in range(HEIGHT):
-        for x in range(WIDTH):
-            at = (y * WIDTH + x) * 4
-            stick = sticks.is_kind(x, y, STICK_KIND)
-            sticks_pixels += stick
-            for name in INKS:
-                changed = any(abs(pictures[name][at + part] - sticks.lit[at + part]) > TOLERANCE for part in range(3))
-                counts[name]["stick" if stick else "beside"] += changed
+def check_unchosen(gpu: Gpu, scenes: list[Scene], views: list[tuple[str, array.array]]) -> bool:
+    """What the mod ships, with one width for every type and the ink around grade sticks, is the shader that
+    was compared with the game's, with the mod's ring; and so it is with the game's own constants, without choices."""
+    difference = Difference()
+    drawn = 0
+    for scene in scenes:
+        show(gpu, scene)
+        for sampler in gpu.samplers:
+            for width in (1, 2, 3):
+                plain = array.array("f", views[0][1])
+                plain[ROW_OUTLINE * 4] = float(width)
+                ours = gpu.draw(SHIPPED, sampler, chosen(plain, w(width, width, width)))
+                difference.add(ours, gpu.draw("the mod's ring", sampler, plain), f"{scene.name}, {width} pixels")
+                drawn += 1
+            for view_name, view in views:  # the game's own constants: no mark of the mod's
+                ours = gpu.draw(SHIPPED, sampler, view)
+                difference.add(ours, gpu.draw("the mod's ring", sampler, view), f"{scene.name}, {view_name}")
+                drawn += 1
     print(
-        f"the choices, over {sticks_pixels} pixels of sticks of kind 4: "
-        + "; ".join(
-            f"{name}: {count['stick']} of them inked, {count['beside']} beside them" for name, count in counts.items()
-        )
+        f"one width: {drawn} pictures of what the mod ships, largest difference from that shader with "
+        f"the mod's ring {difference.largest:.3g}, {difference.pixels} floats beyond rounding"
     )
-    good = counts["Around"]["stick"] == 0 and counts["Around"]["beside"] > sticks_pixels
-    good = good and counts["OnEdge"]["beside"] == 0
-    good = good and counts["Off"] == {"stick": 0, "beside": 0}
+    return difference.pixels == 0
 
-    # Sticks one and two pixels wide are inked whole; three wide, their two sides.
-    whole = sum(1 for y in range(10, 60) for x in (12, 28, 29) if sticks.is_kind(x, y, STICK_KIND))
-    inked = sum(
-        1
-        for y in range(10, 60)
-        for x in (12, 28, 29)
-        if any(
-            abs(pictures["OnEdge"][(y * WIDTH + x) * 4 + part] - sticks.lit[(y * WIDTH + x) * 4 + part]) > TOLERANCE
-            for part in range(3)
+
+WHITE = (1.0, 1.0, 1.0)
+
+
+def colour_at(picture: array.array, x: int, y: int) -> tuple[float, ...]:
+    at = (y * WIDTH + x) * 4
+    return tuple(picture[at : at + 3])
+
+
+def differs(picture: array.array, other: array.array, x: int, y: int) -> bool:
+    at = (y * WIDTH + x) * 4
+    return any(abs(picture[at + part] - other[at + part]) > TOLERANCE for part in range(3))
+
+
+def everywhere() -> list[tuple[int, int]]:
+    return [(x, y) for y in range(HEIGHT) for x in range(WIDTH)]
+
+
+@dataclass
+class Type:
+    """One of the types of outline the player sets: the black ink as a whole (every type of it), the white edge, the
+    coloured highlights."""
+
+    name: str
+    kinds: tuple[int, ...]  # of the marked things it is drawn for
+    at: tuple[int, ...]  # in the widths
+
+    def widths(self, width: int) -> Widths:
+        """This width for the type, a pixel for the others."""
+        each = [width if index in self.at else 1 for index in range(6)]
+        return (each[0], each[1], each[2], each[3], each[4], each[5])
+
+
+INK = Type("the black ink", (INK_KIND,), (0, 3, 4, 5))
+WHITE_EDGE = Type("the white edge", (WHITE_KIND,), (1,))
+HIGHLIGHTS = Type("the coloured highlights", (TOOL_KIND, GATE_KIND), (2,))
+TYPES = (INK, WHITE_EDGE, HIGHLIGHTS)
+
+
+class Choices:
+    """What the player's choices do, drawn with one shader: what the mod ships, or a copy with a fault."""
+
+    def __init__(self, gpu: Gpu, shader: str, view: array.array, tell: bool) -> None:
+        self.gpu = gpu
+        self.shader = shader
+        self.view = view  # outlines a pixel wide
+        self.generator = random.Random(2)  # the same pictures for every shader
+        self.tell = tell
+        self.tool = tuple(view[ROW_TOOL * 4 : ROW_TOOL * 4 + 3])
+        self.gate = tuple(view[ROW_GATE * 4 : ROW_GATE * 4 + 3])
+
+    def say(self, text: str) -> None:
+        if self.tell:
+            print(text)
+
+    def draw(self, widths: Widths, tagged: bool = False, strengths: Strengths = FULL) -> array.array:
+        return self.gpu.draw(self.shader, "nearest", chosen(self.view, widths, tagged, strengths))
+
+    def drawn(self, picture: array.array, lit: array.array, kind: int, x: int, y: int) -> bool:
+        """Whether this pixel shows the line of a marked thing of this kind: its colour, or for the ink any change."""
+        if kind == INK_KIND:
+            return differs(picture, lit, x, y)
+        return colour_at(picture, x, y) == {WHITE_KIND: WHITE, TOOL_KIND: self.tool, GATE_KIND: self.gate}[kind]
+
+    def where(self, outline: Type, kind: int) -> bool:
+        """A type is on the pixels beside a stick and not on the stick; with a width of 0 it is nowhere."""
+        sticks = sticks_scene(self.generator, kind)
+        show(self.gpu, sticks)
+        pictures = {"a width": self.draw(w(1, 1, 1)), "no width": self.draw(outline.widths(0))}
+        counts = {name: {"stick": 0, "beside": 0} for name in pictures}
+        stick_pixels = 0
+        for x, y in everywhere():
+            stick = sticks.is_kind(x, y, kind)
+            stick_pixels += stick
+            for name, picture in pictures.items():
+                counts[name]["stick" if stick else "beside"] += self.drawn(picture, sticks.lit, kind, x, y)
+        self.say(
+            f"  {outline.name}, kind {kind}, {stick_pixels} pixels of sticks: "
+            + "; ".join(f"{name}: {count['stick']} of them, {count['beside']} beside" for name, count in counts.items())
         )
+        good = counts["a width"]["stick"] == 0 and counts["a width"]["beside"] > stick_pixels
+        return good and counts["no width"] == {"stick": 0, "beside": 0}
+
+    def kept(self, scenes: list[Scene]) -> bool:
+        """A type with a width of 0 is gone, and every pixel of another type is as it was: the white and the coloured
+        ones when the ink goes, the coloured ones and every pixel that was not white when the white edge goes, the
+        white ones and every pixel that was not coloured when the coloured highlights go."""
+        good = True
+        counts = {outline.name: [0, 0] for outline in TYPES}  # pixels gone, pixels kept
+        for scene in scenes:
+            show(self.gpu, scene)
+            before = self.draw(w(1, 1, 1))
+            for outline in TYPES:
+                after = self.draw(outline.widths(0))
+                for x, y in everywhere():
+                    was = colour_at(before, x, y)
+                    if outline is INK:
+                        own = was not in (WHITE, self.tool, self.gate)
+                    else:
+                        own = was == WHITE if outline is WHITE_EDGE else was in (self.tool, self.gate)
+                    counts[outline.name][0 if own else 1] += 1
+                    if not own:
+                        good = good and colour_at(after, x, y) == was
+                    elif outline is INK:
+                        good = good and colour_at(after, x, y) == colour_at(scene.lit, x, y)
+                    else:
+                        good = good and colour_at(after, x, y) != was
+        self.say(
+            "  a width of 0: "
+            + "; ".join(
+                f"{name}: {gone} pixels of it gone, {kept} others as before" for name, (gone, kept) in counts.items()
+            )
+        )
+        return good and all(gone > 0 and kept > 0 for gone, kept in counts.values())
+
+    def rings(self, scenes: list[Scene]) -> bool:
+        """With a width for each type, each type is where it is when every type has that width: the white edge of 2
+        pixels over the highlights of 3 over the rest with the ink of 1."""
+        good = True
+        pixels = {"white": 0, "coloured": 0, "the rest": 0}
+        for scene in scenes:
+            show(self.gpu, scene)
+            mixed = self.draw(w(1, 2, 3))
+            white = self.draw(w(2, 2, 2))
+            coloured = self.draw(w(3, 0, 3))
+            rest = self.draw(w(1, 0, 0))
+            for x, y in everywhere():
+                if colour_at(white, x, y) == WHITE:
+                    expected = WHITE
+                    pixels["white"] += 1
+                elif colour_at(coloured, x, y) in (self.tool, self.gate):
+                    expected = colour_at(coloured, x, y)
+                    pixels["coloured"] += 1
+                else:
+                    expected = colour_at(rest, x, y)
+                    pixels["the rest"] += 1
+                good = good and colour_at(mixed, x, y) == expected
+        self.say(
+            "  a width each (the ink 1 pixel, the white edge 2, the highlights 3): "
+            + ", ".join(f"{count} pixels {name}" for name, count in pixels.items())
+            + ", each as with that width for every type"
+        )
+        return good and all(count > 0 for count in pixels.values())
+
+    def tagged_half(self, scene: Scene, machine: bool) -> Scene:
+        """The scene with the things in the left half of the picture tagged: as machines, their normals
+        MACHINE_SCALE times as short; as the ground and nature, their depth negated."""
+        tagged = Scene(f"{scene.name}, tagged", scene.lit, array.array("f", scene.marks))
+        for y in range(HEIGHT):
+            for x in range(WIDTH // 2):
+                at = (y * WIDTH + x) * 4
+                if machine:
+                    for part in range(3):
+                        tagged.marks[at + part] = scene.marks[at + part] / MACHINE_SCALE
+                else:
+                    tagged.marks[at + 3] = -scene.marks[at + 3]
+        return tagged
+
+    def without_ink(self, scenes: list[Scene], machine: bool, widths: Widths) -> dict[str, int] | None:
+        """Things tagged, the left half of each picture, their type without ink: no ink is drawn on them but the lines
+        around marked things, their marks are as before (every white and coloured pixel), the right half beyond the
+        reach of the ink is as before, and next to the left half a pixel has as much ink as before or less (edges
+        against such a thing are not counted). The bit alone, with nothing tagged, changes nothing. None: wrong."""
+        good = True
+        counts = {"gone on them": 0, "gone beside them": 0, "marks kept": 0}
+        half = WIDTH // 2
+        for scene in scenes:
+            show(self.gpu, scene)
+            before = self.draw(w(1, 1, 1))
+            good = good and self.draw(widths, tagged=True) == before
+            show(self.gpu, self.tagged_half(scene, machine))
+            after = self.draw(widths, tagged=True)
+            for x, y in everywhere():
+                was = colour_at(before, x, y)
+                now = colour_at(after, x, y)
+                lit = colour_at(scene.lit, x, y)
+                if was in (WHITE, self.tool, self.gate):
+                    good = good and now == was
+                    counts["marks kept"] += 1
+                elif x < half:
+                    good = good and now in (was, lit)
+                    counts["gone on them"] += now != was
+                elif x >= half + 4:  # noqa: PLR2004: the farthest the ink looks, 4 widths
+                    good = good and now == was
+                else:
+                    good = good and all(
+                        min(a, b) - TOLERANCE <= c <= max(a, b) + TOLERANCE
+                        for a, b, c in zip(lit, was, now, strict=True)
+                    )
+                    counts["gone beside them"] += now != was
+        return counts if good else None
+
+    def own_width(self, scenes: list[Scene], machine: bool, widths: Widths) -> int | None:
+        """Things tagged, the left half of each picture, their type's ink 2 pixels wide, the other tagged type's none:
+        away from the middle (twice the farthest the ink looks) the left half is as the untagged picture with all of
+        the ink 2 pixels wide but around grade sticks, the right half as with 1. How many pixels of ink are in the left
+        half; None: wrong."""
+        good = True
+        inked = 0
+        half = WIDTH // 2
+        margin = 2 * 4 * 2  # twice 4 widths of 2 pixels
+        for scene in scenes:
+            show(self.gpu, scene)
+            narrow = self.draw(w(1, 1, 1))
+            wide = self.draw(w(2, 1, 1, sticks=1))
+            show(self.gpu, self.tagged_half(scene, machine))
+            after = self.draw(widths, tagged=True)
+            for x, y in everywhere():
+                if x < half - margin:
+                    good = good and colour_at(after, x, y) == colour_at(wide, x, y)
+                    inked += differs(wide, scene.lit, x, y)
+                elif x >= half + margin:
+                    good = good and colour_at(after, x, y) == colour_at(narrow, x, y)
+        return inked if good else None
+
+    def tagged(self, scenes: list[Scene]) -> bool:
+        """For each tag, machines and the ground and nature: without ink, and with a width of their own."""
+        good = True
+        for name, machine, none, own in (
+            ("machines", True, w(1, 1, 1, machines=0), w(1, 1, 1, machines=2, nature=0)),
+            ("the ground and nature", False, w(1, 1, 1, nature=0), w(1, 1, 1, machines=0, nature=2)),
+        ):
+            counts = self.without_ink(scenes, machine, none)
+            inked = self.own_width(scenes, machine, own)
+            good = good and counts is not None and all(count > 0 for count in counts.values())
+            good = good and inked is not None and inked > 0
+            if counts is None:
+                self.say(f"  {name} without ink: WRONG")
+            else:
+                self.say(
+                    f"  {name} without ink: " + ", ".join(f"{count} pixels {what}" for what, count in counts.items())
+                )
+            self.say(f"  {name} 2 pixels wide: {inked} pixels of ink on them as at that width elsewhere")
+        return good
+
+    def same_width(self, scenes: list[Scene]) -> bool:
+        """Machines, and the ground and nature, are always tagged: with the same width as everything else, the picture
+        is the same as untagged, with either sampler (a filtered read between a tagged thing and its neighbour would
+        show along their border)."""
+        changed = 0
+        for sampler in self.gpu.samplers:
+            for machine in (True, False):
+                for scene in scenes:
+                    show(self.gpu, scene)
+                    before = self.gpu.draw(self.shader, sampler, chosen(self.view, w(1, 1, 1)))
+                    show(self.gpu, self.tagged_half(scene, machine))
+                    after = self.gpu.draw(self.shader, sampler, chosen(self.view, w(1, 1, 1), tagged=True))
+                    changed += sum(differs(after, before, x, y) for x, y in everywhere())
+        self.say(f"  tagged at the same width as the rest, both samplers: {changed} pixels changed")
+        return changed == 0
+
+    def no_sticks(self, scenes: list[Scene]) -> bool:
+        """Without the black ink around grade sticks nothing is drawn on them or beside them, in front of a wall; in
+        the other pictures every pixel that changes is next to a grade stick (within the farthest the ink looks, 4
+        widths); and sticks of the other kinds are as they were."""
+        sticks = sticks_scene(self.generator, INK_KIND)
+        show(self.gpu, sticks)
+        with_sticks = self.draw(w(1, 1, 1))
+        without = self.draw(w(1, 1, 1, sticks=0))
+        drawn = sum(differs(without, sticks.lit, x, y) for x, y in everywhere())
+        were = sum(differs(with_sticks, sticks.lit, x, y) for x, y in everywhere())
+        good = drawn == 0 and were > 0
+        changed = 0
+        far = 0
+        for scene in scenes:
+            show(self.gpu, scene)
+            before = self.draw(w(1, 1, 1))
+            after = self.draw(w(1, 1, 1, sticks=0))
+            near = {
+                (x + dx, y + dy)
+                for x, y in everywhere()
+                if scene.is_kind(x, y, INK_KIND)
+                for dx in range(-4, 5)
+                for dy in range(-4, 5)
+            }
+            for x, y in everywhere():
+                if colour_at(before, x, y) != colour_at(after, x, y):
+                    changed += 1
+                    far += (x, y) not in near
+        others = 0
+        for kind in (WHITE_KIND, TOOL_KIND, GATE_KIND):
+            show(self.gpu, sticks_scene(self.generator, kind))
+            before = self.draw(w(1, 1, 1))
+            after = self.draw(w(1, 1, 1, sticks=0))
+            others += sum(colour_at(before, x, y) != colour_at(after, x, y) for x, y in everywhere())
+        self.say(
+            f"  no black ink around grade sticks: {drawn} pixels drawn in front of the wall, {were} with it; "
+            f"{changed} pixels changed in the other pictures, {far} of them away from a grade stick; {others} pixels "
+            "changed around sticks of the other kinds"
+        )
+        return good and changed > 0 and far == 0 and others == 0
+
+    def strengths(self, scenes: list[Scene]) -> bool:
+        """A type drawn at a share of its strength, a quarter and a half: every pixel of it is that share of the way
+        from the picture to the line drawn in full, and every pixel of the other types is as it was."""
+        good = True
+        counts = {outline.name: 0 for outline in TYPES}
+        for scene in scenes:
+            show(self.gpu, scene)
+            full = self.draw(w(1, 1, 1))
+            for outline in TYPES:
+                for share in (0.25, 0.5):
+                    each = [share if index in outline.at else 1.0 for index in range(6)]
+                    faint = self.draw(w(1, 1, 1), strengths=(each[0], each[1], each[2], each[3], each[4], each[5]))
+                    for x, y in everywhere():
+                        was = colour_at(full, x, y)
+                        if outline is INK:
+                            own = was not in (WHITE, self.tool, self.gate)
+                        else:
+                            own = was == WHITE if outline is WHITE_EDGE else was in (self.tool, self.gate)
+                        lit = colour_at(scene.lit, x, y)
+                        now = colour_at(faint, x, y)
+                        expected = tuple(b + (a - b) * share for a, b in zip(was, lit, strict=True)) if own else was
+                        good = good and all(abs(a - b) <= 1e-5 for a, b in zip(now, expected, strict=True))
+                        counts[outline.name] += own and was != lit
+        self.say(
+            "  a quarter and half of the strength: "
+            + "; ".join(f"{name}: {count} pixels that share of the way" for name, count in counts.items())
+            + ", every other pixel as before"
+        )
+        return good and all(count > 0 for count in counts.values())
+
+    def good(self, scenes: list[Scene]) -> bool:
+        good = True
+        for outline in TYPES:
+            for kind in outline.kinds:
+                good = self.where(outline, kind) and good
+        good = self.kept(scenes) and good
+        good = self.rings(scenes) and good
+        good = self.strengths(scenes) and good
+        good = self.tagged(scenes) and good
+        good = self.same_width(scenes) and good
+        return self.no_sticks(scenes) and good
+
+
+def check_choices(gpu: Gpu, scenes: list[Scene], view: array.array, faults: dict[str, bytes]) -> bool:
+    print("the choices:")
+    good = Choices(gpu, SHIPPED, view, tell=True).good(scenes)
+    missed = []
+    for what, code in faults.items():
+        gpu.add(what, code)
+        if Choices(gpu, what, view, tell=False).good(scenes):
+            missed.append(what)
+    print(
+        f"faults in the choices: {len(faults) - len(missed)} of {len(faults)} copies with one change fail those checks"
     )
-    print(f"on the edge: {inked} of the {whole} pixels of the upright sticks one and two pixels wide are inked")
-    good = good and inked == whole
-
-    gpu.fill(gpu.lit, things.lit)
-    gpu.fill(gpu.marks, things.marks)
-    around = gpu.draw("Around", "nearest", view)
-    kept = 0
-    for name in ("OnEdge", "Off"):
-        picture = gpu.draw(name, "nearest", view)
-        for at in range(0, len(around), 4):
-            colour = tuple(around[at : at + 3])
-            if colour in (
-                (1.0, 1.0, 1.0),
-                tuple(view[ROW_TOOL * 4 : ROW_TOOL * 4 + 3]),
-                tuple(view[ROW_GATE * 4 : ROW_GATE * 4 + 3]),
-            ):
-                kept += 1
-                good = good and tuple(picture[at : at + 3]) == colour
-            elif name == "Off":
-                good = good and tuple(picture[at : at + 3]) == tuple(things.lit[at : at + 3])
-    print(f"white and the two colours: {kept // 2} pixels, the same with every choice; 'off' changes no other pixel")
-    return good and kept > 0
+    for what in missed:
+        print(f"  NOT caught: {what}")
+    return good and not missed
 
 
-def check_shipped(fresh: dict[str, bytes]) -> bool:
-    shipped = read_shaders()
-    same = all(shipped[name] == fresh[name] for name in INKS)
+def check_shipped(fresh: bytes) -> bool:
+    same = read_shader() == fresh
     print(
         f"{SHADERS_CPP.name}: "
         + (
@@ -837,8 +1315,21 @@ def check_shipped(fresh: dict[str, bytes]) -> bool:
     return same
 
 
-def time_shaders(args: argparse.Namespace, game_code: bytes, vertex_code: bytes, fresh: dict[str, bytes]) -> None:
-    """A rough cost of each shader at an eye's size, over the things picture, tiled; the clock is not held still."""
+# What to time: a name, the widths, and whether some things are tagged.
+TIMED: tuple[tuple[str, Widths, bool], ...] = (
+    ("one width (the default)", w(1, 1, 1), False),
+    ("no black ink around grade sticks", w(1, 1, 1, sticks=0), False),
+    ("things tagged (none in the picture)", w(1, 1, 1, machines=2), True),
+    ("no ink", w(0, 1, 1, sticks=0, machines=0, nature=0), False),
+    ("no outlines", w(0, 0, 0), False),
+    ("two widths (the white edge 2 pixels)", w(1, 2, 1), False),
+    ("three widths (1, 2 and 3 pixels)", w(1, 2, 3), False),
+    ("four widths (and grade sticks 4 pixels)", w(1, 2, 3, sticks=4), False),
+)
+
+
+def time_shaders(args: argparse.Namespace, game_code: bytes, vertex_code: bytes, fresh: bytes) -> None:
+    """A rough cost of the pass at an eye's size, over the things picture, tiled; the clock is not held still."""
     width, height = (int(side) for side in args.time.split("x"))
     generator = random.Random(3)
     tile = things_scene(generator)
@@ -851,27 +1342,27 @@ def time_shaders(args: argparse.Namespace, game_code: bytes, vertex_code: bytes,
         getattr(scene, name).extend(array.array("f", b"".join(rows[y % HEIGHT].tobytes() for y in range(height))))
     gpu = Gpu(args.sdl, vertex_code, width, height)
     gpu.add("game", game_code)
-    for name in INKS:
-        gpu.add(name, fresh[name])
-    gpu.fill(gpu.lit, scene.lit)
-    gpu.fill(gpu.marks, scene.marks)
+    gpu.add(SHIPPED, fresh)
+    show(gpu, scene)
     view = view_block(generator, 1.0, True, (float(width), float(height)))
     draws = 200
+    timed = [("the game's shader", "game", view)]
+    timed += [(name, SHIPPED, chosen(view, widths, tagged)) for name, widths, tagged in TIMED]
     print(f"cost at {width} x {height}, one drawing, the best of 5 runs of {draws}:")
-    for name in ("game", *INKS):
-        gpu.cost(name, "linear", view, draws)
-        best = min(gpu.cost(name, "linear", view, draws) for _ in range(5))
+    for name, shader, constants in timed:
+        gpu.cost(shader, "linear", constants, draws)
+        best = min(gpu.cost(shader, "linear", constants, draws) for _ in range(5))
         print(f"  {name}: {best:.3f} ms")
     gpu.close()
 
 
-def faulty_sources(folder: pathlib.Path) -> dict[str, pathlib.Path]:
+def faulty_sources(folder: pathlib.Path, faults: tuple[tuple[str, str, str], ...]) -> dict[str, pathlib.Path]:
     source = HLSL.read_text(encoding="utf-8")
     copies = {}
-    for index, (what, was, becomes) in enumerate(FAULTS):
+    for index, (what, was, becomes) in enumerate(faults):
         if source.count(was) != 1:
             fail(f"the fault '{what}' is in outline.hlsl {source.count(was)} times, not once: {was!r}")
-        copies[f"fault: {what}"] = folder / f"fault_{index}.hlsl"
+        copies[f"fault: {what}"] = folder / f"fault_{len(faults)}_{index}.hlsl"
         copies[f"fault: {what}"].write_text(source.replace(was, becomes), encoding="utf-8")
     return copies
 
@@ -882,7 +1373,7 @@ def main() -> int:
     parser.add_argument("--sdl", type=pathlib.Path, default=ROOT / "build" / "Release" / "SDL3.dll", help="the build's")
     parser.add_argument("--dxc", type=pathlib.Path, help="the Windows SDK's dxc.exe; the newest installed if not given")
     parser.add_argument("--write", action="store_true", help="compile outline.hlsl into outline_shaders.cpp first")
-    parser.add_argument("--time", metavar="WxH", help="also a rough cost of each shader at this size")
+    parser.add_argument("--time", metavar="WxH", help="also a rough cost of the pass at this size")
     args = parser.parse_args()
     dxc = args.dxc or find_dxc()
     shaders = args.game / "shaders"
@@ -893,19 +1384,22 @@ def main() -> int:
     game_code = (shaders / "outline_fs.dxil").read_bytes()
     vertex_code = (shaders / "fullscreen_vs.dxil").read_bytes()
 
+    as_the_game = {"GAME_CHOICES": "1", "RING_DIAGONAL": GAME_DIAGONAL}
     with tempfile.TemporaryDirectory() as temporary:
         folder = pathlib.Path(temporary)
-        fresh = {
-            name: compile_shader(dxc, HLSL, folder / f"{name}.dxil", {"OUTLINE_INK": str(ink)})
-            for ink, name in enumerate(INKS)
-        }
-        as_game = compile_shader(dxc, HLSL, folder / "as_game.dxil", {"RING_DIAGONAL": GAME_DIAGONAL})
+        fresh = compile_shader(dxc, HLSL, folder / "outline.dxil", {})
+        as_game = compile_shader(dxc, HLSL, folder / "as_game.dxil", as_the_game)
+        mod_ring = compile_shader(dxc, HLSL, folder / "mod_ring.dxil", {"GAME_CHOICES": "1"})
         faults = {
-            what: compile_shader(dxc, source, folder / "fault.dxil", {"RING_DIAGONAL": GAME_DIAGONAL})
-            for what, source in faulty_sources(folder).items()
+            what: compile_shader(dxc, source, folder / "fault.dxil", as_the_game)
+            for what, source in faulty_sources(folder, FAULTS).items()
+        }
+        choice_faults = {
+            what: compile_shader(dxc, source, folder / "fault.dxil", {})
+            for what, source in faulty_sources(folder, CHOICE_FAULTS).items()
         }
     if args.write:
-        write_shaders(fresh, dxc_version(dxc))
+        write_shader(fresh, dxc_version(dxc))
 
     generator = random.Random(1)
     scenes = [things_scene(generator), noise_scene(generator)]
@@ -913,11 +1407,12 @@ def main() -> int:
     gpu = Gpu(args.sdl, vertex_code, WIDTH, HEIGHT)
     gpu.add("game", game_code)
     gpu.add("as the game", as_game)
-    for name in INKS:
-        gpu.add(name, fresh[name])
+    gpu.add("the mod's ring", mod_ring)
+    gpu.add(SHIPPED, fresh)
     good = check_same(gpu, scenes, views)
     good = check_faults(gpu, scenes, views, faults) and good
-    good = check_choices(gpu, sticks_scene(generator), scenes[0], views) and good
+    good = check_unchosen(gpu, scenes, views) and good
+    good = check_choices(gpu, scenes, views[0][1], choice_faults) and good
     gpu.close()
     good = check_shipped(fresh) and good
     if args.time:

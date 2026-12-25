@@ -2,8 +2,10 @@
 #include "xr/headset.h"
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include <wrl/client.h>
 #include "mod/log.h"
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, written by CMake
 
 namespace dtvr::xr {
 
@@ -20,7 +22,7 @@ bool Headset::check(XrResult result, const char *call) const {
     return false;
 }
 
-bool Headset::start(ID3D12CommandQueue *queue, bool timed) {
+bool Headset::start(ID3D12CommandQueue *queue) {
     Microsoft::WRL::ComPtr<ID3D12Device> device;
     if (FAILED(queue->GetDevice(IID_PPV_ARGS(&device)))) {
         log::write("headset: the game's queue has no device; the game stays flat");
@@ -28,7 +30,7 @@ bool Headset::start(ID3D12CommandQueue *queue, bool timed) {
     }
     if (createInstance() && findSystem() && checkGraphicsCard(device.Get()) && createSession(device.Get(), queue) &&
         createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && createSpace(XR_REFERENCE_SPACE_TYPE_VIEW, head_) &&
-        startCopier(device.Get(), queue, timed) && findEyeSize()) {
+        startCopier(device.Get(), queue) && findEyeSize()) {
         return true;
     }
     stop();
@@ -36,9 +38,31 @@ bool Headset::start(ID3D12CommandQueue *queue, bool timed) {
     return false;
 }
 
+bool Headset::startMarks(ID3D12CommandQueue *queue) {
+    Microsoft::WRL::ComPtr<ID3D12Device> device;
+    if (FAILED(queue->GetDevice(IID_PPV_ARGS(&device)))) {
+        return false;
+    }
+    if (const HRESULT started = marks_.start(device.Get(), queue); FAILED(started)) {
+        log::info("timing: no times of the graphics card (0x{:08x})", static_cast<unsigned int>(started));
+        return false;
+    }
+    return true;
+}
+
+void Headset::measure(ID3D12CommandQueue *queue, Measuring how) {
+    if (how != Measuring::nothing && !marks_.started()) {
+        static_cast<void>(startMarks(queue));  // logs why not
+    }
+    marks_.sample(how == Measuring::sampled);
+    marks_.pause(how == Measuring::nothing);
+    timed_ = how == Measuring::every;
+}
+
 void Headset::stop() {
     running_ = false;
     inFrame_ = false;
+    waitedAhead_ = false;
     copier_.wait();
     copier_ = {};
     marks_.wait();
@@ -65,7 +89,7 @@ bool Headset::createInstance() {
     // NOLINTNEXTLINE(bugprone-signed-bitwise): inside OpenXR's version macro
     constexpr XrVersion kOpenXr10 = XR_API_VERSION_1_0;  // every runtime has 1.0
     XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO};
-    info.applicationInfo = {.applicationName = "Dirt Town VR",
+    info.applicationInfo = {.applicationName = DTVR_PRODUCT_NAME,
                             .applicationVersion = 1,
                             .engineName = "Dirt Town",
                             .engineVersion = 1,
@@ -81,6 +105,7 @@ bool Headset::createInstance() {
     if (check(xrGetInstanceProperties(instance, &runtime), "xrGetInstanceProperties")) {
         log::info("headset: OpenXR runtime {} {}.{}.{}", runtime.runtimeName, XR_VERSION_MAJOR(runtime.runtimeVersion),
                   XR_VERSION_MINOR(runtime.runtimeVersion), XR_VERSION_PATCH(runtime.runtimeVersion));
+        steamVr_ = std::string_view(runtime.runtimeName).starts_with("SteamVR");  // "SteamVR/OpenXR"
     }
     if (hiddenAreas) {
         findHiddenAreaFunction();
@@ -164,17 +189,10 @@ bool Headset::createSession(ID3D12Device *device, ID3D12CommandQueue *queue) {
     return true;
 }
 
-bool Headset::startCopier(ID3D12Device *device, ID3D12CommandQueue *queue, bool timed) {
+bool Headset::startCopier(ID3D12Device *device, ID3D12CommandQueue *queue) {
     const HRESULT result = copier_.start(device, queue);
     if (FAILED(result)) {
         log::info("headset: no Direct3D 12 command list (0x{:08x})", static_cast<unsigned int>(result));
-    }
-    timed_ = timed;
-    if (!timed) {
-        return SUCCEEDED(result);
-    }
-    if (const HRESULT started = marks_.start(device, queue); FAILED(started)) {
-        log::info("headset: no times of the graphics card (0x{:08x})", static_cast<unsigned int>(started));
     }
     return SUCCEEDED(result);
 }

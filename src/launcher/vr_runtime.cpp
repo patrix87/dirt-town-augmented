@@ -17,4 +17,8 @@ std::optional<std::string> runtimeName(const std::filesystem::path &manifest) {
     return std::regex_search(*text, found, name) ? found[1].str() : utf8(manifest.stem());
 }
 
+bool isSteamVr(std::string_view runtime) {
+    return runtime == "SteamVR" || runtime == "steamxr_win64";  // its manifest's name, or the file's without one
+}
+
 }  // namespace dtvr::launcher

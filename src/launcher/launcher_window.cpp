@@ -1,10 +1,14 @@
 // launcher_window.cpp - opening, drawing and closing the launcher's window.
 #include "launcher/launcher_window.h"
+#include <cstdint>
+#include <functional>
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_sdl3.h>
 #include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui.h>
+#include "common/keys.h"
 #include "launcher/launcher_view.h"
+#include "settings_ui/style.h"
 
 namespace dtvr::launcher {
 namespace {
@@ -12,13 +16,25 @@ namespace {
 // Without input the window is redrawn this often: enough to follow Steam starting, next to no processor time.
 constexpr Sint32 kIdleWaitMs = 250;
 
+// The mod's modifier bits of SDL's, either side.
+std::uint8_t modifiersOf(SDL_Keymod held) {
+    unsigned bits = 0U;
+    bits |= (held & SDL_KMOD_CTRL) != 0 ? modifier::kCtrl : 0U;
+    bits |= (held & SDL_KMOD_SHIFT) != 0 ? modifier::kShift : 0U;
+    bits |= (held & SDL_KMOD_ALT) != 0 ? modifier::kAlt : 0U;
+    return static_cast<std::uint8_t>(bits);
+}
+
 // Handles every waiting event; false when one of them closes the window.
-bool handleEvents() {
+bool handleEvents(const std::function<void(int, std::uint8_t)> &keyPressed) {
     bool open = true;
     SDL_Event event;
     for (bool more = SDL_WaitEventTimeout(&event, kIdleWaitMs); more; more = SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
         open = open && event.type != SDL_EVENT_QUIT;
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+            keyPressed(static_cast<int>(event.key.scancode), modifiersOf(event.key.mod));
+        }
     }
     return open;
 }
@@ -58,6 +74,7 @@ bool LauncherWindow::open(const char *title) {
     if (!window_) {
         return false;
     }
+    fitToMonitor();
     renderer_.reset(SDL_CreateRenderer(window_.get(), nullptr));
     if (!renderer_) {
         return false;
@@ -65,11 +82,31 @@ bool LauncherWindow::open(const char *title) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;  // nothing to remember between runs
-    applyStyle(scale);
+    settings_ui::applyStyle(scale);
     ImGui_ImplSDL3_InitForSDLRenderer(window_.get(), renderer_.get());
     ImGui_ImplSDLRenderer3_Init(renderer_.get());
     imguiReady_ = true;
     return true;
+}
+
+// No taller than its monitor's room without the taskbar: at 125 % on a monitor 1080 pixels high it would go beyond it,
+// with the button to play below the edge. The tab then scrolls (src/launcher/launcher_view.cpp).
+void LauncherWindow::fitToMonitor() {
+    SDL_Rect room{};
+    int above = 0;
+    int below = 0;
+    int width = 0;
+    int height = 0;
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window_.get()), &room) ||
+        !SDL_GetWindowBordersSize(window_.get(), &above, nullptr, &below, nullptr) ||
+        !SDL_GetWindowSize(window_.get(), &width, &height)) {
+        return;  // SDL cannot tell: as it is
+    }
+    const int fitting = fittingHeight(height, room.h, above + below);
+    if (fitting < height) {
+        SDL_SetWindowSize(window_.get(), width, fitting);
+        SDL_SetWindowPosition(window_.get(), SDL_WINDOWPOS_CENTERED, room.y + above);
+    }
 }
 
 void LauncherWindow::minimize() {
@@ -81,8 +118,9 @@ void LauncherWindow::restore() {
     SDL_RaiseWindow(window_.get());
 }
 
-bool LauncherWindow::frame(const std::function<void()> &draw) {
-    if (!handleEvents()) {
+bool LauncherWindow::frame(const std::function<void()> &draw,
+                           const std::function<void(int, std::uint8_t)> &keyPressed) {
+    if (!handleEvents(keyPressed)) {
         return false;
     }
     ImGui_ImplSDLRenderer3_NewFrame();

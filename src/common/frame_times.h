@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <format>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,7 @@ class FrameTimes {
     enum class Part : std::uint8_t {
         headset,    // waiting until the headset wants the next frame
         window,     // waiting for the game's window, or for the graphics card to catch up
+        limit,      // waiting for the Frame Rate Limit, while the headset does not pace the game
         drawing,    // the game's renderer, for both eyes, with the mod's work in it: the next four
         seat,       // the game's renderer, asked where the driver's seat is, with the first three of them
         uniforms,   // in the renderer: the game's shader constants looked through, and the view's replaced
@@ -33,10 +35,19 @@ class FrameTimes {
         smoothing,  // the commands of both eyes' motion pass and DLSS recorded and sent
         copies,     // the headset's images acquired, the pictures copied into them, the images released
         submit,     // the frame handed to the headset
+        replay,     // in the renderer, One Run: the eye's passes played again for the other eye
         measuring,  // the reading of the clock in the hooks, which is in the parts above
     };
 
-    static constexpr std::size_t kParts = 14;
+    static constexpr std::size_t kParts = 16;
+
+    // The mod's own work on the processor, for the performance view: its hooks in the game's renderer and outside
+    // it, its passes after each eye, the interface's panel, the smoothing's commands, the copies into the headset's
+    // images and the frame handed to the headset. The game's renderer itself, also when it is asked for the seat, is
+    // the game's; the measuring is in the parts it measures.
+    static constexpr std::array<Part, 10> kModParts{Part::uniforms, Part::draws,  Part::passes,    Part::eyePasses,
+                                                    Part::outside,  Part::panels, Part::smoothing, Part::copies,
+                                                    Part::submit,   Part::replay};
 
     struct Name {
         std::string_view column;  // in the table of frames
@@ -46,6 +57,7 @@ class FrameTimes {
     static constexpr std::array<Name, kParts> kPartNames{{
         {"headset", "waiting for the headset"},
         {"window", "waiting for the window"},
+        {"limit", "waiting for the frame rate limit"},
         {"drawing", "drawing"},
         {"seat", "asking for the seat"},
         {"uniforms", "the shader constants"},
@@ -57,6 +69,7 @@ class FrameTimes {
         {"smoothing", "DLSS's commands"},
         {"copies", "the copies into the headset's images"},
         {"submit", "handing the frame to the headset"},
+        {"replay", "the eye's passes played again"},
         {"measuring", "the measuring itself"},
     }};
 
@@ -76,6 +89,18 @@ class FrameTimes {
         graphicsCount_++;
     }
 
+    // Where the view of this frame looks, seen from above, for the frames' table. Degrees, positive to the right.
+    struct Turn {
+        double displayMs = 0.0;             // when the headset will show it, by OpenXR's clock
+        double gameHeading = 0.0;           // as the game and the player's looking around have it, without the head
+        double shownHeading = 0.0;          // evened out, without the head
+        std::optional<double> seatHeading;  // the machine's seat's, when the view is from one
+    };
+
+    void setTurn(const Turn &turn) {
+        turn_ = turn;
+    }
+
     // Each frame's times are also kept as lines of a table (comma-separated, under rowsHeader()), until taken: to find
     // the frames that come late, which the averages hide. Their room is made once.
     void keepRows() {
@@ -92,10 +117,12 @@ class FrameTimes {
         return taken;
     }
 
-    // In each row: the time of day of the frame's end, the frame, the processor's share of it (without the two
+    // In each row: the time of day of the frame's end, the frame, the processor's share of it (without the
     // waits), then the processor's parts, the graphics card's whole time and its wait on the queue, and the graphics
     // card's parts; milliseconds. The graphics card's times are the ones that arrived in that frame, for a frame a few
-    // before; 0 when none did, and their average when those of several frames did.
+    // before; 0 when none did, and their average when those of several frames did. Last the rate the headset's software
+    // gives the game (xrWaitFrame's predictedDisplayPeriod), frames a second; 0 before the headset's first frame. And
+    // the frame's display time and headings (Turn): nan for a frame the headset does not show, or without a seat.
     static std::string rowsHeader() {
         std::string header = "day_ms,frame_ms,processor_ms";
         for (const Name &name : kPartNames) {
@@ -105,7 +132,7 @@ class FrameTimes {
         for (const GraphicsPartName &name : kGraphicsPartNames) {
             std::format_to(std::back_inserter(header), ",{}_ms", name.column);
         }
-        return header + "\n";
+        return header + ",headset_hz,display_ms,game_heading_deg,shown_heading_deg,seat_heading_deg\n";
     }
 
     // The lines for the log: the frame as a whole, the mod's parts on the processor, the graphics card's parts.
@@ -115,17 +142,42 @@ class FrameTimes {
         std::string graphics;
     };
 
+    // The frame the last endFrame() ended, milliseconds: none when it began the times, or after resume().
+    struct Last {
+        double frame = 0.0;      // from the end of the frame before
+        double processor = 0.0;  // without the waits for the headset, the window and the Frame Rate Limit
+        double mod = 0.0;        // the mod's own parts of that (kModParts)
+        // The graphics card's work on a frame a few before (workOf), and the mod's share of it, when one arrived in
+        // this frame; their average when several did.
+        std::optional<double> graphics;
+        double graphicsMod = 0.0;
+    };
+
+    const std::optional<Last> &last() const {
+        return last_;
+    }
+
+    // Measuring again after a pause: the next frame begins at the next endFrame(), and the time between is no frame.
+    void resume() {
+        frameStartMs_.reset();
+        parts_ = {};
+        graphicsNow_ = {};
+        graphicsCount_ = 0;
+    }
+
     // At the end of each frame, with the time now and how often the headset wants a frame, and the time of day for the
     // rows. Every ten seconds, the lines for the log.
     std::optional<Report> endFrame(double nowMs, double periodMs, double dayMs = 0.0) {
         constexpr double kReportEveryMs = 10'000.0;
+        last_.reset();
         if (frameStartMs_) {
-            addFrame(nowMs - *frameStartMs_, dayMs);
+            addFrame(nowMs - *frameStartMs_, periodMs, dayMs);
         }
         graphicsNow_ = {};
         graphicsCount_ = 0;
         frameStartMs_ = nowMs;
         parts_ = {};
+        turn_.reset();
         if (!reportedMs_) {
             reportedMs_ = nowMs;
         }
@@ -222,13 +274,13 @@ class FrameTimes {
         std::uint32_t count_ = 0;
     };
 
-    void addFrame(double time, double dayMs) {
+    void addFrame(double time, double periodMs, double dayMs) {
         frames_++;
         for (std::size_t i = 0; i < kParts; i++) {
             sums_.at(i) += parts_.at(i);
             partSpreads_.at(i).add(parts_.at(i));
         }
-        const double waiting = part(parts_, Part::headset) + part(parts_, Part::window);
+        const double waiting = part(parts_, Part::headset) + part(parts_, Part::window) + part(parts_, Part::limit);
         const double processor = std::max(time - waiting, 0.0);
         processor_.add(processor);
         if (graphicsCount_ > 1) {
@@ -240,18 +292,26 @@ class FrameTimes {
                 value /= frames;
             }
         }
+        double mod = 0.0;
+        for (const Part which : kModParts) {
+            mod += part(parts_, which);
+        }
+        last_ = Last{.frame = time, .processor = processor, .mod = mod, .graphics = std::nullopt, .graphicsMod = 0.0};
         if (graphicsCount_ != 0) {
+            const double work = workOf(graphicsNow_);
+            last_->graphics = work;
+            last_->graphicsMod = std::max(modsShare(graphicsNow_) - (graphicsNow_.whole - work), 0.0);
             queued_.add(graphicsNow_.queued);
             for (std::size_t i = 0; i < kGraphicsParts; i++) {
                 graphicsSpreads_.at(i).add(graphicsNow_.parts.at(i));
             }
         }
         if (keepingRows_) {
-            addRow(time, processor, dayMs);
+            addRow(time, processor, periodMs, dayMs);
         }
     }
 
-    void addRow(double time, double processor, double dayMs) {
+    void addRow(double time, double processor, double periodMs, double dayMs) {
         const auto out = std::back_inserter(rows_);
         std::format_to(out, "{:.0f},{:.3f},{:.3f}", dayMs, time, processor);
         for (const double value : parts_) {
@@ -261,7 +321,13 @@ class FrameTimes {
         for (const double value : graphicsNow_.parts) {
             std::format_to(out, ",{:.3f}", value);
         }
-        rows_ += '\n';
+        constexpr double kMsPerSecond = 1000.0;
+        std::format_to(out, ",{:.1f}", periodMs > 0.0 ? kMsPerSecond / periodMs : 0.0);
+        constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
+        const Turn turn = turn_.value_or(
+            Turn{.displayMs = kNone, .gameHeading = kNone, .shownHeading = kNone, .seatHeading = std::nullopt});
+        std::format_to(out, ",{:.3f},{:.4f},{:.4f},{:.4f}\n", turn.displayMs, turn.gameHeading, turn.shownHeading,
+                       turn.seatHeading.value_or(kNone));
     }
 
     static double part(const std::array<double, kParts> &times, Part which) {
@@ -281,10 +347,11 @@ class FrameTimes {
         return std::format(
             "timing: {:.0f} frames per second, the headset wants {:.0f}. Graphics card {:.1f} ms, {:.1f} in "
             "the slow ones. Processor {:.1f} ms, {:.1f} in the slow ones: {:.1f} drawing, {:.1f} asking for "
-            "the seat, {:.1f} the game's own. Waiting for the headset {:.1f} ms, for the window {:.1f} ms",
+            "the seat, {:.1f} the game's own. Waiting for the headset {:.1f} ms, for the window {:.1f} ms, for the "
+            "frame rate limit {:.1f} ms",
             frames * kMsPerSecond / time, periodMs > 0.0 ? kMsPerSecond / periodMs : 0.0, graphics_.average(),
             graphics_.mostOfThem(), processor_.average(), processor_.mostOfThem(), average(Part::drawing),
-            average(Part::seat), own, average(Part::headset), average(Part::window));
+            average(Part::seat), own, average(Part::headset), average(Part::window), average(Part::limit));
     }
 
     // Each part's average and, in brackets, what 95 of 100 frames stay under, from the part numbered `first` on.
@@ -313,6 +380,8 @@ class FrameTimes {
     int graphicsCount_ = 0;      // of how many frames
     bool keepingRows_ = false;
     std::string rows_;
+    std::optional<Last> last_;
+    std::optional<Turn> turn_;  // this frame's
 };
 
 }  // namespace dtvr

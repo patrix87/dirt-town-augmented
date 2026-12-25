@@ -71,9 +71,14 @@ LookInput::Looking LookInput::update(double pitch, double tilted, double now) {
     return {.turns = lasts(turnedAt_, turns), .tilts = lasts(tiltedAt_, tilts), .takeBack = takeBack};
 }
 
-bool LookInput::looksAhead() {
-    const bool isIn = leftStick_.take() != 0.0;
-    return !std::exchange(leftStickWasIn_, isIn) && isIn;
+void LookInput::still() {
+    stickRight_.drop();
+    stickDown_.drop();
+    sideButtons_.drop();
+    upDownButtons_.drop();
+    mouseRight_ = 0.0;
+    mouseDown_ = 0.0;
+    foot_ = {};
 }
 
 void LookInput::restart() {

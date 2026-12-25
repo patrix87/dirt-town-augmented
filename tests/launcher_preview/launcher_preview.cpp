@@ -1,20 +1,32 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
-// that it draws. Writes launcher_ready.png, launcher_not_ready.png and launcher_keys.png into the current folder, and
-// given the folder of the language files, the same in each translation (launcher_ready_fr.png...), to see that it fits.
+// that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
+// tab, with the game running: read-only), launcher_desktop.png (SteamVR not running) and launcher_not_ready.png into
+// the current folder, and given the folder of the language files, each tab in each translation (launcher_ready_fr.png,
+// launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it fits; and the mod's
+// in-game menu, each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png, and
+// menu_comfort_fr.png...), and the performance view without and with its legend (performance.png,
+// performance_legend.png, performance_fr.png...).
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui.h>
 #include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
+#include "menu/performance_window.h"
+#include "settings_ui/settings_tabs.h"
+#include "settings_ui/style.h"
 
 namespace {
 
 using dtvr::launcher::LauncherView;
+using dtvr::settings_ui::SettingsTab;
 
 constexpr int kScale = 2;                   // drawn as on a 200 % display, to judge the details
 constexpr int kFrames = 3;                  // Dear ImGui settles its layout in the first frames
@@ -32,9 +44,26 @@ struct RendererCloser {
     }
 };
 
-bool savePreview(LauncherView view, const char *file) {
-    const int width = dtvr::launcher::kViewWidth * kScale;
-    const int height = dtvr::launcher::kViewHeight * kScale;
+// What is behind the drawing: the middle of a picture of the game, as high as the drawing, or a plain colour.
+void drawBehind(SDL_Renderer *renderer, SDL_Surface *surface, SDL_Surface *picture) {
+    const ImVec4 &plain = dtvr::settings_ui::kBackground;
+    SDL_SetRenderDrawColorFloat(renderer, plain.x, plain.y, plain.z, 1.0f);
+    SDL_RenderClear(renderer);
+    SDL_FlushRenderer(renderer);
+    if (picture != nullptr) {
+        const int width = picture->h * surface->w / surface->h;
+        const SDL_Rect middle{(picture->w - width) / 2, 0, width, picture->h};
+        SDL_BlitSurfaceScaled(picture, &middle, surface, nullptr, SDL_SCALEMODE_LINEAR);
+    }
+}
+
+// Draws a picture of so many pixels at 100 % into the file, with draw in each frame; without a file, only draws it.
+// Whether it could. draw: whether the tab shown fits. overGame: as the in-game menu's glass, over the picture of the
+// game the environment names in DTVR_PREVIEW_BEHIND (a PNG file), or over a plain colour.
+template <class Draw>
+bool saveDrawing(int layoutWidth, int layoutHeight, const char *file, bool overGame, Draw draw) {
+    const int width = layoutWidth * kScale;
+    const int height = layoutHeight * kScale;
     const std::unique_ptr<SDL_Surface, SurfaceCloser> surface(SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32));
     const std::unique_ptr<SDL_Renderer, RendererCloser> renderer(surface ? SDL_CreateSoftwareRenderer(surface.get())
                                                                          : nullptr);
@@ -46,33 +75,227 @@ bool savePreview(LauncherView view, const char *file) {
     input.IniFilename = nullptr;
     input.DisplaySize = {static_cast<float>(width), static_cast<float>(height)};
     input.DeltaTime = kFrameTime;
-    dtvr::launcher::applyStyle(static_cast<float>(kScale));
+    dtvr::settings_ui::applyStyle(static_cast<float>(kScale));
     ImGui_ImplSDLRenderer3_Init(renderer.get());
+    if (overGame) {
+        dtvr::settings_ui::setGlass();
+    }
+    const char *const behindFile = overGame ? SDL_getenv("DTVR_PREVIEW_BEHIND") : nullptr;
+    const std::unique_ptr<SDL_Surface, SurfaceCloser> behind(behindFile != nullptr ? SDL_LoadPNG(behindFile) : nullptr);
+    bool fits = true;
     for (int i = 0; i < kFrames; i++) {
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui::NewFrame();
-        dtvr::launcher::drawLauncher(view);
+        fits = draw();
         ImGui::Render();
+        drawBehind(renderer.get(), surface.get(), behind.get());
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer.get());
         SDL_RenderPresent(renderer.get());
     }
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui::DestroyContext();
-    return SDL_SavePNG(surface.get(), file);
+    if (!fits) {
+        return SDL_SetError("a tab does not fit in the window and scrolls (%s)", file != nullptr ? file : "not ready");
+    }
+    return file == nullptr || SDL_SavePNG(surface.get(), file);
 }
 
-// The ready window, a key used twice and a gamepad button being chosen, in the language of the file named code.
-bool saveTranslation(LauncherView ready, const LauncherView &keys, const std::filesystem::path &folder,
-                     const std::string &code) {
-    ready.texts = dtvr::launcher::loadTexts(folder, code);
+// Draws the view into the file; without a file, only draws it. Not when the tab shown does not fit in the window.
+bool savePreview(LauncherView view, const char *file) {
+    return saveDrawing(dtvr::launcher::kViewWidth, dtvr::launcher::kViewHeight, file, false, [&view] {
+        dtvr::launcher::drawLauncher(view);
+        return !view.tabs.tabScrolls;
+    });
+}
+
+// The view on a monitor 1080 pixels high at a display scale of 125 %, where the window is made less tall
+// (LauncherWindow::fitToMonitor): the tab scrolls, with the button to play under it.
+bool saveShort(LauncherView view, const char *file) {
+    constexpr int kShortHeight = 777;  // pixels at 100 %
+    return saveDrawing(dtvr::launcher::kViewWidth, kShortHeight, file, false, [&view] {
+        dtvr::launcher::drawLauncher(view);
+        return view.tabs.tabScrolls;
+    });
+}
+
+// The recommendations after a session at 144 Hz that only 90 Hz fits.
+dtvr::Advice usualAdvice() {
+    const dtvr::Advice usual{
+        .state = dtvr::Advice::State::ready,
+        .pace = dtvr::Advice::Pace::full,
+        .rateHz = 90,
+        .heldPercent = 98,
+        .anyRate = false,
+        .steamVr = true,
+        .tooHighHz = 144,
+        .tooHighPercent = 11,
+        .targetHz = 144,
+        .limit = dtvr::Limit::graphics,
+        .suggestions = {dtvr::Suggestion{.remedy = dtvr::Remedy::steamVrScale, .from = 150},
+                        dtvr::Suggestion{.remedy = dtvr::Remedy::upscaler, .smoothing = dtvr::Smoothing::dlssQuality}}};
+    return usual;
+}
+
+// The longest they get.
+dtvr::Advice longestAdvice() {
+    dtvr::Advice advice = usualAdvice();
+    advice.pace = dtvr::Advice::Pace::half;
+    advice.anyRate = true;
+    advice.limit = dtvr::Limit::both;
+    advice.suggestions[1] =
+        dtvr::Suggestion{.remedy = dtvr::Remedy::upscaler, .smoothing = dtvr::Smoothing::dlssPerformance};
+    return advice;
+}
+
+// The mod's in-game menu on these tabs, in a game started with the same settings, each tab into a file named after it
+// and the language's code (none for English). Not when a tab does not fit in the menu.
+bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
+    constexpr std::array<std::pair<SettingsTab, const char *>, 3> kTabs{
+        {{SettingsTab::comfort, "comfort"}, {SettingsTab::graphics, "graphics"}, {SettingsTab::keybinds, "keys"}}};
+    tabs.started = tabs.settings;
+    tabs.choosingKey.reset();
+    tabs.playing = dtvr::PlayMode::vr;  // its column marked
+    // In a cab with mirrors, the offset and the mirrors moved: the longest the Comfort tab gets.
+    constexpr dtvr::Vector3 kOffset{0.05, -0.1, -0.25};
+    constexpr dtvr::Vector3 kTurned{-12.0, 4.0, 0.0};
+    tabs.place = dtvr::settings_ui::CurrentPlace{.machine = "excavator_small",
+                                                 .offset = kOffset,
+                                                 .mirrors = {kTurned, kTurned, kTurned},
+                                                 .hasMirrors = true,
+                                                 .mode = dtvr::PlayMode::vr,
+                                                 .resetOffset = false,
+                                                 .resetMirrors = false};
+    const std::string hint = tabs.texts.of(dtvr::Text::menuHint, {{.name = "key", .value = "F3"}});
+    for (const auto &[tab, name] : kTabs) {
+        tabs.tab = tab;
+        const std::string file = std::string("menu_") + name + (code.empty() ? "" : "_" + code) + ".png";
+        const bool saved = saveDrawing(dtvr::settings_ui::kMenuWidth, dtvr::settings_ui::kMenuHeight, file.c_str(),
+                                       true, [&tabs, &hint] {
+                                           dtvr::settings_ui::drawMenuWindow(tabs, hint);
+                                           return !tabs.tabScrolls;
+                                       });
+        if (!saved) {
+            return false;
+        }
+    }
+    tabs.tab = SettingsTab::comfort;
+    tabs.advice = longestAdvice();
+    return saveDrawing(dtvr::settings_ui::kMenuWidth, dtvr::settings_ui::kMenuHeight, nullptr, true, [&tabs, &hint] {
+        dtvr::settings_ui::drawMenuWindow(tabs, hint);
+        return !tabs.tabScrolls;
+    });
+}
+
+// Seconds of play at 144 Hz with something of everything the performance view shows: frames in time, close to the limit
+// and over it, dropped ones, and a machine that turns.
+dtvr::PerformanceStats usualPlay() {
+    constexpr double kPeriodMs = 1000.0 / 144.0;
+    constexpr int kFrameCount = 700;
+    constexpr int kHeavyEvery = 97;      // frames
+    constexpr double kTurnStep = 0.004;  // radians
+    dtvr::PerformanceStats stats;
+    for (int i = 0; i < kFrameCount; i++) {
+        const double wave = std::sin(static_cast<double>(i) * 0.05);
+        const bool heavy = i % kHeavyEvery == 0;
+        const dtvr::FrameSample frame{.intervalMs = heavy ? 2.0 * kPeriodMs : kPeriodMs,
+                                      .processorMs = 3.6 + 0.5 * wave + (heavy ? 4.5 : 0.0),
+                                      .modMs = 0.4,
+                                      .graphicsMs = 5.4 + 0.9 * wave + (heavy ? 2.5 : 0.0),
+                                      .graphicsModMs = 0.7,
+                                      .budgetMs = kPeriodMs,
+                                      .dropped = heavy ? 1 : 0,
+                                      .late = false,
+                                      .turnStep = kTurnStep * (1.0 + 0.03 * wave)};
+        stats.add(frame);
+    }
+    return stats;
+}
+
+// The performance view without and with its legend, over the game. Not when its words do not fit in it.
+bool savePerformance(const dtvr::Texts &texts, const std::string &code) {
+    const dtvr::PerformanceStats stats = usualPlay();
+    const dtvr::menu::PerformanceLines lines = dtvr::menu::performanceLines(stats, texts);
+    const std::string end = (code.empty() ? "" : "_" + code) + ".png";
+    const auto save = [&](const std::string &file, float height, const dtvr::Texts *legend) {
+        return saveDrawing(static_cast<int>(dtvr::menu::kPerformanceWidth), static_cast<int>(height), file.c_str(),
+                           true, [&] {
+                               dtvr::menu::setPerformanceLook(static_cast<float>(kScale));
+                               return dtvr::menu::drawPerformanceWindow(lines, stats, legend);
+                           });
+    };
+    constexpr float kWithLegend = dtvr::menu::kPerformanceHeight + dtvr::menu::kPerformanceLegendHeight;
+    return save("performance" + end, dtvr::menu::kPerformanceHeight, nullptr) &&
+           save("performance_legend" + end, kWithLegend, &texts);
+}
+
+// Whether the tallest tabs fit under the longest checklist too: Graphics as shown, Comfort with the longest
+// recommendations, and Controls with a gamepad button being chosen.
+bool tallestFit(const LauncherView &notReady, const LauncherView &graphics, const LauncherView &keys,
+                const dtvr::Texts &texts) {
+    LauncherView tallest = notReady;
+    tallest.tabs = graphics.tabs;
+    tallest.tabs.texts = texts;
+    if (!savePreview(tallest, nullptr)) {
+        return false;
+    }
+    tallest.tabs = notReady.tabs;
+    tallest.tabs.texts = texts;
+    tallest.tabs.advice = longestAdvice();
+    if (!savePreview(tallest, nullptr)) {
+        return false;
+    }
+    tallest.tabs = keys.tabs;
+    tallest.tabs.texts = texts;
+    tallest.tabs.choosingKey = dtvr::KeyAction::eyesDown;
+    tallest.tabs.choosingPad = true;
+    return savePreview(tallest, nullptr);
+}
+
+// Each tab, the last with a key used twice and again with a gamepad button being chosen, in the language of the file
+// named code; and the tallest tabs under the longest checklist. shown: the Graphics tab.
+bool saveTranslation(LauncherView ready, const LauncherView &keys, const LauncherView &shown,
+                     const LauncherView &notReady, const std::filesystem::path &folder, const std::string &code) {
+    ready.tabs.texts = dtvr::launcher::loadTexts(folder, code);
+    if (!tallestFit(notReady, shown, keys, ready.tabs.texts)) {
+        return false;
+    }
+    LauncherView desktop = ready;
+    desktop.status.vrServerRuns = false;
+    LauncherView graphics = shown;
+    graphics.tabs.texts = ready.tabs.texts;
     LauncherView clash = keys;
-    clash.texts = ready.texts;
+    clash.tabs.texts = ready.tabs.texts;
     LauncherView choosing = clash;
-    choosing.choosingKey = dtvr::KeyAction::eyesDown;
-    choosing.choosingPad = true;
-    return savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
+    choosing.tabs.choosingKey = dtvr::KeyAction::eyesDown;
+    choosing.tabs.choosingPad = true;
+    return saveMenus(graphics.tabs, code) && savePerformance(ready.tabs.texts, code) &&
+           savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
+           savePreview(desktop, ("launcher_desktop_" + code + ".png").c_str()) &&
+           savePreview(graphics, ("launcher_graphics_" + code + ".png").c_str()) &&
            savePreview(clash, ("launcher_keys_" + code + ".png").c_str()) &&
            savePreview(choosing, ("launcher_choosing_" + code + ".png").c_str());
+}
+
+// The Comfort tab, in English, with the horizon level in VR and the game's own cab camera on the desktop, which greys
+// the features of the mod's there.
+dtvr::settings_ui::SettingsView comfortTab() {
+    dtvr::Settings settings;
+    settings.modes[dtvr::PlayMode::vr].levelHorizon = true;
+    settings.modes[dtvr::PlayMode::desktop].seatCamera = false;
+    return {.settings = settings,
+            .choosingKey = {},
+            .choosingPad = false,
+            .padCapture = {},
+            .keyPressed = {},
+            .keyLabels = {},
+            .upscalers = {},
+            .texts = dtvr::launcher::englishTexts(),
+            .tab = SettingsTab::comfort,
+            .tabScrolls = false,
+            .started = {},
+            .place = {},
+            .playing = {},
+            .advice = usualAdvice()};
 }
 
 // languageFolder: the language files to draw too, or empty for English only.
@@ -80,46 +303,57 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     const LauncherView ready{.status = {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "1"},
                                         .steamRunning = true,
                                         .modPresent = true,
-                                        .vrRuntime = "SteamVR"},
-                             .settings = {.levelHorizon = true, .seatTravel = false},
+                                        .vrRuntime = "SteamVR",
+                                        .vrServerRuns = true},
+                             .tabs = comfortTab(),
                              .version = "1.2.3",
                              .problem = {},
                              .gameRunning = false,
-                             .choosingKey = {},
-                             .choosingPad = false,
-                             .padCapture = {},
                              .update = {},
-                             .texts = dtvr::launcher::englishTexts(),
                              .languages = {{.code = "en", .name = "English"}}};
-    const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = true, .vrRuntime = {}},
-                                .settings = {.levelHorizon = true, .seatTravel = false},
+    const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = false, .vrRuntime = {}},
+                                .tabs = comfortTab(),
                                 .version = "1.2.3",
                                 .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
                                 .gameRunning = false,
-                                .choosingKey = {},
-                                .choosingPad = false,
-                                .padCapture = {},
                                 .update = {},
-                                .texts = dtvr::launcher::englishTexts(),
                                 .languages = {}};
     LauncherView keys = ready;
-    keys.settings.smoothing = dtvr::Smoothing::dlssPerformance;  // the longest of the choices, to see that it fits
-    keys.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
-    keys.settings.keys.set(dtvr::KeyAction::horizon, dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
-    keys.settings.keys.set(dtvr::KeyAction::recenter,
-                           dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
-    keys.settings.keys.set(dtvr::KeyAction::firstPerson, dtvr::PadCombo{.button = dtvr::pad::kLeftStick});
+    keys.tabs.tab = SettingsTab::keybinds;
+    // The longest of the choices in VR, to see that it fits, and another on the desktop.
+    keys.tabs.settings.modes[dtvr::PlayMode::vr].smoothing = dtvr::Smoothing::dlssPerformance;
+    keys.tabs.settings.modes[dtvr::PlayMode::desktop].smoothing = dtvr::Smoothing::taa;
+    keys.tabs.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
+    keys.tabs.settings.keys.set(dtvr::KeyAction::horizon,
+                                dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
+    keys.tabs.settings.keys.set(dtvr::KeyAction::firstPerson,
+                                dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
     keys.gameRunning = true;
     keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
-    if (!savePreview(ready, "launcher_ready.png") || !savePreview(notReady, "launcher_not_ready.png") ||
-        !savePreview(keys, "launcher_keys.png")) {
+    LauncherView graphics = keys;
+    graphics.tabs.tab = SettingsTab::graphics;
+    dtvr::ModeSettings &inVr = graphics.tabs.settings.modes[dtvr::PlayMode::vr];
+    inVr.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
+    inVr.outlineColour = 0;
+    inVr.outlineSticks = 0;
+    inVr.outlineMachines = dtvr::kLeastOutline;
+    // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
+    graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
+    LauncherView desktop = ready;
+    desktop.status.vrServerRuns = false;
+    if (!savePreview(ready, "launcher_ready.png") || !savePreview(desktop, "launcher_desktop.png") ||
+        !savePreview(notReady, "launcher_not_ready.png") || !savePreview(graphics, "launcher_graphics.png") ||
+        !savePreview(keys, "launcher_keys.png") || !saveShort(graphics, "launcher_short.png") ||
+        !saveMenus(graphics.tabs, "") || !savePerformance(graphics.tabs.texts, "") ||
+        !tallestFit(notReady, graphics, keys, graphics.tabs.texts)) {
         return false;
     }
     if (languageFolder.empty()) {
         return true;
     }
     for (const dtvr::launcher::LanguageFile &language : dtvr::launcher::languageFiles(languageFolder)) {
-        if (language.code != dtvr::kEnglish && !saveTranslation(ready, keys, languageFolder, language.code)) {
+        if (language.code != dtvr::kEnglish &&
+            !saveTranslation(ready, keys, graphics, notReady, languageFolder, language.code)) {
             return false;
         }
     }

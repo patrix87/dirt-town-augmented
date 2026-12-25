@@ -1,6 +1,6 @@
 // fake_headset.cpp - an OpenXR runtime for tests: a headset nobody wears. It has the functions the mod uses, wants
 // a picture from the moment it is put on, keeps both eyes still, tells which corner of the pictures its lenses hide,
-// and lets the test read what was shown. The OpenXR
+// refuses a frame's calls out of their order as a runtime does, and lets the test read what was shown. The OpenXR
 // loader finds it through XR_RUNTIME_JSON.
 #include <algorithm>
 #include <array>
@@ -50,7 +50,13 @@ struct Runtime {
     XrTime time = 1;
     int pictures = 0;
     int wanted = 0;                  // pictures
+    int dropped = 0;                 // display periods skipped, with DTVR_FAKE_DROPS
     bool hiddenAreaChanged = false;  // said so, once it was put on
+    // A frame's calls go xrWaitFrame, xrBeginFrame, xrEndFrame: a frame waited for and not yet begun, and one begun and
+    // not yet ended; and the calls that came out of that order.
+    bool waited = false;
+    bool begun = false;
+    int outOfOrder = 0;
 };
 
 Runtime &runtime() {
@@ -191,15 +197,78 @@ XrResult XRAPI_CALL createSpace(XrSession /*session*/, const XrReferenceSpaceCre
     return XR_SUCCESS;
 }
 
+// The processor's clock, nanoseconds.
+XrTime clockNs() {
+    constexpr std::int64_t kNsPerSecond = 1'000'000'000;
+    LARGE_INTEGER ticks{};
+    LARGE_INTEGER perSecond{};
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&perSecond);
+    return static_cast<XrTime>(static_cast<double>(ticks.QuadPart) * kNsPerSecond /
+                               static_cast<double>(perSecond.QuadPart));
+}
+
+// Until the processor's clock says `when`: a timer of Windows' that wakes within a fraction of a millisecond, then
+// the rest held, as a headset's runtime wakes the game a little off its refresh.
+void waitUntil(XrTime when) {
+    constexpr std::int64_t kNsPerTick = 100;  // the timer's unit
+    static void *const timer =                // a HANDLE, which is never closed: the process ends with the test
+        CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    const XrTime now = clockNs();
+    if (when <= now) {
+        return;
+    }
+    LARGE_INTEGER due{};
+    due.QuadPart = -(when - now) / kNsPerTick;  // relative
+    if (timer != nullptr && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE) != FALSE) {
+        WaitForSingleObject(timer, INFINITE);
+    }
+    while (clockNs() < when) {
+        YieldProcessor();
+    }
+}
+
 XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*info*/, XrFrameState *frame) {
-    frame->predictedDisplayTime = runtime().time++;
-    frame->predictedDisplayPeriod = 1;
+    // Twice without xrBeginFrame between: a runtime would hold the second call until the frame is begun, which here
+    // never comes.
+    runtime().outOfOrder += std::exchange(runtime().waited, true) ? 1 : 0;
+    // With DTVR_FAKE_DROPS in the environment, once it is put on, every 40th frame comes three periods after the one
+    // before, as if two were dropped: for the performance view's count.
+    constexpr XrTime kDropEvery = 40;
+    constexpr int kDropped = 2;
+    static const bool drops = GetEnvironmentVariableA("DTVR_FAKE_DROPS", nullptr, 0) != 0;
+    if (drops && runtime().time > kPutOnAt && runtime().time % kDropEvery == 0) {
+        runtime().time += kDropped;
+        runtime().dropped += kDropped;
+    }
+    // The display times of a 90 Hz headset, one period for each step of the count. With DTVR_FAKE_PACED in the
+    // environment, a 90 Hz display in real time: the wait ends at its next refresh, the frame is shown a period later,
+    // and a frame that took longer than a period skips refreshes, as a headset drops frames.
+    constexpr XrDuration kPeriod = 11'111'111;  // nanoseconds
+    static const bool paced = GetEnvironmentVariableA("DTVR_FAKE_PACED", nullptr, 0) != 0;
+    if (paced) {
+        const XrTime refresh = (clockNs() / kPeriod + 1) * kPeriod;
+        waitUntil(refresh);
+        frame->predictedDisplayTime = refresh + kPeriod;
+        runtime().time++;
+    } else {
+        frame->predictedDisplayTime = runtime().time++ * kPeriod;
+    }
+    frame->predictedDisplayPeriod = kPeriod;
     frame->shouldRender = runtime().time > kPutOnAt ? XR_TRUE : XR_FALSE;
     runtime().wanted += frame->shouldRender == XR_TRUE ? 1 : 0;
     return XR_SUCCESS;
 }
 
 XrResult XRAPI_CALL beginFrame(XrSession /*session*/, const XrFrameBeginInfo * /*info*/) {
+    if (!std::exchange(runtime().waited, false)) {
+        runtime().outOfOrder++;
+        return XR_ERROR_CALL_ORDER_INVALID;
+    }
+    if (std::exchange(runtime().begun, true)) {
+        runtime().outOfOrder++;
+        return XR_FRAME_DISCARDED;  // the frame begun before was never ended
+    }
     return XR_SUCCESS;
 }
 
@@ -295,6 +364,10 @@ bool showEyes(const XrCompositionLayerProjection &layer) {
 }
 
 XrResult XRAPI_CALL endFrame(XrSession /*session*/, const XrFrameEndInfo *info) {
+    if (!std::exchange(runtime().begun, false)) {
+        runtime().outOfOrder++;
+        return XR_ERROR_CALL_ORDER_INVALID;
+    }
     runtime().panels.clear();
     for (const XrCompositionLayerBaseHeader *layer : std::span(info->layers, info->layerCount)) {
         if (layer->type == XR_TYPE_COMPOSITION_LAYER_QUAD) {
@@ -493,6 +566,28 @@ int fakeHeadsetPicture(int eye, std::uint32_t *pixels, int room) {
     return static_cast<int>(picture.pixels.size());
 }
 
+int fakeHeadsetPanelPicture(int index, std::uint32_t *pixels, int room, int *width) {
+    const XrCompositionLayerQuad &shown = runtime().panels.at(static_cast<std::size_t>(index));
+    const Picture picture = shownPicture(swapchainOf(shown.subImage.swapchain));
+    if (picture.pixels.size() <= static_cast<std::size_t>(room)) {
+        std::ranges::copy(picture.pixels, pixels);
+    }
+    *width = static_cast<int>(picture.width);
+    return static_cast<int>(picture.pixels.size());
+}
+
+int fakeHeadsetDropped() {
+    return runtime().dropped;
+}
+
+int fakeHeadsetOutOfOrder() {
+    return runtime().outOfOrder;
+}
+
+int fakeHeadsetFrameState() {
+    return runtime().begun ? 2 : (runtime().waited ? 1 : 0);
+}
+
 int fakeHeadsetPanels() {
     return static_cast<int>(runtime().panels.size());
 }
@@ -504,5 +599,6 @@ void fakeHeadsetPanel(int index, FakePanel *panel) {
               .z = shown.pose.position.z,
               .width = shown.size.width,
               .height = shown.size.height,
-              .pixel = shownPixel(swapchainOf(shown.subImage.swapchain))};
+              .pixel = shownPixel(swapchainOf(shown.subImage.swapchain)),
+              .middle = shownPixel(swapchainOf(shown.subImage.swapchain), true)};
 }

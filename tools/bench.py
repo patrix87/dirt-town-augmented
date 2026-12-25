@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 USUAL_FRAMES = 400  # the fake game's own, in which the headset is put on and the mod finds the game's functions
 SKIPPED = 77  # the fake game's exit code when its pictures are not checked, as with eyes of a size by hand
-NOT_PARTS = ("day_ms",)
+NOT_PARTS = ("day_ms", "headset_hz", "display_ms", "game_heading_deg", "shown_heading_deg", "seat_heading_deg")
 PARTS_SUM = "gpu_parts_sum_ms"  # the sum of the medians of the graphics card's parts
 GAME = "dirttown.exe"
 OTHERS = ("vrcompositor.exe", GAME)  # programs that draw on the same graphics card
@@ -47,6 +47,7 @@ class Choice:
     mode: str
     dlss: str = ""
     settings: str = ""
+    menu_open: bool = False  # the mod's settings menu open in the frames that count (the vrmenu run's)
 
 
 CHOICES = (
@@ -60,6 +61,16 @@ CHOICES = (
     Choice("dlss_quality", "dlss", dlss="quality"),
     Choice("dlss_balanced", "dlss", dlss="balanced"),
     Choice("dlss_performance", "dlss", dlss="performance"),
+    Choice("fsr_native", "fsr"),
+    Choice("fsr_quality", "fsr", settings="smoothing = fsr_quality"),
+    Choice("fsr_balanced", "fsr", settings="smoothing = fsr_balanced"),
+    Choice("fsr_performance", "fsr", settings="smoothing = fsr_performance"),
+    Choice("menu_open", "vrmenu", menu_open=True),
+    Choice("performance_view", "vr", settings="performance_view = on"),
+    Choice("steady_clock", "vr", settings="steady_game_clock = on"),
+    Choice("wait_at_end", "vr", settings="wait_at_frame_end = on"),
+    Choice("same_camera", "vr", settings="eye_drawing = same_camera"),
+    Choice("one_run", "vr", settings="eye_drawing = one_run"),
 )
 
 
@@ -86,7 +97,7 @@ def play(args: argparse.Namespace, choice: Choice, measured: bool) -> Run:
     environment = dict(os.environ)
     environment.update(
         {
-            "SDL3_DYNAMIC_API": str(mod / "DirtTownVR.dll"),
+            "SDL3_DYNAMIC_API": str(mod / "DirtTownAugmented.dll"),
             "XR_RUNTIME_JSON": str(args.build / "tests" / f"fake_headset_{args.config}.json"),
             "DTVR_FAKE_EYE": args.eye,
             "DTVR_FAKE_WINDOW": args.window,
@@ -94,21 +105,25 @@ def play(args: argparse.Namespace, choice: Choice, measured: bool) -> Run:
             "DTVR_FAKE_SETTINGS": choice.settings,
         }
     )
-    for name, value in (("DTVR_FAKE_DLSS", choice.dlss), ("DTVR_FAKE_STABLE", "" if args.no_stable else "1")):
+    for name, value in (
+        ("DTVR_FAKE_DLSS", choice.dlss),
+        ("DTVR_FAKE_STABLE", "" if args.no_stable else "1"),
+        ("DTVR_FAKE_MENU_OPEN", "1" if choice.menu_open else ""),
+    ):
         environment.pop(name, None)
         if value:
             environment[name] = value
     environment.pop("DTVR_FAKE_DEBUG", None)
     if measured:
         environment["DTVR_FAKE_DEBUG"] = "1"
-    table = mod / "DirtTownVR-frames.csv"
+    table = mod / "DirtTownAugmented-frames.csv"
     table.unlink(missing_ok=True)
-    command = [str(folder / "dtvr_fake_game.exe"), choice.mode, str(mod / "DirtTownVR.log")]
+    command = [str(folder / "dtvr_fake_game.exe"), choice.mode, str(mod / "DirtTownAugmented.log")]
     done = subprocess.run(command, cwd=folder, env=environment, capture_output=True, text=True, check=False)
     if done.returncode != SKIPPED:
         raise SystemExit(f"bench: the fake game failed for {choice.name} (exit code {done.returncode}):\n{done.stdout}")
     run = Run(stable="clock is held still" in done.stdout)
-    run.dlss = choice.mode not in ("dlaa", "dlss") or "smoothed over frames with" in done.stdout
+    run.dlss = choice.mode not in ("dlaa", "dlss", "fsr") or "smoothed over frames with" in done.stdout
     if took := re.search(r"the last \d+ frames took ([\d.]+) ms each, by the median", done.stdout):
         run.frame_ms = float(took.group(1))
     if measured:

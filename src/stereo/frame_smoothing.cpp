@@ -2,6 +2,8 @@
 // copied in the game's commands, and after them one command list with each eye's pass of the mod's own (TAA), or its
 // motion pass and DLSS.
 #include "stereo/frame_smoothing.h"
+#include <array>
+#include <cmath>
 #include <format>
 #include <functional>
 #include <string>
@@ -44,18 +46,32 @@ bool copiesDepth(ID3D12Device *device) {
 
 // What the log's lines of each begin with.
 const char *nameOf(Resolver resolver) {
-    return resolver == Resolver::taa ? "taa" : "dlss";
+    constexpr std::array<const char *, 3> kNames{"taa", "dlss", "fsr"};
+    return kNames.at(static_cast<std::size_t>(resolver));
 }
 
 std::size_t indexOf(Resolver resolver) {
     return static_cast<std::size_t>(resolver);
 }
 
-// NVIDIA's name of a mode.
-const char *nameOf(DlssMode mode) {
-    constexpr std::array<const char *, 5> kNames{"DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance",
-                                                 "DLSS Ultra Quality"};
-    return kNames.at(static_cast<std::size_t>(mode));
+// NVIDIA's or AMD's name of a mode.
+const char *nameOf(Resolver resolver, UpscaleMode mode) {
+    constexpr std::array<const char *, 5> kNvidia{"DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance",
+                                                  "DLSS Ultra Quality"};
+    constexpr std::array<const char *, 5> kAmd{"AMD FSR Native AA", "AMD FSR Quality", "AMD FSR Balanced",
+                                               "AMD FSR Performance", "AMD FSR"};
+    return (resolver == Resolver::fsr ? kAmd : kNvidia).at(static_cast<std::size_t>(mode));
+}
+
+// The camera an eye was drawn with, as FSR is told of it: the near and the far plane from how its depth tells
+// distance (offset / d - scale: 1 at the near plane, 0 at the far one, none when the scale is 0), and the angle its
+// view spans upright.
+void describeCamera(const EyeFrame &frame, UpscalePicture &picture) {
+    constexpr double kNoScale = 1e-9;
+    const DepthRange &depth = frame.depth;
+    picture.nearPlane = depth.offset / (1.0 + depth.scale);
+    picture.farPlane = depth.scale > kNoScale ? depth.offset / depth.scale : 0.0;
+    picture.fovUpright = std::atan(frame.view.up) - std::atan(frame.view.down);
 }
 
 }  // namespace
@@ -74,14 +90,16 @@ void FrameSmoothing::stop() {
     }
     commands_.wait();
     dlss_.stop();
+    fsr_.stop();
     motionPass_.stop();
+    motionMade_ = false;
     taa_.stop();
     releaseTextures();
     commands_ = {};
     queue_.Reset();
     device_ = nullptr;
     inputs_ = State::off;
-    resolvers_ = {State::off, State::off};
+    resolvers_ = {State::off, State::off, State::off};
 }
 
 bool FrameSmoothing::works(Resolver resolver) {
@@ -94,9 +112,11 @@ bool FrameSmoothing::works(Resolver resolver) {
         }
         if (!queue_ || FAILED(queue_->GetDevice(IID_PPV_ARGS(&device)))) {
             log::info("{}: not available: no Direct3D 12 device", nameOf(resolver));
-        } else if (beginInputs(device.Get(), resolver) &&
-                   (resolver == Resolver::taa ? beginTaa(device.Get()) : beginDlss(device.Get()))) {
-            state = State::working;
+        } else if (beginInputs(device.Get(), resolver)) {
+            const bool began = resolver == Resolver::taa    ? beginTaa(device.Get())
+                               : resolver == Resolver::dlss ? beginDlss(device.Get())
+                                                            : beginFsr(device.Get());
+            state = began ? State::working : State::off;
         }
     }
     return state == State::working;
@@ -151,13 +171,42 @@ bool FrameSmoothing::beginDlss(ID3D12Device *device) {
     }
     constexpr double kNsPerMs = 1e6;
     const double took = static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs;
-    const HRESULT pass = motionPass_.start(device);
-    if (FAILED(pass)) {
-        log::info("dlss: not available: no motion pass for it (0x{:08x})", static_cast<unsigned int>(pass));
+    if (!beginMotion(device, "dlss")) {
         dlss_.stop();
         return false;
     }
     log::info("dlss: NVIDIA DLSS is ready; it started in {:.0f} ms", took);
+    return true;
+}
+
+// What AMD's FSR needs besides: its DLLs, and the pass that works out each pixel's motion. The log says why when FSR
+// cannot run.
+bool FrameSmoothing::beginFsr(ID3D12Device *device) {
+    const Uint64 before = sdl_.SDL_GetTicksNS();
+    if (!fsr_.start(device, modFolder())) {
+        return false;
+    }
+    if (!beginMotion(device, "fsr")) {
+        fsr_.stop();
+        return false;
+    }
+    constexpr double kNsPerMs = 1e6;
+    log::info("fsr: AMD FSR is ready; it started in {:.0f} ms",
+              static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs);
+    return true;
+}
+
+// The pass that works out each pixel's motion, made once for DLSS and FSR both.
+bool FrameSmoothing::beginMotion(ID3D12Device *device, const char *name) {
+    if (motionMade_) {
+        return true;
+    }
+    const HRESULT pass = motionPass_.start(device);
+    if (FAILED(pass)) {
+        log::info("{}: not available: no motion pass for it (0x{:08x})", name, static_cast<unsigned int>(pass));
+        return false;
+    }
+    motionMade_ = true;
     return true;
 }
 
@@ -195,20 +244,26 @@ PictureSize FrameSmoothing::drawnSize(const FrameMode &mode, const PictureSize &
     shown_ = shown;
     drawn_ = shown;
     sized_ = true;
-    if (mode.resolver == Resolver::taa || mode.dlss == DlssMode::dlaa || !runs()) {
+    if (mode.resolver == Resolver::taa || mode.upscale == UpscaleMode::native || !runs()) {
         return drawn_;
     }
-    const std::optional<PictureSize> best = dlss_.bestSize(mode.dlss, shown);
+    const std::optional<PictureSize> best = bestSize(mode, shown);
     const std::optional<PictureSize> drawn = best ? stereo::drawnSize(*best, shown) : std::nullopt;
     if (!drawn) {
-        turnOff("DLSS names no smaller size to draw the eyes at");
+        turnOff("no smaller size is named to draw the eyes at");
         return drawn_;
     }
     drawn_ = *drawn;
-    log::info("dlss: for {}, the game draws each eye at {} x {} pixels, which DLSS enlarges to {} x {}; DLSS's own "
-              "best is {} x {}",
-              nameOf(mode.dlss), drawn_.width, drawn_.height, shown.width, shown.height, best->width, best->height);
+    log::info("{}: for {}, the game draws each eye at {} x {} pixels, which are enlarged to {} x {}; the named best is "
+              "{} x {}",
+              name(), nameOf(mode.resolver, mode.upscale), drawn_.width, drawn_.height, shown.width, shown.height,
+              best->width, best->height);
     return drawn_;
+}
+
+// The size NVIDIA's DLSS names as its best to draw at, or AMD's ratio.
+std::optional<PictureSize> FrameSmoothing::bestSize(const FrameMode &mode, const PictureSize &shown) const {
+    return mode.resolver == Resolver::fsr ? fsrBestSize(mode.upscale, shown) : dlss_.bestSize(mode.upscale, shown);
 }
 
 PixelShift FrameSmoothing::beginFrame(const FrameMode &mode, const PictureSize &shown) {
@@ -299,7 +354,7 @@ bool FrameSmoothing::keep(SDL_GPUCommandBuffer *commands, std::size_t index, SDL
     // The mod's own pass and DLAA smooth a picture of any size; a mode that enlarges, one of the size it has the game
     // draw at.
     const PictureSize size{.width = picture.width, .height = picture.height};
-    const bool enlarges = mode_.resolver == Resolver::dlss && mode_.dlss != DlssMode::dlaa;
+    const bool enlarges = mode_.resolver != Resolver::taa && mode_.upscale != UpscaleMode::native;
     if (depthInfo.width != picture.width || depthInfo.height != picture.height || (enlarges && size != drawn_)) {
         missed();  // as in the frames of a change of the scene's size
         return false;
@@ -336,6 +391,8 @@ void FrameSmoothing::setMotion(Eye &eye, const DrawnEye &drawn, const PixelShift
                          !isCut(drawn.frame, eye.last->frame);
     const DrawnEye &last = follows ? *eye.last : drawn;  // without a frame before, nothing has moved
     eye.fresh = !follows;
+    constexpr double kMsPerS = 1000.0;
+    eye.frameMs = follows ? (drawn.time - eye.last->time) * kMsPerS : 0.0;
     eye.motion.still = motionMatrix(drawn.frame, last.frame);
     eye.motion.size = {static_cast<float>(pictureInfo_.width), static_cast<float>(pictureInfo_.height)};
     eye.motion.shift = {static_cast<float>(shift.x), static_cast<float>(shift.y)};
@@ -353,6 +410,27 @@ bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures, std
     if (!runs() || keptIn_[0] != frame_ || keptIn_[1] != frame_ || pictures[0] == nullptr || pictures[1] == nullptr) {
         return false;
     }
+    return record(0, eyes_.size(), pictures, smoothed, marks);
+}
+
+bool FrameSmoothing::smoothOne(std::size_t eye, ID3D12Resource *picture, ID3D12Resource *&smoothed,
+                               xr::GraphicsMarks &marks) {
+    if (!runs() || eye >= eyes_.size() || keptIn_.at(eye) != frame_ || picture == nullptr) {
+        return false;
+    }
+    std::array<ID3D12Resource *, 2> pictures{};
+    std::array<ID3D12Resource *, 2> results{};
+    pictures.at(eye) = picture;
+    if (!record(eye, 1, pictures, results, marks)) {
+        return false;
+    }
+    smoothed = results.at(eye);
+    return true;
+}
+
+// The eyes from first, count of them, smoothed in commands of the mod's own, sent to the queue.
+bool FrameSmoothing::record(std::size_t first, std::size_t count, const std::array<ID3D12Resource *, 2> &pictures,
+                            std::array<ID3D12Resource *, 2> &smoothed, xr::GraphicsMarks &marks) {
     const bool own = mode_.resolver == Resolver::taa;
     const Uint64 before = described_ ? 0 : sdl_.SDL_GetTicksNS();  // the first call makes DLSS for both eyes
     HRESULT result = S_OK;
@@ -363,9 +441,9 @@ bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures, std
     }
     marks.mark(list, GraphicsMark::smoothingBegin);
     bool recorded = true;
-    for (std::size_t index = 0; index < eyes_.size(); index++) {
+    for (std::size_t index = first; index < first + count && index < eyes_.size(); index++) {
         recorded = recorded && (own ? recordTaa(list, index, pictures.at(index), marks)
-                                    : recordDlss(list, index, pictures.at(index), marks));
+                                    : recordUpscale(list, index, pictures.at(index), marks));
         smoothed.at(index) = textureResource(eyes_.at(index).smoothed.at(turn()));
     }
     if (!own) {
@@ -373,7 +451,7 @@ bool FrameSmoothing::smooth(const std::array<ID3D12Resource *, 2> &pictures, std
     }
     // Sent in any case: the list has the images' states as they were.
     if (FAILED(commands_.submit()) || !recorded) {
-        turnOff(own ? "the mod's pass or its commands failed" : "DLSS or its commands failed");
+        turnOff(own ? "the mod's pass or its commands failed" : "the vendor's smoothing or its commands failed");
         return false;
     }
     smoothedOnce_ = true;
@@ -400,25 +478,28 @@ void FrameSmoothing::describe(Uint64 before) {
                   kBytesPerPixel * pictureInfo_.width * pictureInfo_.height / kBytesPerMb);
         return;
     }
+    const bool amd = mode_.resolver == Resolver::fsr;
     const std::string made =
-        std::format("DLSS was made for them in {:.0f} ms and holds {:.0f} MB of the graphics card's memory",
+        std::format("{}{} was made for them in {:.0f} ms and holds {:.0f} MB of the graphics card's memory",
+                    amd ? "AMD FSR" : "DLSS", amd ? std::format(" ({})", fsr_.version()) : std::string(),
                     static_cast<double>(sdl_.SDL_GetTicksNS() - before) / kNsPerMs,
-                    static_cast<double>(dlss_.memory()) / kBytesPerMb);
-    if (mode_.dlss == DlssMode::dlaa) {
-        log::info("dlss: each eye's {} x {} pixels are smoothed over frames with DLAA; {}", pictureInfo_.width,
-                  pictureInfo_.height, made);
+                    static_cast<double>(amd ? fsr_.memory() : dlss_.memory()) / kBytesPerMb);
+    if (mode_.upscale == UpscaleMode::native) {
+        log::info("{}: each eye's {} x {} pixels are smoothed over frames with {}; {}", name(), pictureInfo_.width,
+                  pictureInfo_.height, nameOf(mode_.resolver, mode_.upscale), made);
     } else {
-        log::info("dlss: each eye's {} x {} pixels are enlarged to {} x {} and smoothed over frames with {}, with "
+        log::info("{}: each eye's {} x {} pixels are enlarged to {} x {} and smoothed over frames with {}, with "
                   "{} shifts of the picture; {}",
-                  pictureInfo_.width, pictureInfo_.height, shownSize_.width, shownSize_.height, nameOf(mode_.dlss),
-                  shiftCount(drawn_, shownSize_), made);
+                  name(), pictureInfo_.width, pictureInfo_.height, shownSize_.width, shownSize_.height,
+                  nameOf(mode_.resolver, mode_.upscale), shiftCount(drawn_, shownSize_), made);
     }
 }
 
 // One eye in the list: its picture and depth to where a compute shader reads them, its smoothed picture to where
-// one writes it, the motion of its pixels, DLSS, and the images back to the state SDL and the headset's copy expect.
-bool FrameSmoothing::recordDlss(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture,
-                                xr::GraphicsMarks &marks) {
+// one writes it, the motion of its pixels, DLSS or FSR, and the images back to the state SDL and the headset's copy
+// expect.
+bool FrameSmoothing::recordUpscale(ID3D12GraphicsCommandList *list, std::size_t index, ID3D12Resource *picture,
+                                   xr::GraphicsMarks &marks) {
     constexpr D3D12_RESOURCE_STATES kResting = D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
     constexpr D3D12_RESOURCE_STATES kWritten = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
@@ -435,18 +516,23 @@ bool FrameSmoothing::recordDlss(ID3D12GraphicsCommandList *list, std::size_t ind
     list->ResourceBarrier(static_cast<UINT>(before.size()), before.data());
     motionPass_.record(list, index, eye.motion);
     marks.mark(list, index == 0 ? GraphicsMark::leftMotion : GraphicsMark::rightMotion);
-    const bool done = dlss_.smooth(list, index,
-                                   {.picture = picture,
-                                    .depth = depth,
-                                    .motion = motionPass_.image(),
-                                    .smoothed = smoothed,
-                                    .mode = mode_.dlss,
-                                    .drawn = {.width = pictureInfo_.width, .height = pictureInfo_.height},
-                                    .shown = shownSize_,
-                                    .shift = shift_,
-                                    .fresh = eye.fresh});
+    UpscalePicture upscaled{.picture = picture,
+                            .depth = depth,
+                            .motion = motionPass_.image(),
+                            .smoothed = smoothed,
+                            .mode = mode_.upscale,
+                            .drawn = {.width = pictureInfo_.width, .height = pictureInfo_.height},
+                            .shown = shownSize_,
+                            .shift = shift_,
+                            .fresh = eye.fresh,
+                            .frameMs = eye.frameMs};
+    if (eye.last) {
+        describeCamera(eye.last->frame, upscaled);
+    }
+    const bool done =
+        mode_.resolver == Resolver::fsr ? fsr_.smooth(list, index, upscaled) : dlss_.smooth(list, index, upscaled);
     list->ResourceBarrier(static_cast<UINT>(after.size()), after.data());
-    marks.mark(list, index == 0 ? GraphicsMark::leftDlss : GraphicsMark::rightDlss);
+    marks.mark(list, index == 0 ? GraphicsMark::leftSmoothed : GraphicsMark::rightSmoothed);
     return done;
 }
 
@@ -488,7 +574,7 @@ bool FrameSmoothing::recordTaa(ID3D12GraphicsCommandList *list, std::size_t inde
                  .width = pictureInfo_.width,
                  .height = pictureInfo_.height},
                 constants);
-    marks.mark(list, index == 0 ? GraphicsMark::leftDlss : GraphicsMark::rightDlss);
+    marks.mark(list, index == 0 ? GraphicsMark::leftSmoothed : GraphicsMark::rightSmoothed);
     return true;
 }
 

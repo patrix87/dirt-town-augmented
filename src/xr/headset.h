@@ -40,10 +40,33 @@ class Headset {
   public:
     // Connects to the headset. False when there is none: no OpenXR runtime, no headset, or one on another graphics
     // card. Starting SteamVR can take several seconds.
-    // timed: with the debug setting, each part of a frame's work on the graphics card is measured, and the processor's
-    // time to hand the frame over (src/xr/graphics_marks.h; two more submissions a frame, and four readings of the
-    // clock).
-    bool start(ID3D12CommandQueue *queue, bool timed);
+    bool start(ID3D12CommandQueue *queue);
+
+    // What is measured of the frames.
+    enum class Measuring : std::uint8_t {
+        nothing,
+        sampled,  // the graphics card's work, in one frame in ten the headset shows: for the recommendations
+        every,    // each frame, also flat, and the hand-over: the debug setting and the performance view
+    };
+
+    // Measuring so from now on: each part of a frame's work on the graphics card (src/xr/graphics_marks.h; two more
+    // submissions in a frame it is measured in; the marks made the first time), and with every frame the processor's
+    // time to hand it over (four readings of the clock), also when the game is played flat, in frames that
+    // flatFrameBegins() begins.
+    void measure(ID3D12CommandQueue *queue, Measuring how);
+
+    // Whether SteamVR runs the headset, not another OpenXR runtime. Known once started.
+    bool isSteamVr() const {
+        return steamVr_;
+    }
+
+    // A frame the headset does not show begins: launched flat, or the headset off. While measuring, its marks of time
+    // get a place, as the headset's own frames' do; endFrame() ends them. Nothing else.
+    void flatFrameBegins() {
+        if (!inFrame_ && !marks_.sampled()) {
+            marks_.beginFrame();
+        }
+    }
 
     // The size each eye should be drawn at: the runtime's, with its own resolution setting in it.
     ImageSize eyeSize() const {
@@ -59,25 +82,34 @@ class Headset {
     // nullptr when no picture is wanted now. Valid until the next frame.
     const EyeViews *beginFrame();
 
+    // Waits for the headset's next frame now, at the end of the game's frame, and begins it (the Wait for the Headset
+    // at Frame End setting): the next beginFrame() then only says where the eyes will be, as late as it is called, for
+    // the display time this wait predicted. Nothing when the headset does not run, or a frame was waited for already.
+    void waitAhead();
+
+    // Whether the frame the next beginFrame() begins has been waited for already.
+    bool waitedAhead() const {
+        return waitedAhead_;
+    }
+
     // Ends it, with the eyes' pictures, or with none (nullptr), and panels in front of them, the last one in front of
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
 
-    static constexpr std::size_t kMostPanels = 3;  // the interface, the cursor, a message
+    // The interface, the cursor, the mod's menu, the performance view, the same with its legend, a message.
+    static constexpr std::size_t kMostPanels = 6;
 
     // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
     void workStarts() {
-        if (inFrame_) {
-            marks_.markNow(GraphicsMark::frameBegin);
-        }
+        marks_.markNow(GraphicsMark::frameBegin);  // nothing outside a frame's marks
     }
 
-    // Where the marks of time in a frame's commands go, with the debug setting; without it, nowhere.
+    // Where the marks of time in a frame's commands go while measuring; else nowhere.
     GraphicsMarks &marks() {
         return marks_;
     }
 
-    // What the render thread spent in the last endFrame(), with the debug setting; milliseconds.
+    // What the render thread spent in the last endFrame(), while measuring; milliseconds.
     struct EndTimes {
         double copies = 0.0;  // the headset's images acquired, the copies recorded and sent, the images released
         double submit = 0.0;  // the frame handed to the headset, xrEndFrame
@@ -90,6 +122,19 @@ class Headset {
     // How often the headset wants a frame, milliseconds; 0 before the first one.
     double periodMs() const {
         return periodMs_;
+    }
+
+    // When the frame begun last will be shown, as OpenXR predicted it (xrWaitFrame): nanoseconds of OpenXR's clock.
+    // Frames are shown a whole number of periods apart: a step of more than one period is a refresh without a new
+    // frame.
+    std::int64_t displayTimeNs() const {
+        return displayTime_;
+    }
+
+    // When the frame begun last will be shown, while the headset shows it (xrWaitFrame's shouldRender): nanoseconds of
+    // OpenXR's clock; none when it shows none, or no frame is begun.
+    std::optional<std::int64_t> shownAt() const {
+        return inFrame_ ? std::optional(static_cast<std::int64_t>(displayTime_)) : std::nullopt;
     }
 
     // The part of an eye's picture (0 left, 1 right) that its lens never shows, as triangles of three points each.
@@ -115,7 +160,8 @@ class Headset {
     bool checkGraphicsCard(ID3D12Device *device);
     bool findEyeSize();
     bool createSession(ID3D12Device *device, ID3D12CommandQueue *queue);
-    bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue, bool timed);
+    bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue);
+    bool startMarks(ID3D12CommandQueue *queue);
     bool createSpace(XrReferenceSpaceType type, SpaceHandle &space);
     void handleEvents();
     void handleState(XrSessionState sessionState);
@@ -137,6 +183,7 @@ class Headset {
     ImageCopier copier_;
     GraphicsMarks marks_;
     bool timed_ = false;
+    bool steamVr_ = false;
     EndTimes endTimes_;
     std::array<Swapchain, 2> eyes_;
     std::array<Swapchain, kMostPanels> panels_;
@@ -148,6 +195,7 @@ class Headset {
     std::uint32_t hiddenVersion_ = 0;
 
     bool inFrame_ = false;
+    bool waitedAhead_ = false;  // waitAhead() waited for the frame the next beginFrame() begins
     XrTime displayTime_ = 0;
     double periodMs_ = 0.0;
     std::array<XrView, 2> located_{};  // as OpenXR gave them

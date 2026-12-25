@@ -1,7 +1,7 @@
 """A guided session that measures the mod frame by frame, step by step: sitting still in a machine, turning the cab,
-digging, walking. With debug = on, the mod writes each frame's times to DirtTownVR-frames.csv beside its log; this
-script speaks the steps, notes when each one runs, then sums each step up: to see in which one frames come late, and
-whether the time is the game's, the mod's or the graphics card's, and in which part of them (docs/performance.md
+digging, walking. With debug = on, the mod writes each frame's times to DirtTownAugmented-frames.csv beside its log;
+this script speaks the steps, notes when each one runs, then sums each step up: to see in which one frames come late,
+and whether the time is the game's, the mod's or the graphics card's, and in which part of them (docs/performance.md
 names the parts).
 
   python tools/profile_session.py                 # the guided session, with the game running with the mod
@@ -9,7 +9,7 @@ names the parts).
   python tools/profile_session.py --by-smoothing  # no session: the table's frames summed up by the smoothing that ran
                                                   # in them (off, SMAA, DLAA or DLSS), as the player switched it in play
 
-With the game running with the mod of build/Release/mod and debug = on in its DirtTownVR.ini. The steps go to
+With the game running with the mod of build/Release/mod and debug = on in its DirtTownAugmented.ini. The steps go to
 profile_steps.csv and the sums to profile_session.txt, beside the log.
 """
 
@@ -132,13 +132,13 @@ def summary(name: str, frames: list[dict[str, float]], usual: float) -> str:
 
 def smoothing_of(frame: dict[str, float]) -> str:
     """Which smoothing ran in the frame whose times came back from the graphics card with this one."""
-    if frame.get("gpu_dlss_left_ms", 0.0) > 0.0:
+    if frame.get("gpu_smoothing_left_ms", 0.0) > 0.0:
         return "dlss"  # DLAA too: it is DLSS at the picture's own size
     return "smaa" if frame.get("gpu_smaa_ms", 0.0) > 0.0 else "off"
 
 
 def analyze_by_smoothing(folder: pathlib.Path) -> str:
-    frames = [f for f in load_frames(folder / "DirtTownVR-frames.csv") if f["graphics_ms"] > 0.0]
+    frames = [f for f in load_frames(folder / "DirtTownAugmented-frames.csv") if f["graphics_ms"] > 0.0]
     usual = statistics.median(f["frame_ms"] for f in frames) if frames else 0.0
     lines = [f"usual frame {usual:.2f} ms; late is over {LATE * usual:.2f} ms"]
     for name in ("off", "smaa", "dlss"):
@@ -147,7 +147,7 @@ def analyze_by_smoothing(folder: pathlib.Path) -> str:
 
 
 def analyze(folder: pathlib.Path) -> str:
-    frames = load_frames(folder / "DirtTownVR-frames.csv")
+    frames = load_frames(folder / "DirtTownAugmented-frames.csv")
     steps = load_steps(folder / "profile_steps.csv")
     usual = statistics.median(f["frame_ms"] for f in frames) if frames else 0.0
     lines = [f"usual frame {usual:.2f} ms; late is over {LATE * usual:.2f} ms"]
@@ -173,7 +173,7 @@ def main() -> int:
             print("profile_session: the game is not running")
             return 1
         if "each frame's times go to" not in args.log.read_text("utf-8"):
-            print("profile_session: no frame table: set debug = on in DirtTownVR.ini, then start the game")
+            print("profile_session: no frame table: set debug = on in DirtTownAugmented.ini, then start the game")
             return 1
         memory_watch.wait_in_machine(args.log)
         save_steps(run_steps(), folder / "profile_steps.csv")

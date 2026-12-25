@@ -73,21 +73,6 @@ float3 srgbOf(float3 light) {
     return lerp(light * 12.92, 1.055 * pow(light, 1.0 / 2.4) - 0.055, step(0.0031308, light));
 }
 
-// In the place of the third pass, to look at what the first two found, as SMAA's own demo shows them: the picture at a
-// quarter of its brightness, and over it each pixel with a step in full colours. Red: a step to the pixel on the left;
-// green: to the one above; blue with them (so magenta, cyan or white): the second pass gave the pixel a weight, so the
-// third would mix it. A step with no blue is one along a straight row or column of pixels, which needs no mixing.
-// texture0: the eye's picture; texture1: the edges; texture2: the weights.
-float4 edgesViewMain(float4 position : SV_Position) : SV_Target {
-    const int3 at = int3(position.xy, 0);
-    const float4 here = texture0.Load(at);
-    const float2 steps = texture1.Load(at).rg;
-    const float4 weights = texture2.Load(at);
-    const float weight = max(max(weights.r, weights.g), max(weights.b, weights.a));
-    const float3 marks = float3(step(0.5, steps), weight > 0.0 ? 1.0 : 0.0);
-    return float4(any(marks > 0.0) ? marks : here.rgb * 0.25, here.a);
-}
-
 // Third pass: each edge pixel mixed with its neighbour across the edge, by those weights. As SMAA's
 // SMAANeighborhoodBlendingPS, but the reference has the sampler mix the two pixels, which is only right for a
 // texture the graphics card knows as sRGB: the game's is not, so they are mixed here, in linear light. A pixel

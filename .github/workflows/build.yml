@@ -31,28 +31,58 @@ jobs:
         run: cmake --build build --config Release --parallel
 
       - name: Unit tests
-        run: ctest --test-dir build -C Release --output-on-failure --exclude-regex "fake_game_(vr|smooth|edges|taa|dlaa|dlss)"
+        run: ctest --test-dir build -C Release --output-on-failure --label-exclude fake_headset
 
       # The runner works as administrator, where the OpenXR loader ignores XR_RUNTIME_JSON and takes the runtime from
-      # the registry only.
-      - name: Stereo view with the fake headset, with smoothing, and with the edges it found
+      # the registry only. CMakeLists.txt gives every run that needs the fake headset this label.
+      - name: The fake game with the fake headset
         run: |
           $key = "HKLM:\SOFTWARE\Khronos\OpenXR\1"
           New-Item -Path $key -Force | Out-Null
           Set-ItemProperty -Path $key -Name ActiveRuntime -Value "$PWD\build\tests\fake_headset_Release.json"
-          ctest --test-dir build -C Release --output-on-failure --tests-regex "fake_game_(vr|smooth|edges|taa|dlaa|dlss)"
+          ctest --test-dir build -C Release --output-on-failure --label-regex fake_headset
 
       - name: Smoke test (the mod's entry point, called as the game calls it)
         run: python tools/smoke_test.py build/Release/mod
 
       - name: Release layout
-        run: cmake --install build --config Release --prefix dist/dirt-town-vr
+        run: cmake --install build --config Release --prefix dist/dirt-town-augmented
 
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: dirt-town-vr-${{ env.VERSION }}-${{ github.sha }}
+          name: dirt-town-augmented-${{ env.VERSION }}-${{ github.sha }}
           path: dist/
+          if-no-files-found: error
+
+      # The installer, built from the same release layout on every push, so that a broken script is caught before a
+      # release. Inno Setup is pinned and checked by its hash, and installed for the runner's user alone: whatever
+      # Inno Setup the runner's image has, if any, could change under us.
+      - name: Inno Setup
+        env:
+          INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe
+          INNO_SHA256: 9C73C3BAE7ED48D44112A0F48E66742C00090BDB5BEF71D9D3C056C66E97B732
+        run: |
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest $env:INNO_URL -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup's installer has the hash $hash, not $env:INNO_SHA256" }
+          $folder = "$env:RUNNER_TEMP\InnoSetup"
+          Start-Process -FilePath $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/CURRENTUSER", "/DIR=$folder"
+          if (-not (Test-Path "$folder\ISCC.exe")) { throw "Inno Setup did not install into $folder" }
+          "ISCC=$folder\ISCC.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Installer
+        run: python tools/build_installer.py --build build --layout dist/dirt-town-augmented --iscc "$env:ISCC" --output build/setup
+
+      - name: Installer test (an older version updated, uninstalled, installed again, silently)
+        run: python tools/installer_test.py "build/setup/dirt-town-augmented-setup-v$env:VERSION.exe" --layout dist/dirt-town-augmented --build build --iscc "$env:ISCC"
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: dirt-town-augmented-setup-${{ env.VERSION }}-${{ github.sha }}
+          path: build/setup/*.exe
           if-no-files-found: error
 
   # The mod is Windows only; this keeps the pure code (everything the unit tests cover) building with GCC on Linux.

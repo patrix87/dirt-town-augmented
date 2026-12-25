@@ -8,6 +8,7 @@
 #include <dxgi1_4.h>
 #include <nvsdk_ngx.h>
 #include <nvsdk_ngx_helpers_d3d.h>
+#include "common/upscalers.h"
 #include "mod/log.h"
 
 namespace dtvr::stereo {
@@ -16,7 +17,6 @@ namespace {
 // What NGX knows the mod by: any GUID of the mod's own, as it has no application ID from NVIDIA.
 constexpr const char *kProjectId = "6f2c1d5e-8a47-4b39-9c1e-d0a7b35f2e84";
 constexpr const char *kEngineVersion = "1.0";
-constexpr UINT kNvidia = 0x10DE;  // PCI vendor ID
 
 // Whether a result of NGX is a failure: the kind is in its upper bits (NVSDK_NGX_FAILED, without its comparison of
 // a signed with an unsigned number).
@@ -42,7 +42,7 @@ bool isNvidia(ID3D12Device *device) {
     DXGI_ADAPTER_DESC1 description{};
     return SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) &&
            SUCCEEDED(factory->EnumAdapterByLuid(device->GetAdapterLuid(), IID_PPV_ARGS(&adapter))) &&
-           SUCCEEDED(adapter->GetDesc1(&description)) && description.VendorId == kNvidia;
+           SUCCEEDED(adapter->GetDesc1(&description)) && description.VendorId == kNvidiaVendor;
 }
 
 // NGX's own log lines, which it only writes when the player has switched its logging on in Windows' registry
@@ -55,16 +55,16 @@ void NVSDK_CONV logLine(const char *message, NVSDK_NGX_Logging_Level /*level*/, 
     log::info("ngx: {}", line);
 }
 
-NVSDK_NGX_PerfQuality_Value qualityOf(DlssMode mode) {
+NVSDK_NGX_PerfQuality_Value qualityOf(UpscaleMode mode) {
     switch (mode) {
-        case DlssMode::quality:
-        case DlssMode::ultra:  // its size is the mod's own, inside what Quality takes
+        case UpscaleMode::quality:
+        case UpscaleMode::ultra:  // its size is the mod's own, inside what Quality takes
             return NVSDK_NGX_PerfQuality_Value_MaxQuality;
-        case DlssMode::balanced:
+        case UpscaleMode::balanced:
             return NVSDK_NGX_PerfQuality_Value_Balanced;
-        case DlssMode::performance:
+        case UpscaleMode::performance:
             return NVSDK_NGX_PerfQuality_Value_MaxPerf;
-        case DlssMode::dlaa:
+        case UpscaleMode::native:
             break;
     }
     return NVSDK_NGX_PerfQuality_Value_DLAA;
@@ -78,8 +78,8 @@ bool Dlss::start(ID3D12Device *device, const std::filesystem::path &folder) {
         return false;
     }
     std::error_code ignored;
-    if (!std::filesystem::exists(folder / "nvngx_dlss.dll", ignored)) {
-        log::info("dlss: not available: nvngx_dlss.dll is not in {}", folder.string());
+    if (!std::filesystem::exists(folder / kDlssFile, ignored)) {
+        log::info("dlss: not available: {} is not in {}", kDlssFile, folder.string());
         return false;
     }
     std::wstring path = folder.wstring();
@@ -145,7 +145,7 @@ bool Dlss::isAvailable() {
 
 // As NGX_DLSS_GET_OPTIMAL_SETTINGS of NGX's helpers does: the function NGX gives for it, asked with the size shown
 // and the mode.
-std::optional<PictureSize> Dlss::bestSize(DlssMode mode, const PictureSize &shown) const {
+std::optional<PictureSize> Dlss::bestSize(UpscaleMode mode, const PictureSize &shown) const {
     void *callback = nullptr;
     if (capabilities_ == nullptr) {
         return std::nullopt;
@@ -154,7 +154,7 @@ std::optional<PictureSize> Dlss::bestSize(DlssMode mode, const PictureSize &show
     if (callback == nullptr) {
         return std::nullopt;
     }
-    if (mode == DlssMode::ultra) {
+    if (mode == UpscaleMode::ultra) {
         // NVIDIA's Ultra Quality, 0.77 of each side, which drivers often do not name a size for: DLSS takes any size
         // between Quality's and the one shown.
         constexpr double kUltra = 0.77;
@@ -176,7 +176,7 @@ std::optional<PictureSize> Dlss::bestSize(DlssMode mode, const PictureSize &show
     return best;
 }
 
-bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPicture &picture) {
+bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const UpscalePicture &picture) {
     if (!started_ || parameters_ == nullptr) {
         return false;
     }
@@ -214,7 +214,7 @@ bool Dlss::smooth(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPi
 // DLSS for one eye's pictures of this size, enlarged or not (DLAA). The picture is the game's finished one, 8 bits a
 // colour in sRGB values, which DLSS takes as it is when it is not told of a high range; the depth is reversed; the
 // motion is of the size drawn and has no shift in it.
-bool Dlss::create(ID3D12GraphicsCommandList *list, std::size_t eye, const DlssPicture &picture) {
+bool Dlss::create(ID3D12GraphicsCommandList *list, std::size_t eye, const UpscalePicture &picture) {
     NVSDK_NGX_DLSS_Create_Params wanted{};
     wanted.Feature = {.InWidth = picture.drawn.width,
                       .InHeight = picture.drawn.height,

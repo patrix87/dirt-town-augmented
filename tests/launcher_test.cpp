@@ -2,6 +2,7 @@
 #include "test.h"
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -10,13 +11,15 @@
 #include <vector>
 #include "common/mod_input.h"
 #include "common/text_file.h"
+#include "common/upscalers.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
 #include "launcher/key_values.h"
 #include "launcher/language_files.h"
-#include "launcher/pad_capture.h"
+#include "common/pad_capture.h"
 #include "launcher/launcher_status.h"
+#include "launcher/launcher_view.h"
 #include "launcher/release_check.h"
 #include "launcher/report.h"
 #include "launcher/steam_library.h"
@@ -64,7 +67,8 @@ dtvr::launcher::LauncherStatus readyStatus() {
     return {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "7"},
             .steamRunning = true,
             .modPresent = true,
-            .vrRuntime = "SteamVR"};
+            .vrRuntime = "SteamVR",
+            .vrServerRuns = true};
 }
 
 }  // namespace
@@ -114,32 +118,65 @@ TEST(steam_game_found_in_second_library) {
 }
 
 TEST(game_start_names_the_mod_and_the_steam_app) {
-    const auto start = dtvr::launcher::planStart("game", "mod/DirtTownVR.dll");
+    const auto start = dtvr::launcher::planStart("game", "mod/DirtTownAugmented.dll");
     CHECK(start.executable == fs::path("game") / "dirttown.exe");
     CHECK(start.workingFolder == "game");
     CHECK(start.environment.size() == 3);
     CHECK(start.environment[0].first == "SDL3_DYNAMIC_API");
-    CHECK(start.environment[0].second == "mod/DirtTownVR.dll");
+    CHECK(start.environment[0].second == "mod/DirtTownAugmented.dll");
+    // Flat: the mod is told so, and the headset is not started.
+    const auto flat = dtvr::launcher::planStart("game", "mod/DirtTownAugmented.dll", true);
+    CHECK(flat.environment.size() == 4);
+    CHECK(flat.environment.back().first == "DTVR_PLAY" && flat.environment.back().second == "flat");
 }
 
 TEST(launcher_starts_only_when_everything_is_ready) {
     const dtvr::launcher::LauncherStatus ready = readyStatus();
     CHECK(dtvr::launcher::canStart(ready));
     const dtvr::Texts english = dtvr::launcher::englishTexts();
-    CHECK(dtvr::launcher::readyText(ready, english) ==
-          english.of(dtvr::Text::readyToPlay, {{.name = "runtime", .value = "SteamVR"}}));
     auto noGame = ready;
     noGame.game.reset();
     auto noSteam = ready;
     noSteam.steamRunning = false;
     auto noMod = ready;
     noMod.modPresent = false;
-    auto noRuntime = ready;
-    noRuntime.vrRuntime.reset();
-    for (const auto &status : {noGame, noSteam, noMod, noRuntime}) {
+    for (const auto &status : {noGame, noSteam, noMod}) {
         CHECK(!dtvr::launcher::canStart(status));
         const auto lines = dtvr::launcher::statusLines(status, english);
         CHECK(std::ranges::count(lines, false, &dtvr::launcher::StatusLine::ready) == 1);
+    }
+}
+
+// The one button to play: in VR with SteamVR running, on the desktop without, and in VR with VR software that cannot be
+// asked, where the mod itself falls back to the desktop.
+TEST(the_play_button_follows_the_vr_software) {
+    using dtvr::launcher::VrSoftware;
+    const dtvr::Texts english = dtvr::launcher::englishTexts();
+
+    struct Case {
+        std::optional<std::string> runtime;
+        bool serverRuns;
+        VrSoftware software;
+        bool inVr;
+        dtvr::Text words;
+    };
+
+    const std::vector<Case> cases{
+        {std::nullopt, false, VrSoftware::missing, false, dtvr::Text::readyVrMissing},
+        {"SteamVR", false, VrSoftware::notRunning, false, dtvr::Text::readyVrNotRunning},
+        {"SteamVR", true, VrSoftware::running, true, dtvr::Text::readyToPlay},
+        {"steamxr_win64", false, VrSoftware::notRunning, false, dtvr::Text::readyVrNotRunning},  // named by its file
+        {"Oculus", false, VrSoftware::unknown, true, dtvr::Text::readyVrUnknown},
+    };
+    for (const Case &one : cases) {
+        dtvr::launcher::LauncherStatus status = readyStatus();
+        status.vrRuntime = one.runtime;
+        status.vrServerRuns = one.serverRuns;
+        CHECK(dtvr::launcher::vrSoftware(status) == one.software);
+        CHECK(dtvr::launcher::startsInVr(status) == one.inVr);
+        CHECK(dtvr::launcher::canStart(status));  // the desktop needs no VR software
+        CHECK(dtvr::launcher::readyText(status, english) ==
+              english.of(one.words, {{.name = "runtime", .value = one.runtime.value_or("")}}));
     }
 }
 
@@ -177,7 +214,7 @@ TEST(language_chosen_by_player_then_windows) {
 }
 
 TEST(pad_combo_chosen_when_the_buttons_are_let_go) {
-    dtvr::launcher::PadCapture capture;
+    dtvr::PadCapture capture;
     constexpr std::uint32_t kView = dtvr::mod_input::bit(dtvr::pad::kView);
     constexpr std::uint32_t kUp = dtvr::mod_input::bit(dtvr::pad::kDPadUp);
     CHECK(!capture.update(kView));        // held: maybe for a combo
@@ -197,8 +234,8 @@ TEST(texts_filled_in) {
 
 TEST(newer_release_read_from_github) {
     const auto release = dtvr::launcher::parseLatestRelease(
-        R"({"url": "x", "html_url": "https://github.com/patrix87/dirt-town-vr/releases/tag/v0.3.0",)"
-        R"( "id": 1, "tag_name": "v0.3.0", "name": "Dirt Town VR v0.3.0"})");
+        R"({"url": "x", "html_url": "https://github.com/patrix87/dirt-town-augmented/releases/tag/v0.3.0",)"
+        R"( "id": 1, "tag_name": "v0.3.0", "name": "Dirt Town Augmented v0.3.0"})");
     CHECK(release.has_value() && release->version == "0.3.0");
     CHECK(release.has_value() && release->page.ends_with("/v0.3.0"));
     CHECK(!dtvr::launcher::parseLatestRelease(R"({"tag_name": "v0.3", "html_url": "https://github.com/x"})"));
@@ -230,8 +267,8 @@ TEST(report_has_the_facts_but_not_the_players_name) {
                                                          .vrLayers = {},
                                                          .log = "loaded from C:\\Users\\Alex\\mod and C:/Users/Alex/x",
                                                          .personalFolder = "C:\\Users\\Alex"});
-    for (const char *fact : {"1.2.3", "build 7", "One card, Another", "SteamVR (C:/steamxr.json)", "layers: none",
-                             "[ok] Steam is running", "loaded from ~\\mod and ~/x"}) {
+    for (const char *fact : {"1.2.3", "build 7", "One card, Another", "SteamVR (C:/steamxr.json), running",
+                             "layers: none", "[ok] Steam is running", "loaded from ~\\mod and ~/x"}) {
         CHECK(text.find(fact) != std::string::npos);
     }
     CHECK(text.find("Alex") == std::string::npos);
@@ -256,4 +293,61 @@ TEST(bucket_cameras_off_in_each_accounts_options) {
           std::optional<std::string>("follow_bucket = false\n"));
     CHECK(dtvr::readText(data.path() / "2" / "other.toml") == std::optional<std::string>("follow_bucket = true\n"));
     CHECK(dtvr::launcher::stopBucketFollowing(data.path() / "none"));
+}
+
+TEST(upscalers_are_greyed_only_where_they_cannot_run) {
+    using dtvr::GraphicsAdapter;
+    using dtvr::Smoothing;
+    using dtvr::Text;
+    constexpr std::uint32_t kAmd = 0x1002;
+    constexpr std::uint32_t kIntel = 0x8086;
+    const GraphicsAdapter warp{
+        .vendor = dtvr::kMicrosoftVendor, .name = "Microsoft Basic Render Driver", .software = true};
+    const GraphicsAdapter rtx{.vendor = dtvr::kNvidiaVendor, .name = "NVIDIA GeForce RTX 4090", .software = false};
+    const GraphicsAdapter gtx{.vendor = dtvr::kNvidiaVendor, .name = "NVIDIA GeForce GTX 1660", .software = false};
+    const GraphicsAdapter radeon{.vendor = kAmd, .name = "AMD Radeon RX 7900 XT", .software = false};
+    const GraphicsAdapter intel{.vendor = kIntel, .name = "Intel(R) UHD Graphics 770", .software = false};
+    // An RTX card beside the processor's own: everything runs.
+    const std::vector<GraphicsAdapter> gaming{intel, rtx, warp};
+    const dtvr::UpscalerSupport all = dtvr::upscalerSupport(gaming, true, true);
+    CHECK(!all.dlss && !all.fsr);
+    // AMD's and an older NVIDIA card: no DLSS, FSR still.
+    for (const GraphicsAdapter &card : {radeon, gtx}) {
+        const dtvr::UpscalerSupport noRtx = dtvr::upscalerSupport(std::vector{card, warp}, true, true);
+        CHECK(noRtx.dlss == Text::smoothNeedsRtx && !noRtx.fsr);
+    }
+    // Only Windows' software card: neither.
+    const dtvr::UpscalerSupport none = dtvr::upscalerSupport(std::vector{warp}, true, true);
+    CHECK(none.dlss == Text::smoothNeedsRtx && none.fsr == Text::smoothNeedsCard);
+    // The files missing beside the mod.
+    const dtvr::UpscalerSupport noFiles = dtvr::upscalerSupport(gaming, false, false);
+    CHECK(noFiles.dlss == Text::smoothFilesMissing && noFiles.fsr == Text::smoothFilesMissing);
+    // Which choices that greys: DLAA and the DLSS ones with DLSS, the FSR ones with FSR; nothing before it is known.
+    const dtvr::UpscalerSupport noDlss = dtvr::upscalerSupport(std::vector{radeon}, true, true);
+    CHECK(dtvr::whyNotHere(Smoothing::dlaa, noDlss) == Text::smoothNeedsRtx);
+    CHECK(dtvr::whyNotHere(Smoothing::dlssUltra, noDlss) == Text::smoothNeedsRtx);
+    CHECK(!dtvr::whyNotHere(Smoothing::fsrNative, noDlss));
+    CHECK(!dtvr::whyNotHere(Smoothing::taa, none) && !dtvr::whyNotHere(Smoothing::smaa, none));
+    CHECK(dtvr::whyNotHere(Smoothing::fsrQuality, none) == Text::smoothNeedsCard);
+    CHECK(!dtvr::whyNotHere(Smoothing::dlaa, std::nullopt));
+}
+
+TEST(pad_combo_waits_for_the_button_that_started_choosing_to_be_let_go) {
+    constexpr std::uint32_t kButtonA = dtvr::mod_input::bit(dtvr::pad::kButtonA);
+    constexpr std::uint32_t kButtonY = dtvr::mod_input::bit(dtvr::pad::kButtonY);
+    dtvr::PadCapture capture(kButtonA);  // A pressed the button to choose, in the mod's menu
+    CHECK(!capture.update(kButtonA));
+    CHECK(!capture.update(0));  // let go: not a combo
+    CHECK(!capture.update(kButtonY));
+    CHECK((capture.update(0) == dtvr::PadCombo{.button = dtvr::pad::kButtonY}));
+}
+
+TEST(the_launchers_window_is_no_taller_than_its_monitor) {
+    constexpr int kWanted = 990;
+    constexpr int kBorders = 39;
+    constexpr int kFullHd = 1032;  // without a taskbar of 48 pixels
+    CHECK(dtvr::launcher::fittingHeight(kWanted, kFullHd, kBorders) == kWanted);
+    constexpr int kWantedLarger = 1238;  // at 125 %
+    CHECK(dtvr::launcher::fittingHeight(kWantedLarger, kFullHd, kBorders) == kFullHd - kBorders);
+    CHECK(dtvr::launcher::fittingHeight(kWanted, 0, kBorders) == kWanted);  // SDL gave no room at all
 }

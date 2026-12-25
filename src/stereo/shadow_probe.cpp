@@ -95,7 +95,8 @@ std::optional<ShadowMaps> readShadowMaps(std::span<const float> viewBlock) {
     return maps;
 }
 
-void ShadowWatch::start() {
+void ShadowWatch::start(const ShadowView &view) {
+    view_ = view;
     count_ = 0;
     maps_.reset();
     watching_ = true;

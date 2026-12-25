@@ -20,14 +20,15 @@ class InterfaceMirror {
     void start(SDL_GPUDevice *device, const SdlTable &sdl);
     void stop();
 
-    // With the debug setting: the graphics card's time for the interface on the monitor and for its panel is marked
-    // in the game's commands and the mirror's own, and the processor's time of the repeating is counted by `clock`.
-    void measure(xr::GraphicsMarks &marks, HookClock &clock) {
-        marks_ = &marks;
-        clock_ = &clock;
+    // With the debug setting, or while the performance view is shown: the graphics card's time for the interface on
+    // the monitor and for its panel is marked in the game's commands and the mirror's own, and the processor's time of
+    // the repeating is counted by `clock`. nullptr for both: no longer.
+    void measure(xr::GraphicsMarks *marks, HookClock *clock) {
+        marks_ = marks;
+        clock_ = clock;
     }
 
-    // What counts the time of the repeating; nullptr without the debug setting.
+    // What counts the time of the repeating; nullptr when nothing is measured.
     HookClock *clock() const {
         return clock_ != nullptr && onRenderThread() ? clock_ : nullptr;
     }
@@ -65,7 +66,7 @@ class InterfaceMirror {
     SDL_GPUDevice *device_ = nullptr;  // nullptr: no headset, nothing is repeated
     SDL_ThreadID thread_ = 0;
     SdlTable sdl_;
-    xr::GraphicsMarks *marks_ = nullptr;  // with the debug setting
+    xr::GraphicsMarks *marks_ = nullptr;  // while measuring
     HookClock *clock_ = nullptr;
 
     SDL_GPUTexture *picture_ = nullptr;

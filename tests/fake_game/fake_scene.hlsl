@@ -59,3 +59,23 @@ float4 wallPixelMain(WallVertex vertex) : SV_Target0 {
     }
     return float4(0.1, 0.1, 0.3, 1.0);
 }
+
+// For the pair runs, a pole drawn from a vertex buffer the game uploads anew before the scene's pass, and again with
+// other places after it: a pass played again later than right after it ends would draw it elsewhere. Its places are
+// from the camera, in the world's axes, metres.
+float4 poleVertexMain(float4 place : TEXCOORD0) : SV_Position {
+    return mul(viewProjection, float4(place.xyz, 1.0));
+}
+
+float4 polePixelMain() : SV_Target0 {
+    return float4(1.0, 0.0, 1.0, 1.0);
+}
+
+// For the pair runs, the pass after the scene: the scene's picture read into the final one, as the game's last passes
+// read its scene. SDL binds a pixel shader's textures and samplers in space 2.
+Texture2D<float4> scenePicture : register(t0, space2);
+SamplerState scenePoint : register(s0, space2);
+
+float4 postPixelMain(float4 position : SV_Position) : SV_Target0 {
+    return scenePicture.Load(int3(position.xy, 0));
+}

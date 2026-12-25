@@ -1,6 +1,7 @@
 // headset_frame.cpp - the headset's frames: waiting for each, where the eyes will be, and showing the pictures.
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <windows.h>
 #include "mod/log.h"
 #include "xr/headset.h"
@@ -49,15 +50,34 @@ XrCompositionLayerQuad panelLayer(const Panel &panel, XrSpace space, const XrSwa
 }  // namespace
 
 const EyeViews *Headset::beginFrame() {
+    if (!std::exchange(waitedAhead_, false)) {
+        handleEvents();
+        if (!running_) {
+            return nullptr;
+        }
+        if (!waitFrame()) {
+            stopAfterError();
+            return nullptr;
+        }
+    }
+    return inFrame_ && locateEyes() ? &views_ : nullptr;
+}
+
+// The same wait and begin as beginFrame()'s, a frame earlier; the eyes are located when the game draws. A frame the
+// headset shows nothing of is ended at once, as there.
+void Headset::waitAhead() {
+    if (waitedAhead_) {
+        return;
+    }
     handleEvents();
     if (!running_) {
-        return nullptr;
+        return;
     }
     if (!waitFrame()) {
         stopAfterError();
-        return nullptr;
+        return;
     }
-    return inFrame_ && locateEyes() ? &views_ : nullptr;
+    waitedAhead_ = true;
 }
 
 bool Headset::waitFrame() {
@@ -112,6 +132,7 @@ bool Headset::locateEyes() {
 
 void Headset::endFrame(const EyeImages *images, std::span<const PanelImage> panels) {
     if (!inFrame_) {
+        marks_.endFrame();  // a frame the headset did not show: its marks, while measuring
         return;
     }
     inFrame_ = false;

@@ -71,8 +71,8 @@ void EdgeSmoothing::releaseTextures() {
 }
 
 void EdgeSmoothing::releasePipelines() {
-    for (SDL_GPUGraphicsPipeline *&pipeline : {std::ref(edgesPipeline_), std::ref(weightsPipeline_),
-                                               std::ref(blendPipeline_), std::ref(edgesViewPipeline_)}) {
+    for (SDL_GPUGraphicsPipeline *&pipeline :
+         {std::ref(edgesPipeline_), std::ref(weightsPipeline_), std::ref(blendPipeline_)}) {
         if (pipeline != nullptr) {
             sdl_.SDL_ReleaseGPUGraphicsPipeline(device_, pipeline);
             pipeline = nullptr;
@@ -87,8 +87,7 @@ void EdgeSmoothing::turnOff(const char *why) {
     off_ = true;
 }
 
-SDL_GPUTexture *EdgeSmoothing::smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye,
-                                      bool showEdges) {
+SDL_GPUTexture *EdgeSmoothing::smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye) {
     if (!works() || commands == nullptr || picture == nullptr) {
         return nullptr;
     }
@@ -103,17 +102,9 @@ SDL_GPUTexture *EdgeSmoothing::smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTex
                                                                   {.texture = searchTable_, .sampler = mixing_}}};
     const std::array<SDL_GPUTextureSamplerBinding, 2> forBlend{
         {{.texture = picture, .sampler = single_}, {.texture = weights_, .sampler = single_}}};
-    const std::array<SDL_GPUTextureSamplerBinding, 3> forEdgesView{{{.texture = picture, .sampler = single_},
-                                                                    {.texture = edges_, .sampler = single_},
-                                                                    {.texture = weights_, .sampler = single_}}};
-    // Three passes either way: the view of the edges takes the place of the blend.
-    SDL_GPUGraphicsPipeline *const edgesView = showEdges ? edgesViewPipeline() : nullptr;
-    const bool found = draw(commands, {.into = edges_, .pipeline = edgesPipeline_, .cleared = true}, forEdges) &&
-                       draw(commands, {.into = weights_, .pipeline = weightsPipeline_, .cleared = false}, forWeights);
-    const bool drawn =
-        found &&
-        (edgesView != nullptr ? draw(commands, {.into = into, .pipeline = edgesView, .cleared = false}, forEdgesView)
-                              : draw(commands, {.into = into, .pipeline = blendPipeline_, .cleared = false}, forBlend));
+    const bool drawn = draw(commands, {.into = edges_, .pipeline = edgesPipeline_, .cleared = true}, forEdges) &&
+                       draw(commands, {.into = weights_, .pipeline = weightsPipeline_, .cleared = false}, forWeights) &&
+                       draw(commands, {.into = into, .pipeline = blendPipeline_, .cleared = false}, forBlend);
     return drawn ? into : nullptr;
 }
 
@@ -217,24 +208,6 @@ bool EdgeSmoothing::upload(SDL_GPUTexture *table, std::span<const unsigned char>
         sdl_.SDL_ReleaseGPUTransferBuffer(device_, transfer);
     }
     return sent;
-}
-
-// The pipeline that shows the edges, made when it is first asked for: only a player with the debug setting does.
-// nullptr, told once in the log, when it cannot be made: the picture is then smoothed as always.
-SDL_GPUGraphicsPipeline *EdgeSmoothing::edgesViewPipeline() {
-    if (edgesViewPipeline_ == nullptr && !noEdgesView_) {
-        SDL_GPUShader *const vertexShader = createVertexShader();
-        if (vertexShader != nullptr) {
-            edgesViewPipeline_ =
-                createPipeline(vertexShader, smoothingEdgesViewShader(), "edgesViewMain", 3, blendFormat_);
-            sdl_.SDL_ReleaseGPUShader(device_, vertexShader);  // the pipeline keeps it
-        }
-        noEdgesView_ = edgesViewPipeline_ == nullptr;
-        if (noEdgesView_) {
-            log::info("stereo: the edges SMAA finds are not shown: no pipeline for it: {}", sdl_.SDL_GetError());
-        }
-    }
-    return edgesViewPipeline_;
 }
 
 SDL_GPUShader *EdgeSmoothing::createVertexShader() {

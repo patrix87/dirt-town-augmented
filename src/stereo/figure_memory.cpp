@@ -111,6 +111,7 @@ std::optional<std::uint64_t> listedFigure(const void *world, const gamedata::Dra
 
 std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::optional<Pose> &last) {
     const bool checked = std::exchange(checked_, false);
+    counted_ = false;
     if (listed_ && listedTrusted_) {
         if (const std::optional<Pose> figure = figureAt(*listed_);
             figure && offRole(role_, *figure, gameCamera, last)) {
@@ -159,8 +160,8 @@ void FigureMemory::check(const Pose &drawn) {
     checkListed(drawn);
     checked_ = true;
     keepRight(drawn);
-    if (reading_) {
-        countRight(drawn);  // otherwise they were counted when the figure was learned
+    if (!counted_) {
+        countRight(drawn);  // otherwise it was counted when the figure was learned
     }
 }
 
@@ -188,6 +189,7 @@ void FigureMemory::checkListed(const Pose &drawn) {
 }
 
 void FigureMemory::countRight(const Pose &figure) {
+    counted_ = true;
     const bool moved = known_ && !isSame(*known_, figure);
     known_ = figure;
     for (Place &place : places_) {

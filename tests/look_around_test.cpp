@@ -111,19 +111,6 @@ TEST(stick_on_the_bucket_does_not_turn_the_view) {
     CHECK_NEAR(cab.shownPitch(), -kFrames * kStep * 0.5, kUntilClear);
 }
 
-TEST(left_stick_looks_ahead_once_for_each_push) {
-    LookInput input;
-    input.leftStickIn(true);
-    input.leftStickIn(false);  // a second gamepad
-    CHECK(input.looksAhead());
-    input.leftStickIn(true);
-    CHECK(!input.looksAhead());  // still in
-    input.leftStickIn(false);
-    CHECK(!input.looksAhead());
-    input.leftStickIn(true);
-    CHECK(input.looksAhead());
-}
-
 TEST(machine_that_pitches_does_not_tilt_the_view) {
     constexpr double kLag = 0.05;  // radians the game's camera tilts by itself in a quarter of a second, 2.9 degrees
     constexpr int kQuarter = 36;   // frames
@@ -173,4 +160,24 @@ TEST(mouse_with_a_button_held_looks_on_foot_only) {
     const dtvr::stereo::LookInput::Foot foot = input.takeFoot();
     CHECK(foot.mouseDown == kCounts);
     CHECK(!input.update(0.0, 0.0, 0.0).tilts);  // not counted for the cab
+}
+
+// The game's action wheel takes the mouse, the stick and the arrows while it is open: nothing looks around then.
+TEST(nothing_looks_around_while_the_action_wheel_is_open) {
+    constexpr double kCounts = 40.0;
+    dtvr::stereo::LookInput input;
+    input.mouseMoved(kCounts, kCounts, false);
+    input.stickRight(1.0);
+    input.stickDown(1.0);
+    input.sideButton(true);
+    input.upDownButton(true);
+    input.still();
+    const dtvr::stereo::LookInput::Foot foot = input.takeFoot();
+    CHECK(foot.mouseRight == 0.0 && foot.mouseDown == 0.0 && foot.stickDown == 0.0);
+    const dtvr::stereo::LookInput::Looking looking = input.update(0.0, 0.0, 0.0);
+    CHECK(!looking.turns && !looking.tilts);
+    // The wheel closed: the next frame's mouse looks around again.
+    input.mouseMoved(0.0, kCounts, false);
+    CHECK(input.takeFoot().mouseDown == kCounts);
+    CHECK(input.update(0.0, 0.0, 1.0).tilts);
 }

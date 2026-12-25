@@ -4,6 +4,7 @@
 #include <format>
 #include "common/utf8.h"
 #include "launcher/language_files.h"
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, written by CMake
 
 namespace dtvr::launcher {
 namespace {
@@ -20,6 +21,21 @@ std::string listed(const std::vector<std::string> &items) {
         text += ", " + items[i];
     }
     return text;
+}
+
+// What the launcher saw of the VR software, for whoever helps.
+std::string_view vrWords(const LauncherStatus &status) {
+    switch (vrSoftware(status)) {
+        case VrSoftware::running:
+            return "running";
+        case VrSoftware::notRunning:
+            return "not running";
+        case VrSoftware::unknown:
+            return "running or not: cannot tell";
+        case VrSoftware::missing:
+            break;
+    }
+    return "not set up";
 }
 
 std::string orNone(const std::string &text) {
@@ -43,14 +59,14 @@ std::string withoutFolder(std::string text, const std::filesystem::path &folder)
 
 std::string reportText(const ReportFacts &facts) {
     const std::optional<SteamGame> &game = facts.status.game;
-    std::string text = "Dirt Town VR report\n\n";
+    std::string text = DTVR_PRODUCT_NAME " report\n\n";
     text += std::format("Mod: {}\n", facts.version);
     text += std::format("Game: {}\n", game ? std::format("build {} in {}", orNone(game->build), utf8(game->folder))
                                            : std::string("not found"));
     text += std::format("Windows: {}\n", orNone(facts.windows));
     text += std::format("Graphics cards: {}\n", listed(facts.graphicsCards));
-    text +=
-        std::format("VR software: {} ({})\n", facts.status.vrRuntime.value_or("none"), orNone(facts.runtimeManifest));
+    text += std::format("VR software: {} ({}), {}\n", facts.status.vrRuntime.value_or("none"),
+                        orNone(facts.runtimeManifest), vrWords(facts.status));
     text += std::format("OpenXR layers: {}\n\n", listed(facts.vrLayers));
     for (const StatusLine &line : statusLines(facts.status, englishTexts())) {  // in English, for whoever helps
         text += std::format("[{}] {}\n", line.ready ? "ok" : "!!", line.text);

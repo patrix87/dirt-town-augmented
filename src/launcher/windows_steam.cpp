@@ -29,17 +29,6 @@ struct ProcessHandles {
 
 }  // namespace
 
-std::optional<std::filesystem::path> steamFolder() {
-    std::wstring folder(MAX_PATH, L'\0');
-    DWORD bytes = static_cast<DWORD>(folder.size() * sizeof(wchar_t));
-    const LSTATUS result =
-        RegGetValueW(HKEY_CURRENT_USER, kSteamKey, L"SteamPath", RRF_RT_REG_SZ, nullptr, folder.data(), &bytes);
-    if (result != ERROR_SUCCESS) {
-        return std::nullopt;
-    }
-    return std::filesystem::path(folder.c_str()).make_preferred();  // Steam writes it with forward slashes
-}
-
 bool steamRunning() {
     DWORD process = 0;
     DWORD bytes = sizeof process;

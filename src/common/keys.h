@@ -23,6 +23,8 @@ constexpr int kDigit1 = 30;
 constexpr int kDigit0 = 39;
 constexpr int kF1 = 58;
 constexpr int kF12 = 69;
+constexpr int kF2 = 59;
+constexpr int kF3 = 60;
 constexpr int kKeypad1 = 89;
 constexpr int kKeypad0 = 98;
 constexpr int kF4 = 61;
@@ -35,6 +37,10 @@ constexpr int kPageUp = 75;
 constexpr int kDelete = 76;
 constexpr int kEnd = 77;
 constexpr int kPageDown = 78;
+constexpr int kRight = 79;  // the arrows
+constexpr int kLeft = 80;
+constexpr int kDown = 81;
+constexpr int kUp = 82;
 constexpr int kLeftCtrl = 224;  // the modifiers, on each side
 constexpr int kLeftShift = 225;
 constexpr int kLeftAlt = 226;
@@ -96,30 +102,66 @@ enum class KeyAction : std::uint8_t {
     horizon,      // the level horizon on or off
     firstPerson,  // first person on foot on or off
     smoothing,    // the mod's smoothing of edges on or off, to see what it does
+    menu,         // the mod's settings menu in the game, open or closed
+    performance,  // the performance view shown or hidden
     eyesAhead,    // the six that move the eyes in a cab, or on foot
     eyesBack,
     eyesLeft,
     eyesRight,
     eyesUp,
     eyesDown,
+    // Twelve that turn the machine's mirrors in its cab, held: for each mirror, the left one, the one in the middle
+    // and the right one (src/stereo/mirror_turn.h), what it shows to the left, right, up and down.
+    leftMirrorLeft,
+    leftMirrorRight,
+    leftMirrorUp,
+    leftMirrorDown,
+    middleMirrorLeft,
+    middleMirrorRight,
+    middleMirrorUp,
+    middleMirrorDown,
+    rightMirrorLeft,
+    rightMirrorRight,
+    rightMirrorUp,
+    rightMirrorDown,
 };
-constexpr std::size_t kKeyActions = 10;
+constexpr std::size_t kKeyActions = 24;
+constexpr std::size_t kFirstMirrorAction = 12;  // the mirrors' twelve, the last ones, by mirror then way
+constexpr std::size_t kMirrorWays = 4;          // left, right, up, down
 
 struct KeyActionInfo {
     std::string_view setting;     // its key's name in the settings file
     std::string_view padSetting;  // its buttons'
     Text title;                   // for the player
     int defaultKey = 0;
+    std::uint8_t defaultModifiers = 0;
+    int defaultButton = pad::kNone;  // one button alone; most actions have none
 };
 
+// The game's own gamepad button to look ahead again in its cab camera, pushing in the left stick: Recenter View's by
+// default, so that one press does both. On foot and outside a machine the game uses it for something else, so there it
+// does not recenter (StickClick in common/mod_input.h).
+constexpr PadCombo kGameRecenter{.button = pad::kLeftStick};
+
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
-    {.setting = "key_recenter", .padSetting = "pad_recenter", .title = Text::keyRecenter, .defaultKey = key::kF5},
+    {.setting = "key_recenter",
+     .padSetting = "pad_recenter",
+     .title = Text::keyRecenter,
+     .defaultKey = key::kF5,
+     .defaultButton = kGameRecenter.button},
     {.setting = "key_horizon", .padSetting = "pad_horizon", .title = Text::keyHorizon, .defaultKey = key::kF6},
     {.setting = "key_first_person",
      .padSetting = "pad_first_person",
      .title = Text::keyFirstPerson,
      .defaultKey = key::kF7},
     {.setting = "key_smoothing", .padSetting = "pad_smoothing", .title = Text::keySmoothing, .defaultKey = key::kF4},
+    // F3: free in the game as far as is known (gameUses), beside the mod's F4 to F7; to be checked in the game.
+    {.setting = "key_menu", .padSetting = "pad_menu", .title = Text::keyMenu, .defaultKey = key::kF3},
+    // F2: beside the menu's F3, free in the game as far as is known (gameUses), and not in the mod's docs.
+    {.setting = "key_performance",
+     .padSetting = "pad_performance",
+     .title = Text::keyPerformance,
+     .defaultKey = key::kF2},
     {.setting = "key_eyes_ahead",
      .padSetting = "pad_eyes_ahead",
      .title = Text::keyEyesAhead,
@@ -132,6 +174,68 @@ constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
      .defaultKey = key::kPageDown},
     {.setting = "key_eyes_up", .padSetting = "pad_eyes_up", .title = Text::keyEyesUp, .defaultKey = key::kPageUp},
     {.setting = "key_eyes_down", .padSetting = "pad_eyes_down", .title = Text::keyEyesDown, .defaultKey = key::kInsert},
+    // The arrows with a modifier for each mirror (product owner, 2026-12-23): Ctrl the left one, Shift the one in the
+    // middle, Alt the right one. Alone the arrows look around, as in the game.
+    {.setting = "key_left_mirror_left",
+     .padSetting = "pad_left_mirror_left",
+     .title = Text::keyLeftMirrorLeft,
+     .defaultKey = key::kLeft,
+     .defaultModifiers = modifier::kCtrl},
+    {.setting = "key_left_mirror_right",
+     .padSetting = "pad_left_mirror_right",
+     .title = Text::keyLeftMirrorRight,
+     .defaultKey = key::kRight,
+     .defaultModifiers = modifier::kCtrl},
+    {.setting = "key_left_mirror_up",
+     .padSetting = "pad_left_mirror_up",
+     .title = Text::keyLeftMirrorUp,
+     .defaultKey = key::kUp,
+     .defaultModifiers = modifier::kCtrl},
+    {.setting = "key_left_mirror_down",
+     .padSetting = "pad_left_mirror_down",
+     .title = Text::keyLeftMirrorDown,
+     .defaultKey = key::kDown,
+     .defaultModifiers = modifier::kCtrl},
+    {.setting = "key_middle_mirror_left",
+     .padSetting = "pad_middle_mirror_left",
+     .title = Text::keyMiddleMirrorLeft,
+     .defaultKey = key::kLeft,
+     .defaultModifiers = modifier::kShift},
+    {.setting = "key_middle_mirror_right",
+     .padSetting = "pad_middle_mirror_right",
+     .title = Text::keyMiddleMirrorRight,
+     .defaultKey = key::kRight,
+     .defaultModifiers = modifier::kShift},
+    {.setting = "key_middle_mirror_up",
+     .padSetting = "pad_middle_mirror_up",
+     .title = Text::keyMiddleMirrorUp,
+     .defaultKey = key::kUp,
+     .defaultModifiers = modifier::kShift},
+    {.setting = "key_middle_mirror_down",
+     .padSetting = "pad_middle_mirror_down",
+     .title = Text::keyMiddleMirrorDown,
+     .defaultKey = key::kDown,
+     .defaultModifiers = modifier::kShift},
+    {.setting = "key_right_mirror_left",
+     .padSetting = "pad_right_mirror_left",
+     .title = Text::keyRightMirrorLeft,
+     .defaultKey = key::kLeft,
+     .defaultModifiers = modifier::kAlt},
+    {.setting = "key_right_mirror_right",
+     .padSetting = "pad_right_mirror_right",
+     .title = Text::keyRightMirrorRight,
+     .defaultKey = key::kRight,
+     .defaultModifiers = modifier::kAlt},
+    {.setting = "key_right_mirror_up",
+     .padSetting = "pad_right_mirror_up",
+     .title = Text::keyRightMirrorUp,
+     .defaultKey = key::kUp,
+     .defaultModifiers = modifier::kAlt},
+    {.setting = "key_right_mirror_down",
+     .padSetting = "pad_right_mirror_down",
+     .title = Text::keyRightMirrorDown,
+     .defaultKey = key::kDown,
+     .defaultModifiers = modifier::kAlt},
 }};
 
 constexpr const KeyActionInfo &infoOf(KeyAction action) {
@@ -145,7 +249,8 @@ struct ModKeys {
 
     constexpr ModKeys() {
         for (std::size_t i = 0; i < kKeyActions; i++) {
-            keys.at(i).key = kKeyActionInfo.at(i).defaultKey;
+            keys.at(i) = {.key = kKeyActionInfo.at(i).defaultKey, .modifiers = kKeyActionInfo.at(i).defaultModifiers};
+            pads.at(i).button = kKeyActionInfo.at(i).defaultButton;
         }
     }
 
@@ -175,16 +280,74 @@ struct Named {
     int code = 0;
 };
 
-// The keys besides letters, digits, F1 to F12 and the keypad's digits.
-constexpr std::array<Named, 22> kOthers{{
-    {.name = "Enter", .code = 40},          {.name = "Backspace", .code = 42},   {.name = "Tab", .code = 43},
-    {.name = "Space", .code = 44},          {.name = "PrintScreen", .code = 70}, {.name = "ScrollLock", .code = 71},
-    {.name = "Pause", .code = 72},          {.name = "Insert", .code = 73},      {.name = "Home", .code = 74},
-    {.name = "PageUp", .code = 75},         {.name = "Delete", .code = 76},      {.name = "End", .code = 77},
-    {.name = "PageDown", .code = 78},       {.name = "Right", .code = 79},       {.name = "Left", .code = 80},
-    {.name = "Down", .code = 81},           {.name = "Up", .code = 82},          {.name = "KeypadDivide", .code = 84},
-    {.name = "KeypadMultiply", .code = 85}, {.name = "KeypadMinus", .code = 86}, {.name = "KeypadPlus", .code = 87},
+// The keys besides letters, digits, F1 to F12 and the keypad's digits, by where they are: their names are a US
+// keyboard's, but a key is the same key on every layout (the ISO keyboards' extra key beside the left Shift is
+// NonUSBackslash, the one beside Enter NonUSHash; Japanese and Korean keys are International and Lang). Escape is
+// not one: it cancels the choice. Names never change once released: the settings file keeps them.
+constexpr std::array<Named, 63> kOthers{{
+    {.name = "Enter", .code = 40},
+    {.name = "Backspace", .code = 42},
+    {.name = "Tab", .code = 43},
+    {.name = "Space", .code = 44},
+    {.name = "Minus", .code = 45},
+    {.name = "Equals", .code = 46},
+    {.name = "LeftBracket", .code = 47},
+    {.name = "RightBracket", .code = 48},
+    {.name = "Backslash", .code = 49},
+    {.name = "NonUSHash", .code = 50},
+    {.name = "Semicolon", .code = 51},
+    {.name = "Apostrophe", .code = 52},
+    {.name = "Grave", .code = 53},
+    {.name = "Comma", .code = 54},
+    {.name = "Period", .code = 55},
+    {.name = "Slash", .code = 56},
+    {.name = "CapsLock", .code = 57},
+    {.name = "PrintScreen", .code = 70},
+    {.name = "ScrollLock", .code = 71},
+    {.name = "Pause", .code = 72},
+    {.name = "Insert", .code = 73},
+    {.name = "Home", .code = 74},
+    {.name = "PageUp", .code = 75},
+    {.name = "Delete", .code = 76},
+    {.name = "End", .code = 77},
+    {.name = "PageDown", .code = 78},
+    {.name = "Right", .code = 79},
+    {.name = "Left", .code = 80},
+    {.name = "Down", .code = 81},
+    {.name = "Up", .code = 82},
+    {.name = "NumLock", .code = 83},
+    {.name = "KeypadDivide", .code = 84},
+    {.name = "KeypadMultiply", .code = 85},
+    {.name = "KeypadMinus", .code = 86},
+    {.name = "KeypadPlus", .code = 87},
     {.name = "KeypadEnter", .code = 88},
+    {.name = "KeypadPeriod", .code = 99},
+    {.name = "NonUSBackslash", .code = 100},
+    {.name = "Application", .code = 101},
+    {.name = "KeypadEquals", .code = 103},
+    {.name = "F13", .code = 104},
+    {.name = "F14", .code = 105},
+    {.name = "F15", .code = 106},
+    {.name = "F16", .code = 107},
+    {.name = "F17", .code = 108},
+    {.name = "F18", .code = 109},
+    {.name = "F19", .code = 110},
+    {.name = "F20", .code = 111},
+    {.name = "F21", .code = 112},
+    {.name = "F22", .code = 113},
+    {.name = "F23", .code = 114},
+    {.name = "F24", .code = 115},
+    {.name = "KeypadComma", .code = 133},
+    {.name = "International1", .code = 135},
+    {.name = "International2", .code = 136},
+    {.name = "International3", .code = 137},
+    {.name = "International4", .code = 138},
+    {.name = "International5", .code = 139},
+    {.name = "Lang1", .code = 144},
+    {.name = "Lang2", .code = 145},
+    {.name = "Lang3", .code = 146},
+    {.name = "Lang4", .code = 147},
+    {.name = "Lang5", .code = 148},
 }};
 
 constexpr std::string_view kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -225,7 +388,7 @@ constexpr std::optional<int> keyCode(std::string_view name) {
     if (name.empty()) {
         return std::nullopt;
     }
-    constexpr int kLastKnown = 99;  // the keypad's last key
+    constexpr int kLastKnown = 255;  // SDL's scancodes of keys that are on keyboards, and more
     for (int code = key::kLetterA; code <= kLastKnown; code++) {
         if (keyName(code) == name) {
             return code;
@@ -286,6 +449,16 @@ constexpr std::optional<KeyCombo> keyCombo(std::string_view text) {
     }
     combo.key = *key;
     return combo;
+}
+
+// The combo a key pressed in the launcher chooses, with the modifiers held: nothing for a modifier key alone (the key
+// with it is waited for), Escape (it cancels) or a key the mod has no name for.
+constexpr std::optional<KeyCombo> chosenKey(int code, std::uint8_t modifiers) {
+    constexpr int kEscape = 41;
+    if (code == kEscape || (code >= key::kLeftCtrl && code <= key::kRightAlt + 1) || keyName(code).empty()) {
+        return std::nullopt;
+    }
+    return KeyCombo{.key = code, .modifiers = modifiers};
 }
 
 namespace pad_names {

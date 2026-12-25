@@ -1,20 +1,23 @@
 # AGENTS.md
 
-How to work on this repository, for AI coding agents and for people. `docs/product.md` says what we build and in which
-order, `docs/architecture.md` how it works; this file sets the rules for changing it.
+How to work on this repository: the rules every change follows, whoever writes it. `README.md` says what the mod
+does for players, `docs/architecture.md` how it works; `CONTRIBUTING.md` is the short version of this file, with how
+to set up a PC.
 
 ## How we work
 
-- The product owner sets the Product Goal and orders the Product Backlog in `docs/product.md`.
-- A session is a sprint: it has one sprint goal and ends with one increment that meets the Definition of Done in
-  `docs/product.md`. Start, or resume after an interruption, by reading that file: its "Current sprint" section says
-  the goal, the decisions and what is done. Update it with every step.
-- Two earlier mods are references: Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR) and ecke101's
-  [dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod). Learn from them how something can be done, then
-  implement it cleanly to the rules below. Never copy their code as-is.
-- Both are still developed. At the start of each session, look at what is new in them and note it in `docs/upstream.md`
-  (how is written there). Before starting a backlog item, read its notes and both mods' current solution, and judge
-  them: theirs is not always better than ours, and ours is not always better than theirs.
+- Work comes in increments: one change players or contributors can use, developed on its own branch and merged into
+  `main` as one squashed commit, which releases it ("Branches and releases", below).
+- An increment is done when:
+  - it builds with warnings as errors, `ctest` passes, the smoke test passes, and CI is green on its branch;
+  - `python tools/lint.py` finds nothing;
+  - its pure logic has unit tests where they pay off; a change players can see or feel has been tried in the game,
+    in a headset where it touches VR, and what was not tried is said;
+  - its cost on the processor and the graphics card is stated, and benched when it changes what runs in a frame;
+  - its documentation is in the same commit, and it leaves no dead code;
+  - its pull request tells players what changed.
+- Another VR mod for this game, Laffer's [DirtTownVR](https://github.com/Laffer/DirtTownVR), shows how some things can
+  be done: learn from it, then implement it cleanly to the rules below. Never copy its code as-is.
 
 ## Set up once
 
@@ -24,12 +27,12 @@ git config core.hooksPath tools/hooks                  # pre-commit hook: format
 ```
 
 Editors format on save: VS Code through `.vscode/settings.json` (C++ with clang-format, Python with ruff; it also shows
-clang-tidy and Pylance findings), every editor through `.editorconfig` and `.clang-format`. Claude Code formats every C++
-and Python file it edits through the hook in `.claude/settings.json`.
+clang-tidy and Pylance findings), every editor through `.editorconfig` and `.clang-format`.
 
 ## Build and test
 
-Windows: Visual Studio 2022 or newer (MSVC) and CMake 3.25 or newer. The unit tests also build on Linux with GCC.
+Windows: Visual Studio 2022 or newer (MSVC) and CMake 3.25 or newer (4.2 with Visual Studio 2026). The unit tests also
+build on Linux with GCC. `CONTRIBUTING.md` says how to set up a new PC.
 
 ```text
 cmake -S . -B build -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON
@@ -37,14 +40,25 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Output: the launcher, `build/Release/Dirt Town VR.exe`, and the mod, `build/Release/mod/DirtTownVR.dll`, each with SDL's
-`SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's `nvngx_dlss.dll`
-(the same way, with the library the mod calls it through; 63 MB at the first configure). The launcher's window is also
-drawn into `build/tests/Release/launcher_ready.png` by the tests, to look at it without opening it, and in each
-translation (`launcher_ready_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`...), to see that its words fit.
-`cmake --install build --config Release --prefix dist/dirt-town-vr` gives the release layout, defined once by the
-install rules in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow. The
-code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
+Output: the launcher, `build/Release/Dirt Town Augmented.exe`, and the mod, `build/Release/mod/DirtTownAugmented.dll`,
+each with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by its hash), and the mod with NVIDIA's
+`nvngx_dlss.dll` (the same way, with the library the mod calls it through; 63 MB at the first configure) and AMD's
+`amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` (the same way, with the headers; 58 MB more).
+The launcher's window is also drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture
+for each tab (`launcher_ready.png`, `launcher_graphics.png`, `launcher_keys.png`; `launcher_desktop.png` is the first
+without SteamVR running, `launcher_short.png` the Graphics tab scrolling on a monitor too low for the window), and in
+each translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
+`launcher_choosing_fr.png`...), to see that its words fit, and so is the mod's in-game menu, each tab in each language
+(`menu_comfort.png`, `menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...), and the performance view without
+and with its legend (`performance.png`, `performance_legend.png`, `performance_legend_fr.png`...); the test fails when a
+tab does not fit in the window or the menu, or the legend in the view. `cmake --install build --config Release --prefix
+dist/dirt-town-augmented` gives the release layout, defined once by the install rules in `CMakeLists.txt`. `python
+tools/build_installer.py` builds the Windows installer from that layout with Inno Setup 6 (`installer/setup.iss`), into
+`dist/dirt-town-augmented-setup-v0.0.0.exe`, and `python tools/installer_test.py
+dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs, updates and uninstalls it silently
+in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see is set once,
+`DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow.
+The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
 
@@ -54,11 +68,12 @@ python tools/lint.py --fix   # formats every C++ and Python file first
 ```
 
 - **Formatting**: every C++ file with clang-format (`.clang-format`), every Python file with ruff, whole files.
-- **Markdown** (`.pymarkdown.json`): every `.md` file; prose wrapped at 120 columns, a language on every code block.
+- **Markdown** (`.pymarkdown.json`): every `.md` file; prose wrapped at 120 columns, a language on every code block;
+  no inline HTML but `<details>`, `<summary>` and `<sub>`, which the README uses.
 - **Repository checks** (`tools/check_repo.py`): every file in `src` starts with `// <name> - <what it is>.`, is listed
-  in `CMakeLists.txt` and is described in `docs/architecture.md`; every path the documents name exists; every
-  translation in `lang` has every text of `lang/en.txt` and keeps its words in braces; UTF-8, LF line endings, no tabs
-  or trailing spaces.
+  in `CMakeLists.txt` and is described in `docs/architecture.md`; every path the documents name, link to or show as a
+  picture exists; every translation in `lang` has every text of `lang/en.txt` and keeps its words in braces; UTF-8, LF
+  line endings, no tabs or trailing spaces.
 - **Python** (`pyproject.toml`): ruff for lint rules, likely bugs and unused code; pyright (the engine of Pylance)
   for types.
 - **CI workflows**: actionlint on `.github/workflows`.
@@ -75,19 +90,42 @@ and runs the lint, on every push to a branch. Nothing is done until CI passes.
 ## Testing limits: say what was not tested
 
 `ctest` runs a fake game (`tests/fake_game/fake_game.cpp`) that loads the mod as Dirt Town does, flat, with a fake
-headset, with it and the mod's smoothing of edges, with it and the view of the edges the smoothing found, with it and
-the mod's own smoothing over frames (TAA), with it and NVIDIA's DLAA, and with it and NVIDIA's DLSS. The runs with the
-fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`,
-`fake_game_edges.png`, `fake_game_taa.png`, `fake_game_dlaa.png` and `fake_game_dlss.png` (and
-`fake_game_taa_parked.png`, `fake_game_dlaa_parked.png` and `fake_game_dlss_parked.png`, before the camera moves, and
+headset, with it and the mod's smoothing of edges, with it and the mod's own smoothing over frames (TAA), with it and
+NVIDIA's DLAA, with it and NVIDIA's DLSS, with it and AMD's FSR Native AA, flat with the mod's TAA on the flat picture,
+and flat with the mod's settings menu opened by its key, a setting changed with the keyboard, a key pressed that the
+game must not see go down but must see go up, and closed, which writes the settings file (keys sent to the game's window
+as Windows sends them), and the same with the fake headset, the menu on a panel of its own; and flat and with the fake
+headset with the performance view, its legend shown and both hidden by its key, which in the headset must count exactly
+the frames the fake headset drops (`fake_game_vrperf_view.png` and `fake_game_vrperf_legend.png` are its panel); and
+with the fake headset at 90 Hz in real time and the Steady Game Clock, where the game's clocks must never go back nor
+stray beyond the mod's limit, or the headset waited for at the end of each frame, or how long the frames worked kept in
+a file for the recommendations (`vradvice`), in the place of a damaged one; and with the fake headset and the eyes told
+apart by a pole's parallax, drawn each from its own place (`pair`, which keeps both eyes' pictures), both from one
+camera (`samecam`, Same Camera) and both from one run of the renderer (`onerun`, One Run, with the debug setting: its
+log must say what was played again, and the census of a run), which must show each eye as the pair run did; their
+renderer draws a shared depth pass, its scene into an image of the eye with a pole from a vertex buffer uploaded anew
+before and after that pass, and a last pass that reads that image into the final picture; and with the Frame Rate Limit,
+flat with V-Sync off (`flatcap`) and with the fake headset while it is off (`vrcap`, V-Sync on), where the game must
+make no more frames a second than the limit, and in `vrcap` the limit stop, the window's mode change and the mod play in
+VR (with VR's mirror turns) once the headset is put on; both have the game's own cab camera on the desktop, with the
+driver's head turned aside, and two mirrors, which must be placed by the seat all the same. The runs set what they test
+themselves, so that the mod's defaults may change without changing what they cover. In every run with the fake headset,
+each frame's calls must come in their order, which it checks as a runtime does. The runs with the fake headset write
+what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`,
+`fake_game_dlaa.png`, `fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`,
+`fake_game_vrclock.png`, `fake_game_vrwait.png`, `fake_game_vradvice.png`, `fake_game_pair.png`,
+`fake_game_samecam.png`, `fake_game_onerun.png` and `fake_game_vrcap.png` (and `fake_game_taa_parked.png`,
+`fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`, before the camera moves, and
 `fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX
-graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the TAA run
-runs everywhere. For a look at the mod's pictures and its cost at a real headset's size, by hand, in
-`build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake
-headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting,
-which writes the time of each part of each frame, on the processor and on the graphics card, to
-`mod/DirtTownVR-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the place of
-Quality.
+graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count as skipped; the FSR run
+runs FSR 3.1 on most graphics cards and is skipped the same way where it cannot (CI's software card); the TAA run runs
+everywhere. CI runs the fake headset's runs in a step of their own, as its administrator's OpenXR loader takes the
+runtime from the registry only: they have the label `fake_headset`, which `CMakeLists.txt` gives each run that uses it.
+For a look at the mod's pictures and its cost at a real headset's size, by hand, in `build/tests/Release`, with the
+environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake headset eyes of that size (the
+pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting, which writes the time of each
+part of each frame, on the processor and on the graphics card, to `mod/DirtTownAugmented-frames.csv`, and
+`DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the place of Quality.
 
 `python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
 held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians
@@ -95,12 +133,14 @@ repeat to a few thousandths of a millisecond, so the cost of a change can be tol
 `docs/performance.md` has the cost model of every part of the mod, the last bench, what cannot be measured and how to
 profile the real game. A change to what runs in a frame is benched, and the document's numbers are kept true.
 `python tools/smoke_test.py build/Release/mod` calls the mod's entry point the way the game does (CI runs it), and
-`python tools/run_game.py` starts the game with the mod from the build folder, for the product owner's test in game.
+`python tools/run_game.py` starts the game with the mod from the build folder, for a test in the game.
 The fake game and the smoke test load their own copies of the mod, so they never overwrite the log or the settings of
-the product owner's last game in `build/Release/mod`.
+your last game in `build/Release/mod`.
+`tools/installer_test.py` tests the installer silently: its pages, the question it asks at uninstall and Windows
+SmartScreen's warning are tested by hand only.
 
 CI cannot run the game or a headset. When a change touches what players see or feel, say plainly that it was not tested
-in a headset, list what the product owner should test, and never claim behaviour is unchanged on the strength of a
+in a headset, list what should be tested in the game, and never claim behaviour is unchanged on the strength of a
 build.
 
 ## Source layout
@@ -113,11 +153,15 @@ build.
 | `src/xr` | the headset: the OpenXR session and its frames |
 | `src/ui` | the game's interface and the mouse cursor in the headset |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
+| `src/advice` | the measuring of a VR session for the recommendations |
+| `src/steam` | where Steam is, and SteamVR's settings, only read |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
+| `src/settings_ui` | the settings' tabs, drawn by the launcher and by the mod's in-game menu, with Dear ImGui |
 | `lang` | the launcher's text, one file per language: `lang/en.txt` is the English wording and the model for a translation |
 | `tests` | unit tests: every `tests/*.cpp` goes into `dtvr_tests` |
-| `tools` | the lint, the repository checks, the hooks |
-| `docs` | the product (`docs/product.md`), the architecture (`docs/architecture.md`), findings of the two reference mods (`docs/upstream.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
+| `tools` | the lint, the repository checks, the hooks, the installer's build and test |
+| `installer` | the Windows installer's script, for Inno Setup 6, built from the release layout |
+| `docs` | the README's pictures (`docs/images/`), the architecture (`docs/architecture.md`), what the mod reads in the game's memory (`docs/game-memory.md`), what each part of the mod costs and how to measure it (`docs/performance.md`) |
 
 Each feature is a module: a folder under `src` with a small public header, its state private, its files one concern
 each, every source file listed in `CMakeLists.txt`. Code shared by the mod and the launcher goes in a common folder of
@@ -126,13 +170,26 @@ headers.
 ## Documentation
 
 Documentation is part of the change, in the same commit: `docs/architecture.md` for a new, moved or deleted source file
-and for how a part works, `README.md` for everything a player can see, this file when a rule or a tool changes. Drift is
-fixed when it is found, even outside the task, and said so.
+and for how a part works, `README.md` for everything a player can see, this file when a rule or a tool changes,
+`CONTRIBUTING.md` when what it says of them changes (it is the contributors' short version of this file and links here
+for the rest). Drift is fixed when it is found, even outside the task, and said so.
+
+The README is the project's page on GitHub, for players in VR and on the desktop: the pitch, the badges and the download
+link, the features in short, the screenshots, how to install and play, then the reference in collapsible `<details>`
+blocks, and at the very end the licences and the credits. Its pictures live in `docs/images/`, as PNG files a few
+hundred kilobytes at most, and each is shown in the table under "Screenshots" with a line of caption:
+
+- **The launcher and the menu** (`launcher_ready.png`, `menu_comfort.png`, `menu_graphics.png`, `menu_keys.png`) are
+  the tests' own pictures. When their look or words change, build, run `ctest`, then `python tools/readme_images.py`,
+  which copies them from `build/tests/Release` at half their size, and commit the new ones.
+- **Game screenshots** (from the game, in VR or on the desktop) are added by hand: a PNG or JPEG in `docs/images/`, at
+  most some 1920 pixels wide, and a cell for it in that table. `tools/check_repo.py` fails when the README shows a
+  picture that is not there.
 
 ## Dead code
 
-Code that is no longer used or reachable is deleted, not commented out (git keeps the history). When a feature or setting
-is removed, all of it goes: code, settings, menu rows, launcher options, documentation.
+Code that is no longer used or reachable is deleted, not commented out (git keeps the history). When a feature or
+setting is removed, all of it goes: code, settings, menu rows, launcher options, documentation.
 
 ## Coding practices
 
@@ -148,19 +205,19 @@ predictability matter more than cleverness.
   storage order, units.
 - **Named constants** with their unit and where the value came from. No assumed frame rate: headsets run at 72 to
   144 Hz.
-- **Types say what they mean:** `const` wherever possible, named casts, explicit comparisons, every variable initialised,
-  one declaration per line, `std::size_t` for sizes.
+- **Types say what they mean:** `const` wherever possible, named casts, explicit comparisons, every variable
+  initialised, one declaration per line, `std::size_t` for sizes.
 - **Checked input:** numbers from files, the network or the user are parsed with checks, never `atoi` or `sscanf`.
 - **RAII:** no raw `new` or `delete`; COM objects, handles and SDL objects are released on every path.
 - **Never take the game down:** check every SDL, D3D12, OpenXR and Win32 result; on failure log once and turn the
   feature off. No exceptions, no asserts that fire in release builds.
 - **Per-frame code stays cheap** (no allocation, file I/O or unbounded logging), and logging is rate-limited.
-- **Performance first** (product owner, 2026-12-21): in VR a late frame is felt at once, and the other VR mods for
+- **Performance first:** in VR a late frame is felt at once, and the other VR mods for
   this game perform very well. Every change is chosen by its cost per frame first, and says it (CPU and GPU) in its
   commit message and, where it matters, in `docs/architecture.md`. Read what the mod needs from the game's memory
   rather than working it out from what the game draws; do not touch the frame buffer (no depth reads, no passes over
   the picture) unless that is the feature; nothing runs each frame that can run once or only on a change; an optional
-  feature that is off costs nothing (no passes, no hooks installed). The game's renderer runs twice a frame, never more.
+  feature that is off costs nothing (no passes, no hooks installed). The game's renderer runs at most twice a frame.
 - **Threads:** a comment says which thread a function runs on; never block the game thread; shared data through a lock
   or `std::atomic`.
 
@@ -175,12 +232,13 @@ predictability matter more than cleverness.
 
 Continuous integration and delivery:
 
-- Each increment is developed on its own branch and reaches `main` as one squashed commit, through a pull request or,
-  when the product owner asks, merged by the development team once CI has passed on the branch.
-- CI runs on every push to the branch. The product owner reviews the pull request and merges it once CI passes.
-- **Merging is releasing**, once the product owner switches releases on (the repository variable `DTVR_RELEASES` set
-  to `on`, since the first beta on 2026-12-18). `.github/workflows/release.yml` runs every check again,
-  builds with the new version, tags the merge commit `vX.Y.Z` and publishes a GitHub release with the zip.
+- Each increment is developed on its own branch and reaches `main` as one squashed commit, through a pull request that
+  the maintainer reviews and merges once CI passes.
+- CI runs on every push to the branch.
+- **Merging is releasing**, while releases are switched on (the repository variable `DTVR_RELEASES` set to `on`).
+  `.github/workflows/release.yml` runs every check again, builds with the new version, tags the merge commit `vX.Y.Z`
+  and publishes a GitHub release with the installer (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip
+  (`dirt-town-augmented-vX.Y.Z.zip`).
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
   `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
 - A merge pushed without a pull request is released by hand: Actions > Release > Run workflow on `main`, with the bump,
@@ -192,6 +250,6 @@ Continuous integration and delivery:
 On the branch:
 
 - One concern per commit, with a message that says what changed and why; refactors apart from behaviour changes.
-- No AI attribution anywhere: no `Co-Authored-By` trailers or "generated with" lines in commits, pull requests or files.
-- Push sprint branches freely, so CI runs on them. Open pull requests, merge or push to `main` only when the product
-  owner asks.
+- No co-author trailers or "generated with" lines in commits, pull requests or files: whoever sends a change is its
+  author (`CONTRIBUTING.md`).
+- Push branches freely, so CI runs on them. Only the maintainer merges into `main` or pushes to it.

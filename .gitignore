@@ -32,11 +32,6 @@ venv/
 .idea/
 .cache/
 
-# Claude Code: the shared project settings are tracked, personal ones are not
-.claude/*
-!.claude/settings.json
-CLAUDE.local.md
-
 # Operating system
 Thumbs.db
 .DS_Store

@@ -1,6 +1,6 @@
 Third-party software in NVIDIA's DLSS library (nvngx_dlss.dll)
 
-Dirt Town VR includes NVIDIA DLSS: nvngx_dlss.dll in the mod's folder, and NVIDIA's NGX library in DirtTownVR.dll.
+Dirt Town Augmented includes NVIDIA DLSS: nvngx_dlss.dll in the mod's folder, and NVIDIA's NGX library in DirtTownAugmented.dll.
 (c) NVIDIA Corporation. All rights reserved. NVIDIA, the NVIDIA logo, NVIDIA RTX and DLSS are trademarks and/or
 registered trademarks of NVIDIA Corporation in the U.S. and other countries. Their use is governed by the NVIDIA RTX
 SDKs licence, in NVIDIA-DLSS-LICENSE.txt beside this file.

@@ -1,4 +1,4 @@
-// log.h - the mod's log file (DirtTownVR.log beside the DLL), the first place to look when something goes wrong.
+// log.h - the mod's log file (DirtTownAugmented.log beside the DLL), the first place to look when something goes wrong.
 // Any thread may write to it. Every line is flushed, so the log is complete even when the game crashes.
 #pragma once
 #include <filesystem>

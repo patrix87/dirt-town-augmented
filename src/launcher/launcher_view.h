@@ -1,44 +1,43 @@
-// launcher_view.h - what the launcher's window shows: the title, the checklist, the settings and the buttons.
+// launcher_view.h - what the launcher's window shows: the title, the checklist, the settings' tabs and the buttons.
 // Needs a current Dear ImGui context; knows nothing of the window it is drawn in.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
-#include "common/settings.h"
-#include "common/texts.h"
 #include "launcher/language_files.h"
-#include "launcher/pad_capture.h"
 #include "launcher/launcher_status.h"
 #include "launcher/release_check.h"
+#include "settings_ui/settings_tabs.h"
 
 namespace dtvr::launcher {
 
 // The size of the launcher's content, in pixels at a display scale of 100 %.
-constexpr int kViewWidth = 1060;
-constexpr int kViewHeight = 860;
+constexpr int kViewWidth = 900;
+constexpr int kViewHeight = 990;
+
+// The height of the window's content that fits on a monitor, pixels: wanted, or what is left of the monitor's room
+// (without the taskbar) under the window's title and borders. Wanted when that is no height at all.
+constexpr int fittingHeight(int wanted, int room, int borders) {
+    const int left = room - borders;
+    return left > 0 ? std::min(wanted, left) : wanted;
+}
 
 struct LauncherView {
     LauncherStatus status;
-    Settings settings;  // the player changes them here
+    settings_ui::SettingsView tabs;  // the settings, the player's language, the tab shown
     std::string version;
-    std::string problem;                   // what went wrong last; empty when there is nothing to say
-    bool gameRunning = false;              // started from here, with the launcher kept open
-    std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for
-    bool choosingPad = false;              // gamepad buttons
-    PadCapture padCapture;
+    std::string problem;                  // what went wrong last; empty when there is nothing to say
+    bool gameRunning = false;             // started from here, with the launcher kept open
     std::optional<Release> update;        // a newer release, when one is out
-    Texts texts;                          // in the player's language
     std::vector<LanguageFile> languages;  // to choose from
 };
-
-// Sets the font and the colours, once, for this display scale (1 = 100 %).
-void applyStyle(float displayScale);
 
 enum class LauncherAction : std::uint8_t {
     None,
     SaveSettings,
-    Start,       // the game
+    Start,       // the game, in VR or on the desktop as the button said (startsInVr)
     SaveReport,  // for somebody who can help
     OpenUpdate,  // the newer release's page
 };

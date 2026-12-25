@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LOG = ROOT / "build/Release/mod/DirtTownVR.log"
+LOG = ROOT / "build/Release/mod/DirtTownAugmented.log"
 GAME = "dirttown.exe"
 
 PROCESS_VM_READ = 0x0010

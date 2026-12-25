@@ -8,9 +8,11 @@
 
 namespace dtvr::launcher {
 
-// The repository's latest release, as GitHub's API gives it.
+// The repository's latest release, as GitHub's API gives it. Until 1.0.0 the repository was patrix87/dirt-town-vr:
+// GitHub answers the old address with a redirect (301) to the repository's new one, which WinHTTP follows by itself
+// (its default policy follows every redirect but from HTTPS to HTTP), so launchers released before still find updates.
 constexpr std::string_view kLatestReleaseHost = "api.github.com";
-constexpr std::string_view kLatestReleasePath = "/repos/patrix87/dirt-town-vr/releases/latest";
+constexpr std::string_view kLatestReleasePath = "/repos/patrix87/dirt-town-augmented/releases/latest";
 
 struct Release {
     std::string version;  // "0.3.0", without the tag's "v"

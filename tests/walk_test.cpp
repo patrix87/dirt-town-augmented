@@ -1,7 +1,9 @@
 // walk_test.cpp - first person on foot: finding the walker, the view from the eyes, and getting into the cab view.
 #include "test.h"
+#include <cmath>
 #include <optional>
 #include "stereo/cab_entry.h"
+#include "stereo/eye_camera.h"
 #include "stereo/figure_finder.h"
 #include "stereo/game_camera.h"
 #include "stereo/foot_look.h"
@@ -64,6 +66,29 @@ TEST(walk_view_is_level_at_the_eyes) {
     CHECK(eyes.yaw == game.yaw && eyes.pitch == 0.0f);
 }
 
+// One offset for VR and flat: the eyes' keys move the camera the walk view gives, which a headset's eye at the room's
+// origin and the flat picture are both drawn from.
+TEST(head_offset_moves_the_flat_picture_as_it_moves_the_eyes) {
+    constexpr Vector3 kOffset{0.1, -0.05, -0.2};  // right, down, ahead
+    constexpr double kAspect = 16.0 / 9.0;
+    GameCamera game;
+    game.position = {kFeet.x, kFeet.y + kBehind.y, kFeet.z + kBehind.z, 0.0};
+    game.yaw = 1.0f;
+    dtvr::stereo::WalkView view;
+    view.setOffset(kOffset);
+    const GameCamera eyes = view.camera(game, Pose{.place = kFeet, .turn = {}});
+    const Vector3 moved = kFeet + dtvr::rotate(dtvr::aboutUp(-1.0), dtvr::stereo::WalkView::kEyes + kOffset);
+    const dtvr::stereo::EyeCamera flat = dtvr::stereo::flatEye(eyes, kAspect);
+    const dtvr::EyeView centred{.position = {}, .orientation = {}, .left = -1.0, .right = 1.0, .up = 1.0, .down = -1.0};
+    const dtvr::stereo::EyeCamera eye = dtvr::stereo::eyeCamera(eyes, {}, centred, kAspect);
+    const auto apart = [&moved](const GameCamera &camera) {
+        const Vector3 between = dtvr::stereo::placeOf(camera) - moved;
+        return std::sqrt(dot(between, between));
+    };
+    CHECK_NEAR(apart(flat.camera), 0.0, kTolerance);
+    CHECK_NEAR(apart(eye.camera), 0.0, kTolerance);
+}
+
 TEST(walking_view_tilts_with_the_player_only_as_an_option) {
     constexpr float kDown = -0.3f;   // radians: the game's camera behind the walker looks down
     constexpr double kTilt = 0.2;    // the player's, with the mouse or the stick
@@ -84,6 +109,12 @@ TEST(walking_view_tilts_with_the_player_only_as_an_option) {
     CHECK(view.camera(game, walker, kFar).pitch <= kMost);
     view.level();
     CHECK_NEAR(view.camera(game, walker).pitch, 0.0, kClose);
+    // The eyes stay above the feet while the view tilts: they do not swing forward or back.
+    const GameCamera level = view.camera(game, walker);
+    const GameCamera tilted = view.camera(game, walker, kTilt);
+    for (std::size_t i = 0; i < 3; i++) {
+        CHECK_NEAR(tilted.position.at(i), level.position.at(i), kClose);
+    }
 }
 
 TEST(foot_look_tilts_at_the_games_own_mouse_speed) {

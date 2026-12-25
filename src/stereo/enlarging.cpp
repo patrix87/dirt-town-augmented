@@ -1,4 +1,4 @@
-// enlarging.cpp - the sizes, the count of shifts and the textures' mip bias for a picture that DLSS enlarges.
+// enlarging.cpp - the sizes, the count of shifts and the textures' mip bias for a picture that DLSS or FSR enlarges.
 #include "stereo/enlarging.h"
 #include <algorithm>
 #include <cmath>
@@ -15,6 +15,30 @@ std::optional<PictureSize> drawnSize(const PictureSize &best, const PictureSize 
         return std::nullopt;
     }
     return drawn;
+}
+
+std::optional<PictureSize> fsrBestSize(UpscaleMode mode, const PictureSize &shown) {
+    constexpr double kQuality = 1.5;
+    constexpr double kBalanced = 1.7;
+    constexpr double kPerformance = 2.0;
+    double ratio = 0.0;
+    switch (mode) {
+        case UpscaleMode::quality:
+            ratio = kQuality;
+            break;
+        case UpscaleMode::balanced:
+            ratio = kBalanced;
+            break;
+        case UpscaleMode::performance:
+            ratio = kPerformance;
+            break;
+        default:
+            return std::nullopt;
+    }
+    const auto side = [ratio](std::uint32_t shownSide) {
+        return static_cast<std::uint32_t>(static_cast<double>(shownSide) / ratio);
+    };
+    return PictureSize{.width = side(shown.width), .height = side(shown.height)};
 }
 
 std::size_t shiftCount(const PictureSize &drawn, const PictureSize &shown) {

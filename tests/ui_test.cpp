@@ -1,5 +1,7 @@
-// ui_test.cpp - where the interface and the cursor are in the headset, and the cursor's picture.
+// ui_test.cpp - where the interface and the cursor are in the headset, where a message is on the flat window, and the
+// cursor's picture.
 #include "test.h"
+#include <cmath>
 #include <numbers>
 #include "ui/cursor_image.h"
 #include "ui/panel_layout.h"
@@ -87,4 +89,24 @@ TEST(a_message_is_below_the_middle_of_the_view_ahead) {
     CHECK_NEAR(message.width / message.height, kAspect, kTolerance);
     const Vector3 facing = dtvr::rotate(message.orientation, dtvr::kForward);
     CHECK_NEAR(facing.z, -1.0, kTolerance);  // turned to the player, who looks along -z
+}
+
+TEST(a_message_on_the_window_is_in_its_lower_middle_whole_and_in_shape) {
+    constexpr double kAspect = 8.0;  // a message's picture, 1024 x 128
+    constexpr double kWidth = 1920.0;
+    constexpr double kHeight = 1080.0;
+    const dtvr::ui::WindowRect full = dtvr::ui::windowMessagePlace(kWidth, kHeight, kAspect);
+    CHECK_NEAR(full.height, 72.0, kTolerance);  // a fifteenth of the height
+    CHECK_NEAR(full.width, 576.0, kTolerance);
+    CHECK_NEAR(full.x + full.width * 0.5, kWidth * 0.5, kTolerance);  // in the middle across
+    CHECK(full.y > kHeight * 0.5 && full.y + full.height < kHeight);  // below the middle, inside the window
+    CHECK_NEAR(full.y, std::round(full.y), kTolerance);               // on whole pixels, sharp
+    // A tall, narrow window: never wider than most of it, still in shape.
+    constexpr double kNarrow = 400.0;
+    const dtvr::ui::WindowRect narrow = dtvr::ui::windowMessagePlace(kNarrow, kHeight, kAspect);
+    CHECK(narrow.x >= 0.0 && narrow.x + narrow.width <= kNarrow);
+    CHECK_NEAR(narrow.width / narrow.height, kAspect, 0.2);
+    // A window too small for the place: still inside it.
+    const dtvr::ui::WindowRect tiny = dtvr::ui::windowMessagePlace(8.0, 2.0, kAspect);
+    CHECK(tiny.y >= 0.0 && tiny.x >= 0.0);
 }

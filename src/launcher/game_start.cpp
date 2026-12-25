@@ -4,8 +4,8 @@
 
 namespace dtvr::launcher {
 
-GameStart planStart(const std::filesystem::path &gameFolder, const std::filesystem::path &modDll) {
-    return {
+GameStart planStart(const std::filesystem::path &gameFolder, const std::filesystem::path &modDll, bool flat) {
+    GameStart start{
         .executable = gameFolder / "dirttown.exe",
         .workingFolder = gameFolder,
         .environment =
@@ -17,6 +17,10 @@ GameStart planStart(const std::filesystem::path &gameFolder, const std::filesyst
                 {"SteamGameId", kDirtTownAppId},
             },
     };
+    if (flat) {
+        start.environment.emplace_back("DTVR_PLAY", "flat");
+    }
+    return start;
 }
 
 }  // namespace dtvr::launcher

@@ -1,22 +1,30 @@
-// main.cpp - the launcher (Dirt Town VR.exe): checks that everything is there, starts the game with the mod, and
-// saves a report when it does not work.
+// main.cpp - the launcher (Dirt Town Augmented.exe): checks that everything is there, starts the game with the mod,
+// and saves a report when it does not work.
+#include <array>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <future>
 #include <fstream>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include "common/live_settings.h"
+#include "common/performance_advice.h"
+#include "common/play_record.h"
 #include "common/settings.h"
 #include "common/text_file.h"
 #include "common/texts.h"
+#include "common/upscalers.h"
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
 #include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
+#include "settings_ui/key_labels.h"
 #include "launcher/launcher_window.h"
 #include "launcher/release_check.h"
 #include "launcher/report.h"
@@ -25,19 +33,20 @@
 #include "launcher/windows_steam.h"
 #include "launcher/windows_system.h"
 #include "launcher/windows_web.h"
-#include "dtvr_version.h"  // DTVR_VERSION_TEXT, written by CMake
+#include "steam/steam_folder.h"
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, DTVR_VERSION_TEXT, written by CMake
 
 namespace {
 
 using namespace dtvr::launcher;
 
-constexpr const char *kTitle = "Dirt Town VR";
+constexpr const char *kTitle = DTVR_PRODUCT_NAME;
 constexpr Uint64 kStatusEveryMs = 1000;  // how often the checklist is brought up to date
 
 LauncherStatus currentStatus(const std::filesystem::path &modDll) {
     LauncherStatus status;
-    if (const auto steam = steamFolder()) {
-        status.game = findSteamGame(*steam, kDirtTownAppId);
+    if (const auto steam = dtvr::steamFolder()) {
+        status.game = findSteamGame(*steam, dtvr::kDirtTownAppId);
     }
     status.steamRunning = steamRunning();
     std::error_code ignored;
@@ -45,6 +54,7 @@ LauncherStatus currentStatus(const std::filesystem::path &modDll) {
         std::filesystem::exists(modDll, ignored) && std::filesystem::exists(modDll.parent_path() / "SDL3.dll", ignored);
     if (const auto manifest = activeRuntimeManifest()) {
         status.vrRuntime = runtimeName(*manifest);
+        status.vrServerRuns = status.vrRuntime && isSteamVr(*status.vrRuntime) && processRunning(kSteamVrServer);
     }
     return status;
 }
@@ -52,7 +62,7 @@ LauncherStatus currentStatus(const std::filesystem::path &modDll) {
 // Beside the launcher, then shows the folder. Empty on success, otherwise why there is no report.
 std::string saveReport(const LauncherStatus &status, const std::filesystem::path &modDll, const dtvr::Texts &texts) {
     const std::filesystem::path folder = modDll.parent_path().parent_path();
-    const std::filesystem::path file = folder / "DirtTownVR-report.txt";
+    const std::filesystem::path file = folder / "DirtTownAugmented-report.txt";
     const auto manifest = activeRuntimeManifest();
     const std::string text = reportText({.version = DTVR_VERSION_TEXT,
                                          .status = status,
@@ -60,7 +70,7 @@ std::string saveReport(const LauncherStatus &status, const std::filesystem::path
                                          .graphicsCards = graphicsCards(),
                                          .runtimeManifest = manifest ? dtvr::utf8(*manifest) : std::string(),
                                          .vrLayers = vrLayers(),
-                                         .log = dtvr::readText(modDll.parent_path() / "DirtTownVR.log"),
+                                         .log = dtvr::readText(modDll.parent_path() / "DirtTownAugmented.log"),
                                          .personalFolder = personalFolder()});
     std::ofstream stream(file, std::ios::binary);
     stream << text;
@@ -81,10 +91,11 @@ void chooseTexts(LauncherView &view, const std::filesystem::path &languageFolder
     for (const LanguageFile &file : view.languages) {
         codes.push_back(file.code);
     }
-    view.texts = loadTexts(languageFolder, dtvr::chosenLanguage(view.settings.language, windowsLanguage(), codes));
+    view.tabs.texts =
+        loadTexts(languageFolder, dtvr::chosenLanguage(view.tabs.settings.language, windowsLanguage(), codes));
 }
 
-// Starts the game; false when it did not start (view.problem says why).
+// Starts the game, in VR or on the desktop as the button said; false when it did not start (view.problem says why).
 bool start(LauncherView &view, const std::filesystem::path &modDll, std::optional<GameProcess> &game) {
     // The view in a cab does not follow the bucket with the mod; the one from outside does not either then. Not being
     // able to switch them off is no reason not to play.
@@ -92,8 +103,8 @@ bool start(LauncherView &view, const std::filesystem::path &modDll, std::optiona
         return false;
     }
     stopBucketFollowing(gameDataFolder());
-    const std::string why = startGame(planStart(view.status.game->folder, modDll), game);
-    view.problem = why.empty() ? why : view.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
+    const std::string why = startGame(planStart(view.status.game->folder, modDll, !startsInVr(view.status)), game);
+    view.problem = why.empty() ? why : view.tabs.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
     return why.empty();
 }
 
@@ -106,20 +117,67 @@ std::future<std::optional<Release>> askLatestRelease() {
     });
 }
 
+// Which of NVIDIA's and AMD's smoothing this PC can run, from its graphics cards and the mod's files, asked at start
+// out of the window's way: DXGI loads the cards' drivers' parts, tens of milliseconds the first time. No device is
+// made, and none of their libraries is loaded: NVIDIA's takes two to three seconds to start, and the mod tells the rest
+// in its log.
+std::future<dtvr::UpscalerSupport> askUpscalers(const std::filesystem::path &modFolder) {
+    return std::async(std::launch::async, [dlss = modFolder / dtvr::kDlssFile,
+                                           loader = modFolder / dtvr::kFsrLoaderFile,
+                                           upscaler = modFolder / dtvr::kFsrUpscalerFile] {
+        std::error_code ignored;
+        const bool dlssFiles = std::filesystem::exists(dlss, ignored);
+        const bool fsrFiles = std::filesystem::exists(loader, ignored) && std::filesystem::exists(upscaler, ignored);
+        return dtvr::upscalerSupport(graphicsAdapters(), dlssFiles, fsrFiles);
+    });
+}
+
 // What the launcher holds while its window is open.
 struct Session {
     std::filesystem::path modDll;
     std::filesystem::path settingsFile;
     LauncherView view;
     std::optional<std::future<std::optional<Release>>> latest;
+    std::optional<std::future<dtvr::UpscalerSupport>> upscalers;
     std::optional<GameProcess> game;
     Uint64 checked = 0;
+    std::optional<dtvr::PlayRecord> played;  // the last VR session that told enough
+    dtvr::SteamVrSettings steamVr;           // now
+    dtvr::Settings loaded;  // the file as the launcher last read or wrote it: what the player changed is told from it
 
-    // Once a frame: the checklist, the answer about the latest release, the game's end.
+    // The file into the tabs, as it is now.
+    void reload() {
+        loaded = dtvr::loadSettings(settingsFile);
+        view.tabs.settings = loaded;
+    }
+
+    // The last VR session's measurements and SteamVR's settings, as their files are now.
+    void readPlayed() {
+        played = dtvr::loadPlayRecord(modDll.parent_path() / dtvr::kPlayRecordFile);
+        steamVr = played && played->steamVr ? dtvr::readSteamVrSettings() : dtvr::SteamVrSettings{};
+    }
+
+    // The recommendations for the settings as the player has them now: some hundreds of additions.
+    void advise() {
+        const dtvr::Settings &settings = view.tabs.settings;
+        const std::optional<dtvr::UpscalerSupport> &support = view.tabs.upscalers;
+        view.tabs.advice =
+            dtvr::adviceOf(played ? &*played : nullptr,
+                           {.setup = dtvr::setupOf(settings, dtvr::mirrorStartPercent(settings), steamVr.renderScale),
+                            .headsetHz = steamVr.refreshHz,
+                            .dlss = support && !support->dlss,
+                            .fsr = support && !support->fsr});
+    }
+
+    // Once a frame: the checklist, the answers about the latest release and the graphics cards, the game's end.
     void update(LauncherWindow &window) {
         if (SDL_GetTicks() - checked >= kStatusEveryMs) {
             view.status = currentStatus(modDll);
             checked = SDL_GetTicks();
+            readPlayed();
+            if (game) {
+                reload();  // as the game's menu leaves them, read-only here
+            }
         }
         if (latest && latest->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             const std::optional<Release> release = latest->get();
@@ -128,12 +186,18 @@ struct Session {
                 view.update = release;
             }
         }
+        if (upscalers && upscalers->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            view.tabs.upscalers = upscalers->get();
+            upscalers.reset();
+        }
         if (game && !game->running()) {
             game.reset();
             view.gameRunning = false;
-            view.settings = dtvr::loadSettings(settingsFile);  // the game may have changed some (F6, F7, the eyes)
+            reload();  // the game may have changed some (F6, F7, the eyes)
+            readPlayed();
             window.restore();
         }
+        advise();
     }
 
     // What the player asked for. False once the launcher is done: the game started, and it is not to stay open.
@@ -144,20 +208,28 @@ struct Session {
                     SDL_OpenURL(view.update->page.c_str());
                 }
                 break;
-            case LauncherAction::SaveSettings:
-                view.settings.eyes = dtvr::loadSettings(settingsFile).eyes;       // the mod may have written them since
+            case LauncherAction::SaveSettings: {
+                // Only what the player changed here, over the file as it is now: the mod may have written it since,
+                // also in a game this launcher did not start. While the game runs, only the launcher's own options
+                // can change here: the game's menu has the rest.
+                view.tabs.settings =
+                    dtvr::launcherChanges(loaded, view.tabs.settings, dtvr::loadSettings(settingsFile));
                 chooseTexts(view, modDll.parent_path() / dtvr::kLanguageFolder);  // the player may have chosen another
-                view.problem = dtvr::saveSettings(settingsFile, view.settings)
-                                   ? std::string()
-                                   : view.texts.of(dtvr::Text::couldNotWrite,
-                                                   {{.name = "file", .value = dtvr::utf8(settingsFile)}});
+                const bool saved = dtvr::saveSettings(settingsFile, view.tabs.settings);
+                if (saved) {
+                    loaded = view.tabs.settings;  // else the change is tried again with the next one
+                }
+                view.problem = saved ? std::string()
+                                     : view.tabs.texts.of(dtvr::Text::couldNotWrite,
+                                                          {{.name = "file", .value = dtvr::utf8(settingsFile)}});
                 break;
+            }
             case LauncherAction::SaveReport:
-                view.problem = saveReport(view.status, modDll, view.texts);
+                view.problem = saveReport(view.status, modDll, view.tabs.texts);
                 break;
             case LauncherAction::Start:
                 if (!game && start(view, modDll, game)) {
-                    if (!view.settings.launcherStaysOpen) {
+                    if (!view.tabs.settings.launcherStaysOpen) {
                         return false;
                     }
                     view.gameRunning = true;
@@ -171,6 +243,13 @@ struct Session {
     }
 };
 
+// What is printed on the keys of the player's keyboard, from SDL's keymap.
+dtvr::settings_ui::KeyLabels keyLabels() {
+    return dtvr::settings_ui::keyLabels([](int code) {
+        return SDL_GetKeyName(SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(code), SDL_KMOD_NONE, false));
+    });
+}
+
 // Shows the window until the player closes it or the game has started; with the option, it waits while the game runs
 // and comes back when it closes.
 void run(LauncherWindow &window, const std::filesystem::path &modDll) {
@@ -178,22 +257,32 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
     Session session{.modDll = modDll,
                     .settingsFile = settingsFile,
                     .view = {.status = currentStatus(modDll),
-                             .settings = dtvr::loadSettings(settingsFile),
+                             .tabs = {},
                              .version = DTVR_VERSION_TEXT,
                              .problem = {},
                              .gameRunning = false,
-                             .choosingKey = {},
-                             .choosingPad = false,
-                             .padCapture = {},
                              .update = {},
-                             .texts = {},
                              .languages = {}},
                     .latest = askLatestRelease(),
+                    .upscalers = askUpscalers(modDll.parent_path()),
                     .game = {},
-                    .checked = SDL_GetTicks()};
+                    .checked = SDL_GetTicks(),
+                    .played = {},
+                    .steamVr = {},
+                    .loaded = {}};
+    session.reload();
+    session.readPlayed();
+    session.advise();
     chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);
     LauncherAction action = LauncherAction::None;
-    while (window.frame([&] { action = drawLauncher(session.view); })) {
+    session.view.tabs.keyLabels = keyLabels();
+    const auto pressed = [&session](int code, std::uint8_t modifiers) {
+        if (const std::optional<dtvr::KeyCombo> combo = dtvr::chosenKey(code, modifiers)) {
+            session.view.tabs.keyPressed = combo;
+        }
+    };
+    while (window.frame([&] { action = drawLauncher(session.view); }, pressed)) {
+        session.view.tabs.keyPressed.reset();
         session.update(window);
         if (!session.act(action, window)) {
             return;
@@ -214,6 +303,6 @@ int main(int /*argc*/, char ** /*argv*/) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kTitle, SDL_GetError(), nullptr);
         return 1;
     }
-    run(window, dtvr::pathFromUtf8(folder) / "mod" / "DirtTownVR.dll");
+    run(window, dtvr::pathFromUtf8(folder) / "mod" / "DirtTownAugmented.dll");
     return 0;
 }
