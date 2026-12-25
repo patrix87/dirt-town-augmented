@@ -6,8 +6,8 @@ It also builds an older version to update from: the same layout with program fil
 library, a licence, a language), with Inno Setup and the build's generated/dtvr_product.iss (--build, --iscc; as
 tools/build_installer.py finds them).
 
-1. Installs the older version, then writes what the mod and the launcher write at run time (settings, log, frame
-   times, report, a player's own translation).
+1. Installs the older version, then writes what the mod and the launcher write at run time (settings, the last
+   VR session's measurements, log, frame times, report, a player's own translation).
 2. Updates it: installs the newer one over it, with the desktop shortcut. Every file of the newer layout must be where
    the zip has it, with nothing else but the uninstaller and the run-time files, which are kept as they were: the
    older version's dropped files are gone. The shortcuts and the entry in Installed apps are there; the smoke test
@@ -43,6 +43,7 @@ CSIDL_DESKTOPDIRECTORY = 0x10  # the player's desktop
 UNINSTALL_WAIT_S = 120  # the uninstaller runs a copy of itself and returns before it is done
 RUN_TIME_FILES = {  # what the mod and the launcher write beside themselves, and a translation of the player's own
     "mod/DirtTownAugmented.ini": "first_person = off\n",
+    "mod/DirtTownAugmented-performance.txt": "version = 1\n",
     "mod/DirtTownAugmented.log": "[    0.000] the last game's log\n",
     "mod/DirtTownAugmented-frames.csv": "frame,cpu_ms\n1,0.5\n",
     "mod/lang/xx.txt": "play = Play\n",

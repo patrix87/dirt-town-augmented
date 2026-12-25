@@ -1,11 +1,13 @@
 // performance_view.h - the performance view: the refresh rate against the frames a second, the late and dropped
 // frames, the processor's and the graphics card's times and a graph of the last seconds (performance_window.h), for the
-// product owner's tests and for players. Its key or the menu's switch shows and hides it. In the headset it is drawn
-// into a picture of its own, for a small panel fixed to the head low in the left of the view, and the same picture
-// onto the monitor; flat in the top left corner of the game's window. It has a Dear ImGui context of its own, apart
-// from the game's and from the menu's, and the menu's renderer (MenuDrawing). Hidden it draws nothing and nothing is
-// made before it is first shown. Everything runs on the game's render thread.
+// product owner's tests and for players. Its key shows it, then a legend of it under it, then hides both; the menu's
+// switch shows it without the legend, and hides it. In the headset it is drawn into a picture of its own, for a small
+// panel fixed to the head at the top of the view, and the same picture onto the monitor; flat at the top of the game's
+// window, in the middle. It has a Dear ImGui context of its own, apart from the game's and from the menu's, and the
+// menu's renderer (MenuDrawing). Hidden it draws nothing and nothing is made before it is first shown. Everything runs
+// on the game's render thread.
 #pragma once
+#include <array>
 #include <memory>
 #include <imgui.h>
 #include "common/performance_stats.h"
@@ -31,6 +33,19 @@ class PerformanceView {
     bool show(const Texts &texts);
     void hide();
 
+    // The legend of what it shows under it from now on, until it is hidden: the view grows downwards, the rest of it
+    // stays as it is and where it is.
+    void showLegend();
+
+    bool showsLegend() const {
+        return legend_;
+    }
+
+    // How many times as high as without the legend it is now.
+    double growth() const {
+        return legend_ ? kPerformanceGrowth : 1.0;
+    }
+
     // The game got the image of its window, to be drawn by these commands; image nullptr: none.
     void windowAcquired(SDL_GPUCommandBuffer *commands, SDL_Window *window, SDL_GPUTexture *image, Uint32 width,
                         Uint32 height);
@@ -48,17 +63,14 @@ class PerformanceView {
     void drawPicture(SDL_GPUCommandBuffer *commands);
 
     // Over everything the game drew into its window this frame, in the commands that draw it: flat, the view itself;
-    // in the headset, after drawPicture, the same triangles in the window's corner, for the monitor.
+    // in the headset, after drawPicture, the same triangles at the window's top, for the monitor.
     void drawOnWindow(SDL_GPUCommandBuffer *commands);
 
     // The picture for the headset's panel, as drawn in this frame, of premultiplied colours; nullptr when it is not
     // drawn there.
     SDL_GPUTexture *picture() const {
-        return pictureDrawn_ ? picture_ : nullptr;
+        return pictureDrawn_ ? pictures_.at(legend_ ? 1 : 0) : nullptr;
     }
-
-    // Its width over its height.
-    static constexpr double kAspect = static_cast<double>(kPerformanceWidth) / kPerformanceHeight;
 
   private:
     struct ContextEnd {
@@ -80,11 +92,14 @@ class PerformanceView {
     double width_ = 0.0;  // of the view, pixels
     double height_ = 0.0;
     bool shown_ = false;
-    bool failed_ = false;                // logged; it does not show
-    bool inHeadset_ = false;             // this frame's view is for the headset
-    bool made_ = false;                  // this frame's draw data is made
-    SDL_GPUTexture *picture_ = nullptr;  // the headset's, made the first time it is drawn there
-    bool pictureDrawn_ = false;          // in this frame
+    bool legend_ = false;     // under it
+    bool failed_ = false;     // logged; it does not show
+    bool inHeadset_ = false;  // this frame's view is for the headset
+    bool made_ = false;       // this frame's draw data is made
+    // The headset's, without and with the legend, each made the first time it is drawn there and kept: a frame on its
+    // way to the headset may still read the other.
+    std::array<SDL_GPUTexture *, 2> pictures_{};
+    bool pictureDrawn_ = false;  // in this frame
 
     // This frame's window.
     SDL_GPUCommandBuffer *windowCommands_ = nullptr;

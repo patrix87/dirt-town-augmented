@@ -4,10 +4,9 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "common/steamvr_settings.h"  // kDirtTownAppId
 
 namespace dtvr::launcher {
-
-constexpr const char *kDirtTownAppId = "5275590";  // Dirt Town on Steam (appmanifest_5275590.acf)
 
 struct GameStart {
     std::filesystem::path executable;

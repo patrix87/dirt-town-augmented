@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 USUAL_FRAMES = 400  # the fake game's own, in which the headset is put on and the mod finds the game's functions
 SKIPPED = 77  # the fake game's exit code when its pictures are not checked, as with eyes of a size by hand
-NOT_PARTS = ("day_ms",)
+NOT_PARTS = ("day_ms", "headset_hz", "display_ms", "game_heading_deg", "shown_heading_deg", "seat_heading_deg")
 PARTS_SUM = "gpu_parts_sum_ms"  # the sum of the medians of the graphics card's parts
 GAME = "dirttown.exe"
 OTHERS = ("vrcompositor.exe", GAME)  # programs that draw on the same graphics card

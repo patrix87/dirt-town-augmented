@@ -8,6 +8,7 @@
 #include "common/graphics_parts.h"
 #include "common/performance_stats.h"
 #include "common/settings.h"
+#include "menu/performance_window.h"
 #include "ui/panel_layout.h"
 
 namespace {
@@ -258,27 +259,54 @@ TEST(performance_view_is_saved_off_by_default) {
     CHECK(!dtvr::gameUses(dtvr::Settings{}.keys.of(dtvr::KeyAction::performance)));
 }
 
-// In the headset low in the left of the view, clear of the message below its middle; on the window in its top left
-// corner, never wider than most of a narrow one.
-TEST(performance_view_sits_in_a_corner) {
-    constexpr double kAspect = 440.0 / 250.0;  // menu::PerformanceView::kAspect
+// In the headset at the top of the view, above its middle and the message below that; on the window at its top, in the
+// middle, never wider than most of a narrow one.
+TEST(performance_view_sits_at_the_top_in_the_middle) {
+    constexpr double kAspect = dtvr::menu::kPerformanceAspect;
     constexpr double kMessageAspect = 8.0;
     constexpr double kWidth = 1920.0;  // pixels
     constexpr double kHeight = 1080.0;
     constexpr double kNarrow = 400.0;
     constexpr double kShare = 0.2;      // of the height
     constexpr double kMostShare = 0.6;  // of the width
-    constexpr double kCorner = 0.05;    // of the height, at most to the corner
-    const dtvr::Panel panel = dtvr::ui::performancePanel(kAspect);
+    constexpr double kEdge = 0.05;      // of the height, at most to the top edge
+    const dtvr::Panel panel = dtvr::ui::performancePanel(kAspect, 1.0);
     const dtvr::Panel message = dtvr::ui::messagePanel(kMessageAspect);
-    CHECK(panel.center.x + panel.width * 0.5 < message.center.x - message.width * 0.5);
-    CHECK(panel.center.y < 0.0 && panel.center.z < 0.0);
+    CHECK_NEAR(panel.center.x, 0.0, kTolerance);
+    CHECK(panel.center.y - panel.height * 0.5 > 0.0 && panel.center.z < 0.0);  // all of it above the road ahead
+    CHECK(panel.center.y - panel.height * 0.5 > message.center.y + message.height * 0.5);
     CHECK_NEAR(panel.width / panel.height, kAspect, kTolerance);
-    const dtvr::ui::WindowRect place = dtvr::ui::windowPerformancePlace(kWidth, kHeight, kAspect);
-    CHECK(place.x > 0.0 && place.y > 0.0 && place.x < kHeight * kCorner && place.y < kHeight * kCorner);
+    const dtvr::ui::WindowRect place = dtvr::ui::windowPerformancePlace(kWidth, kHeight, kAspect, 1.0);
+    CHECK_NEAR(place.x + place.width * 0.5, kWidth * 0.5, 1.0);  // to a pixel
+    CHECK(place.y > 0.0 && place.y < kHeight * kEdge);
     CHECK_NEAR(place.height, kHeight * kShare, kTolerance);
     CHECK_NEAR(place.width / place.height, kAspect, 1.0 / place.height);
-    CHECK(dtvr::ui::windowPerformancePlace(kNarrow, kHeight, kAspect).width <= kNarrow * kMostShare);
+    CHECK(dtvr::ui::windowPerformancePlace(kNarrow, kHeight, kAspect, 1.0).width <= kNarrow * kMostShare);
+}
+
+// With its legend it grows downwards only: its top, its width and its middle across stay; in the headset it ends above
+// the message, on the window within it.
+TEST(performance_legend_grows_the_view_downwards) {
+    constexpr double kAspect = dtvr::menu::kPerformanceAspect;
+    constexpr double kGrowth = dtvr::menu::kPerformanceGrowth;
+    constexpr double kMessageAspect = 8.0;
+    constexpr double kWidth = 1920.0;  // pixels
+    constexpr double kHeight = 1080.0;
+    const dtvr::Panel alone = dtvr::ui::performancePanel(kAspect, 1.0);
+    const dtvr::Panel grown = dtvr::ui::performancePanel(kAspect, kGrowth);
+    const dtvr::Panel message = dtvr::ui::messagePanel(kMessageAspect);
+    CHECK_NEAR(grown.height, alone.height * kGrowth, kTolerance);
+    CHECK_NEAR(grown.width, alone.width, kTolerance);
+    CHECK_NEAR(grown.center.x, alone.center.x, kTolerance);
+    CHECK_NEAR(grown.center.y + grown.height * 0.5, alone.center.y + alone.height * 0.5, kTolerance);
+    CHECK(grown.center.y - grown.height * 0.5 > message.center.y + message.height * 0.5);
+    const dtvr::ui::WindowRect small = dtvr::ui::windowPerformancePlace(kWidth, kHeight, kAspect, 1.0);
+    const dtvr::ui::WindowRect tall = dtvr::ui::windowPerformancePlace(kWidth, kHeight, kAspect, kGrowth);
+    CHECK_NEAR(tall.x, small.x, kTolerance);
+    CHECK_NEAR(tall.y, small.y, kTolerance);
+    CHECK_NEAR(tall.width, small.width, kTolerance);
+    CHECK_NEAR(tall.height, small.height * kGrowth, 1.0);  // to a pixel
+    CHECK(tall.y + tall.height < kHeight);
 }
 
 // The heading of a turn about the vertical, and the step between two headings the shorter way round.

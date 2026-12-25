@@ -36,26 +36,26 @@ dtvr::Settings everyOther() {
                          .resolution = kResolution,
                          .debug = !dtvr::kDebugBuild,
                          .lookUpOnFoot = true,
-                         .launcherStaysOpen = true,
+                         .launcherStaysOpen = false,
                          .rightEyeDominant = false,
                          .lensMask = false,
                          .monitorView = dtvr::MonitorView::both,
                          .anisotropic = false,
-                         .improvedMirrors = false,
-                         .steadyClock = true,
-                         .waitAtFrameEnd = true,
+                         .improvedMirrors = true,
+                         .steadyClock = false,
+                         .waitAtFrameEnd = false,
                          .eyeDrawing = dtvr::EyeDrawing::sameCamera,
                          .frameRateLimit = kFrameRateLimit,
-                         .vsync = dtvr::Vsync::off,
+                         .vsync = dtvr::Vsync::on,
                          .language = "fr"};
     // Each mode's settings other than the defaults, and other than the other mode's.
     for (const dtvr::PlayMode mode : {dtvr::PlayMode::vr, dtvr::PlayMode::desktop}) {
         const int apart = mode == dtvr::PlayMode::vr ? 0 : 1;  // percent
         other.modes[mode] = {.firstPerson = false,
-                             .levelHorizon = true,
-                             .mouseLook = false,
+                             .levelHorizon = false,
+                             .mouseLook = mode == dtvr::PlayMode::vr,
                              .hideDriver = false,
-                             .seatCamera = false,
+                             .seatCamera = mode == dtvr::PlayMode::desktop,
                              .seatTravel = mode == dtvr::PlayMode::vr,
                              .smoothing = mode == dtvr::PlayMode::vr ? dtvr::Smoothing::taa : dtvr::Smoothing::smaa,
                              .mirrorView = kMirrorView + apart,
@@ -156,23 +156,67 @@ TEST(the_launcher_writes_only_what_the_player_changed_in_it) {
     CHECK(linesOf(dtvr::launcherChanges(before, before, inFile)) == linesOf(inFile));
 }
 
-TEST(the_wait_at_frame_end_is_off_by_default_saved_and_taken_in_play) {
-    CHECK(!dtvr::Settings{}.waitAtFrameEnd);
-    dtvr::Settings atEnd;
-    atEnd.waitAtFrameEnd = true;
-    CHECK(dtvr::parseSettings(dtvr::formatSettings(atEnd)).waitAtFrameEnd);
-    CHECK(dtvr::parseSettings("wait_at_frame_end = on\n").waitAtFrameEnd);
-    CHECK(dtvr::runningSettings(dtvr::Settings{}, atEnd).waitAtFrameEnd);
+// Settings of a few development builds of 2026-12-24, and gone: their lines are passed over.
+TEST(an_older_files_removed_settings_are_passed_over) {
+    const dtvr::Settings read =
+        dtvr::parseSettings("steady_frame_rate = on\nheadset_refresh_rate = 90\nsmooth_turning = off\nvsync = off\n");
+    CHECK(read.vsync == dtvr::Vsync::off);
+    const std::string written = dtvr::formatSettings(read);
+    CHECK(written.find("steady_frame_rate") == std::string::npos);
+    CHECK(written.find("headset_refresh_rate") == std::string::npos);
+    CHECK(written.find("smooth_turning") == std::string::npos);
 }
 
-TEST(the_eyes_are_drawn_in_two_runs_by_default_and_the_choice_is_saved_and_taken_in_play) {
-    CHECK(dtvr::Settings{}.eyeDrawing == dtvr::EyeDrawing::twoRuns);
-    for (const dtvr::EyeDrawing drawing : {dtvr::EyeDrawing::sameCamera, dtvr::EyeDrawing::oneRun}) {
+TEST(the_wait_at_frame_end_is_on_by_default_saved_and_taken_in_play) {
+    CHECK(dtvr::Settings{}.waitAtFrameEnd);
+    dtvr::Settings later;
+    later.waitAtFrameEnd = false;
+    CHECK(!dtvr::parseSettings(dtvr::formatSettings(later)).waitAtFrameEnd);
+    CHECK(!dtvr::parseSettings("wait_at_frame_end = off\n").waitAtFrameEnd);
+    CHECK(!dtvr::runningSettings(dtvr::Settings{}, later).waitAtFrameEnd);
+}
+
+TEST(the_eyes_are_drawn_in_one_run_by_default_and_the_choice_is_saved_and_taken_in_play) {
+    CHECK(dtvr::Settings{}.eyeDrawing == dtvr::EyeDrawing::oneRun);
+    for (const dtvr::EyeDrawing drawing : {dtvr::EyeDrawing::twoRuns, dtvr::EyeDrawing::sameCamera}) {
         dtvr::Settings chosen;
         chosen.eyeDrawing = drawing;
         CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).eyeDrawing == drawing);
         CHECK(dtvr::runningSettings(dtvr::Settings{}, chosen).eyeDrawing == drawing);
     }
-    CHECK(dtvr::parseSettings("eye_drawing = one_run\n").eyeDrawing == dtvr::EyeDrawing::oneRun);
-    CHECK(dtvr::parseSettings("eye_drawing = sideways\n").eyeDrawing == dtvr::EyeDrawing::twoRuns);
+    CHECK(dtvr::parseSettings("eye_drawing = two_runs\n").eyeDrawing == dtvr::EyeDrawing::twoRuns);
+    CHECK(dtvr::parseSettings("eye_drawing = sideways\n").eyeDrawing == dtvr::EyeDrawing::oneRun);
+}
+
+// The product owner's own settings are everyone's defaults (2026-12-24): nothing heavy is on from the start, and a
+// file without a line takes them. The debug log and the language are not his.
+TEST(the_defaults_are_the_product_owners_settings) {
+    constexpr int kInHeadset = 80;  // percent
+    constexpr int kOnMonitor = 100;
+    constexpr int kMirrors = 250;
+    for (const dtvr::Settings &read : {dtvr::Settings{}, dtvr::parseSettings("")}) {
+        const dtvr::ModeSettings &headset = read.modes[dtvr::PlayMode::vr];
+        const dtvr::ModeSettings &desktop = read.modes[dtvr::PlayMode::desktop];
+        for (const dtvr::ModeSettings &both : {headset, desktop}) {
+            CHECK(both.firstPerson && both.levelHorizon && both.hideDriver);
+            CHECK(both.smoothing == dtvr::Smoothing::off);
+            CHECK(both.mirrorView == kMirrors);
+        }
+        CHECK(!headset.mouseLook && desktop.mouseLook);
+        CHECK(headset.seatCamera && !desktop.seatCamera);
+        CHECK(!headset.seatTravel && desktop.seatTravel);
+        CHECK(headset.outlineSticks == 0 && desktop.outlineSticks == kOnMonitor);
+        for (const int inHeadset : {headset.outlineInk, headset.outlineMachines, headset.outlineNature,
+                                    headset.outlineWhite, headset.outlineColour}) {
+            CHECK(inHeadset == kInHeadset);
+        }
+        for (const int onMonitor : {desktop.outlineInk, desktop.outlineMachines, desktop.outlineNature,
+                                    desktop.outlineWhite, desktop.outlineColour}) {
+            CHECK(onMonitor == kOnMonitor);
+        }
+        CHECK(!read.improvedMirrors && read.launcherStaysOpen && read.steadyClock && read.waitAtFrameEnd);
+        CHECK(read.eyeDrawing == dtvr::EyeDrawing::oneRun);
+        CHECK(read.vsync == dtvr::Vsync::off && read.frameRateLimit == 0);
+        CHECK(read.debug == dtvr::kDebugBuild && read.language.empty());
+    }
 }

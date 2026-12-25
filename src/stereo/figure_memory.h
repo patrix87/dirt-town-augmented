@@ -78,6 +78,7 @@ class FigureMemory {
     std::optional<Pose> known_;            // the figure in the frame before
     bool reading_ = false;                 // the last one came from here
     bool checked_ = false;                 // the last frame's drawing showed it
+    bool counted_ = false;                 // this frame's figure is counted
     std::optional<std::uint64_t> listed_;  // by the game's table of figures, this frame
     int listedWrong_ = 0;                  // frames in a row
     bool listedTrusted_ = false;           // right in the last frame's drawing

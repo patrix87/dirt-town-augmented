@@ -74,9 +74,9 @@ constexpr std::size_t kMirrorPlaces = 3;
 constexpr double kCentreWidth = 0.6;  // metres: half a cab's width
 
 // right: the machine's right, level, length 1, in the world around the eye.
-// eyeFromSeat: how far the eye is from where the view stands without the head's moves (the seat's eye place in a
-// cab), world metres: the glass is placed from there, so that leaning does not turn the left mirror into the middle
-// one (review of 2026-12-23).
+// eyeFromSeat: how far the eye is from the driver's eyes when upright on the seat (src/stereo/mirror_seat.h), world
+// metres: the glass is placed from there, so that leaning does not turn the left mirror into the middle one (review of
+// 2026-12-23).
 MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right, const Vector3 &eyeFromSeat = {});
 
 // The turn of each of a machine's mirrors, by place, and the machine's right.
@@ -84,6 +84,7 @@ struct MirrorTurns {
     std::array<MirrorTurn, kMirrorPlaces> byPlace{};
     Vector3 right{1.0, 0.0, 0.0};
     Vector3 eyeFromSeat{};  // for placeOf: of the eye drawn now
+    bool placed = false;    // the machine's right and the seat are known; without them no mirror is turned
     double widening = 1.0;  // the player's widening of the mirrors over the drawn one (mirrorWidening, settings.h)
 };
 
@@ -124,10 +125,11 @@ std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const Mi
 bool turnsAMirror(ActionsDown down);
 
 // Whether the mirrors' keys turn mirrors now, and so are kept from the game and from looking around: with the improved
-// mirrors, in a cab with the view fixed to its seat, in a machine the mod knows, with mirrors drawn in the last frame.
+// mirrors, in a cab whose seat is known, with either cab camera, in a machine the mod knows, with mirrors drawn in the
+// last frame.
 // Elsewhere (on foot, in a menu, behind a machine) Shift, Ctrl or Alt with the arrows reach the game, Shift being its
 // run key (review of 2026-12-23).
-bool mirrorKeysTurn(bool improvedMirrors, bool seatView, bool machineKnown, bool mirrorsDrawn);
+bool mirrorKeysTurn(bool improvedMirrors, bool seatKnown, bool machineKnown, bool mirrorsDrawn);
 
 // For each frame in a cab: turns the mirror in this place while the player holds its keys (each mirror has four of its
 // own, src/common/keys.h). down: the mod's actions held in this frame; seconds: since the last frame. Whether it turned

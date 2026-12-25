@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdint>
 #include <format>
+#include <string>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -322,6 +323,14 @@ constexpr std::string_view paceText(WindowPace pace, bool headsetPaces) {
     return "as the game asks";
 }
 
+// The refresh rate of the window's monitor, for the log: the most pictures a second it shows with V-Sync.
+std::string monitorText(SDL_Window *window) {
+    const SdlTable &sdl = state().realSdl;
+    const SDL_DisplayMode *const mode = sdl.SDL_GetCurrentDisplayMode(sdl.SDL_GetDisplayForWindow(window));
+    return mode != nullptr ? std::format("on a monitor of {:.2f} Hz", mode->refresh_rate)
+                           : std::string("on a monitor SDL does not know");
+}
+
 // The way the window should show its pictures now, under the lock: on the render thread, the view's (the headset
 // worn, the player's V-Sync setting); on another thread, the last one chosen; on a device that is not the mod's, as the
 // game asks.
@@ -342,7 +351,8 @@ void setWindowMode(SDL_GPUDevice *device, WindowMode &mode, bool told = true) {
     const SDL_GPUPresentMode wanted = presentMode(device, mode.window, mode.asked, mode.pace);
     if (wanted == mode.given) {
         if (!told) {
-            log::info("window: present mode {} ({})", static_cast<int>(wanted), paceText(mode.pace, mode.headsetPaces));
+            log::info("window: present mode {} ({}), {}", static_cast<int>(wanted),
+                      paceText(mode.pace, mode.headsetPaces), monitorText(mode.window));
         }
         return;
     }
@@ -352,7 +362,8 @@ void setWindowMode(SDL_GPUDevice *device, WindowMode &mode, bool told = true) {
         return;
     }
     mode.given = wanted;
-    log::info("window: present mode {} ({})", static_cast<int>(wanted), paceText(mode.pace, mode.headsetPaces));
+    log::info("window: present mode {} ({}), {}", static_cast<int>(wanted), paceText(mode.pace, mode.headsetPaces),
+              monitorText(mode.window));
 }
 
 bool SDLCALL setSwapchain(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUSwapchainComposition composition,

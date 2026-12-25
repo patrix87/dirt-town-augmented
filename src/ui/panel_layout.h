@@ -21,9 +21,10 @@ Panel menuPanel(const TrackingOrigin &head, double aspect);
 // is read without hiding what the player looks at. aspect: width over height of its picture.
 Panel messagePanel(double aspect);
 
-// The performance view, fixed to the head, in the head's space (x right, y up, -z ahead): low in the left of the view,
-// where it hides no road ahead. aspect: width over height of its picture.
-Panel performancePanel(double aspect);
+// The performance view, fixed to the head, in the head's space (x right, y up, -z ahead): at the top of the view, in
+// its middle, above the road ahead. aspect: width over height of its picture without the legend; growth: how many times
+// as high as that it is, 1 without the legend, which is added under the rest.
+Panel performancePanel(double aspect, double growth);
 
 // A part of a window, in its pixels from its top left corner, whole.
 struct WindowRect {
@@ -37,9 +38,10 @@ struct WindowRect {
 // player's view as in the headset. aspect: width over height of its picture.
 WindowRect windowMessagePlace(double windowWidth, double windowHeight, double aspect);
 
-// The performance view on the game's window, of so many pixels across and down: in its top left corner, a fifth of its
-// height, never wider than most of a narrow window. aspect: width over height of its picture.
-WindowRect windowPerformancePlace(double windowWidth, double windowHeight, double aspect);
+// The performance view on the game's window, of so many pixels across and down: at its top, in the middle, a fifth of
+// its height, never wider than most of a narrow window. aspect and growth: as for its panel; the legend comes under
+// that.
+WindowRect windowPerformancePlace(double windowWidth, double windowHeight, double aspect, double growth);
 
 // The mod's settings menu on the flat game's window, of so many pixels across and down: in the middle, as high as it
 // fits with a margin, never wider than the window with one. aspect: width over height of its layout.

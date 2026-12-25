@@ -18,7 +18,7 @@ struct ImageCopy {
 
 class ImageCopier {
   public:
-    static constexpr std::size_t kMostImages = 7;  // in one call of copy: two eyes and five panels
+    static constexpr std::size_t kMostImages = 8;  // in one call of copy: two eyes and six panels
 
     HRESULT start(ID3D12Device *device, ID3D12CommandQueue *queue) {
         return commands_.start(device, queue);

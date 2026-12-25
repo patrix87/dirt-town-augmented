@@ -82,9 +82,7 @@ std::array<bool, 2> StereoView::drawPair(RenderFunction original, const RenderCa
     shadedEye_ = nullptr;
     pairOther_ = {};
     shadowWatch_.at(last).stop();
-    if (figures_.found() && (viewIsFixed_ || walkView_.walker())) {
-        (role_ == Role::driver ? seatMemory_ : walkerMemory_).check(*figures_.found());
-    }
+    checkFigure();
     std::array<bool, 2> drawn{};
     if (!keepPair(call, eyes, drawn)) {
         // As Same Camera: the dominant eye kept as drawn, the other in a run of its own, its final image the mod's

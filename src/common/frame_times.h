@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <format>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -88,6 +89,18 @@ class FrameTimes {
         graphicsCount_++;
     }
 
+    // Where the view of this frame looks, seen from above, for the frames' table. Degrees, positive to the right.
+    struct Turn {
+        double displayMs = 0.0;             // when the headset will show it, by OpenXR's clock
+        double gameHeading = 0.0;           // as the game and the player's looking around have it, without the head
+        double shownHeading = 0.0;          // evened out, without the head
+        std::optional<double> seatHeading;  // the machine's seat's, when the view is from one
+    };
+
+    void setTurn(const Turn &turn) {
+        turn_ = turn;
+    }
+
     // Each frame's times are also kept as lines of a table (comma-separated, under rowsHeader()), until taken: to find
     // the frames that come late, which the averages hide. Their room is made once.
     void keepRows() {
@@ -107,7 +120,9 @@ class FrameTimes {
     // In each row: the time of day of the frame's end, the frame, the processor's share of it (without the
     // waits), then the processor's parts, the graphics card's whole time and its wait on the queue, and the graphics
     // card's parts; milliseconds. The graphics card's times are the ones that arrived in that frame, for a frame a few
-    // before; 0 when none did, and their average when those of several frames did.
+    // before; 0 when none did, and their average when those of several frames did. Last the rate the headset's software
+    // gives the game (xrWaitFrame's predictedDisplayPeriod), frames a second; 0 before the headset's first frame. And
+    // the frame's display time and headings (Turn): nan for a frame the headset does not show, or without a seat.
     static std::string rowsHeader() {
         std::string header = "day_ms,frame_ms,processor_ms";
         for (const Name &name : kPartNames) {
@@ -117,7 +132,7 @@ class FrameTimes {
         for (const GraphicsPartName &name : kGraphicsPartNames) {
             std::format_to(std::back_inserter(header), ",{}_ms", name.column);
         }
-        return header + "\n";
+        return header + ",headset_hz,display_ms,game_heading_deg,shown_heading_deg,seat_heading_deg\n";
     }
 
     // The lines for the log: the frame as a whole, the mod's parts on the processor, the graphics card's parts.
@@ -132,8 +147,8 @@ class FrameTimes {
         double frame = 0.0;      // from the end of the frame before
         double processor = 0.0;  // without the waits for the headset, the window and the Frame Rate Limit
         double mod = 0.0;        // the mod's own parts of that (kModParts)
-        // The graphics card's whole time of a frame a few before, and the mod's share of it, when one arrived in this
-        // frame; their average when several did.
+        // The graphics card's work on a frame a few before (workOf), and the mod's share of it, when one arrived in
+        // this frame; their average when several did.
         std::optional<double> graphics;
         double graphicsMod = 0.0;
     };
@@ -156,12 +171,13 @@ class FrameTimes {
         constexpr double kReportEveryMs = 10'000.0;
         last_.reset();
         if (frameStartMs_) {
-            addFrame(nowMs - *frameStartMs_, dayMs);
+            addFrame(nowMs - *frameStartMs_, periodMs, dayMs);
         }
         graphicsNow_ = {};
         graphicsCount_ = 0;
         frameStartMs_ = nowMs;
         parts_ = {};
+        turn_.reset();
         if (!reportedMs_) {
             reportedMs_ = nowMs;
         }
@@ -258,7 +274,7 @@ class FrameTimes {
         std::uint32_t count_ = 0;
     };
 
-    void addFrame(double time, double dayMs) {
+    void addFrame(double time, double periodMs, double dayMs) {
         frames_++;
         for (std::size_t i = 0; i < kParts; i++) {
             sums_.at(i) += parts_.at(i);
@@ -282,19 +298,20 @@ class FrameTimes {
         }
         last_ = Last{.frame = time, .processor = processor, .mod = mod, .graphics = std::nullopt, .graphicsMod = 0.0};
         if (graphicsCount_ != 0) {
-            last_->graphics = graphicsNow_.whole;
-            last_->graphicsMod = modsShare(graphicsNow_);
+            const double work = workOf(graphicsNow_);
+            last_->graphics = work;
+            last_->graphicsMod = std::max(modsShare(graphicsNow_) - (graphicsNow_.whole - work), 0.0);
             queued_.add(graphicsNow_.queued);
             for (std::size_t i = 0; i < kGraphicsParts; i++) {
                 graphicsSpreads_.at(i).add(graphicsNow_.parts.at(i));
             }
         }
         if (keepingRows_) {
-            addRow(time, processor, dayMs);
+            addRow(time, processor, periodMs, dayMs);
         }
     }
 
-    void addRow(double time, double processor, double dayMs) {
+    void addRow(double time, double processor, double periodMs, double dayMs) {
         const auto out = std::back_inserter(rows_);
         std::format_to(out, "{:.0f},{:.3f},{:.3f}", dayMs, time, processor);
         for (const double value : parts_) {
@@ -304,7 +321,13 @@ class FrameTimes {
         for (const double value : graphicsNow_.parts) {
             std::format_to(out, ",{:.3f}", value);
         }
-        rows_ += '\n';
+        constexpr double kMsPerSecond = 1000.0;
+        std::format_to(out, ",{:.1f}", periodMs > 0.0 ? kMsPerSecond / periodMs : 0.0);
+        constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
+        const Turn turn = turn_.value_or(
+            Turn{.displayMs = kNone, .gameHeading = kNone, .shownHeading = kNone, .seatHeading = std::nullopt});
+        std::format_to(out, ",{:.3f},{:.4f},{:.4f},{:.4f}\n", turn.displayMs, turn.gameHeading, turn.shownHeading,
+                       turn.seatHeading.value_or(kNone));
     }
 
     static double part(const std::array<double, kParts> &times, Part which) {
@@ -358,6 +381,7 @@ class FrameTimes {
     bool keepingRows_ = false;
     std::string rows_;
     std::optional<Last> last_;
+    std::optional<Turn> turn_;  // this frame's
 };
 
 }  // namespace dtvr

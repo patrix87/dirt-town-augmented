@@ -111,6 +111,9 @@ void GraphicsMarks::beginFrame() {
     if (!queue_ || failed_ || open_ || paused_ || frames_.at(next_).waiting) {
         return;
     }
+    if (sampled_ && !sampler_.next()) {
+        return;
+    }
     Frame &frame = frames_.at(next_);
     if (FAILED(frame.allocator->Reset())) {
         failed_ = true;  // no more times

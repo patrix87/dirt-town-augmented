@@ -77,7 +77,7 @@ enum class Vsync : std::uint8_t {
     off,   // no wait: mailbox where the graphics card has it, else immediate, which may tear
 };
 
-// How the game's renderer draws both eyes (the Eye Drawing setting, experimental, VR only).
+// How the game's renderer draws both eyes (the Eye Drawing setting, VR only).
 enum class EyeDrawing : std::uint8_t {
     twoRuns,     // the renderer once for each eye, from the eye's own place
     sameCamera,  // once for each eye, both from one camera between the eyes: the same shadows, culling and details
@@ -148,16 +148,16 @@ constexpr Smoothing nextSmoothing(Smoothing now, const SmoothingWorks &running) 
 // view taken into account, in whole pixels, at least one (src/stereo/outline_choices.h). The mod hands the game a copy
 // of its outline shader that draws them so (src/stereo/outline.hlsl), once, as the game makes its shaders.
 constexpr int kLeastOutline = 0;     // none of that type
-constexpr int kDefaultOutline = 80;  // the outside tester's best (2026-12-21): from 90 % grade sticks break up
-constexpr int kMostOutline = 100;
+constexpr int kDefaultOutline = 80;  // in the headset: the outside tester's best (2026-12-21)
+constexpr int kMostOutline = 100;    // the game's own, the default on the desktop
 
 // How much wider than a flat mirror the machines' mirrors show: percent of how much wider the game's own do, as convex
 // mirrors do (3 times outside a cab, 2 in one: its machine.mirror_wide and machine.cab_mirror_wide). 0 is flat, what
 // the mod gave before 1.0.0: like looking through binoculars, in a headset test; and the game's own, 100, is "kinda
 // the minimum" (the same test, after trying 0 to 200).
 constexpr int kLeastMirrorView = 0;
-constexpr int kGameMirrorView = 100;  // as wide as the game's own
-constexpr int kDefaultMirrorView = 200;
+constexpr int kGameMirrorView = 100;     // as wide as the game's own
+constexpr int kDefaultMirrorView = 250;  // the product owner's own (2026-12-24)
 constexpr int kMostMirrorView = 400;
 
 // The game's setting of a mirror's width (1 is flat), for the player's percent of the game's widening.
@@ -212,19 +212,23 @@ inline double mirrorWidening(int percent, int startPercent) {
 // 2026-12-24: "two sets of settings, maybe two columns, one for VR and another for flat"). The settings' tabs show
 // them in two columns, and the mod uses the ones of the mode played now (src/common/play_mode.h): taking the headset
 // off switches to the desktop's at once. A setting of one mode only, or one the mod has once for both, is in Settings.
+//
+// The defaults, here and in Settings, are the product owner's own settings (2026-12-24): players do not start with
+// everything switched on and then wonder why the frame rate is lower. What is heavy for the graphics card (the
+// smoothing, the enhanced mirrors) is theirs to turn on. The ones here are VR's; kDesktopDefaults has the desktop's.
 struct ModeSettings {
-    bool firstPerson = true;    // on foot, and in a machine from the start
-    bool levelHorizon = false;  // the view does not lean with the machine or the ground
-    bool mouseLook = true;      // the mouse and the gamepad turn the view in a cab
-    bool hideDriver = true;     // in the view of the cab
+    bool firstPerson = true;   // on foot, and in a machine from the start
+    bool levelHorizon = true;  // the view does not lean with the machine or the ground
+    bool mouseLook = false;    // the mouse and the gamepad turn the view in a cab: in VR the head does
+    bool hideDriver = true;    // in the view of the cab
     // In a cab, the mod's view, fixed above the driver's seat, which VR needs; off, the game's own cab camera, on the
     // driver's head, which sways with it and looks over the shoulder when the player looks back (test session 3: "fine
     // on a monitor"; product owner, 2026-12-24: "an option for VR as well, if you want to feel the terrible default cam
-    // in VR"). The mod's other features of the cab are built on its view: Free Look in Cab, Hide Driver Body, the
-    // camera offset and the mirrors' keys do nothing with the game's.
+    // in VR"). The mod's other features of the cab are built on its view: Free Look in Cab, Hide Driver Body and the
+    // camera offset do nothing with the game's. The mirrors' keys work with both.
     bool seatCamera = true;
     // The driver's seat bounces on its spring, as in the game, and the view of the cab with it, the mod's too, as the
-    // driver sits on the part that bounces. Still in VR; the game's own way on the desktop (Settings::modes). The game
+    // driver sits on the part that bounces. Still in VR; the game's own way on the desktop. The game
     // reads it as it loads its machines, so the mode the game started in counts until it closes (mayHoldSeat).
     bool seatTravel = false;
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
@@ -234,15 +238,26 @@ struct ModeSettings {
     // nature (src/stereo/outline_tags.h says which draws those are); the white edge of what the player is about to
     // use; the game's two coloured highlights.
     int outlineInk = kDefaultOutline;
-    int outlineSticks = kDefaultOutline;
+    int outlineSticks = kLeastOutline;  // from 90 % they break up in the headset; none is clearest there
     int outlineMachines = kDefaultOutline;
     int outlineNature = kDefaultOutline;
     int outlineWhite = kDefaultOutline;
     int outlineColour = kDefaultOutline;
 };
 
+// On the desktop the game keeps its own cab camera, seat and outlines; the mouse looks around in the mod's camera.
+constexpr ModeSettings kDesktopDefaults{.mouseLook = true,
+                                        .seatCamera = false,
+                                        .seatTravel = true,
+                                        .outlineInk = kMostOutline,
+                                        .outlineSticks = kMostOutline,
+                                        .outlineMachines = kMostOutline,
+                                        .outlineNature = kMostOutline,
+                                        .outlineWhite = kMostOutline,
+                                        .outlineColour = kMostOutline};
+
 struct Settings {
-    PerMode<ModeSettings> modes{ModeSettings{}, ModeSettings{.seatTravel = true}};  // VR's and the desktop's
+    PerMode<ModeSettings> modes{ModeSettings{}, kDesktopDefaults};
     char viewKey = 'C';  // the game's key to change the view, to get into the cab view
     // VR only, the rest of this block: percent of the pixels the headset asks for.
     int resolution = 100;
@@ -252,7 +267,7 @@ struct Settings {
     // The mouse and the stick also tilt the view up and down in first person on foot, in VR; on the desktop they
     // always do, as there is no head to do it.
     bool lookUpOnFoot = false;
-    bool launcherStaysOpen = false;  // the launcher waits while the game runs, and comes back when it closes
+    bool launcherStaysOpen = true;  // the launcher waits while the game runs, and comes back when it closes
     // The player's dominant eye: the game's window shows it, and aiming on foot comes from it. OpenXR cannot tell
     // it; most players' is the right one.
     bool rightEyeDominant = true;
@@ -264,29 +279,30 @@ struct Settings {
     // the game makes its samplers; a little graphics card time.
     bool anisotropic = true;
     // The machines' mirrors as the mod makes them: convex, turned, drawn wider (src/stereo/mirror_turn.h). Heavy on the
-    // graphics card; off, the mirrors are as the game makes them, which a weaker PC may want (product owner,
-    // 2026-12-23), and the mod costs nothing for them. The game's own settings can turn its mirrors off altogether.
-    bool improvedMirrors = true;
+    // graphics card, so the player's choice; off, the mirrors are as the game makes them and the mod costs nothing for
+    // them. The game's own settings can turn its mirrors off altogether.
+    bool improvedMirrors = false;
     // The performance view: the refresh rate against the frames a second, the late and dropped frames, the
-    // processor's and the graphics card's times and a graph of the last seconds, in a corner of the view
+    // processor's and the graphics card's times and a graph of the last seconds, at the top of the view
     // (src/menu/performance_view.h). Off, it costs nothing. One for both modes: it measures the mode played.
     bool performanceView = false;
-    // Frame timing, experiments to compare in the headset with the performance view (product owner, 2026-12-23):
-    // switches in the Graphics tab, off until compared, VR only (on the desktop they change nothing). The game's clock
-    // moves on by exactly the headset's display step at each frame's start (src/mod/game_clock.h).
-    bool steadyClock = false;
+    // Frame timing, to compare in the headset with the performance view (product owner, 2026-12-23):
+    // switches in the Graphics tab, VR only (on the desktop they change nothing). The game's clock moves on by exactly
+    // the headset's display step at each frame's start (src/mod/game_clock.h); on, as turning is more even with it
+    // when frames are dropped (product owner, 2026-12-24).
+    bool steadyClock = true;
     // The wait for the headset's next frame comes right after this frame is handed to it, instead of where the game
     // begins to draw the next one (xr::Headset::waitAhead).
-    bool waitAtFrameEnd = false;
-    // How the renderer draws both eyes: twice from each eye's place, as before, by default (src/stereo/eye_camera.h,
-    // pairCamera, for the others).
-    EyeDrawing eyeDrawing = EyeDrawing::twoRuns;
+    bool waitAtFrameEnd = true;
+    // How the renderer draws both eyes: once for both by default, the least work for the processor
+    // (src/stereo/eye_camera.h, pairCamera).
+    EyeDrawing eyeDrawing = EyeDrawing::oneRun;
     // The desktop only: while the headset does not pace the game (on the desktop, or in VR with the headset off), the
     // most frames a second the game makes, 0 for no limit (src/mod/frame_limiter.h), and whether its window waits for
     // the monitor. The game misbehaves at very high frame rates: its picture glitches in its main menu at 355 frames a
     // second (product owner, 2026-12-24). No limit by default: an optional feature that is off costs nothing.
     int frameRateLimit = 0;
-    Vsync vsync = Vsync::game;
+    Vsync vsync = Vsync::off;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     ModKeys keys{};          // the mod's keys
     MachineValues eyes{"eyes ", kFarthestEyes};  // where the player has moved the view in each cab
@@ -595,11 +611,12 @@ inline bool readOutlines(std::string_view name, std::string_view value, ModeSett
 }
 
 // The black ink of a file of an earlier version, read whole. Before the widths by type, the ink's one width,
-// `outline_width`, was every type's: machines, the ground and nature, and grade sticks take it. The boxes of 1.0.0's
-// development builds left a type out with "off", its width of 0; and v0.4.0's `outline_ink = off` had no ink at all:
-// every type's width is 0.
+// `outline_width`, was every type's: machines, the ground and nature, and grade sticks take it where the file has it.
+// The boxes of 1.0.0's development builds left a type out with "off", its width of 0; and v0.4.0's `outline_ink = off`
+// had no ink at all: every type's width is 0.
 inline void olderOutlines(const std::string &text, ModeSettings &settings) {
     bool byType = false;
+    bool oneWidth = false;
     std::array<bool, 3> leftOut{};  // grade sticks, machines, the ground and nature
     bool noInk = false;
     std::istringstream lines(text);
@@ -611,15 +628,19 @@ inline void olderOutlines(const std::string &text, ModeSettings &settings) {
         const std::string_view name = trimmed(std::string_view(line).substr(0, equals));
         const bool off = trimmed(std::string_view(line).substr(equals + 1)) == kOff;
         byType = byType || name == kOutlineSticks || name == kOutlineMachines || name == kOutlineNature;
+        oneWidth = oneWidth || name == kOutlineInk;
         noInk = noInk || (name == kOldOutlineInk && off);
         leftOut[0] = leftOut[0] || (name == kOldOutlineSticks && off);
         leftOut[1] = leftOut[1] || (name == kOldOutlineMachines && off);
         leftOut[2] = leftOut[2] || (name == kOldOutlineNature && off);
     }
     if (!byType) {
-        settings.outlineSticks = leftOut[0] ? 0 : settings.outlineInk;
-        settings.outlineMachines = leftOut[1] ? 0 : settings.outlineInk;
-        settings.outlineNature = leftOut[2] ? 0 : settings.outlineInk;
+        const auto widthOf = [&settings, oneWidth](bool left, int byDefault) {
+            return left ? 0 : oneWidth ? settings.outlineInk : byDefault;
+        };
+        settings.outlineSticks = widthOf(leftOut[0], settings.outlineSticks);
+        settings.outlineMachines = widthOf(leftOut[1], settings.outlineMachines);
+        settings.outlineNature = widthOf(leftOut[2], settings.outlineNature);
     }
     if (noInk) {
         settings.outlineInk = 0;

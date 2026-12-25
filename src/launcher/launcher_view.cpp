@@ -116,9 +116,9 @@ LauncherAction drawLauncherOptions(LauncherView &view) {
     bool changed = drawLanguage(view);
     ImGui::SameLine(0.0f, scaled(kPadding));
     changed =
-        ImGui::Checkbox(view.tabs.texts.of(Text::keepOpen).c_str(), &view.tabs.settings.launcherStaysOpen) || changed;
+        drawCheckbox(view.tabs.texts.of(Text::keepOpen).c_str(), &view.tabs.settings.launcherStaysOpen) || changed;
     ImGui::SameLine(0.0f, scaled(kPadding));
-    changed = ImGui::Checkbox(view.tabs.texts.of(Text::detailedLog).c_str(), &view.tabs.settings.debug) || changed;
+    changed = drawCheckbox(view.tabs.texts.of(Text::detailedLog).c_str(), &view.tabs.settings.debug) || changed;
     ImGui::SameLine();
     if (drawPlainButton(view.tabs.texts.of(Text::saveReport))) {
         return LauncherAction::SaveReport;

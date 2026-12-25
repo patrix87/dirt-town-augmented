@@ -10,6 +10,7 @@
 #include "common/geometry.h"
 #include "common/keys.h"
 #include "common/pad_capture.h"
+#include "common/performance_advice.h"
 #include "common/play_mode.h"
 #include "common/settings.h"
 #include "common/texts.h"
@@ -19,7 +20,7 @@ namespace dtvr::settings_ui {
 
 enum class SettingsTab : std::uint8_t {
     comfort,   // how the player sits, looks and walks
-    graphics,  // what the picture is made of, and the frame timing experiments
+    graphics,  // what the picture is made of, and the frame timing
     keybinds,  // the mod's keys and gamepad buttons
 };
 
@@ -64,6 +65,7 @@ struct SettingsView {
     std::optional<Settings> started;
     std::optional<CurrentPlace> place;  // in the mod's menu, in play: the Comfort tab shows it
     std::optional<PlayMode> playing;    // in the mod's menu: the mode played now, whose column is marked
+    Advice advice;                      // the recommendations, under the Comfort tab's settings
 };
 
 // The size of the mod's in-game menu, in pixels of its layout: the launcher's width, and the tallest tab with the tabs'

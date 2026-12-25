@@ -155,11 +155,12 @@ TEST(steady_clock_readings_never_go_back) {
     CHECK(last.load() == 130);
 }
 
-TEST(steady_clock_is_a_setting_off_by_default_taken_in_play) {
-    CHECK(!dtvr::Settings{}.steadyClock);
-    dtvr::Settings steady;
-    steady.steadyClock = true;
-    CHECK(dtvr::parseSettings(dtvr::formatSettings(steady)).steadyClock);
-    CHECK(dtvr::parseSettings("steady_game_clock = on\n").steadyClock);
-    CHECK(dtvr::runningSettings(dtvr::Settings{}, steady).steadyClock);
+TEST(steady_clock_is_a_setting_on_by_default_taken_in_play) {
+    CHECK(dtvr::Settings{}.steadyClock);
+    CHECK(dtvr::parseSettings("").steadyClock);  // a new file
+    dtvr::Settings own;
+    own.steadyClock = false;
+    CHECK(!dtvr::parseSettings(dtvr::formatSettings(own)).steadyClock);
+    CHECK(!dtvr::parseSettings("steady_game_clock = off\n").steadyClock);
+    CHECK(!dtvr::runningSettings(dtvr::Settings{}, own).steadyClock);
 }

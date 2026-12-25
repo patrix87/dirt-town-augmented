@@ -34,6 +34,8 @@ class LauncherWindow {
         void operator()(SDL_Renderer *renderer) const;
     };
 
+    void fitToMonitor();
+
     std::unique_ptr<SDL_Window, Closer> window_;
     std::unique_ptr<SDL_Renderer, Closer> renderer_;
     bool imguiReady_ = false;

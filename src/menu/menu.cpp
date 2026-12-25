@@ -142,6 +142,13 @@ void Menu::showPlace(const std::optional<settings_ui::CurrentPlace> &place) {
     }
 }
 
+void Menu::showAdvice(const Advice &advice) {
+    if (view_.advice != advice) {
+        view_.advice = advice;
+        wake();
+    }
+}
+
 Menu::Resets Menu::takeResets() {
     if (!view_.place) {
         return {};
@@ -210,6 +217,7 @@ void Menu::fitTo(double width, double height) {
     const auto scale = static_cast<float>(height / settings_ui::kMenuHeight);
     if (std::abs(scale - scale_) >= kScaleStep) {
         settings_ui::setLook(scale);
+        settings_ui::setGlass();
         scale_ = scale;
     }
     if (width != width_ || height != height_) {

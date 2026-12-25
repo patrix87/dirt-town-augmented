@@ -18,23 +18,6 @@ constexpr float kScaleStep = 0.01f;      // a change of the layout's scale small
 // (src/ui/panel_layout.cpp), 27 pixels a degree, finer than the headsets' displays, so its small letters stay sharp.
 constexpr double kHeadsetScale = 1.4;
 
-// Its look, from the settings' own at this scale: tighter, and over the game half seen through.
-constexpr float kPadding = 8.0f;  // pixels at 100 %
-constexpr float kRowGap = 3.0f;
-constexpr float kRounding = 6.0f;
-constexpr float kSeenThrough = 0.78f;  // the background's opacity
-
-void setViewLook(float scale) {
-    settings_ui::setLook(scale);
-    ImGuiStyle &style = ImGui::GetStyle();
-    style.WindowPadding = {kPadding * scale, kPadding * scale};
-    style.ItemSpacing.y = kRowGap * scale;
-    style.WindowRounding = kRounding * scale;
-    ImVec4 background = settings_ui::kBackground;
-    background.w = kSeenThrough;
-    style.Colors[ImGuiCol_WindowBg] = background;
-}
-
 }  // namespace
 
 void PerformanceView::ContextEnd::operator()(ImGuiContext *context) const {
@@ -49,9 +32,11 @@ void PerformanceView::start(SDL_GPUDevice *device, const SdlTable &sdl) {
 
 void PerformanceView::stop() {
     hide();
-    if (picture_ != nullptr) {
-        sdl_.SDL_ReleaseGPUTexture(device_, picture_);
-        picture_ = nullptr;
+    for (SDL_GPUTexture *&picture : pictures_) {
+        if (picture != nullptr) {
+            sdl_.SDL_ReleaseGPUTexture(device_, picture);
+            picture = nullptr;
+        }
     }
     if (context_) {
         ImGui::SetCurrentContext(context_.get());
@@ -99,11 +84,19 @@ bool PerformanceView::show(const Texts &texts) {
     return true;
 }
 
+void PerformanceView::showLegend() {
+    if (shown_ && !legend_) {
+        legend_ = true;
+        log::write("performance view: its legend is shown");
+    }
+}
+
 void PerformanceView::hide() {
     if (shown_) {
         log::write("performance view: hidden");
     }
     shown_ = false;
+    legend_ = false;
     made_ = false;
     pictureDrawn_ = false;
     windowImage_ = nullptr;
@@ -126,15 +119,15 @@ double PerformanceView::monitorHz() const {
     return mode != nullptr ? static_cast<double>(mode->refresh_rate) : 0.0;
 }
 
-// The view's picture of so many pixels high: its layout scaled to it.
+// The view's picture of so many pixels high without the legend: its layout scaled to it, and the legend added under it.
 void PerformanceView::fitTo(double height) {
     const auto scale = static_cast<float>(height / kPerformanceHeight);
     if (std::abs(scale - scale_) >= kScaleStep) {
-        setViewLook(scale);
+        setPerformanceLook(scale);
         scale_ = scale;
     }
-    width_ = std::round(height * kAspect);
-    height_ = height;
+    width_ = std::round(height * kPerformanceAspect);
+    height_ = std::round(height * growth());
 }
 
 void PerformanceView::frame(const PerformanceStats &stats, bool inHeadset, double nowMs) {
@@ -148,7 +141,7 @@ void PerformanceView::frame(const PerformanceStats &stats, bool inHeadset, doubl
     if (inHeadset) {
         fitTo(std::round(kPerformanceHeight * kHeadsetScale));
     } else {
-        fitTo(std::max(ui::windowPerformancePlace(windowWidth_, windowHeight_, kAspect).height, 1.0));
+        fitTo(std::max(ui::windowPerformancePlace(windowWidth_, windowHeight_, kPerformanceAspect, 1.0).height, 1.0));
     }
     if (lines_.empty || nowMs - linesAt_ >= kLinesEveryMs) {
         lines_ = performanceLines(stats, texts_);
@@ -160,7 +153,8 @@ void PerformanceView::frame(const PerformanceStats &stats, bool inHeadset, doubl
     input.DeltaTime = static_cast<float>(lastFrame_ > 0.0 ? std::max(seconds, kShortestFrame) : kShortestFrame);
     lastFrame_ = nowMs;
     ImGui::NewFrame();
-    drawPerformanceWindow(lines_, stats);
+    static_cast<void>(
+        drawPerformanceWindow(lines_, stats, legend_ ? &texts_ : nullptr));  // the tests check that it fits
     ImGui::Render();
     made_ = true;
 }
@@ -175,9 +169,9 @@ void PerformanceView::drawOnWindow(SDL_GPUCommandBuffer *commands) {
     if (data == nullptr) {
         return;
     }
-    // In the headset the picture's triangles, sent for it this frame, are drawn again in the window's corner, scaled
+    // In the headset the picture's triangles, sent for it this frame, are drawn again at the window's top, scaled
     // to it.
-    const ui::WindowRect place = ui::windowPerformancePlace(windowWidth_, windowHeight_, kAspect);
+    const ui::WindowRect place = ui::windowPerformancePlace(windowWidth_, windowHeight_, kPerformanceAspect, growth());
     drawing_.draw(commands, *data,
                   {.image = image,
                    .format = sdl_.SDL_GetGPUSwapchainTextureFormat(device_, window_),
@@ -200,7 +194,8 @@ void PerformanceView::drawPicture(SDL_GPUCommandBuffer *commands) {
     }
     const auto width = static_cast<Uint32>(width_);
     const auto height = static_cast<Uint32>(height_);
-    if (picture_ == nullptr) {
+    SDL_GPUTexture *&picture = pictures_.at(legend_ ? 1 : 0);
+    if (picture == nullptr) {
         SDL_GPUTextureCreateInfo info{};
         info.type = SDL_GPU_TEXTURETYPE_2D;
         info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -210,8 +205,8 @@ void PerformanceView::drawPicture(SDL_GPUCommandBuffer *commands) {
         info.height = height;
         info.layer_count_or_depth = 1;
         info.num_levels = 1;
-        picture_ = sdl_.SDL_CreateGPUTexture(device_, &info);
-        if (picture_ == nullptr) {
+        picture = sdl_.SDL_CreateGPUTexture(device_, &info);
+        if (picture == nullptr) {
             failed_ = true;
             hide();
             log::info("performance view: no picture for the headset ({}); no performance view", sdl_.SDL_GetError());
@@ -220,7 +215,7 @@ void PerformanceView::drawPicture(SDL_GPUCommandBuffer *commands) {
         log::info("performance view: drawn into a picture of {} x {} pixels for the headset", width, height);
     }
     pictureDrawn_ = drawing_.draw(commands, *data,
-                                  {.image = picture_,
+                                  {.image = picture,
                                    .format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
                                    .x = 0.0f,
                                    .y = 0.0f,

@@ -13,6 +13,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "common/live_settings.h"
+#include "common/performance_advice.h"
+#include "common/play_record.h"
 #include "common/settings.h"
 #include "common/text_file.h"
 #include "common/texts.h"
@@ -31,6 +33,7 @@
 #include "launcher/windows_steam.h"
 #include "launcher/windows_system.h"
 #include "launcher/windows_web.h"
+#include "steam/steam_folder.h"
 #include "dtvr_version.h"  // DTVR_PRODUCT_NAME, DTVR_VERSION_TEXT, written by CMake
 
 namespace {
@@ -42,8 +45,8 @@ constexpr Uint64 kStatusEveryMs = 1000;  // how often the checklist is brought u
 
 LauncherStatus currentStatus(const std::filesystem::path &modDll) {
     LauncherStatus status;
-    if (const auto steam = steamFolder()) {
-        status.game = findSteamGame(*steam, kDirtTownAppId);
+    if (const auto steam = dtvr::steamFolder()) {
+        status.game = findSteamGame(*steam, dtvr::kDirtTownAppId);
     }
     status.steamRunning = steamRunning();
     std::error_code ignored;
@@ -138,6 +141,8 @@ struct Session {
     std::optional<std::future<dtvr::UpscalerSupport>> upscalers;
     std::optional<GameProcess> game;
     Uint64 checked = 0;
+    std::optional<dtvr::PlayRecord> played;  // the last VR session that told enough
+    dtvr::SteamVrSettings steamVr;           // now
     dtvr::Settings loaded;  // the file as the launcher last read or wrote it: what the player changed is told from it
 
     // The file into the tabs, as it is now.
@@ -146,11 +151,30 @@ struct Session {
         view.tabs.settings = loaded;
     }
 
+    // The last VR session's measurements and SteamVR's settings, as their files are now.
+    void readPlayed() {
+        played = dtvr::loadPlayRecord(modDll.parent_path() / dtvr::kPlayRecordFile);
+        steamVr = played && played->steamVr ? dtvr::readSteamVrSettings() : dtvr::SteamVrSettings{};
+    }
+
+    // The recommendations for the settings as the player has them now: some hundreds of additions.
+    void advise() {
+        const dtvr::Settings &settings = view.tabs.settings;
+        const std::optional<dtvr::UpscalerSupport> &support = view.tabs.upscalers;
+        view.tabs.advice =
+            dtvr::adviceOf(played ? &*played : nullptr,
+                           {.setup = dtvr::setupOf(settings, dtvr::mirrorStartPercent(settings), steamVr.renderScale),
+                            .headsetHz = steamVr.refreshHz,
+                            .dlss = support && !support->dlss,
+                            .fsr = support && !support->fsr});
+    }
+
     // Once a frame: the checklist, the answers about the latest release and the graphics cards, the game's end.
     void update(LauncherWindow &window) {
         if (SDL_GetTicks() - checked >= kStatusEveryMs) {
             view.status = currentStatus(modDll);
             checked = SDL_GetTicks();
+            readPlayed();
             if (game) {
                 reload();  // as the game's menu leaves them, read-only here
             }
@@ -170,8 +194,10 @@ struct Session {
             game.reset();
             view.gameRunning = false;
             reload();  // the game may have changed some (F6, F7, the eyes)
+            readPlayed();
             window.restore();
         }
+        advise();
     }
 
     // What the player asked for. False once the launcher is done: the game started, and it is not to stay open.
@@ -241,8 +267,12 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                     .upscalers = askUpscalers(modDll.parent_path()),
                     .game = {},
                     .checked = SDL_GetTicks(),
+                    .played = {},
+                    .steamVr = {},
                     .loaded = {}};
     session.reload();
+    session.readPlayed();
+    session.advise();
     chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);
     LauncherAction action = LauncherAction::None;
     session.view.tabs.keyLabels = keyLabels();

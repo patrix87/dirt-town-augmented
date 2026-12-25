@@ -6,7 +6,8 @@
 
 namespace dtvr::stereo {
 
-void LookAround::update(const GameCamera &game, const GameCamera &seat, LookInput &input, double now) {
+void LookAround::update(const GameCamera &game, const GameCamera &seat, LookInput &input, double now,
+                        const std::optional<TurnFrame> &evenly) {
     constexpr double kHighest = 1.4;  // radians
     constexpr double kTurn = 2.0 * std::numbers::pi;
     const Vector3 ahead = rotate(inverse(turnOf(seat)) * turnOf(game), kForward);
@@ -25,11 +26,12 @@ void LookAround::update(const GameCamera &game, const GameCamera &seat, LookInpu
     }
     // The last frame's tilt is in it too, and was not followed yet.
     pitch_ -= looking.takeBack == 0.0 ? 0.0 : looking.takeBack - tilted;
+    shown_ = even_.update({.heading = yaw_, .elevation = pitch_}, evenly);
 }
 
 GameCamera LookAround::turned(const GameCamera &camera) const {
     GameCamera looking = camera;
-    turnTo(looking, turnOf(camera) * aboutUp(-yaw_) * aboutRight(pitch_));
+    turnTo(looking, turnOf(camera) * aboutUp(-shown_.heading) * aboutRight(shown_.elevation));
     return looking;
 }
 

@@ -96,7 +96,7 @@ TEST(the_desktop_budget_is_the_longer_of_a_refresh_and_a_frame_at_the_limit) {
 TEST(frame_pace_settings_survive_their_file_and_apply_at_once) {
     const dtvr::Settings defaults;
     CHECK(defaults.frameRateLimit == 0);
-    CHECK(defaults.vsync == dtvr::Vsync::game);
+    CHECK(defaults.vsync == dtvr::Vsync::off);
     dtvr::Settings chosen;
     chosen.frameRateLimit = kLimit;
     chosen.vsync = dtvr::Vsync::on;
@@ -106,12 +106,12 @@ TEST(frame_pace_settings_survive_their_file_and_apply_at_once) {
     const dtvr::Settings running = dtvr::runningSettings(defaults, chosen);
     CHECK(running.frameRateLimit == kLimit);
     CHECK(running.vsync == dtvr::Vsync::on);
-    CHECK(dtvr::formatSettings(defaults).find("frame_rate_limit = off\nvsync = game\n") != std::string::npos);
+    CHECK(dtvr::formatSettings(defaults).find("frame_rate_limit = off\nvsync = off\n") != std::string::npos);
     // Out of bounds: held within them; not a number or a choice: the default.
     CHECK(dtvr::parseSettings("frame_rate_limit = 5\n").frameRateLimit == dtvr::kLeastFrameRateLimit);
     CHECK(dtvr::parseSettings("frame_rate_limit = 99999\n").frameRateLimit == dtvr::kMostFrameRateLimit);
     CHECK(dtvr::parseSettings("frame_rate_limit = fast\n").frameRateLimit == 0);
     CHECK(dtvr::parseSettings("frame_rate_limit = 72\nframe_rate_limit = off\n").frameRateLimit == 0);
     CHECK(dtvr::parseSettings("vsync = off\n").vsync == dtvr::Vsync::off);
-    CHECK(dtvr::parseSettings("vsync = sometimes\n").vsync == dtvr::Vsync::game);
+    CHECK(dtvr::parseSettings("vsync = sometimes\n").vsync == dtvr::Vsync::off);
 }

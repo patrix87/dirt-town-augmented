@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -17,6 +18,7 @@
 #include "common/settings.h"
 #include "stereo/game_camera.h"
 #include "stereo/mirror_pass.h"
+#include "stereo/mirror_seat.h"
 #include "stereo/mirror_turn.h"
 
 using dtvr::Matrix4;
@@ -482,7 +484,7 @@ TEST(a_mirrors_picture_is_known_by_its_whole_matrix) {
 TEST(the_mirror_keys_are_the_games_but_in_a_cab_with_mirrors) {
     CHECK(dtvr::stereo::mirrorKeysTurn(true, true, true, true));
     CHECK(!dtvr::stereo::mirrorKeysTurn(false, true, true, true));  // the game's own mirrors
-    CHECK(!dtvr::stereo::mirrorKeysTurn(true, false, true, true));  // on foot, or behind the machine
+    CHECK(!dtvr::stereo::mirrorKeysTurn(true, false, true, true));  // on foot, behind the machine, no seat found
     CHECK(!dtvr::stereo::mirrorKeysTurn(true, true, false, true));  // a machine the mod does not know
     CHECK(!dtvr::stereo::mirrorKeysTurn(true, true, true, false));  // no mirror drawn
 }
@@ -540,4 +542,77 @@ TEST(a_mirror_follows_the_machine_turning_since_the_last_frame) {
     const MirrorGlass other{.centre = last.centre, .normal = turned(last.normal, 20.0, true)};
     const MirrorGlass kept = dtvr::stereo::glassNow(last, mirrorViewProjection(other, kDrawnThird));
     CHECK(kept.normal.x == last.normal.x && kept.centre.z == last.centre.z);
+}
+
+// With the game's own cab camera the player looks around, leans and looks over the shoulder with that camera itself:
+// each mirror stays the left, the middle or the right one, as it is placed from the seat (product owner, 2026-12-24: a
+// mirror's picture changed as the middle of the screen crossed it).
+TEST(the_games_cab_camera_looking_around_changes_no_mirrors_place) {
+    using dtvr::stereo::MirrorPlace;
+    constexpr double kHeading = 0.7;  // radians, of the machine in the world
+    constexpr Vector3 kSeatPlace{120.0, 8.0, -340.0};
+    constexpr Vector3 kEyes{0.0, 1.2, 0.1};  // the head from the seat, in its axes, metres
+    constexpr std::array<Vector3, 3> kMirrors{
+        {{-1.2, 1.2, -0.6}, {0.2, 1.6, -0.7}, {1.2, 1.2, -0.6}}};  // from the seat, in its axes, metres
+    constexpr std::array<Vector3, 4> kLeans{{{}, {-0.4, -0.05, -0.1}, {0.4, -0.05, 0.1}, {0.0, 0.1, -0.3}}};
+    const dtvr::Pose seat{.place = kSeatPlace, .turn = dtvr::aboutUp(kHeading)};
+    dtvr::stereo::MirrorSeat mirrorSeat;
+    CHECK(!mirrorSeat.known());
+    constexpr int kMostYaw = 120;  // degrees
+    constexpr int kStep = 10;
+    for (const Vector3 &lean : kLeans) {
+        for (int yaw = -kMostYaw; yaw <= kMostYaw; yaw += kStep) {
+            const Vector3 eye = seat.place + rotate(seat.turn, kEyes + lean);
+            mirrorSeat.frame(seat, eye);
+            CHECK(mirrorSeat.known());
+            // The camera's own right, which the mirrors were placed by before: it turns with the player.
+            const Vector3 cameraRight =
+                rotate(dtvr::aboutUp(kHeading + static_cast<double>(yaw) * kDegree), {1.0, 0.0, 0.0});
+            bool cameraPlacesAll = true;
+            for (std::size_t i = 0; i < kMirrors.size(); i++) {
+                const MirrorGlass glass{.centre = seat.place + rotate(seat.turn, kMirrors.at(i)) - eye,
+                                        .normal = rotate(seat.turn, {0.0, 0.0, 1.0})};
+                const auto place = static_cast<MirrorPlace>(i);
+                CHECK(dtvr::stereo::placeOf(glass, mirrorSeat.right(), eye - mirrorSeat.eyes()) == place);
+                cameraPlacesAll = cameraPlacesAll && dtvr::stereo::placeOf(glass, cameraRight) == place;
+            }
+            constexpr int kFar = 90;
+            CHECK(std::abs(yaw) < kFar || !cameraPlacesAll);
+        }
+    }
+}
+
+// On a slope the eyes are above the seat along the machine, not along the world: a machine that leans 20 degrees has
+// them 40 cm aside of the seat.
+TEST(the_mirrors_are_placed_from_the_eyes_of_a_leaning_machine) {
+    constexpr double kLean = 20.0 * kDegree;
+    const dtvr::Pose seat{.place = {5.0, 1.0, 5.0}, .turn = dtvr::aboutBack(kLean)};
+    constexpr Vector3 kEyes{0.0, 1.2, 0.0};
+    dtvr::stereo::MirrorSeat mirrorSeat;
+    const Vector3 eye = seat.place + rotate(seat.turn, kEyes);
+    mirrorSeat.frame(seat, eye);
+    CHECK_NEAR(mirrorSeat.eyes().x, eye.x, kPixel);
+    CHECK_NEAR(mirrorSeat.eyes().y, eye.y, kPixel);
+    CHECK_NEAR(mirrorSeat.right().y, 0.0, kPixel);
+}
+
+// A frame without the seat keeps the machine's right and the eyes where they were from the camera; out of the cab
+// nothing is known, and no mirror is turned then.
+TEST(the_mirrors_keep_their_place_while_the_seat_is_missed) {
+    const dtvr::Pose seat{.place = {10.0, 0.0, 0.0}, .turn = dtvr::aboutUp(1.0)};
+    constexpr Vector3 kCamera{10.2, 1.2, 0.0};
+    constexpr Vector3 kDriven{3.0, 0.0, 1.0};  // the machine's way since, metres
+    dtvr::stereo::MirrorSeat mirrorSeat;
+    mirrorSeat.frame(seat, kCamera);
+    const Vector3 right = mirrorSeat.right();
+    const Vector3 eyes = mirrorSeat.eyes();
+    mirrorSeat.frame(std::nullopt, kCamera + kDriven);
+    CHECK(mirrorSeat.known());
+    CHECK_NEAR(mirrorSeat.right().x, right.x, kPixel);
+    CHECK_NEAR(mirrorSeat.eyes().x, eyes.x + kDriven.x, kPixel);
+    CHECK_NEAR(mirrorSeat.eyes().z, eyes.z + kDriven.z, kPixel);
+    mirrorSeat.leave();
+    CHECK(!mirrorSeat.known());
+    mirrorSeat.frame(std::nullopt, kCamera);
+    CHECK(!mirrorSeat.known());
 }

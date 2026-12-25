@@ -60,13 +60,13 @@ void MirrorPictures::begin(const ViewMatrices &view, std::size_t eye, const Mirr
     }
     const MirrorGlass glass = glassNow(*found, view.viewProjection);
     const MirrorPlace place = placeOf(glass, turns.right, turns.eyeFromSeat);
-    const MirrorTurn &turn = turns.byPlace.at(static_cast<std::size_t>(place));
+    const MirrorTurn turn = turns.placed ? turns.byPlace.at(static_cast<std::size_t>(place)) : MirrorTurn{};
     const std::optional<MirrorChange> change =
         mirrorChange(view.viewProjection, glass, turn, turns.right, turns.widening);
     if (change) {
         pass_.emplace(view, *change);
     }
-    if (!std::exchange(logged_.at(static_cast<std::size_t>(place)), true)) {
+    if (turns.placed && !std::exchange(logged_.at(static_cast<std::size_t>(place)), true)) {
         constexpr std::array<std::string_view, kMirrorPlaces> kPlaces{"left", "middle", "right"};
         const double distance = -dot(glass.centre, glass.normal);
         log::info("mirrors: the picture of mirror {}, the {} one, {:.2f} m to the right of the eye, is {}: the glass "

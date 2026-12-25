@@ -151,6 +151,17 @@ inline double modsShare(const GraphicsTimes &times) {
     return share;
 }
 
+// The work of a frame on the graphics card without what comes after its pictures are in the headset's images, the last
+// part: there it mostly waits for the headset's software (5 ms of 13.9 at 72 Hz in the product owner's session of
+// 2026-12-24, 0.2 ms when the game is late). Milliseconds; the whole time of a frame the headset got no pictures in.
+constexpr double workOf(const GraphicsTimes &times) {
+    const auto part = [&times](GraphicsPart which) {
+        return times.parts.at(static_cast<std::size_t>(which));
+    };
+    const bool inHeadset = part(GraphicsPart::headsetEyes) > 0.0 || part(GraphicsPart::headsetPanels) > 0.0;
+    return inHeadset ? times.whole - part(GraphicsPart::headsetEnd) : times.whole;
+}
+
 // A frame's times from its marks: `ticks` is each mark's time as the graphics card counts it, `set` has a bit for
 // each mark the frame's commands had (bit 0: frameBegin). A mark that was set and never run, as in commands the game
 // dropped, holds an older frame's time and is left out. Nothing without the frame's first and last mark.

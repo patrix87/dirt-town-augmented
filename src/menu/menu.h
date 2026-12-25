@@ -9,10 +9,13 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <imgui.h>
+#include "common/performance_advice.h"
 #include "common/settings.h"
 #include "common/texts.h"
+#include "common/upscalers.h"
 #include "menu/menu_drawing.h"
 #include "menu/menu_input.h"
 #include "mod/sdl_table.h"
@@ -47,6 +50,14 @@ class Menu {
 
     // Where the player is now, which the Comfort tab shows: nothing outside play.
     void showPlace(const std::optional<settings_ui::CurrentPlace> &place);
+
+    // The recommendations, worked out now and then while it is open: compared, and drawn again when they changed.
+    void showAdvice(const Advice &advice);
+
+    // Which of NVIDIA's and AMD's smoothing cannot run here, as far as the mod knows.
+    UpscalerSupport upscalers() const {
+        return view_.upscalers.value_or(UpscalerSupport{});
+    }
 
     // What the player asked to put back in this frame, at the place shown: the camera offset, the mirrors' turns.
     struct Resets {

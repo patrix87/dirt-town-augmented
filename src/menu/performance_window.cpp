@@ -1,9 +1,12 @@
-// performance_window.cpp - the performance view's lines and graphs, with Dear ImGui's widgets and its draw list.
+// performance_window.cpp - the performance view's lines, graphs and legend, with Dear ImGui's widgets and its draw
+// list.
 #include "menu/performance_window.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <optional>
+#include <span>
 #include <imgui.h>
 #include "settings_ui/style.h"
 
@@ -16,6 +19,19 @@ constexpr double kGraphMs = 4000.0;    // the graphs show the last four seconds,
 constexpr float kGraphTop = 2.0f;      // the top of a graph is twice the budget of a frame: its line in the middle
 constexpr float kDropMark = 4.0f;      // pixels at 100 %: the red mark at the top of a frame after dropped ones
 constexpr float kLabelInset = 4.0f;    // pixels at 100 %, of a graph's name from its corner
+
+// The look, pixels at 100 %.
+constexpr float kPadding = 8.0f;
+constexpr float kRowGap = 3.0f;
+constexpr float kRounding = 6.0f;
+constexpr float kSeenThrough = 0.78f;  // the background's opacity
+
+// The legend, pixels at 100 %.
+constexpr float kLegendGap = 5.0f;     // between the graphs and it
+constexpr float kExplainedAt = 88.0f;  // where the explanations begin, right of what they explain
+constexpr float kSwatch = 13.0f;       // the side of a square of a colour
+constexpr float kSwatchGap = 5.0f;     // between two of them
+constexpr float kPieceWidth = 49.0f;   // of a small piece of a graph, as wide as three squares
 
 constexpr ImVec4 kGraphBackground{0.0f, 0.0f, 0.0f, 0.45f};
 constexpr ImVec4 kProcessorBar{0.45f, 0.75f, 0.35f, 1.0f};  // the green of the style
@@ -134,7 +150,98 @@ void drawTopLine(const PerformanceLines &lines) {
     ImGui::TextColored(colourOf(lines.droppedRating), "%s", lines.dropped.c_str());
 }
 
+// The legend's left column: a text's line high, with these colours as squares in it. Next on the line comes what they
+// mean.
+void drawSwatches(std::span<const ImVec4> colours) {
+    ImDrawList &draw = *ImGui::GetWindowDrawList();
+    const float side = settings_ui::scaled(kSwatch);
+    const float line = ImGui::GetTextLineHeight();
+    ImVec2 place = ImGui::GetCursorScreenPos();
+    place.y = std::round(place.y + (line - side) * 0.5f);
+    for (const ImVec4 &colour : colours) {
+        draw.AddRectFilled(place, {place.x + side, place.y + side}, ImGui::GetColorU32(colour));
+        place.x += side + settings_ui::scaled(kSwatchGap);
+    }
+    ImGui::Dummy({settings_ui::scaled(kPieceWidth), line});
+}
+
+// The same with a small piece of a graph: the budget's line across it, or the mark of a dropped frame at its top.
+void drawGraphPiece(bool dropped) {
+    ImDrawList &draw = *ImGui::GetWindowDrawList();
+    const float height = settings_ui::scaled(kSwatch);
+    const float line = ImGui::GetTextLineHeight();
+    ImVec2 from = ImGui::GetCursorScreenPos();
+    from.y = std::round(from.y + (line - height) * 0.5f);
+    const ImVec2 end{from.x + settings_ui::scaled(kPieceWidth), from.y + height};
+    draw.AddRectFilled(from, end, ImGui::GetColorU32(kGraphBackground));
+    if (dropped) {
+        const float middle = (from.x + end.x) * 0.5f;
+        const float half = settings_ui::scaled(kDropMark) * 0.5f;
+        draw.AddRectFilled({middle - half, from.y}, {middle + half, from.y + 2.0f * half},
+                           ImGui::GetColorU32(settings_ui::kRed));
+    } else {
+        const float middle = std::round((from.y + end.y) * 0.5f);
+        draw.AddLine({from.x, middle}, {end.x, middle}, ImGui::GetColorU32(kBudgetLine),
+                     std::max(1.0f, settings_ui::scaled(1.0f)));
+    }
+    ImGui::Dummy({end.x - from.x, line});
+}
+
+// What the left column's last item means, right of it, on as many lines as it takes.
+void explain(const std::string &meaning) {
+    ImGui::SameLine(settings_ui::scaled(kExplainedAt));
+    ImGui::PushTextWrapPos(0.0f);  // at the view's edge
+    ImGui::TextUnformatted(meaning.c_str());
+    ImGui::PopTextWrapPos();
+}
+
+// What each line, colour and number means, for players who know nothing of how a picture is drawn. The texts are drawn
+// as they are kept: nothing is made in a frame.
+void drawLegend(const Texts &texts) {
+    constexpr std::array kBars{kProcessorBar, kGraphicsBar};
+    constexpr std::array kSlowBars{settings_ui::kYellow, settings_ui::kRed};
+    constexpr std::array kRatings{settings_ui::kGreen, settings_ui::kYellow, settings_ui::kRed};
+
+    struct Number {
+        Text name;
+        Text meaning;
+    };
+
+    constexpr std::array<Number, 5> kNumbers{{{Text::perfNameRates, Text::perfMeansRates},
+                                              {Text::perfNameLate, Text::perfMeansLate},
+                                              {Text::perfNameDropped, Text::perfMeansDropped},
+                                              {Text::perfNameTimes, Text::perfMeansTimes},
+                                              {Text::perfNameTurn, Text::perfMeansTurn}}};
+    ImGui::PushStyleColor(ImGuiCol_Text, settings_ui::kText);
+    drawGraphPiece(false);
+    explain(texts.of(Text::perfMeansLimit));
+    drawSwatches(kBars);
+    explain(texts.of(Text::perfMeansBars));
+    drawSwatches(kSlowBars);
+    explain(texts.of(Text::perfMeansSlowBars));
+    drawGraphPiece(true);
+    explain(texts.of(Text::perfMeansMark));
+    for (const Number &number : kNumbers) {
+        ImGui::TextColored(settings_ui::kFaintText, "%s", texts.of(number.name).c_str());
+        explain(texts.of(number.meaning));
+    }
+    drawSwatches(kRatings);
+    explain(texts.of(Text::perfMeansColours));
+    ImGui::PopStyleColor();
+}
+
 }  // namespace
+
+void setPerformanceLook(float scale) {
+    settings_ui::setLook(scale);
+    ImGuiStyle &style = ImGui::GetStyle();
+    style.WindowPadding = {kPadding * scale, kPadding * scale};
+    style.ItemSpacing.y = kRowGap * scale;
+    style.WindowRounding = kRounding * scale;
+    ImVec4 background = settings_ui::kBackground;
+    background.w = kSeenThrough;
+    style.Colors[ImGuiCol_WindowBg] = background;
+}
 
 PerformanceLines performanceLines(const PerformanceStats &stats, const Texts &texts) {
     const PerformanceStats::Summary last = stats.summary(kSummaryMs);
@@ -165,9 +272,13 @@ PerformanceLines performanceLines(const PerformanceStats &stats, const Texts &te
     return lines;
 }
 
-void drawPerformanceWindow(const PerformanceLines &lines, const PerformanceStats &stats) {
+bool drawPerformanceWindow(const PerformanceLines &lines, const PerformanceStats &stats, const Texts *legend) {
+    constexpr float kLegendShare = kPerformanceLegendHeight / (kPerformanceHeight + kPerformanceLegendHeight);
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    const float under = legend != nullptr ? std::round(display.y * kLegendShare) : 0.0f;
+    bool fits = true;
     ImGui::SetNextWindowPos({0.0f, 0.0f});
-    ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+    ImGui::SetNextWindowSize(display);
     // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
                                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings |
@@ -181,11 +292,17 @@ void drawPerformanceWindow(const PerformanceLines &lines, const PerformanceStats
             ImGui::TextColored(colourOf(lines.turnRating), "%s", lines.turn.c_str());
         }
         const float gap = ImGui::GetStyle().ItemSpacing.y;
-        const float height = std::max((ImGui::GetContentRegionAvail().y - gap) * 0.5f, 1.0f);
+        const float height = std::max((ImGui::GetContentRegionAvail().y - under - gap) * 0.5f, 1.0f);
         drawGraph(lines.processorGraph, stats, false, height);
         drawGraph(lines.graphicsGraph, stats, true, height);
+        if (legend != nullptr) {
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + settings_ui::scaled(kLegendGap));
+            drawLegend(*legend);
+        }
+        fits = ImGui::GetScrollMaxX() <= 0.0f && ImGui::GetScrollMaxY() <= 0.0f;
     }
     ImGui::End();
+    return fits;
 }
 
 }  // namespace dtvr::menu

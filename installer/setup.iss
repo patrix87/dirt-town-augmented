@@ -135,9 +135,9 @@ begin
 end;
 
 // Uninstalling removes the files the installer put there; what the mod and the launcher wrote (DirtTownAugmented.ini,
-// DirtTownAugmented.log, DirtTownAugmented-frames.csv beside the mod, DirtTownAugmented-report.txt beside the launcher, a translation the
-// player added) stays, unless the player asks to remove it: then the whole folder goes. Silently, only with
-// /REMOVESETTINGS on the uninstaller's command line.
+// DirtTownAugmented-performance.txt, DirtTownAugmented.log and DirtTownAugmented-frames.csv beside the mod,
+// DirtTownAugmented-report.txt beside the launcher, a translation the player added) stays, unless the player asks to
+// remove it: then the whole folder goes. Silently, only with /REMOVESETTINGS on the uninstaller's command line.
 var
   RemoveEverything: Boolean;
 

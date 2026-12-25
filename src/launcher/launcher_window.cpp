@@ -74,6 +74,7 @@ bool LauncherWindow::open(const char *title) {
     if (!window_) {
         return false;
     }
+    fitToMonitor();
     renderer_.reset(SDL_CreateRenderer(window_.get(), nullptr));
     if (!renderer_) {
         return false;
@@ -86,6 +87,26 @@ bool LauncherWindow::open(const char *title) {
     ImGui_ImplSDLRenderer3_Init(renderer_.get());
     imguiReady_ = true;
     return true;
+}
+
+// No taller than its monitor's room without the taskbar: at 125 % on a monitor 1080 pixels high it would go beyond it,
+// with the button to play below the edge. The tab then scrolls (src/launcher/launcher_view.cpp).
+void LauncherWindow::fitToMonitor() {
+    SDL_Rect room{};
+    int above = 0;
+    int below = 0;
+    int width = 0;
+    int height = 0;
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window_.get()), &room) ||
+        !SDL_GetWindowBordersSize(window_.get(), &above, nullptr, &below, nullptr) ||
+        !SDL_GetWindowSize(window_.get(), &width, &height)) {
+        return;  // SDL cannot tell: as it is
+    }
+    const int fitting = fittingHeight(height, room.h, above + below);
+    if (fitting < height) {
+        SDL_SetWindowSize(window_.get(), width, fitting);
+        SDL_SetWindowPosition(window_.get(), SDL_WINDOWPOS_CENTERED, room.y + above);
+    }
 }
 
 void LauncherWindow::minimize() {

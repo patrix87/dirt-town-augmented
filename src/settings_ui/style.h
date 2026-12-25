@@ -15,8 +15,8 @@ constexpr ImVec4 kRaised{0.18f, 0.17f, 0.15f, 1.0f};
 constexpr ImVec4 kButton{0.27f, 0.25f, 0.22f, 1.0f};  // the plain buttons, lighter than the boxes
 constexpr ImVec4 kButtonHovered{0.36f, 0.33f, 0.29f, 1.0f};
 constexpr ImVec4 kText{0.93f, 0.91f, 0.87f, 1.0f};
-constexpr ImVec4 kFaintText{0.60f, 0.57f, 0.52f, 1.0f};
-constexpr ImVec4 kGreyed{0.42f, 0.41f, 0.40f, 1.0f};  // in the yellow's place where the player cannot choose
+constexpr ImVec4 kFaintText{0.72f, 0.69f, 0.64f, 1.0f};
+constexpr ImVec4 kGreyed{0.50f, 0.49f, 0.48f, 1.0f};  // in the yellow's place where the player cannot choose
 constexpr ImVec4 kYellow{0.95f, 0.70f, 0.13f, 1.0f};
 constexpr ImVec4 kYellowHovered{1.0f, 0.78f, 0.27f, 1.0f};
 constexpr ImVec4 kYellowPressed{0.82f, 0.58f, 0.07f, 1.0f};
@@ -25,6 +25,10 @@ constexpr ImVec4 kRed{0.90f, 0.40f, 0.30f, 1.0f};
 
 // The sizes and the colours for this display scale (1 = 100 %), from Dear ImGui's own: again when the scale changes.
 void setLook(float displayScale);
+
+// After setLook, for a window over the running game: dark glass with a light edge, so that what a setting changes is
+// seen through it. Clear, not frosted: a blur would hide just that, such as the outlines and the smoothing of edges.
+void setGlass();
 
 // Windows' interface font, read from its file, or Dear ImGui's own: once.
 void addFont();
@@ -49,11 +53,27 @@ class GreyedOut {
     bool greyed_;
 };
 
+// The four states of a switch, told apart by their shape as well as their colour (product owner, 2026-12-24):
+// - on: a yellow box with a dark tick;
+// - off: a dark box with a light edge;
+// - forced on, not the player's to choose: a grey box with a dark tick;
+// - not available: an empty, faint box with a line through it.
+// The player's: whether it was changed.
+bool drawCheckbox(const char *label, bool *value);
+// Not the player's to choose.
+void drawFixedCheckbox(const char *label, bool ticked);
+
 // A button that looks like text, for the smaller actions. Whether it was pressed.
 bool drawLink(const char *label, const ImVec4 &colour);
 
 // A plain button, lighter than the boxes, as wide as its words. Whether it was pressed.
 bool drawPlainButton(const std::string &label);
+
+// A tooltip at the mouse now: the text wrapped at a comfortable width, never wider than the window, on an opaque
+// background, wholly inside the window. Every tooltip of the settings and the launcher is drawn by it.
+void drawTooltip(const std::string &text);
+// The same while the mouse rests on the last item, also on one that is not the player's to choose.
+void drawItemTooltip(const std::string &text);
 
 // A heading over a group of options, in the machines' yellow.
 void drawHeading(const std::string &text);

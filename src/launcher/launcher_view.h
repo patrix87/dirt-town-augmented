@@ -1,6 +1,7 @@
 // launcher_view.h - what the launcher's window shows: the title, the checklist, the settings' tabs and the buttons.
 // Needs a current Dear ImGui context; knows nothing of the window it is drawn in.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -15,6 +16,13 @@ namespace dtvr::launcher {
 // The size of the launcher's content, in pixels at a display scale of 100 %.
 constexpr int kViewWidth = 900;
 constexpr int kViewHeight = 990;
+
+// The height of the window's content that fits on a monitor, pixels: wanted, or what is left of the monitor's room
+// (without the taskbar) under the window's title and borders. Wanted when that is no height at all.
+constexpr int fittingHeight(int wanted, int room, int borders) {
+    const int left = room - borders;
+    return left > 0 ? std::min(wanted, left) : wanted;
+}
 
 struct LauncherView {
     LauncherStatus status;

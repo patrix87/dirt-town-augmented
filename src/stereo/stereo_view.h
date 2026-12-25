@@ -14,6 +14,8 @@
 #include <vector>
 #include <d3d12.h>
 #include <wrl/client.h>
+#include "advice/play_watch.h"
+#include "common/even_turn.h"
 #include "common/frame_pace.h"
 #include "common/frame_times.h"
 #include "common/graphics_parts.h"
@@ -21,6 +23,7 @@
 #include "common/mod_input.h"
 #include "common/performance_stats.h"
 #include "common/settings.h"
+#include "common/turn_evenness.h"
 #include "gamedata/play_screen.h"
 #include "gamedata/player_machine.h"
 #include "menu/menu.h"
@@ -44,6 +47,7 @@
 #include "stereo/look_input.h"
 #include "stereo/mirror_crop.h"
 #include "stereo/mirror_pictures.h"
+#include "stereo/mirror_seat.h"
 #include "stereo/mirror_turn.h"
 #include "stereo/outline_choices.h"
 #include "stereo/outline_tags.h"
@@ -152,9 +156,7 @@ class StereoView {
 
     // How long the game waited for that image, milliseconds.
     void windowWaited(double time) {
-        if (measuring_) {
-            times_.add(FrameTimes::Part::window, time);
-        }
+        waited(FrameTimes::Part::window, time);
     }
 
     // The game got the image of its window, of so many pixels, to be drawn by these commands; image nullptr: none.
@@ -370,6 +372,8 @@ class StereoView {
     void aimFlat(const RenderCall &call, const GameCamera &steady);
     bool drawPicture(RenderFunction original, const RenderCall &call, const EyeCamera &eye, std::size_t index);
     GameCamera steadyCamera(RenderFunction original, const RenderCall &call);
+    bool placeMirrors(RenderFunction original, const RenderCall &call, bool inMachine, const std::optional<Pose> &seat,
+                      double now);
     void leaveInputToWheel(const RenderCall &call);
     void learnMachine(std::string_view name);
     std::optional<Vector3> driverEyes() const;
@@ -377,6 +381,11 @@ class StereoView {
     GameCamera cabCamera(const GameCamera &game, const GameCamera &seat, double now);
     GameCamera outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now);
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
+    std::optional<Pose> readFigure(const RenderCall &call, Role role);
+    std::optional<Pose> askFigure(RenderFunction original, const RenderCall &call, Role role, double now);
+    std::optional<Pose> seatForMirrors(RenderFunction original, const RenderCall &call, double now);
+    bool watchesFigure() const;
+    void checkFigure();
     std::optional<std::array<EyeCamera, 2>> eyeCameras(const GameCamera &camera, const xr::EyeViews &views);
     bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto);
     bool keepEye(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto,
@@ -403,11 +412,19 @@ class StereoView {
     double nowMs() const;
     double timingNow() const;
     void timed(FrameTimes::Part part, double before);
+    double waitBegins() const;
+    void waited(FrameTimes::Part part, double time);
+    void waitEnded(FrameTimes::Part part, double before);
+    void startFollowing();
+    xr::Headset::Measuring unmeasured() const;
+    void followPlay(std::optional<double> graphicsMs);
+    void showAdvice(double now);
     void countTime();
     void limitFrameRate();
     int frameRateLimit() const;
     void setMeasuring(bool measuring);
     void showPerformance(bool shown);
+    void nextPerformance();
     void notePerformance();
     void drawOnWindow(SDL_GPUCommandBuffer *commands);
     void reportScan();
@@ -450,6 +467,10 @@ class StereoView {
     void prepareEnlarging();
 
     double playerTilt(float gameYaw, double now);
+    void timeTurn();
+    void leaveTurnTimes();
+    void noteTurn(const GameCamera &camera);
+    void reportTurns();
     void findDrawList();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
     void countBlock(std::span<const float> block, std::span<const float> changed, std::size_t replaced, bool forPixels);
@@ -480,6 +501,9 @@ class StereoView {
     menu::Menu menu_;                          // the mod's settings in the running game
     menu::PerformanceView performance_;        // its rates and times, while shown
     PerformanceStats performanceStats_;        // the frames since it was shown
+    PlayWatch playWatch_;                      // the VR session's frames, for the recommendations
+    double waitedMs_ = 0.0;                    // in this frame, while the headset may show the game
+    double adviceAt_ = 0.0;                    // when the menu last got the advice, seconds
     FrameLimiter limiter_;                     // the Frame Rate Limit, while the headset does not pace the game
     std::optional<double> seatHeading_;        // this frame's, while it is shown (headingOf), radians
     std::optional<TrackingOrigin> menuPlace_;  // where the head was as the menu first showed in the headset
@@ -502,11 +526,10 @@ class StereoView {
     SeatView seatView_;
     EyeMover eyeMover_;
     MirrorPictures mirrors_;
-    double mirrorsKeysAt_ = 0.0;             // the last frame's time, for the mirrors' keys; seconds
-    MirrorTurns mirrorTurns_;                // this frame's, for the mirrors' passes
-    PlayMode playMode_ = PlayMode::desktop;  // this frame's: VR while the headset shows the game (notePlayMode)
-    Vector3 steadyPlace_{};                  // where the view stands this frame without the head's moves, world metres
-    std::string mirrorKey_;  // a mirror's name in the settings, made without a new allocation each frame
+    double mirrorsKeysAt_ = 0.0;  // the last frame's time, for the mirrors' keys; seconds
+    MirrorTurns mirrorTurns_;     // this frame's, for the mirrors' passes
+    MirrorSeat mirrorSeat_;       // where they are placed from, with the improved mirrors
+    std::string mirrorKey_;       // a mirror's name in the settings, made without a new allocation each frame
     FigureMemory seatMemory_{Role::driver};
     FigureMemory walkerMemory_{Role::walker};
     WalkView walkView_;
@@ -515,18 +538,26 @@ class StereoView {
     double askAgainAt_ = 0.0;       // the renderer for the walker, seconds
     std::optional<double> footAt_;  // the last frame's time, for the stick's tilt; seconds
     FootLook footLook_;
-    std::optional<double> cabShownAt_;  // when the game began to show its cab view, by its memory; seconds
-    FigureSearch walkerSearch_;         // the last time the renderer was asked for the walker, in vain
-    double noWalkerLogAt_ = 0.0;        // seconds
+    TurnTimer turnTimer_;                 // the display times, for the player's turning of the view
+    std::optional<TurnFrame> turnFrame_;  // this frame's, in the headset
+    TurnEvenness footTurns_;              // how evenly the view turns, with the debug setting: on foot,
+    TurnEvenness lookTurns_;              // looking around in the cab,
+    TurnEvenness seatTurns_;              // and the machine itself
+    std::optional<double> cabShownAt_;    // when the game began to show its cab view, by its memory; seconds
+    FigureSearch walkerSearch_;           // the last time the renderer was asked for the walker, in vain
+    double noWalkerLogAt_ = 0.0;          // seconds
     LookInput input_;
     LookAround look_;
     FigureFinder figures_;
     gamedata::PlayerMachine playerMachine_;
     gamedata::PlayScreen playScreen_;
-    bool wheelOpen_ = false;                             // the game's action wheel, in the last frame
     std::optional<gamedata::DrawListPlaces> drawList_;   // where the game's world keeps the list it draws from
     std::optional<gamedata::FigurePlaces> figureTable_;  // and its table of the figures in that list
     std::string machineKey_;  // the kind of machine the player controls, from its name; the eye offset's key
+    // Here, beside the flags, where it adds no padding: this frame's, VR while the headset shows the game
+    // (notePlayMode).
+    PlayMode playMode_ = PlayMode::desktop;
+    bool wheelOpen_ = false;  // the game's action wheel, in the last frame
     bool onFoot_ = false;     // by the game's memory
     bool seated_ = false;     // in a machine, by the game's memory
     bool hasCab_ = false;     // and that machine has a cab view
@@ -550,6 +581,7 @@ class StereoView {
     // The times of each frame are measured: with the debug setting, and while the performance view is shown.
     bool measuring_ = false;
     bool hookClockStarted_ = false;
+    bool rtxCard_ = false;         // the graphics card is an NVIDIA RTX, by its name
     bool waitsAtEnd_ = false;      // the headset is waited for at the end of each frame, as the log said
     bool drawsPaired_ = false;     // both eyes are drawn from one camera, as the log said
     bool pairWideLogged_ = false;  // the log says that one camera cannot see all of the eyes
@@ -580,8 +612,7 @@ class StereoView {
     SDL_GPUTextureCreateInfo largestImage_{};
 
     // While an eye is drawn.
-    Pose gameCamera_;           // the game's own, in the world
-    Role role_ = Role::driver;  // of the player's figure
+    Pose gameCamera_;  // the game's own, in the world
     const EyeCamera *eye_ = nullptr;
     // The same eye as the game's shaders get it: with this frame's shift of the picture, when it is smoothed over
     // frames.
@@ -673,6 +704,7 @@ class StereoView {
     std::array<float, 2> outlinePicture_{};  // what outline_fs divides by, pixels across and up, for the log
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
+    Role role_ = Role::driver;    // of the player's figure, while an eye is drawn
     bool asking_ = false;         // the game's renderer runs only to tell where the seat is
     bool scenePass_ = false;      // what the game draws now goes into an image of the scene's size
     bool viewIsFixed_ = false;    // to the seat, in the last frame
@@ -680,6 +712,7 @@ class StereoView {
     bool unmarked_ = false;       // the log says that the game's commands cannot be marked, with the debug setting
     bool windowCropped_ = false;  // the window showed the eye in its shape, and the log says so
     bool asked_ = false;          // the headset, for its views
+    bool waitedAhead_ = false;    // for this frame's, at the end of the last one, before the game moved its world
     bool aims_ = false;           // the game's aim on foot is hooked, for the player's sight
     bool spots_ = false;          // and the game's spot of the drill, for the other tools
     bool walks_ = false;          // the game's reading of the walk's controls is hooked, for the head's turn

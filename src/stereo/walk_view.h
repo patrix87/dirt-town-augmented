@@ -4,6 +4,7 @@
 // looks, as an option (src/gamedata/walk_hook.h).
 #pragma once
 #include <optional>
+#include "common/even_turn.h"
 #include "common/geometry.h"
 #include "stereo/game_camera.h"
 
@@ -17,7 +18,14 @@ class WalkView {
     // The camera to draw a frame with: at the walker's eyes when there is a walker, the game's own otherwise.
     // playerTilt: radians the player tilts the view up in this frame with the mouse and the stick (FootLook), used when
     // lookUpAndDown is on: the game's camera's own tilt is not, as it tilts by itself over the ground.
-    GameCamera camera(const GameCamera &game, const std::optional<Pose> &walker, double playerTilt = 0.0);
+    // evenly: the frame's times to even out the player's turning by, heading and tilt; none: as the game has it.
+    GameCamera camera(const GameCamera &game, const std::optional<Pose> &walker, double playerTilt = 0.0,
+                      const std::optional<TurnFrame> &evenly = std::nullopt);
+
+    // How far the player's turning is ahead of the view shown in the last frame, radians.
+    const ViewTurn &behind() const {
+        return even_.behind();
+    }
 
     // Moves the view from the eyes: x right, y up, -z ahead, metres.
     void setOffset(const Vector3 &offset) {
@@ -32,6 +40,7 @@ class WalkView {
     // The view level again.
     void level() {
         pitch_ = 0.0;
+        even_.reset();
     }
 
     // The walker in the last frame.
@@ -44,6 +53,7 @@ class WalkView {
     Vector3 offset_;
     bool looksUp_ = false;
     double pitch_ = 0.0;  // the player's tilt of the view, radians, up positive
+    EvenView even_;       // the turn shown
 };
 
 }  // namespace dtvr::stereo

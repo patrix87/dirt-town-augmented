@@ -1,4 +1,4 @@
-// game_clock.h - the Steady Game Clock setting (experimental, VR only): the game's three SDL clocks, SDL_GetTicksNS,
+// game_clock.h - the Steady Game Clock setting (VR only): the game's three SDL clocks, SDL_GetTicksNS,
 // SDL_GetTicks and SDL_GetPerformanceCounter, moved on by the headset's display step at each frame's start
 // (src/common/steady_clock.h), through hooks put into the game's table of SDL functions while the setting is on, and
 // taken out again once the game's clock is back on the real one. SDL's dynamic API has the game's every SDL call go

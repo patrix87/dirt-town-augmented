@@ -2,6 +2,7 @@
 #include "xr/headset.h"
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include <wrl/client.h>
 #include "mod/log.h"
 #include "dtvr_version.h"  // DTVR_PRODUCT_NAME, written by CMake
@@ -49,12 +50,13 @@ bool Headset::startMarks(ID3D12CommandQueue *queue) {
     return true;
 }
 
-void Headset::measure(ID3D12CommandQueue *queue, bool measuring) {
-    if (measuring && !marks_.started()) {
+void Headset::measure(ID3D12CommandQueue *queue, Measuring how) {
+    if (how != Measuring::nothing && !marks_.started()) {
         static_cast<void>(startMarks(queue));  // logs why not
     }
-    marks_.pause(!measuring);
-    timed_ = measuring;
+    marks_.sample(how == Measuring::sampled);
+    marks_.pause(how == Measuring::nothing);
+    timed_ = how == Measuring::every;
 }
 
 void Headset::stop() {
@@ -103,6 +105,7 @@ bool Headset::createInstance() {
     if (check(xrGetInstanceProperties(instance, &runtime), "xrGetInstanceProperties")) {
         log::info("headset: OpenXR runtime {} {}.{}.{}", runtime.runtimeName, XR_VERSION_MAJOR(runtime.runtimeVersion),
                   XR_VERSION_MINOR(runtime.runtimeVersion), XR_VERSION_PATCH(runtime.runtimeVersion));
+        steamVr_ = std::string_view(runtime.runtimeName).starts_with("SteamVR");  // "SteamVR/OpenXR"
     }
     if (hiddenAreas) {
         findHiddenAreaFunction();

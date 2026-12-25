@@ -20,6 +20,11 @@ class PlayerMachine {
     // nothing (in the menus) or the game's memory does not look as expected (then once in the log, and never again).
     std::string_view read(const void *world);
 
+    // Whether read can tell the name: false when the places were not found or the memory was not as expected.
+    bool isKnown() const {
+        return places_.has_value();
+    }
+
     // After read: whether the game shows its cab view of the player's machine, or its chase view; nothing when that is
     // not known, on foot, or when the game's memory did not look as expected (then once in the log).
     std::optional<bool> cabView() const {

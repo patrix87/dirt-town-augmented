@@ -19,6 +19,7 @@
 #include "launcher/language_files.h"
 #include "common/pad_capture.h"
 #include "launcher/launcher_status.h"
+#include "launcher/launcher_view.h"
 #include "launcher/release_check.h"
 #include "launcher/report.h"
 #include "launcher/steam_library.h"
@@ -339,4 +340,14 @@ TEST(pad_combo_waits_for_the_button_that_started_choosing_to_be_let_go) {
     CHECK(!capture.update(0));  // let go: not a combo
     CHECK(!capture.update(kButtonY));
     CHECK((capture.update(0) == dtvr::PadCombo{.button = dtvr::pad::kButtonY}));
+}
+
+TEST(the_launchers_window_is_no_taller_than_its_monitor) {
+    constexpr int kWanted = 990;
+    constexpr int kBorders = 39;
+    constexpr int kFullHd = 1032;  // without a taskbar of 48 pixels
+    CHECK(dtvr::launcher::fittingHeight(kWanted, kFullHd, kBorders) == kWanted);
+    constexpr int kWantedLarger = 1238;  // at 125 %
+    CHECK(dtvr::launcher::fittingHeight(kWantedLarger, kFullHd, kBorders) == kFullHd - kBorders);
+    CHECK(dtvr::launcher::fittingHeight(kWanted, 0, kBorders) == kWanted);  // SDL gave no room at all
 }

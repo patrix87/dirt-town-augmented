@@ -17,10 +17,10 @@ as each part is built:
 - **Headset:** when the game creates its SDL GPU device, the mod takes the Direct3D 12 queue out of it and starts an
   OpenXR session on it. SDL has no public way to the queue or to a texture's resource; the mod ships one SDL build,
   pinned by its hash, so a few offsets into its private structures are safe (`src/mod/game_gpu.cpp`). Without a runtime,
-  a headset or after an error, the log says so and the game goes on, flat, with the mod's choices (below). The log's last
-  lines say when the game ends as it should: it releases its graphics device, then calls `SDL_Quit` (hooked for that
-  line alone, in `src/mod/sdl_hooks.cpp`), and a quit asked of the game by Windows (its window closed, Alt+F4) is said
-  once as the game reads it; a log that stops without them was cut short.
+  a headset or after an error, the log says so and the game goes on, flat, with the mod's choices (below). The log's
+  last lines say when the game ends as it should: it releases its graphics device, then calls `SDL_Quit` (hooked for
+  that line alone, in `src/mod/sdl_hooks.cpp`), and a quit asked of the game by Windows (its window closed, Alt+F4) is
+  said once as the game reads it; a log that stops without them was cut short.
 - **Flat** (release 1.0.0): the mod works on the game's frames with or without the headset (`StereoView::start` always
   works on a Direct3D 12 device; `headsetStarted()` says whether the headset started). Launched flat (the launcher's
   "Play on Desktop" puts `DTVR_PLAY=flat` in the game's environment, `playsFlat()` in `src/mod/sdl_hooks.cpp`), without
@@ -86,30 +86,30 @@ as each part is built:
      a pixel is a pixel at a quarter of its strength, 2.81 is 3 pixels at 0.94, so in a headset, where all of it is
      about a pixel, the share is the line's strength and every percent shows (rounded alone, 1 % and 100 % were the
      same line: product owner, 2026-12-23); rounded down, as 1 to 1.5 pixels are, the line is all of its pixel. The
-     player sets each type of outline's width (0 to 100 %, 80 % by default: the outside tester's best, in DirtTownVR
-     whose percent is ours): the black ink, **Outline Width** in the launcher, on everything else (**Everything Else**,
-     `outline_width`), on machines (**Vehicles**, `outline_machines_width`), on the ground and nature (**Terrain &
-     Foliage**, `outline_nature_width`) and around grade sticks (**Grade Sticks**, `outline_sticks_width`); the white
-     edge of what the player is about to use (**Interaction Highlight**, `outline_white_width`) and the coloured
-     highlights (**Colored Highlights**, `outline_colour_width`). An older settings file is read whole (`olderOutlines`
-     in `src/common/settings.h`): without the widths by type, its one ink width is every type's; the boxes of 1.0.0's
-     development builds (`outline_sticks`, `outline_vehicles`, `outline_nature`) set to off leave their type at 0;
-     v0.4.0's `outline_ink = off` had no black ink at all, so every type's is 0; its `edge` and `around` are gone (the
-     ink on the edge only made things harder to see).
-     *The game's outline shader,* `outline_fs`, is one pass over the picture, with an image of normals and depth in
-     which the length of a normal says what a thing is (read in its compiled code with `dxc -dumpbin`, and in `part_fs`,
-     which writes it): 1 for an ordinary thing, and 1.5, 2, 2.5 or 3 for a marked thing of kind 1 to 4. A pixel that is
-     not marked looks for marked things on a ring of 8 places around it, 4 straight across at twice the width and 4 at
-     the diagonals, and takes the strongest kind it finds: white for kind 1, a colour of the game's constants for kind 2
-     (`toolRing`) and for kind 3 (`gateRing`), the black ink for kind 4. Every other pixel, but those of kind 4, is
-     inked where the depth bends or the normal turns between it and the 4 pixels a width beside it: the dark lines along
-     the edges of everything, on both sides of an edge. What the kinds are in the game is not all known: kind 4 is what
-     `part_fs` gives the round spot the tools aim at, and by what is seen in the game the grade sticks and pickets; kind
-     1, white, by what is seen the edge of what the player is about to use; kinds 2 and 3 by their constants' names a
-     tool's and a gate's ring (guesses). The game's diagonals are 0.707 of the ring across and up: between pixels at a
-     width of one, where the texture is filtered, so the pixel next to a stick a pixel or two wide misses it and the one
-     two pixels away does not, and distant sticks get lines beside them, in the flat game too.
-     *The mod's copy:* with a headset the mod hands the game a shader of its own in the place of that one
+     player sets each type of outline's width (0 to 100 %; by default 100 % on the desktop, and in VR 80 %, the outside
+     tester's best, in DirtTownVR whose percent is ours, but 0 around grade sticks): the black ink, **Outline Width** in
+     the launcher, on everything else (**Everything Else**, `outline_width`), on machines (**Vehicles**,
+     `outline_machines_width`), on the ground and nature (**Terrain & Foliage**, `outline_nature_width`) and around
+     grade sticks (**Grade Sticks**, `outline_sticks_width`); the white edge of what the player is about to use
+     (**Interaction Highlight**, `outline_white_width`) and the coloured highlights (**Colored Highlights**,
+     `outline_colour_width`). An older settings file is read whole (`olderOutlines` in `src/common/settings.h`): without
+     the widths by type, its one ink width is every type's; the boxes of 1.0.0's development builds (`outline_sticks`,
+     `outline_vehicles`, `outline_nature`) set to off leave their type at 0; v0.4.0's `outline_ink = off` had no black
+     ink at all, so every type's is 0; its `edge` and `around` are gone (the ink on the edge only made things harder to
+     see). *The game's outline shader,* `outline_fs`, is one pass over the picture, with an image of normals and depth
+     in which the length of a normal says what a thing is (read in its compiled code with `dxc -dumpbin`, and in
+     `part_fs`, which writes it): 1 for an ordinary thing, and 1.5, 2, 2.5 or 3 for a marked thing of kind 1 to 4. A
+     pixel that is not marked looks for marked things on a ring of 8 places around it, 4 straight across at twice the
+     width and 4 at the diagonals, and takes the strongest kind it finds: white for kind 1, a colour of the game's
+     constants for kind 2 (`toolRing`) and for kind 3 (`gateRing`), the black ink for kind 4. Every other pixel, but
+     those of kind 4, is inked where the depth bends or the normal turns between it and the 4 pixels a width beside it:
+     the dark lines along the edges of everything, on both sides of an edge. What the kinds are in the game is not all
+     known: kind 4 is what `part_fs` gives the round spot the tools aim at, and by what is seen in the game the grade
+     sticks and pickets; kind 1, white, by what is seen the edge of what the player is about to use; kinds 2 and 3 by
+     their constants' names a tool's and a gate's ring (guesses). The game's diagonals are 0.707 of the ring across and
+     up: between pixels at a width of one, where the texture is filtered, so the pixel next to a stick a pixel or two
+     wide misses it and the one two pixels away does not, and distant sticks get lines beside them, in the flat game
+     too. *The mod's copy:* with a headset the mod hands the game a shader of its own in the place of that one
      (`src/stereo/outline.hlsl`, compiled by hand into `src/stereo/outline_shaders.cpp`; given as the game makes its
      shaders, in `src/mod/sdl_hooks.cpp`): the game's shader written again from its compiled code, step for step, with
      the same inputs, constants, textures and samplers, so the game's pipeline takes it. Only when the game's file is
@@ -117,82 +117,77 @@ as each part is built:
      keeps its own, the log says so, and every outline has the ink's width (at 0, none at all). It differs in two
      things. The ring's diagonals are at half of it: at 1 pixel every place is on a pixel, and the pixels next to any
      stick find it. And it draws each type as the player chose, one shader for every choice, which reads the choices in
-     the view block.
-     *Where the choices are:* the black ink's width on everything else is the game's own constant, at float 100, which
-     the game's ground shaders read too, for the dark rings they draw on the ground (the spot the tools aim at). The
-     rest is one number in a float of the view block that no shader of the game reads, the fourth of `toolRing`, at
-     float 471 (looked for with `dxc -dumpbin` in the 63 shaders that have the block): a mark (2^23) that says the
-     number is the mod's, 4 bits each for the widths of the white edge, the coloured highlights, and the black ink
-     around grade sticks, on machines and on the ground and nature, and a bit for machines tagged: under 2^24, so a float
-     holds it exactly (`src/stereo/outline_choices.h`). The strength of each type's line is in the fourth float of
-     `gateRing`, at 475, which no shader of the game reads either: 4 bits each for the six types, 16 less sixteenths
-     of the line, so 0 is all of it. The mod writes both with the constants it replaces anyway, only when the game got
-     the mod's shader; without the mark the shader draws as the game's does. The ink's width at float 100 stays in
-     whole pixels, as the game's ground shaders read it.
-     *A width each:* the white edge, the coloured highlights and the black ink around grade sticks (kind 4) are found
-     on a ring of their own width. Types of one width share a ring, so with one width for all three the pass reads the
-     game's 8 places; a type of no width needs none; each other width is a ring of 8 more. The black ink of every other
-     edge is drawn by each pixel against the 4 beside it, at the width of the pixel's own type: everything else,
-     machines, or the ground and nature, read from the pixel's own place in the image, so no more reads. A type of no
-     width gets no ink, and the pixels of a type of no width (grade sticks too) are left out of the edges of the pixels
-     beside them, as a thing without a normal is: so a type at 0 has no line on it nor against it, and every other edge
-     is as before.
-     *Machines, and the ground and nature:* the outline pass cannot tell them apart, as every ordinary thing has a
-     normal of length 1 in the image it reads. The mod tells them by the pixel shader they are drawn with
-     (`src/stereo/outline_tags.cpp`: `part_fs` and the meshes with a machine's paint and glass; the terrain, the soil,
-     the trees, the rocks, the grass and the water), notes those shaders as the game makes them (and forgets each as
-     the game releases it, so that a later shader at the same address is not taken for it), and always, whatever the
-     widths, makes their pipelines mark what they draw in that image, so that each slider covers its own type alone,
-     also when the player changes it in play (product owner, 2026-12-23: tagged only when a width differed at start,
-     those types followed Everything Else's slider until the next start)
+     the view block. *Where the choices are:* the black ink's width on everything else is the game's own constant, at
+     float 100, which the game's ground shaders read too, for the dark rings they draw on the ground (the spot the tools
+     aim at). The rest is one number in a float of the view block that no shader of the game reads, the fourth of
+     `toolRing`, at float 471 (looked for with `dxc -dumpbin` in the 63 shaders that have the block): a mark (2^23) that
+     says the number is the mod's, 4 bits each for the widths of the white edge, the coloured highlights, and the black
+     ink around grade sticks, on machines and on the ground and nature, and a bit for machines tagged: under 2^24, so a
+     float holds it exactly (`src/stereo/outline_choices.h`). The strength of each type's line is in the fourth float of
+     `gateRing`, at 475, which no shader of the game reads either: 4 bits each for the six types, 16 less sixteenths of
+     the line, so 0 is all of it. The mod writes both with the constants it replaces anyway, only when the game got the
+     mod's shader; without the mark the shader draws as the game's does. The ink's width at float 100 stays in whole
+     pixels, as the game's ground shaders read it. *A width each:* the white edge, the coloured highlights and the black
+     ink around grade sticks (kind 4) are found on a ring of their own width. Types of one width share a ring, so with
+     one width for all three the pass reads the game's 8 places; a type of no width needs none; each other width is a
+     ring of 8 more. The black ink of every other edge is drawn by each pixel against the 4 beside it, at the width of
+     the pixel's own type: everything else, machines, or the ground and nature, read from the pixel's own place in the
+     image, so no more reads. A type of no width gets no ink, and the pixels of a type of no width (grade sticks too)
+     are left out of the edges of the pixels beside them, as a thing without a normal is: so a type at 0 has no line on
+     it nor against it, and every other edge is as before. *Machines, and the ground and nature:* the outline pass
+     cannot tell them apart, as every ordinary thing has a normal of length 1 in the image it reads. The mod tells them
+     by the pixel shader they are drawn with (`src/stereo/outline_tags.cpp`: `part_fs` and the meshes with a machine's
+     paint and glass; the terrain, the soil, the trees, the rocks, the grass and the water), notes those shaders as the
+     game makes them (and forgets each as the game releases it, so that a later shader at the same address is not taken
+     for it), and always, whatever the widths, makes their pipelines mark what they draw in that image, so that each
+     slider covers its own type alone, also when the player changes it in play (product owner, 2026-12-23: tagged only
+     when a width differed at start, those types followed Everything Else's slider until the next start)
      (`src/mod/sdl_hooks.cpp`): a machine's normal scaled by the blend constant, the depth as it is; the ground's and
      nature's depth negated (a reverse subtract of the alpha), the normal as it is. SDL sets the constant to 1 as each
      pass begins; in the eyes' scene passes, and only when the game got the mod's outline shader and a machine's
      pipeline was tagged, the mod sets it to 1/64 (`passBegun` in `src/stereo/stereo_view.cpp`). Nothing else of the
-     game reads that image: of its 135 shaders only `outline_fs` has it (`dxc -dumpbin`). Only a signed float image
-     with an alpha keeps a negative depth and a scaled normal: the image's format is logged once, and with another the
-     widths by type are left out. In a half float image the sky's depth, 100000, is kept as
-     infinity; a tagged pipeline's blend multiplies what was there by 0, which IEEE makes NaN where a tree or a machine
-     is drawn over the sky; Direct3D 12's blend is expected to give 0 there, which is not verified: to look at in the
-     game, the outline of trees and machines against the sky with their own width. The mod's shader makes a depth
-     below 0 whole in any picture, also one whose block has not its choices (a mirror's, if mirrors get an outline
-     pass); the ground and nature are not tagged once the game is known to use its own outline shader, which would
-     read the depth as it is, but the game may make those pipelines before that shader. Read
-     between two pixels (if the game's sampler for that image filters, which is not known), a tagged thing's and its
-     neighbour's would mix into neither: a stray line could show along their border; reading at whole pixels was
-     tried and gives other pixels than the game's own nearest reads for the ring's steps, so it is left. The mod's
-     outline shader takes a normal 0.005 to 0.06 long as a machine's and a depth below 0 as the ground's and nature's,
-     makes it whole again, so its marks are as before (the white edge of the truck about to be used), and gives it its
-     type's width. Why not a second scale for the ground and nature: anything under 0.3 long is a thing without a
-     normal, and a machine's without one, scaled, falls under 0.005, where a second scale's things would be; a depth is
-     never below 0. With a type as wide as everything else, its tagged things are drawn as untagged ones are, with
-     either sampler (`tools/outline_check.py`). The pipelines are made once as the game loads, and in a frame one call
-     a scene pass and a blend where those things are drawn, the ground, nature and machines being most of the picture
-     (not measured; the fake game has no such pipelines), and the outline pass's test of each read for a machine's
-     normal (0.28 ms with machines tagged as without, `outline_check.py --time`).
-     *Checked* by `tools/outline_check.py`, where the game is installed (the game's file is not ours to ship, so not on
-     CI): it compiles `outline.hlsl` with the game's diagonals and without the player's choices, and draws it and the
-     game's own shader with Direct3D 12 into float pictures, over made-up images with every kind of mark, sticks one and
-     two pixels wide, steps in depth and noise, 7 sets of the game's constants and both ways of reading textures: 28
-     pictures of 96 x 72, no difference at all. 25 copies of the shader with one number changed, one for each of its
-     parts, all fail that comparison. What the mod ships, with one width for every type and the ink around sticks, or
-     with the game's own constants, draws what that shader does with the mod's ring: 40 pictures, no difference. Then
-     the choices, for each type: it is on the pixels beside a stick and not on the stick, with a width of 0 nowhere
-     while every pixel of the other types stays as it was; with a width each (1, 2 and 3 pixels) each type is where
-     that width puts it; without the ink around grade sticks none of the 1056 pixels beside them in front of a wall is
-     drawn, the 1220 pixels that change in the other pictures are all within 4 of a stick, and sticks of the other kinds
-     are as they were; on things tagged (the left half of each picture, as machines and as the ground and nature),
-     with their type at 0 no ink but the lines around marked things and their marks as before, and with their type 2
-     pixels wide the ink on them as on untagged things at 2 pixels. 13 copies with one change in those parts all fail
-     these checks. Last,
-     the bytes in `outline_shaders.cpp` are what `outline.hlsl` compiles to.
-     *Cost:* on the processor, six widths rounded and two numbers put together where one width was rounded, each time
-     the game gives its view block, and one shader handed over while the game loads. On the graphics card the game's own
-     pass with the same reads of textures, measured by the same tool at 2016 x 2240 on an RTX 4090 (a busy made-up
-     picture, the clock not held, so rough): the game's 0.27 ms; one width for every type 0.27, also without the ink
-     around grade sticks; no ink 0.24; no outlines 0.19; a second width 0.34 and a third 0.43, a ring each. The rings
-     are a loop the compiler keeps as one: with three written out the same pass took 0.04 ms more for the first alone.
-     The fake game has no outline pass, so the bench does not show it.
+     game reads that image: of its 135 shaders only `outline_fs` has it (`dxc -dumpbin`). Only a signed float image with
+     an alpha keeps a negative depth and a scaled normal: the image's format is logged once, and with another the widths
+     by type are left out. In a half float image the sky's depth, 100000, is kept as infinity; a tagged pipeline's blend
+     multiplies what was there by 0, which IEEE makes NaN where a tree or a machine is drawn over the sky; Direct3D 12's
+     blend is expected to give 0 there, which is not verified: to look at in the game, the outline of trees and machines
+     against the sky with their own width. The mod's shader makes a depth below 0 whole in any picture, also one whose
+     block has not its choices (a mirror's, if mirrors get an outline pass); the ground and nature are not tagged once
+     the game is known to use its own outline shader, which would read the depth as it is, but the game may make those
+     pipelines before that shader. Read between two pixels (if the game's sampler for that image filters, which is not
+     known), a tagged thing's and its neighbour's would mix into neither: a stray line could show along their border;
+     reading at whole pixels was tried and gives other pixels than the game's own nearest reads for the ring's steps, so
+     it is left. The mod's outline shader takes a normal 0.005 to 0.06 long as a machine's and a depth below 0 as the
+     ground's and nature's, makes it whole again, so its marks are as before (the white edge of the truck about to be
+     used), and gives it its type's width. Why not a second scale for the ground and nature: anything under 0.3 long is
+     a thing without a normal, and a machine's without one, scaled, falls under 0.005, where a second scale's things
+     would be; a depth is never below 0. With a type as wide as everything else, its tagged things are drawn as untagged
+     ones are, with either sampler (`tools/outline_check.py`). The pipelines are made once as the game loads, and in a
+     frame one call a scene pass and a blend where those things are drawn, the ground, nature and machines being most of
+     the picture (not measured; the fake game has no such pipelines), and the outline pass's test of each read for a
+     machine's normal (0.28 ms with machines tagged as without, `outline_check.py --time`). *Checked* by
+     `tools/outline_check.py`, where the game is installed (the game's file is not ours to ship, so not on CI): it
+     compiles `outline.hlsl` with the game's diagonals and without the player's choices, and draws it and the game's own
+     shader with Direct3D 12 into float pictures, over made-up images with every kind of mark, sticks one and two pixels
+     wide, steps in depth and noise, 7 sets of the game's constants and both ways of reading textures: 28 pictures of 96
+     x 72, no difference at all. 25 copies of the shader with one number changed, one for each of its parts, all fail
+     that comparison. What the mod ships, with one width for every type and the ink around sticks, or with the game's
+     own constants, draws what that shader does with the mod's ring: 40 pictures, no difference. Then the choices, for
+     each type: it is on the pixels beside a stick and not on the stick, with a width of 0 nowhere while every pixel of
+     the other types stays as it was; with a width each (1, 2 and 3 pixels) each type is where that width puts it;
+     without the ink around grade sticks none of the 1056 pixels beside them in front of a wall is drawn, the 1220
+     pixels that change in the other pictures are all within 4 of a stick, and sticks of the other kinds are as they
+     were; on things tagged (the left half of each picture, as machines and as the ground and nature), with their type
+     at 0 no ink but the lines around marked things and their marks as before, and with their type 2 pixels wide the ink
+     on them as on untagged things at 2 pixels. 13 copies with one change in those parts all fail these checks. Last,
+     the bytes in `outline_shaders.cpp` are what `outline.hlsl` compiles to. *Cost:* on the processor, six widths
+     rounded and two numbers put together where one width was rounded, each time the game gives its view block, and one
+     shader handed over while the game loads. On the graphics card the game's own pass with the same reads of textures,
+     measured by the same tool at 2016 x 2240 on an RTX 4090 (a busy made-up picture, the clock not held, so rough): the
+     game's 0.27 ms; one width for every type 0.27, also without the ink around grade sticks; no ink 0.24; no outlines
+     0.19; a second width 0.34 and a third 0.43, a ring each. The rings are a loop the compiler keeps as one: with three
+     written out the same pass took 0.04 ms more for the first alone. The fake game has no outline pass, so the bench
+     does not show it.
   3. *The picture:* an eye is in the last 8-bit image the renderer drew into, the game's final image. The eye drawn
      last (the dominant one) stays in that image, which the game draws nothing more into before the headset takes it
      (counted with `debug = on`: 0 passes a frame), when SDL leaves it in the state the copy needs. The eye
@@ -530,13 +525,14 @@ as each part is built:
     getting in, as it differs between machines, and keeps it. The mod remembers it for each kind of machine while the
     game runs, so the next time in that kind the view is in its place from the first frame, the player's offset too.
     It is the Cab Camera setting's **Fixed Seat**, kept for each mode (`ModeSettings::seatCamera`, `cab_camera_vr` and
-    `cab_camera_desktop`: `seat` by default, or `game`; test session 3 and the product owner, 2026-12-24). With **Game's
-    Own** in the mode played, `StereoView::steadyCamera` gives the seat view no seat and does not look for the driver:
-    the view is the game's own cab camera, on the driver's head, as behind a machine (in VR the head's moves on top of
-    it), and Free Look in Cab, Hide Driver Body, the camera offset and the mirrors' keys, all built on the fixed view, do
-    nothing; the tabs grey the first two in that mode's column. The game's camera still does not follow the bucket: the
-    mod turns that off for the whole game at its start (`src/gamedata/bucket_follow.cpp`). Cost: one flag read a frame;
-    with the game's camera, the driver's search is spared.
+    `cab_camera_desktop`: `seat` or `game`, by default `seat` in VR and `game` on the desktop; test session 3 and the
+    product owner, 2026-12-24). With **Game's Own** in the mode played, `StereoView::steadyCamera` gives the seat view
+    no seat: the view is the game's own cab camera, on the driver's head, as behind a machine (in VR the head's moves on
+    top of it), and Free Look in Cab, Hide Driver Body and the camera offset, all built on the fixed view, do nothing;
+    the tabs grey the first two in that mode's column. The game's camera still does not follow the bucket: the mod turns
+    that off for the whole game at its start (`src/gamedata/bucket_follow.cpp`). Cost: one flag read a frame; with the
+    game's camera, the driver is looked for only with the Enhanced Mirrors, for where the mirrors are placed from
+    (`StereoView::seatForMirrors`, below).
   - *Looking around* with the mouse, the gamepad or the arrow keys turns the view in its place
     (`src/stereo/look_around.cpp`), as an option. It turns as far as the game turns its own camera against the seat, so
     the game's sensitivity, inverted axes and limits count; but only while the player does it, and only in the direction
@@ -580,35 +576,34 @@ as each part is built:
   a little of the graphics card's time where the textures are seen at a slant.
 - **Mirrors:** the game draws them for the camera it is given, so for each eye. All that follows, after the mirrors'
   first fix (the objects in a mirror's picture left as the game made them, which is always on), is the player's
-  **Enhanced Mirrors** (`improved_mirrors`, on by default; off for players with a weaker PC): off, the mod changes
-  nothing of the game's mirrors, installs no hook on their widths, copies no block of their passes, reads no glass and
-  leaves the mirror keys to the game, so it costs nothing. Each mirror's picture is drawn in a pass of its own before
-  the scene, with a camera at c - k (c - E') (DirtTownVR's notes: c the glass's centre, E' the eye's reflection in it, k
-  one over `machine.mirror_wide`, 3 outside a cab, or `machine.cab_mirror_wide`, 2 in one), looking out of the glass,
-  which is the picture's window; then the glass looks each of its points up in that picture, with the matrices of a
-  block of its own (`MR`, 384 bytes: three view-projections, centres, normals and axes). The game's wide mirror moves
+  **Enhanced Mirrors** (`improved_mirrors`, off by default, as they are heavy: the player's to turn on): off, the mod
+  changes nothing of the game's mirrors, installs no hook on their widths, copies no block of their passes, reads no
+  glass and leaves the mirror keys to the game, so it costs nothing. Each mirror's picture is drawn in a pass of its own
+  before the scene, with a camera at c - k (c - E') (DirtTownVR's notes: c the glass's centre, E' the eye's reflection
+  in it, k one over `machine.mirror_wide`, 3 outside a cab, or `machine.cab_mirror_wide`, 2 in one), looking out of the
+  glass, which is the picture's window; then the glass looks each of its points up in that picture, with the matrices of
+  a block of its own (`MR`, 384 bytes: three view-projections, centres, normals and axes). The game's wide mirror moves
   the camera towards the glass, so from two eyes the world in it is at a distance that changes with the eye's, and moves
   a third as much as the head (in a headset: "when I get closer to the mirror stuff looks like it is going further");
   flat, which the mod made them before 1.0.0, they show little, as through binoculars. The player's **Mirror Field of
-  View** is a share of the game's widening, 200 % by default. The game reads the two settings as it loads (at the start
+  View** is a share of the game's widening, 250 % by default. The game reads the two settings as it loads (at the start
   and, in the logs, each time the player takes another machine), and the mod changes them as it does
   (`src/gamedata/mirror_view.cpp`): the game draws each mirror 5 times as wide as the share at the game's start, at
   least the game's own, and the wider of the two modes' (`mirrorDrawnWidth` and `mirrorStartPercent`,
-  `src/common/settings.h`): either may be played. The mod shows the share of the moment and of the mode, which the
-  menu changes at once (product owner, 2026-12-24), from the width the game drew with: the shown widening is the drawn
-  one times the share now over the share drawn (`shownWidth` in `src/stereo/mirror_turn.cpp`, `MirrorTurns::widening`,
-  set by `StereoView::applySettings` only when a setting changes, and by `notePlayMode` when the mode does), never
-  wider than drawn. Drawn flat, a mirror would
-  not tell the game's widening, hence the least drawn share; a player below 100 % has a little more of the world drawn
-  in each mirror than before. The game's width is not changed in play: it reads it as it loads, and a machine may keep
-  the width it was made with, which the mod could not tell from the pictures. A share wider than at the start shows
-  less of the margin drawn around a mirror, so a mirror turned far may lose the ground at its edge until the next
-  start. Cost: nothing a frame; a few sums for each mirror's pass, as before. The mod then changes each
-  mirror's picture (`src/stereo/mirror_turn.h`): its view-projection M becomes M T, for a T that keeps the glass's
-  plane, so the glass still finds its points where the game expects them. T takes the camera back to the eye's
-  reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point d in front
-  of it seen at f d / (d + f) behind it, f / (d + f) as large, f such that far things look from 1 m as small as in the
-  game's mirror), and turns it by twice the player's turn of the glass about the glass's own axes (exactly: the
+  `src/common/settings.h`): either may be played. The mod shows the share of the moment and of the mode, which the menu
+  changes at once (product owner, 2026-12-24), from the width the game drew with: the shown widening is the drawn one
+  times the share now over the share drawn (`shownWidth` in `src/stereo/mirror_turn.cpp`, `MirrorTurns::widening`, set
+  by `StereoView::applySettings` only when a setting changes, and by `notePlayMode` when the mode does), never wider
+  than drawn. Drawn flat, a mirror would not tell the game's widening, hence the least drawn share; a player below 100 %
+  has a little more of the world drawn in each mirror than before. The game's width is not changed in play: it reads it
+  as it loads, and a machine may keep the width it was made with, which the mod could not tell from the pictures. A
+  share wider than at the start shows less of the margin drawn around a mirror, so a mirror turned far may lose the
+  ground at its edge until the next start. Cost: nothing a frame; a few sums for each mirror's pass, as before. The mod
+  then changes each mirror's picture (`src/stereo/mirror_turn.h`): its view-projection M becomes M T, for a T that keeps
+  the glass's plane, so the glass still finds its points where the game expects them. T takes the camera back to the
+  eye's reflection (a strain along E' - c), squeezes the world towards the glass as a convex mirror does (a point d in
+  front of it seen at f d / (d + f) behind it, f / (d + f) as large, f such that far things look from 1 m as small as in
+  the game's mirror), and turns it by twice the player's turn of the glass about the glass's own axes (exactly: the
   reflection in the turned glass, then back in the glass's own). Each mirror is turned on its own, with four keys of its
   own (twelve actions in `src/common/keys.h`, after the others: the arrows with Ctrl for the left mirror, Shift for the
   middle one and Alt for the right one by default, each a combo the player can change in the Controls tab's grid), 5
@@ -617,38 +612,45 @@ as each part is built:
   `_centre`, `_right`), added to the mod's 10 degrees out for the side mirrors. The mode is the frame's
   (`StereoView::notePlayMode`, at the frame's start on the render thread, which owns the turns): taking the headset off
   gives the desktop's turns from that frame on, putting it on VR's, and the log says each change. An older file's
-  `mirrors <machine>_left` gives both modes their turn where they have none of their own. Cost: one reading of the
-  clock a frame, a few tens of nanoseconds on the processor; a change of mode, one log line; nothing on the graphics
-  card. A mirror is known by where its
-  glass is across the machine from where the view stands without the head's moves (the seat's eye place in a cab; the
-  seat's right, or the game's camera's): more than 0.6 m to a side, the left or right one, else the middle one; so
-  leaning does not make the left mirror the middle one. While a mirror's key is held with its modifiers, that key is
-  hidden from the game (`SDL_GetKeyboardState` and `SDL_PollEvent` in `src/mod/sdl_hooks.cpp`) and the mod's looking
-  around stands still: the arrows alone turn the game's camera. Only while the keys turn mirrors (`mirrorKeysTurn`:
-  improved mirrors on, in a cab with the view fixed to its seat, mirrors drawn in the last frame), which the render
-  thread tells the keyboard's readers through an atomic: elsewhere Shift, the game's run key, and the arrows are the
-  game's. Cost: one atomic load in each of the game's keyboard reads; the twelve combos looked at only in a cab with
-  mirrors, and a copy of its 512 keys only while a mirror's key is held. The action bits are 32 now, for the 22 actions.
-  The game cuts off what is behind its glass's plane: with a turned mirror that cut a wedge of the world away (grey, and
-  the ground behind the truck missing), so T also maps the turned glass's plane onto the glass's: a map I + E' s with
-  s.E' = 0, which moves no point off its line from E', so the picture stays (as an oblique near plane does). And the
-  game draws only what its own mirror's camera sees: it draws each mirror 5 times as wide as shown (`kMirrorDrawnWider`,
-  `src/common/settings.h`), so what a turned mirror shows has been drawn; T undoes that width, which costs nothing, but
-  the game draws more of the world in each mirror's pass, on the graphics card: not measured yet. Which mirror a pass
-  draws is told by its view blocks, each of which starts a mirror, as a pass may draw more than one: the glass whose own
-  view-projection, in the eye's last scene, is nearly the same matrix (5 % of its largest value), among those that look
-  out the same way (`mirrorOf` in `src/stereo/mirror_turn.cpp`, `src/stereo/mirror_pictures.cpp`). That glass is the
-  last frame's, as the scene that has it is drawn after the mirrors: it is turned about the eye as far as its normal
-  turned since, read in the last row of the pass's view-projection (`glassNow`), so a turning machine's mirror is drawn
-  for its glass now (product owner, 2026-12-23: a grey shape while the machine turned; at a third of a degree a frame
-  the side mirror's picture was 5 % of it off); a few dozen sums for each mirror's pass. The matrix holds
-  where the glass is: by the way alone, the pickup's left mirror was taken for its inside one, which looks out nearly
-  the same way. In the pass every block gets the change (`src/stereo/mirror_pass.cpp`): the view block's matrix and its
-  inverse, the machine parts' block with the matrix alone, and single objects' matrix times their place, told by the
-  matrix's inverse (`otherPicture_` in `src/stereo/stereo_view.cpp`); the eye's own correction of such products stays
-  out of a mirror's picture (`Picture` in `src/stereo/game_camera.h`). Cost: on the processor, each block of a mirror's
-  pass copied and looked through, a few hundred small blocks a frame; the turns read once a frame. Where no glass
-  matches, the log says so once, with the way the picture looks, and the picture is the game's.
+  `mirrors <machine>_left` gives both modes their turn where they have none of their own. Cost: one reading of the clock
+  a frame, a few tens of nanoseconds on the processor; a change of mode, one log line; nothing on the graphics card. A
+  mirror is known by where its glass is across the machine, along the seat's right, from the driver's eyes when upright
+  on the seat (`src/stereo/mirror_seat.h`, unit tested): more than 0.6 m to a side, the left or right one, else the
+  middle one; so neither leaning nor looking around makes the left mirror the middle one. With the game's own cab
+  camera, which looks around with the player, the seat is read for this alone (product owner, 2026-12-24: the mirrors
+  were placed from that camera, and their pictures changed as the player looked around): from the game's memory in each
+  frame; until it is found there, the game's renderer is asked, only with a mirror in sight and four times a second at
+  most, and what the eyes draw shows which place in the memory is right (`StereoView::checkFigure`). While the seat is
+  missed the mirrors are placed by the last one; before it was found once in a cab, no mirror is turned. Cost with the
+  game's own camera: a few readings of memory a frame and each of the game's figures compared as with the fixed view,
+  microseconds; as the player gets in, as a rule, one more run of the renderer, once; nothing with Enhanced Mirrors off.
+  While a mirror's key is held with its modifiers, that key is hidden from the game (`SDL_GetKeyboardState` and
+  `SDL_PollEvent` in `src/mod/sdl_hooks.cpp`) and the mod's looking around stands still: the arrows alone turn the
+  game's camera. Only while the keys turn mirrors (`mirrorKeysTurn`: improved mirrors on, in a cab whose seat is known,
+  with either cab camera, mirrors drawn in the last frame), which the render thread tells the keyboard's readers through
+  an atomic: elsewhere Shift, the game's run key, and the arrows are the game's. Cost: one atomic load in each of the
+  game's keyboard reads; the twelve combos looked at only in a cab with mirrors, and a copy of its 512 keys only while a
+  mirror's key is held. The action bits are 32 now, for the 22 actions. The game cuts off what is behind its glass's
+  plane: with a turned mirror that cut a wedge of the world away (grey, and the ground behind the truck missing), so T
+  also maps the turned glass's plane onto the glass's: a map I + E' s with s.E' = 0, which moves no point off its line
+  from E', so the picture stays (as an oblique near plane does). And the game draws only what its own mirror's camera
+  sees: it draws each mirror 5 times as wide as shown (`kMirrorDrawnWider`, `src/common/settings.h`), so what a turned
+  mirror shows has been drawn; T undoes that width, which costs nothing, but the game draws more of the world in each
+  mirror's pass, on the graphics card: not measured yet. Which mirror a pass draws is told by its view blocks, each of
+  which starts a mirror, as a pass may draw more than one: the glass whose own view-projection, in the eye's last scene,
+  is nearly the same matrix (5 % of its largest value), among those that look out the same way (`mirrorOf` in
+  `src/stereo/mirror_turn.cpp`, `src/stereo/mirror_pictures.cpp`). That glass is the last frame's, as the scene that has
+  it is drawn after the mirrors: it is turned about the eye as far as its normal turned since, read in the last row of
+  the pass's view-projection (`glassNow`), so a turning machine's mirror is drawn for its glass now (product owner,
+  2026-12-23: a grey shape while the machine turned; at a third of a degree a frame the side mirror's picture was 5 % of
+  it off); a few dozen sums for each mirror's pass. The matrix holds where the glass is: by the way alone, the pickup's
+  left mirror was taken for its inside one, which looks out nearly the same way. In the pass every block gets the change
+  (`src/stereo/mirror_pass.cpp`): the view block's matrix and its inverse, the machine parts' block with the matrix
+  alone, and single objects' matrix times their place, told by the matrix's inverse (`otherPicture_` in
+  `src/stereo/stereo_view.cpp`); the eye's own correction of such products stays out of a mirror's picture (`Picture` in
+  `src/stereo/game_camera.h`). Cost: on the processor, each block of a mirror's pass copied and looked through, a few
+  hundred small blocks a frame; the turns read once a frame. Where no glass matches, the log says so once, with the way
+  the picture looks, and the picture is the game's.
 - **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
@@ -738,8 +740,8 @@ as each part is built:
   card has it, else immediate. Otherwise the graphics card waits for the monitor on the same queue the headset's
   pictures go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of 0.2. While it does not
   (launched flat, or the headset off: the desktop's mode), two settings in the Graphics tab's Desktop column, where VR's
-  shows what the headset makes of them, greyed; both taken at once: **V-Sync** (`vsync`: `game`,
-  as the game asks, which is the monitor's refresh, by default; `on`; `off`, mailbox else immediate) and the **Frame
+  shows what the headset makes of them, greyed; both taken at once: **V-Sync** (`vsync`: `off` by default, mailbox else
+  immediate; `on`, the monitor's refresh; `game`, as the game asks, which is the monitor's refresh too) and the **Frame
   Rate Limit** (`frame_rate_limit`: `off` by default, or frames a second, 20 to 1000 in the file, a list of the usual
   rates from 30 to 240 in the tab). A lower rate in the headset is the runtime's refresh rate's, set in SteamVR. **The
   window's mode** (`src/mod/sdl_hooks.cpp`): the hooks on `SDL_ClaimWindowForGPUDevice` and
@@ -747,44 +749,47 @@ as each part is built:
   game asks for its window's image (`keepWindowPace`), before it has one, the way it should show its pictures
   (`windowPace` in `src/common/frame_pace.h`, unit tested) is compared with the one its mode was chosen for, and on a
   change, as the headset is put on or taken off or the player changes V-Sync, the mode is set again with SDL's own
-  `SDL_SetGPUSwapchainParameters`, which waits for the graphics card and makes the window's images anew (once a
-  change); the log says each mode and why, and a mode SDL refuses once. Under a lock, as the game may claim its window
-  on another thread. **The limit** (`src/mod/frame_limiter.h`): at the end of each frame, once it went to the window and
-  the headset (`StereoView::limitFrameRate`, in `endFrame`, before the wait for the headset at the frame's end), so
-  that the game reads its input and its clock for the next frame after the wait, the render thread waits until the
-  frame's deadline: one period after the last one, a frame late by less than a period not waiting and the next one
-  keeping the pace, a frame later than that starting the pace anew from its end, so that a slow frame never brings a
-  burst (`FramePace`, unit tested). On a high-resolution waitable timer (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, made
-  the first time a limit is set, kept until the game ends), set 0.75 ms short of the deadline, then a spin: here the timer
-  woke 0.02 to 0.56 ms late. The wait is its own part of a frame's times (`limit_ms`), not the processor's work. With
-  the Steady Game Clock it never runs: that clock moves the game's clock only in frames the headset shows. **Cost:** no
-  limit, one branch a frame; with one, a reading of the clock, the timer's wait and at most 0.75 ms of spinning on the
-  processor, nothing on the graphics card; the window's mode, a reading of the clock, a lock and two comparisons a
-  frame.
+  `SDL_SetGPUSwapchainParameters`, which waits for the graphics card and makes the window's images anew (once a change);
+  the log says each mode and why, with the refresh rate of the window's monitor, the most frames a second V-Sync lets
+  through (measured 2026-12-24 with SDL's own `SDL_WaitAndAcquireGPUSwapchainTexture`: 240 on a monitor of 240 Hz, 120
+  on one of 120 Hz, and the game's log of a desktop session never went beyond its monitor's 240), and a mode SDL refuses
+  once. Under a lock, as the game may claim its window on another thread. **The limit** (`src/mod/frame_limiter.h`): at
+  the end of each frame, once it went to the window and the headset (`StereoView::limitFrameRate`, in `endFrame`, before
+  the wait for the headset at the frame's end), so that the game reads its input and its clock for the next frame after
+  the wait, the render thread waits until the frame's deadline: one period after the last one, a frame late by less than
+  a period not waiting and the next one keeping the pace, a frame later than that starting the pace anew from its end,
+  so that a slow frame never brings a burst (`FramePace`, unit tested). On a high-resolution waitable timer
+  (`CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, made the first time a limit is set, kept until the game ends), set 0.75 ms
+  short of the deadline, then a spin: here the timer woke 0.02 to 0.56 ms late. The wait is its own part of a frame's
+  times (`limit_ms`), not the processor's work. With the Steady Game Clock it never runs: that clock moves the game's
+  clock only in frames the headset shows. **Cost:** no limit, one branch a frame; with one, a reading of the clock, the
+  timer's wait and at most 0.75 ms of spinning on the processor, nothing on the graphics card; the window's mode, a
+  reading of the clock, a lock and two comparisons a frame.
 - **Debug:** with `debug = on` in the settings (on in debug builds), and only then, the mod logs what is there only to
   be read: the timing below, what a search for the walker saw, and how much of the player's figure was left out, and
   each frame's times in `DirtTownAugmented-frames.csv` beside the log (one row a frame, a column for each part of the
   timing, written with the log's timing lines every ten seconds; `tools/profile_session.py` sums them up by step, or by
   the smoothing that ran). Without it none of that is done, and nothing is measured but while the performance view is
-  shown (above): no queries, no marks, no clock is read. With those lines the log also says, for one run of the renderer
-  for each eye, or for the flat picture, where the game's three shadow maps lay (`src/stereo/shadow_probe.cpp`): which
-  picture and the camera the game was given for it (its field of view, shape and far plane), the sun's bearing from the
-  eye, each map's width and depth, the eye's place in it and how far towards the sun it reaches, whether the eye is in
-  the cab map's box, and whether the light matrices the maps were drawn with are the ones the pixels look the shadow up
-  with. **The census of a run** (`src/stereo/run_census.cpp`): what the game does inside one run of its renderer, for
-  drawing both eyes from one run, which only the real game can tell. Each pass, with its colour and depth images (size,
-  format, cleared or loaded, cycled), its draws and shader constants, how many of the eye's images it reads (drawn by
-  the eye's passes earlier in the run, or of the eye's size from before: kept from the last frame), and what it is to
-  the eyes (`src/stereo/eye_passes.h`, unit tested): of the eye when a colour image has the scene's size or a half of
-  it down to a 64th (the bloom), or its depth the scene's own size; a camera of its own when it has colour and depth of
-  another size (the mirrors); shared otherwise (the shadow maps, the probes). Then every compute pass, copy, upload,
-  download, blit and mipmap in the run, after which pass and whether it touches an image of the eye; the shader
-  constants by stage and slot, in the eye's passes and elsewhere, and their sizes; and the run's time with the share in
-  SDL's calls (the draws, constants, binds and passes, timed with the processor's counter), in the eye's passes and
-  elsewhere. A run is logged when its passes are not like any logged before (a hash of their kinds, sizes and formats
-  and of the other operations), at most 12 times a session: entering a cab with mirrors gives a new one. The calls only
-  the census needs (the end of a pass, the binds of pipelines, buffers and textures, compute passes, copies, uploads,
-  downloads and mipmaps) are hooked in `src/mod/record_hooks.cpp`, put into the game's table only with the setting.
+  shown (above), and in VR what the recommendations count (above). With those lines the log also says, for one run of
+  the renderer for each eye, or for the flat picture, where the game's three shadow maps lay
+  (`src/stereo/shadow_probe.cpp`): which picture and the camera the game was given for it (its field of view, shape and
+  far plane), the sun's bearing from the eye, each map's width and depth, the eye's place in it and how far towards the
+  sun it reaches, whether the eye is in the cab map's box, and whether the light matrices the maps were drawn with are
+  the ones the pixels look the shadow up with. **The census of a run** (`src/stereo/run_census.cpp`): what the game does
+  inside one run of its renderer, for drawing both eyes from one run, which only the real game can tell. Each pass, with
+  its colour and depth images (size, format, cleared or loaded, cycled), its draws and shader constants, how many of the
+  eye's images it reads (drawn by the eye's passes earlier in the run, or of the eye's size from before: kept from the
+  last frame), and what it is to the eyes (`src/stereo/eye_passes.h`, unit tested): of the eye when a colour image has
+  the scene's size or a half of it down to a 64th (the bloom), or its depth the scene's own size; a camera of its own
+  when it has colour and depth of another size (the mirrors); shared otherwise (the shadow maps, the probes). Then every
+  compute pass, copy, upload, download, blit and mipmap in the run, after which pass and whether it touches an image of
+  the eye; the shader constants by stage and slot, in the eye's passes and elsewhere, and their sizes; and the run's
+  time with the share in SDL's calls (the draws, constants, binds and passes, timed with the processor's counter), in
+  the eye's passes and elsewhere. A run is logged when its passes are not like any logged before (a hash of their kinds,
+  sizes and formats and of the other operations), at most 12 times a session: entering a cab with mirrors gives a new
+  one. The calls only the census needs (the end of a pass, the binds of pipelines, buffers and textures, compute passes,
+  copies, uploads, downloads and mipmaps) are hooked in `src/mod/record_hooks.cpp`, put into the game's table only with
+  the setting.
 - **Timing:** every ten seconds the log has three lines on where the time of a frame goes
   (`src/common/frame_times.h`), each part with its average and what 95 of 100 frames stay under; `docs/performance.md`
   names every part, works out what it should cost and says what it does cost. **The graphics card:** the mod puts
@@ -829,46 +834,48 @@ as each part is built:
   the mod's copy of them, from the start, put back what the player had just changed there. The launcher, the other way,
   writes only the lines the player changed in it since it last read the file, over the file as it is
   (`launcherChanges`): the mod may have written it meanwhile, also in a game the launcher did not start (one started
-  from another launcher, which closed), and written whole, the launcher's copy put back what the game's menu changed. `StereoView::applySettings`
-  takes the wanted ones between frames: the smoothing through `chooseSmoothing`, the path of its key, which keeps the
-  one before when the new one cannot run; the keys published under a lock for the keyboard's readers on other threads
-  (`StereoView::modKeys`, read by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while mirrors can turn).
-  Nothing of it runs in a frame: only when the player changes a setting. **Two modes:** what makes how the game looks
-  and feels in a mode is kept for each mode, VR and the desktop (product owner, 2026-12-24: "two sets of settings,
-  maybe two columns, one for VR and another for flat"): `ModeSettings` in `src/common/settings.h`, `Settings::modes`, a
-  `PerMode`. They are first person on foot, Horizon Lock, the Cab Camera (Stereo view, the seat, above), Free Look in
-  Cab, Hide Driver Body, Seat Motion, the smoothing, the Mirror Field of View and the six outline widths, each written
-  as `<name>_vr` and `<name>_desktop` (`smoothing_vr = dlaa`); an older file's line without a mode gives both modes its
-  value, and a mode's own line wins over it (unit tested). The rest of `Settings` is one value: of VR only (the
-  resolution, the lens mask, the spectator view, the dominant eye, Vertical Look on Foot, as the desktop always looks up
-  and down, and the frame timing experiments), of the desktop only (the Frame Rate Limit and V-Sync, as the headset
-  paces VR), or one for both (anisotropic filtering and the enhanced mirrors, which the game takes only as it starts;
-  the performance view, which measures the mode played; the keys, the camera offsets, the launcher's options). The
-  running mod uses the mode played now (`StereoView::mode()`, of `playMode_`), which `notePlayMode` sets between frames,
-  as each frame begins: taking the headset off switches every per-mode setting to the desktop's from that frame on, and
-  the log says it with the mode's smoothing. A smoothing over frames that the new mode has and the other had not is made
-  as it is first used, as by its key (NVIDIA's NGX two to three seconds, once); the one the game starts with is made at
-  start for the mode played first, VR, or the desktop when launched flat. The sizes the game draws at are each mode's
-  own (`sceneSize` VR's, `flatSceneSize` the desktop's), also in a frame whose start has not yet noted a new mode.
-  DLSS's finer textures are set at start from VR's choice, as before. The keys (F4, F6, F7) change the mode played.
-  **Cost:** on a change of mode, a division for the mirrors' width and a log line; otherwise the same reads as before,
-  through one more index; nothing on the graphics card but what the mode's own choices cost. The settings' tabs show
-  them in two columns (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a setting of one mode shows in the
-  other's column what it is there, greyed (`GreyedOut` in `src/settings_ui/style.cpp`, faded and without the yellow, for
-  every control the player cannot use), with why in a tooltip; one for both has one box named for both; in the game's
-  menu the column of the mode played is marked "(now)" (`SettingsView::playing`). The mod's keys are kept there by their
-  place on the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each
-  with the Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style
-  by its place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's
-  events by its scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names
-  for others (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout,
-  from SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt;
-  the mod reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each
-  action can also have gamepad buttons: one, or one held and another pressed. Only Recenter View has one by default, the
-  left stick pushed in (`kGameRecenter`), which the game looks ahead with in its cab camera and does something else with
-  on foot and outside a machine: alone, it recenters only in the frame it goes in, in a cab with the mod's view, and
-  never counts as held, which would reset the camera offset (`StickClick` in `src/common/mod_input.h`, unit tested); the
-  game always sees it. Any other button of that action acts as its key does. In the file, a default button taken away is
+  from another launcher, which closed), and written whole, the launcher's copy put back what the game's menu changed.
+  `StereoView::applySettings` takes the wanted ones between frames: the smoothing through `chooseSmoothing`, the path of
+  its key, which keeps the one before when the new one cannot run; the keys published under a lock for the keyboard's
+  readers on other threads (`StereoView::modKeys`, read by the mirror keys' check in `src/mod/sdl_hooks.cpp` only while
+  mirrors can turn). Nothing of it runs in a frame: only when the player changes a setting. **Two modes:** what makes
+  how the game looks and feels in a mode is kept for each mode, VR and the desktop (product owner, 2026-12-24: "two sets
+  of settings, maybe two columns, one for VR and another for flat"): `ModeSettings` in `src/common/settings.h`,
+  `Settings::modes`, a `PerMode`. They are first person on foot, Horizon Lock, the Cab Camera (Stereo view, the seat,
+  above), Free Look in Cab, Hide Driver Body, Seat Motion, the smoothing, the Mirror Field of View and the six outline
+  widths, each written as `<name>_vr` and `<name>_desktop` (`smoothing_vr = dlaa`); an older file's line without a mode
+  gives both modes its value, and a mode's own line wins over it (unit tested). The rest of `Settings` is one value: of
+  VR only (the resolution, the lens mask, the spectator view, the dominant eye, Vertical Look on Foot, as the desktop
+  always looks up and down, and the frame timing), of the desktop only (the Frame Rate Limit and V-Sync, as
+  the headset paces VR), or one for both (anisotropic filtering and the enhanced mirrors, which the game takes only as
+  it starts; the performance view, which measures the mode played; the keys, the camera offsets, the launcher's
+  options). The running mod uses the mode played now (`StereoView::mode()`, of `playMode_`), which `notePlayMode` sets
+  between frames, as each frame begins: taking the headset off switches every per-mode setting to the desktop's from
+  that frame on, and the log says it with the mode's smoothing. A smoothing over frames that the new mode has and the
+  other had not is made as it is first used, as by its key (NVIDIA's NGX two to three seconds, once); the one the game
+  starts with is made at start for the mode played first, VR, or the desktop when launched flat. The sizes the game
+  draws at are each mode's own (`sceneSize` VR's, `flatSceneSize` the desktop's), also in a frame whose start has not
+  yet noted a new mode. DLSS's finer textures are set at start from VR's choice, as before. The keys (F4, F6, F7) change
+  the mode played. **Cost:** on a change of mode, a division for the mirrors' width and a log line; otherwise the same
+  reads as before, through one more index; nothing on the graphics card but what the mode's own choices cost. The
+  settings' tabs show them in two columns (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a setting of
+  one mode shows in the other's column what it is there, greyed (`GreyedOut` in `src/settings_ui/style.cpp`, faded and
+  without the yellow, for every control the player cannot use), with why in a tooltip; a box has four states, told apart
+  by their shape too (on, off, forced on, not available: `drawCheckbox` and `drawFixedCheckbox`), and every tooltip is
+  wrapped and stays inside the window (`drawTooltip`); one for both has one box named for both; in the game's menu the
+  column of the mode played is marked "(now)" (`SettingsView::playing`). The mod's keys are kept there by their place on
+  the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same on every layout, each with the
+  Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard has a name, US-style by its
+  place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key pressed from SDL's events by
+  its scancode, not from Dear ImGui, which knows some keys by what they type on the layout and has no names for others
+  (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout, from SDL's
+  keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod
+  reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each action
+  can also have gamepad buttons: one, or one held and another pressed. Only Recenter View has one by default, the left
+  stick pushed in (`kGameRecenter`), which the game looks ahead with in its cab camera and does something else with on
+  foot and outside a machine: alone, it recenters only in the frame it goes in, in a cab with the mod's view, and never
+  counts as held, which would reset the camera offset (`StickClick` in `src/common/mod_input.h`, unit tested); the game
+  always sees it. Any other button of that action acts as its key does. In the file, a default button taken away is
   `off`; `none`, which files from before that default had without the player's choice, is read as the default. The mod
   reads the buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the actions have: by default
   one SDL call for the gamepad and one for the button in each frame, none without a gamepad or a button; and tells the
@@ -893,41 +900,45 @@ as each part is built:
   and indices through one transfer buffer SDL cycles, grown by doubling, and one render pass with Dear ImGui's scissors.
   Flat it is drawn straight onto the game's window image, after the game's interface and before a key's message,
   centred, 0.9 of the window's height (`windowMenuPlace` in `src/ui/panel_layout.cpp`), its layout (900 x 800,
-  `kMenuWidth` and `kMenuHeight`) scaled to it with its letters drawn at their size. In the headset it is drawn into a
+  `kMenuWidth` and `kMenuHeight`) scaled to it with its letters drawn at their size. The menu is dark glass
+  (`setGlass` in `src/settings_ui/style.cpp`), so that what a setting changes is seen through it: clear, not blurred, as
+  a blur would hide just that, and cost a pass; its tooltips and lists are opaque. In the headset it is drawn into a
   picture of its own (1125 x 1000 pixels, the layout 1.25 times as large, `R8G8B8A8_UNORM`, cleared to transparent, its
   colours premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a third
-  panel (`xr::Headset::kMostPanels`), between the interface's cursor and the performance view: fixed in the room where the
-  player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
+  panel (`xr::Headset::kMostPanels`), between the interface's cursor and the performance view: fixed in the room where
+  the player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
   (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the game's cursor panel is not shown while it is open. The
-  same picture's triangles are drawn again onto the window, over the spectator view, at the window's place for the
-  menu, scaled to it (the scissors with it), without sending them twice: someone watching, or the player lifting the
-  headset, sees it too (product owner, 2026-12-23); one more small pass a frame while it is open. Taking the headset
-  off moves it to the window alone, as when started flat, once the headset has shown nothing for a second (`worn`),
-  and back. While it is open the game gets none of the player's input but what
-  lets go (`src/common/menu_input.h`): its key presses, typed text, the mouse's motion, buttons and wheel, the gamepad's
-  and joysticks' presses and axes go to the menu; key and button releases, quitting, the window's events and devices
-  coming and going still reach the game; its keyboard state reads every key up, its gamepad's axes at rest and its
-  buttons up (`src/mod/sdl_hooks.cpp`), and its other readings tell it the player does nothing: the mouse's buttons and
-  relative motion, the keyboard's modifiers, joysticks' buttons and hats, and their axes where they rest, such as a
-  pedal let go (`src/mod/input_hiding.cpp`; the log says once which of them the game reads while the menu is open, as
-  none is known to be read). The mod's other keys wait while it is open. What the player changes the mod takes at once
-  (`applySettings`, Settings above); the file is written when it closes, if anything changed. The launcher's tabs are
-  read-only while the game it started runs, with a line saying to change them in the game, and read the file again every
-  second; its own options are written into the file as the game left it. **Cost:** closed, one relaxed atomic load in
-  each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`,
-  and the other readings above, if the game makes them), nothing on the graphics card, and nothing is made before it
-  first opens: then its context, Windows' font read from its file and its atlas, some tens of milliseconds once; about 6
-  MB of graphics memory stay until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and
-  one render pass on the graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and
-  0.035 ms of the graphics card while it changes; once it has settled, four frames after the player's last input, no new
-  frame is made: on the window the last triangles are drawn again without a copy pass, and in the headset its panel is
-  kept as it is, not copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows
-  where the player is (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of
-  each mirror, each with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
+  same picture's triangles are drawn again onto the window, over the spectator view, at the window's place for the menu,
+  scaled to it (the scissors with it), without sending them twice: someone watching, or the player lifting the headset,
+  sees it too (product owner, 2026-12-23); one more small pass a frame while it is open. Taking the headset off moves it
+  to the window alone, as when started flat, once the headset has shown nothing for a second (`worn`), and back. While
+  it is open the game gets none of the player's input but what lets go (`src/common/menu_input.h`): its key presses,
+  typed text, the mouse's motion, buttons and wheel, the gamepad's and joysticks' presses and axes go to the menu; key
+  and button releases, quitting, the window's events and devices coming and going still reach the game; its keyboard
+  state reads every key up, its gamepad's axes at rest and its buttons up (`src/mod/sdl_hooks.cpp`), and its other
+  readings tell it the player does nothing: the mouse's buttons and relative motion, the keyboard's modifiers,
+  joysticks' buttons and hats, and their axes where they rest, such as a pedal let go (`src/mod/input_hiding.cpp`; the
+  log says once which of them the game reads while the menu is open, as none is known to be read). The mod's other keys
+  wait while it is open. What the player changes the mod takes at once (`applySettings`, Settings above); the file is
+  written when it closes, if anything changed. The launcher's tabs are read-only while the game it started runs, with a
+  line saying to change them in the game, and read the file again every second; its own options are written into the
+  file as the game left it. **Cost:** closed, one relaxed atomic load in each of the game's input hooks
+  (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`, and the other readings above,
+  if the game makes them), nothing on the graphics card, and nothing is made before it first opens: then its context,
+  Windows' font read from its file and its atlas, some tens of milliseconds once; about 6 MB of graphics memory stay
+  until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and one render pass on the
+  graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and 0.035 ms of the graphics
+  card while it changes; once it has settled, four frames after the player's last input, no new frame is made: on the
+  window the last triangles are drawn again without a copy pass, and in the headset its panel is kept as it is, not
+  copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows where the player is
+  (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of each mirror, each
+  with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
 - **Performance view** (`src/menu/performance_view.h`): for the product owner's tests and for players, the refresh rate
   against the frames a second, the late and the dropped frames, the processor's and the graphics card's times and a
-  graph of the last four seconds. Shown and hidden by its key (F2 by default, `KeyAction::performance`, free in the game
-  as far as is known) or the Graphics tab's switch (`performance_view`, off by default), and saved with the settings.
+  graph of the last four seconds. Its key (F2 by default, `KeyAction::performance`, free in the game as far as is known)
+  goes through three steps, the view, the view with its legend, neither (`StereoView::nextPerformance`); the Graphics
+  tab's switch (`performance_view`, off by default) shows and hides the view. The settings file keeps whether the view
+  is shown, not the legend.
   **Its numbers** (`src/common/performance_stats.h`, unit tested) come from the timing below, which is measured only
   while it is shown or with the debug setting (`StereoView::setMeasuring`: the hooks' clock, the graphics card's marks,
   made the first time it is shown, and the headset's hand-over, `Headset::measure`); hidden, it measures nothing, draws
@@ -935,7 +946,9 @@ as each part is built:
   frame's times (`FrameTimes::last`): the time since the frame before, the render thread's time without its waits, the
   mod's own parts of it (`FrameTimes::kModParts`: its hooks, its passes after each eye, the interface's panel, the
   smoothing's commands, the copies and the hand-over to the headset; the game's renderer, also when asked for the seat,
-  is the game's), and the graphics card's whole time and the mod's share of it (`isModsPart` in
+  is the game's), and the graphics card's work on it (`workOf`: its whole time but for what comes after the pictures are
+  in the headset's images, where it mostly waits for the headset's software, 5 of 13.9 ms at 72 Hz in a session of
+  2026-12-24) and the mod's share of it (`isModsPart` in
   `src/common/graphics_parts.h`: the lens mask's black, the copies, SMAA, the smoothing, the panel and the headset's
   images and its own commands), from the last frame whose marks came in. **Dropped frames** are counted exactly in the
   headset from the display times OpenXR predicts in `xrWaitFrame` (`Headset::displayTimeNs`), which are whole periods
@@ -960,133 +973,177 @@ as each part is built:
   for each, a bar for each frame as wide as its time on the clock and as high as its time to twice a refresh, the
   refresh's line in yellow in the middle, the bar in yellow or red as the line's colours, and a red mark at the top of a
   frame after dropped ones, so that every stutter shows as a spike; frames narrower than a pixel go together in one bar,
-  so a graph has some hundreds of rectangles at most. **Where:** its own Dear ImGui context, apart from the game's and
-  the menu's, as its frames are made in every frame of the game and the menu's are not, drawn with the menu's renderer
-  (`MenuDrawing`, a second instance of it, which logs as "performance view"). Flat, in the top left corner of the game's
-  window, a fifth of its height (`windowPerformancePlace` in `src/ui/panel_layout.cpp`, unit tested), after the menu and
-  before a key's message; in the headset into a picture of its own (616 x 350 pixels, its 440 x 250 layout 1.4 times as
-  large), shown on a fifth panel (`xr::Headset::kMostPanels`) between the menu's and a key's message, fixed to the head
-  low in the left of the view, 1 m ahead, 0.36 m to the left and 0.3 m below the eyes, 0.4 m wide (`performancePanel`,
-  unit tested), where it hides no road ahead; and its triangles drawn again in the window's corner, for the monitor.
-  When the menu is open both show. **Cost:** hidden, one branch a frame in the key's handling and in each of the
-  window's paths. Shown, the measuring (below) and a Dear ImGui frame of four lines and two graphs, one copy pass and
-  one render pass on the graphics card, and in the headset its panel's copy (`docs/performance.md`).
-- **Frame timing** (experimental, VR only, off by default; product owner, 2026-12-23): switches under Frame Timing
-  (Experimental) in the Graphics tab, taken at once, to compare in the headset with the performance view's turn steps: a
-  machine that turns in uneven steps while no frame is late. **Steady Game Clock** (`steady_game_clock`;
-  `src/mod/game_clock.h`, its maths in `src/common/steady_clock.h`, unit tested): the game moves its machines by the
-  time its clock says its last frame took. It reads three of SDL's clocks, by DirtTownVR's count in the game (its log,
-  2026-12-23): `SDL_GetTicksNS` some 145 times a frame, `SDL_GetTicks` some 3 and `SDL_GetPerformanceCounter` once, its
-  frame timer. Every one of those calls goes through the game's table of SDL functions, which SDL's dynamic API reads
-  anew in each call (the game calls the stubs in `dirttown.exe`, which jump through the table; a pointer the game kept
-  would be a stub's too), so the hooks go into the table at the first frame with the setting in the headset
-  (`game_clock::frameStarts`, each pointer stored whole, as other threads read them), and come out again once the
-  setting is off, the game's clock has been SDL's for a whole frame and no reading handed out is later than SDL's now:
-  off, the game's clocks are SDL's own, untouched. At each frame's start, right after `xrWaitFrame`
-  (`StereoView::startClockFrame`), the game's clock, all three by the same offset, is set to where it was at the last
-  start plus the step between this frame's predicted display time and the last one's (whole periods of the headset: two
-  after a dropped frame), less 2 % of its distance from SDL's, so that it keeps SDL's speed over seconds; between two
-  starts it runs at real speed. A display step that does not move forward or is over 100 ms (a hitch, loading) is not
-  followed: the clock goes on at real speed from where it is (resynced). It is held within 30 ms of SDL's; in a frame
-  the headset does not show (taken off) it comes back to SDL's by 1 ms a frame at most; and no reading is ever below the
-  last one handed out (`neverBack`, a compare-exchange). These are Laffer's rules, but for the pull, which there was on
-  the frame's error, not on the distance: his log shows his clock 95 ms ahead after a long session. What it removes is
-  the jitter of the frame's start, the wait for the headset's own: what the game does between that start and its reading
-  of its frame timer still counts at real speed, so where that start is matters too. The log says when it starts and
-  stops, and 10 s after it starts, then every minute (30 times at most) and as the game ends: the frames, the steady and
-  resynced steps, how often the game read each clock a frame, how long after the frame's start it read its counter on
-  average (where in its frame the game reads its frame timer), and the clock's farthest distance from SDL's. **Cost:**
-  off, one branch a frame; on, in each of the game's readings SDL's own and a relaxed load, an atomic add and a
-  compare-exchange (some 10 to 20 ns more, a few microseconds a frame at the game's 150 readings, estimated: the fake
-  game reads three); at each frame's start three readings of SDL's clocks and a few stores; nothing on the graphics
-  card. **Wait for the Headset at Frame End** (`wait_at_frame_end`; `xr::Headset::waitAhead`, `StereoView::waitAtEnd`):
-  by default the mod waits for the headset (`xrWaitFrame`, then `xrBeginFrame`) as the game asks for its window image or
-  draws its scene, whichever comes first, after the game has moved its world for the frame; with the setting it waits at
-  the end of each frame instead, right after `xrEndFrame` and the frame's times are counted (the wait's time is the next
-  frame's), and the next frame's beginning only locates the eyes, for the display time that wait predicted. So the wait
-  no longer falls between the game's moving of its world and the mod's drawing: the mod's variable work of a frame (the
-  renderer twice, the mirrors, the smoothing, the hand-over) is before the wait, which absorbs it, and with the Steady
-  Game Clock the frame's start, where the clock is set, comes right before the game's next frame, as in DirtTownVR,
-  which does both. **Latency:** the eyes are located as the game draws, as before, now after the game's own work since
-  the wait, so for the same display time the prediction is shorter by that work: the head's pose is no older. The game
-  moves its world after the wait, closer to when the frame is shown; but its frame's work now all comes after the wait,
-  where by default part of it came before, so a frame that needs more than the headset leaves after its wait comes late:
-  on a PC short of time, compare the late frames. **Taken off:** a frame the headset shows nothing of (`shouldRender`
-  false) is ended at once in the wait, as before, and the game's frame is flat; the wait still paces the game as before;
-  a frame waited for and not yet begun by the game is begun as the next game frame begins (`Headset::waitedAhead`), also
-  when the switch has just gone off; the headset's events are polled before each wait, as before. The log says when the
-  mod starts and stops waiting at the end. **Cost:** none: the same calls, in another place; one flag a frame.
-- **Eye drawing** (experimental, VR only, `eye_drawing`; product owner, 2026-12-24): how the game's renderer draws both
-  eyes, a choice under Frame Timing (Experimental) in the Graphics tab, taken at once. **Two Runs** (`two_runs`, the
-  default): the renderer once for each eye, from the eye's own place, as described above. **Same Camera**
-  (`same_camera`): once for each eye, both from one camera (`pairCamera` in `src/stereo/eye_camera.cpp`, unit tested):
-  it looks along the middle of the two eyes' ways, with the head's lean, from behind the eyes' middle by as much as its
-  field of view needs for each eye's own place to be inside it, and its field of view, symmetric as the game's, covers
-  every corner of both pictures as they go out from each eye (every corner ray from 5 cm to 1 km inside it, in the
-  tests), with an eye's 5 % margin, at most 170 degrees upright (beyond, the log says once that things at the edges may
-  be left out). For a Valve Index at 0.9 of width over height that is some 126 degrees upright and 18 mm behind the
-  middle; the fake headset's eyes 106 degrees and 24 mm (its log). The game then works out its shadow maps, its culling
-  and its level of detail once, the same for both eyes: the product owner saw the right eye's sharp shadows reach
-  farther than the left's (the game fits its sun map ahead of each camera it is given). Each eye keeps its own picture:
-  the game's shaders get places relative to the camera it was given, so the eye's view takes them on by the eye's offset
-  from it, `drawnFrom` (`eyeMatrices`: the view R⁻¹ T(-d), its inverse T(d) R P⁻¹, so the view at float 48 of the view
-  block is no longer a rotation alone), and a place on the screen is where it is from the eye's own camera (the clip
-  positions equal, in the tests; the fake game's `samecam` run shows each eye exactly as its `pair` run, which draws
-  each eye from its own place: 0 pixels apart). What is not the eye's own any more: what the game works out from its
-  camera's place in its shaders (the light on water, specular highlights: from 18 to 35 mm off), the level of detail,
-  which may change with the wide view (to look at in the headset), and the mirrors, which the game draws from that
-  camera's reflection, so both eyes see the same picture in them: no depth in the mirrors until they are drawn for each
-  eye. Where the mod needs the eye's own place (TAA's, DLSS's and FSR's motion, the mirrors' places) it takes
-  `eyePlace`, the camera's place and `drawnFrom`. **One Run** (`one_run`): the renderer once a frame, for the dominant
-  eye, from that camera (`StereoView::drawPair`, `src/stereo/stereo_pair.cpp`); each pass of the eye is played again for
-  the other eye right after the game ends it, in the same command buffer (`src/stereo/pass_replay.cpp`), so that what
-  the game uploads between its passes, cycled or not, is what each pass had (the fake game uploads its pole's places
-  again after its scene's pass). The shadow maps, the probes and the mirrors are drawn once, for both eyes. *Which
-  passes:* those of the eye by their images' sizes (`src/stereo/eye_passes.h`, as the census): a colour image of the
-  scene's size or a half of it down to a 64th, or a depth of the scene's own size. *Recorded*
-  (`src/stereo/pass_recorder.h`, unit tested): one pass's calls, each a code and its bytes, in an arena that keeps its
-  largest size (recording the same pass again allocates nothing), at most 64 MB a pass: the pass's targets first, then
-  the constants each stage and slot had as the pass began (SDL keeps them from one pass to the next in a command
-  buffer), then every call that sets its state, every draw the game made (a draw left out, as the hidden driver, is left
-  out of both eyes) and every constants block as the game gave it. The calls no other hook of the mod sees are hooked in
-  `src/mod/record_hooks.cpp`, put into the game's table the first time One Run is chosen (or at start with the debug
-  setting, for the census). *Played again* with the real SDL, so no hook sees it: the pass begun into the twins of what
-  it drew into, loaded or cleared as the eye's was, never cycled (a twin is drawn into in this command buffer only); the
-  lenses' hidden area of the other eye and the machines' blend constant, as an eye's pass begins (`otherPassBegun`);
-  every call again, each texture bound to be read that has a twin given its twin, each constants block made the other
-  eye's by the same replacement as the eye's own (`otherConstants`, `eyeBlock`, with a second `ViewReplacement` made at
-  the first view block from the other eye's matrices); then every slot given again what SDL got for the eye drawn, which
-  the game's next passes expect. *Twins* (`src/stereo/eye_twins.cpp`): each made like the game's image the first time a
-  pass is played into it, kept, made again when the game made another texture at its address, released as the game
-  releases its own (on any thread: at the next pass played), all once Eye Drawing is changed from One Run; the twin of
-  the game's final image is the mod's own eye texture of the other eye, so its picture needs no copy, unless the game
-  drew into another image than the expected one, which is then copied. The other eye's picture is then kept as an eye
-  drawn first in two runs (SMAA, the depth for TAA, DLSS and FSR, from its twins: `keepReplayed`), then the dominant
-  eye's from the game's own images. *What cannot be played again* (a copy, upload, blit or mipmaps of an image of the
-  eye, a compute pass that writes or reads one, a pass shared by both eyes that reads one, a pass too large to keep, a
-  twin SDL cannot make) breaks the run: the dominant eye is kept, the other drawn in a run of its own as Same Camera,
-  its final image the mod's texture as in two runs, and One Run is tried again after 600 frames; a frame whose picture
-  is in no image of the eye (as the picture's size changes) is drawn so too, and One Run goes on at the next. The log
-  says each reason once (`one run: a frame is drawn as Same Camera: ...`), and once what One Run plays again: its
-  passes, the twins and their megabytes. The census of a run (with the debug setting) names the passes and operations.
-  The marks of time: the run with both eyes is the first eye's part (`gpu_eye_first_ms`), the last eye's empty. What the
-  fake game checks: its `onerun` run, with a shared depth pass, a scene pass into an image of the eye with the pole
-  uploaded anew before and after it, and a last pass that reads that image into the final picture, shows each eye
-  exactly as its `pair` run (0 pixels apart; one pass's textures not swapped for their twins gives 32 pixels apart, and
-  fails). The log says which way the eyes are drawn as it changes, with the camera's distance behind the eyes and its
-  field of view. **Cost:** Same Camera, on the processor a few hundred sums a frame for the camera; on the graphics
-  card, in the game, each eye's run draws what the wider camera sees, the other eye's part too (estimated 0.1 to 0.4 ms
-  a frame), and the same shadows; in the bench, nothing told apart (the fake game's scene leaves nothing out). One Run,
-  on the processor: the game's renderer once instead of twice, and for each pass of the eye its calls kept (a copy of a
-  few dozen bytes a call, a constants block copied twice) and made again with SDL directly (SDL's own cost of each call,
-  without the game's work around it), each constants block made the other eye's (as each eye's in two runs); on the
-  graphics card the same draws as two runs but for the shared passes, drawn once (the shadow maps, the probes, the
-  mirrors); in memory the twins, some 250 MB at 2848 x 3168 (estimated: the game's images of the eye); in the bench
-  (`one_run` against `off`, 2026-12-24) the processor the same (the fake game's renderer is one pass of one draw,
-  nothing to save: `drawing_ms` 0.041 against 0.040, the hooks on its constants 0.003 against 0.005), the graphics card
-  0.006 ms more of 0.324 (the eyes' parts 0.068 against 0.065: the other eye's pass begun again, the slots' constants
-  given again). What it saves in the game is the game's own work in its renderer outside SDL's calls, which only the
-  game can tell: the census of a run gives its time and its share in SDL's calls.
+  so a graph has some hundreds of rectangles at most. **The legend** (`drawLegend`), under the graphs: what
+  each line, colour and number means, beside a drawing of it or its name, in the player's language; its texts are drawn
+  as they are kept, so nothing is made for it in a frame. **Where:** its own Dear ImGui context, apart from the game's
+  and the menu's, as its frames are made in every frame of the game and the menu's are not, drawn with the menu's
+  renderer (`MenuDrawing`, a second instance of it, which logs as "performance view"). Flat, at the top of the game's
+  window, in the middle, a fifth of its height (`windowPerformancePlace` in `src/ui/panel_layout.cpp`, unit tested),
+  after the menu and before a key's message; in the headset into a picture of its own (616 x 350 pixels, its 440 x 250
+  layout 1.4 times as large), shown on a panel of its own (`xr::Headset::kMostPanels`) between the menu's and a key's
+  message, fixed to the head at the top of the view, in its middle, 1 m ahead, 0.25 m above the eyes, 0.4 m wide
+  (`performancePanel`, unit tested), above the road ahead; and its triangles drawn again at the window's top, for the
+  monitor. With the legend it is 2.3 times as high (616 x 809 pixels) and grows downwards only, the rest staying where
+  it is; it has a second picture and a panel of its own then, as a panel's images are made for one size and a frame on
+  its way may still use them. When the menu is open both show. **Cost:** hidden, one branch a frame in the key's
+  handling and in each of the window's paths. Shown, the measuring (below) and a Dear ImGui frame of four lines and two
+  graphs, one copy pass and one render pass on the graphics card, and in the headset its panel's copy
+  (`docs/performance.md`).
+- **Recommendations** (under the Comfort tab's settings, in the launcher and the in-game menu; VR only; product owner,
+  2026-12-24): from how long the frames of the last VR session worked, or of this one, which refresh rate of the headset
+  fits the PC, what keeps it from a faster one, and which settings may help. Only words: they change no setting, of the
+  mod's or of SteamVR's. **What is measured** (`src/advice/play_watch.h`): each frame's work, not the frames a second,
+  which SteamVR holds to a whole part of the headset's rate when the game misses it: the render thread's time without
+  its waits, and in one frame in ten, 5 to 15 frames apart, the graphics card's (`FrameSampler`, `workOf`). Counted in
+  steps of 0.25 ms (`src/common/work_history.h`); left out are the frames the headset did not show, the main menu, a
+  frame of over 100 ms and the 2 s after it. A change of a setting that changes the cost starts the count afresh. **What
+  is kept:** `DirtTownAugmented-performance.txt` beside the settings (`src/common/play_record.h`), once three minutes
+  tell enough: as the headset is taken off, every five minutes of play and as the game ends, whole into another file
+  first, on a thread of Windows' pool. It has the counts, the rate and the settings the frames were drawn with, nothing
+  about the player. **SteamVR's settings** (`src/steam/steam_folder.cpp`, `src/common/steamvr_settings.h`) are only
+  read, from `config/steamvr.vrsettings` in Steam's folder: the render resolution, the refresh rate and whether the
+  headset is a Valve Index; with another OpenXR runtime they are not, and the headset's rate is told from how often it
+  wants a frame (`HeadsetRate`). **The advice** (`src/common/performance_advice.h`, unit tested on sessions like
+  recorded ones): a rate fits when 98 % of the frames are done within a refresh less 5 %; one faster than the headset is
+  set to, less 10 %, so that two sessions a little apart do not take turns. The headset's own rate comes first: when it
+  does not fit, at most two settings that may help the side that is slow (the processor, the graphics card, or one for
+  each), then a rate that fits; without any, the rate every second refresh of which the PC holds. The launcher and the
+  menu both work it out from the same counts, the menu once a second while it is open, and
+  `src/common/advice_words.h` puts it into the player's words. **Limits:** while SteamVR slows the game down the chips
+  clock down, and the work reads some 10 to 20 % long: the advice is cautious then. **Cost,** in VR only: some
+  comparisons and three counts a frame, and in one frame in ten the graphics card's marks (two more command lists);
+  nothing flat (`docs/performance.md`).
+- **Frame timing** (VR only; product owner, 2026-12-23): switches under Frame Timing in the Graphics tab, both on by
+  default (product owner, 2026-12-24), taken at once, to compare in the headset with the performance view's turn steps:
+  a machine that turns in uneven steps while no frame is late. **Steady Game Clock** (`steady_game_clock`;
+  `src/mod/game_clock.h`, its maths in `src/common/steady_clock.h`, unit tested), on by default: the game moves its
+  machines by the time its clock says its last frame took. It reads three of SDL's clocks, by DirtTownVR's count in the
+  game (its log, 2026-12-23): `SDL_GetTicksNS` some 145 times a frame, `SDL_GetTicks` some 3 and
+  `SDL_GetPerformanceCounter` once, its frame timer. Every one of those calls goes through the game's table of SDL
+  functions, which SDL's dynamic API reads anew in each call (the game calls the stubs in `dirttown.exe`, which jump
+  through the table; a pointer the game kept would be a stub's too), so the hooks go into the table at the first frame
+  with the setting in the headset (`game_clock::frameStarts`, each pointer stored whole, as other threads read them),
+  and come out again once the setting is off, the game's clock has been SDL's for a whole frame and no reading handed
+  out is later than SDL's now: off, the game's clocks are SDL's own, untouched. At each frame's start, right after
+  `xrWaitFrame` (`StereoView::startClockFrame`), the game's clock, all three by the same offset, is set to where it was
+  at the last start plus the step between this frame's predicted display time and the last one's (whole periods of the
+  headset: two after a dropped frame), less 2 % of its distance from SDL's, so that it keeps SDL's speed over seconds;
+  between two starts it runs at real speed. A display step that does not move forward or is over 100 ms (a hitch,
+  loading) is not followed: the clock goes on at real speed from where it is (resynced). It is held within 30 ms of
+  SDL's; in a frame the headset does not show (taken off) it comes back to SDL's by 1 ms a frame at most; and no reading
+  is ever below the last one handed out (`neverBack`, a compare-exchange). These are Laffer's rules, but for the pull,
+  which there was on the frame's error, not on the distance: his log shows his clock 95 ms ahead after a long session.
+  What it removes is the jitter of the frame's start, the wait for the headset's own: what the game does between that
+  start and its reading of its frame timer still counts at real speed, so where that start is matters too. The log says
+  when it starts and stops, and 10 s after it starts, then every minute (30 times at most) and as the game ends: the
+  frames, the steady and resynced steps, how often the game read each clock a frame, how long after the frame's start it
+  read its counter on average (where in its frame the game reads its frame timer), and the clock's farthest distance
+  from SDL's. **Cost:** off, one branch a frame; on, in each of the game's readings SDL's own and a relaxed load, an
+  atomic add and a compare-exchange (some 10 to 20 ns more, a few microseconds a frame at the game's 150 readings,
+  estimated: the fake game reads three); at each frame's start three readings of SDL's clocks and a few stores; nothing
+  on the graphics card. **Wait for the Headset at Frame End** (`wait_at_frame_end`; `xr::Headset::waitAhead`,
+  `StereoView::waitAtEnd`), on by default: without it the mod waits for the headset (`xrWaitFrame`, then `xrBeginFrame`)
+  as the game asks for its window image or draws its scene, whichever comes first, after the game has moved its world
+  for the frame; with the setting it waits at the end of each frame instead, right after `xrEndFrame` and the frame's
+  times are counted (the wait's time is the next frame's), and the next frame's beginning only locates the eyes, for the
+  display time that wait predicted. So the wait no longer falls between the game's moving of its world and the mod's
+  drawing: the mod's variable work of a frame (the renderer twice, the mirrors, the smoothing, the hand-over) is before
+  the wait, which absorbs it, and with the Steady Game Clock the frame's start, where the clock is set, comes right
+  before the game's next frame, as in DirtTownVR, which does both. **Latency:** the eyes are located as the game draws,
+  as before, now after the game's own work since the wait, so for the same display time the prediction is shorter by
+  that work: the head's pose is no older. The game moves its world after the wait, closer to when the frame is shown;
+  but its frame's work now all comes after the wait, where without the setting part of it comes before, so a frame that
+  needs more than the headset leaves after its wait comes late: on a PC short of time, compare the late frames. **Taken
+  off:** a frame the headset shows nothing of (`shouldRender` false) is ended at once in the wait, as before, and the
+  game's frame is flat; the wait still paces the game as before; a frame waited for and not yet begun by the game is
+  begun as the next game frame begins (`Headset::waitedAhead`), also when the switch has just gone off; the headset's
+  events are polled before each wait, as before. The log says when the mod starts and stops waiting at the end.
+  **Cost:** none: the same calls, in another place; one flag a frame.
+- **The player's turning evened out** (VR only, always, no setting; product owner, 2026-12-24, for comfort): the
+  player's own turning of the view, with the stick or the mouse, on foot (heading and tilt, `WalkView`) and looking
+  around in a cab (`LookAround`), is shown in even steps. The game turns its camera by the time of a frame as its clock
+  has it, by default the frame before's, and by whole counts of the mouse: around a dropped frame a steady turn goes at
+  half its speed for a frame, then at double (a session of 2026-12-24). `EvenTurn` (`src/common/even_turn.h`, unit
+  tested) learns the turn's speed from the game's steps, over 80 ms, and shows the view at that speed by the headset's
+  display time, 20 ms behind it, never past the game's own angle, so it does not swing back, at most 10 degrees behind
+  it, and a jump of over 40 degrees in a frame at once. In that session the shown turn strayed 8 % from even around a
+  changed step and 4 % in steady frames, the game's 37 and 12 %. It does not hide dropped frames: side by side the
+  product owner saw no difference in their stutter. The head's own turning is not touched, nor the machine's: a cab
+  turns as the game turns it. After a pause of over 100 ms, and flat, the view is as the game has it. With `debug = on`
+  the table of frames has each frame's display time and the headings of the game, of the view and of the seat, and the
+  log says every ten seconds how even each was (`src/stereo/stereo_turns.cpp`, `src/common/turn_evenness.h`). **Cost:**
+  two exponentials and some additions a frame on the processor; nothing on the graphics card.
+- **Eye drawing** (VR only, `eye_drawing`; product owner, 2026-12-24): how the game's renderer draws both
+  eyes, a choice under Frame Timing in the Graphics tab, taken at once, One Run by default. **Two Runs** (`two_runs`):
+  the renderer once for each eye, from the eye's own place, as described above. **Same Camera** (`same_camera`): once
+  for each eye, both from one camera (`pairCamera` in `src/stereo/eye_camera.cpp`, unit tested): it looks along the
+  middle of the two eyes' ways, with the head's lean, from behind the eyes' middle by as much as its field of view needs
+  for each eye's own place to be inside it, and its field of view, symmetric as the game's, covers every corner of both
+  pictures as they go out from each eye (every corner ray from 5 cm to 1 km inside it, in the tests), with an eye's 5 %
+  margin, at most 170 degrees upright (beyond, the log says once that things at the edges may be left out). For a Valve
+  Index at 0.9 of width over height that is some 126 degrees upright and 18 mm behind the middle; the fake headset's
+  eyes 106 degrees and 24 mm (its log). The game then works out its shadow maps, its culling and its level of detail
+  once, the same for both eyes: the product owner saw the right eye's sharp shadows reach farther than the left's (the
+  game fits its sun map ahead of each camera it is given). Each eye keeps its own picture: the game's shaders get places
+  relative to the camera it was given, so the eye's view takes them on by the eye's offset from it, `drawnFrom`
+  (`eyeMatrices`: the view R⁻¹ T(-d), its inverse T(d) R P⁻¹, so the view at float 48 of the view block is no longer a
+  rotation alone), and a place on the screen is where it is from the eye's own camera (the clip positions equal, in the
+  tests; the fake game's `samecam` run shows each eye exactly as its `pair` run, which draws each eye from its own
+  place: 0 pixels apart). What is not the eye's own any more: what the game works out from its camera's place in its
+  shaders (the light on water, specular highlights: from 18 to 35 mm off), the level of detail, which may change with
+  the wide view (to look at in the headset), and the mirrors, which the game draws from that camera's reflection, so
+  both eyes see the same picture in them: no depth in the mirrors until they are drawn for each eye. Where the mod needs
+  the eye's own place (TAA's, DLSS's and FSR's motion, the mirrors' places) it takes `eyePlace`, the camera's place and
+  `drawnFrom`. **One Run** (`one_run`): the renderer once a frame, for the dominant eye, from that camera
+  (`StereoView::drawPair`, `src/stereo/stereo_pair.cpp`); each pass of the eye is played again for the other eye right
+  after the game ends it, in the same command buffer (`src/stereo/pass_replay.cpp`), so that what the game uploads
+  between its passes, cycled or not, is what each pass had (the fake game uploads its pole's places again after its
+  scene's pass). The shadow maps, the probes and the mirrors are drawn once, for both eyes. *Which passes:* those of the
+  eye by their images' sizes (`src/stereo/eye_passes.h`, as the census): a colour image of the scene's size or a half of
+  it down to a 64th, or a depth of the scene's own size. *Recorded* (`src/stereo/pass_recorder.h`, unit tested): one
+  pass's calls, each a code and its bytes, in an arena that keeps its largest size (recording the same pass again
+  allocates nothing), at most 64 MB a pass: the pass's targets first, then the constants each stage and slot had as the
+  pass began (SDL keeps them from one pass to the next in a command buffer), then every call that sets its state, every
+  draw the game made (a draw left out, as the hidden driver, is left out of both eyes) and every constants block as the
+  game gave it. The calls no other hook of the mod sees are hooked in `src/mod/record_hooks.cpp`, put into the game's
+  table the first time One Run is chosen (or at start with the debug setting, for the census). *Played again* with the
+  real SDL, so no hook sees it: the pass begun into the twins of what it drew into, loaded or cleared as the eye's was,
+  never cycled (a twin is drawn into in this command buffer only); the lenses' hidden area of the other eye and the
+  machines' blend constant, as an eye's pass begins (`otherPassBegun`); every call again, each texture bound to be read
+  that has a twin given its twin, each constants block made the other eye's by the same replacement as the eye's own
+  (`otherConstants`, `eyeBlock`, with a second `ViewReplacement` made at the first view block from the other eye's
+  matrices); then every slot given again what SDL got for the eye drawn, which the game's next passes expect. *Twins*
+  (`src/stereo/eye_twins.cpp`): each made like the game's image the first time a pass is played into it, kept, made
+  again when the game made another texture at its address, released as the game releases its own (on any thread: at the
+  next pass played), all once Eye Drawing is changed from One Run; the twin of the game's final image is the mod's own
+  eye texture of the other eye, so its picture needs no copy, unless the game drew into another image than the expected
+  one, which is then copied. The other eye's picture is then kept as an eye drawn first in two runs (SMAA, the depth for
+  TAA, DLSS and FSR, from its twins: `keepReplayed`), then the dominant eye's from the game's own images. *What cannot
+  be played again* (a copy, upload, blit or mipmaps of an image of the eye, a compute pass that writes or reads one, a
+  pass shared by both eyes that reads one, a pass too large to keep, a twin SDL cannot make) breaks the run: the
+  dominant eye is kept, the other drawn in a run of its own as Same Camera, its final image the mod's texture as in two
+  runs, and One Run is tried again after 600 frames; a frame whose picture is in no image of the eye (as the picture's
+  size changes) is drawn so too, and One Run goes on at the next. The log says each reason once (`one run: a frame is
+  drawn as Same Camera: ...`), and once what One Run plays again: its passes, the twins and their megabytes. The census
+  of a run (with the debug setting) names the passes and operations. The marks of time: the run with both eyes is the
+  first eye's part (`gpu_eye_first_ms`), the last eye's empty. What the fake game checks: its `onerun` run, with a
+  shared depth pass, a scene pass into an image of the eye with the pole uploaded anew before and after it, and a last
+  pass that reads that image into the final picture, shows each eye exactly as its `pair` run (0 pixels apart; one
+  pass's textures not swapped for their twins gives 32 pixels apart, and fails). The log says which way the eyes are
+  drawn as it changes, with the camera's distance behind the eyes and its field of view. **Cost:** Same Camera, on the
+  processor a few hundred sums a frame for the camera; on the graphics card, in the game, each eye's run draws what the
+  wider camera sees, the other eye's part too (estimated 0.1 to 0.4 ms a frame), and the same shadows; in the bench,
+  nothing told apart (the fake game's scene leaves nothing out). One Run, on the processor: the game's renderer once
+  instead of twice, and for each pass of the eye its calls kept (a copy of a few dozen bytes a call, a constants block
+  copied twice) and made again with SDL directly (SDL's own cost of each call, without the game's work around it), each
+  constants block made the other eye's (as each eye's in two runs); on the graphics card the same draws as two runs but
+  for the shared passes, drawn once (the shadow maps, the probes, the mirrors); in memory the twins, some 250 MB at 2848
+  x 3168 (estimated: the game's images of the eye); in the bench (`one_run` against `off`, 2026-12-24) the processor the
+  same (the fake game's renderer is one pass of one draw, nothing to save: `drawing_ms` 0.041 against 0.040, the hooks
+  on its constants 0.003 against 0.005), the graphics card 0.006 ms more of 0.324 (the eyes' parts 0.068 against 0.065:
+  the other eye's pass begun again, the slots' constants given again). What it saves in the game is the game's own work
+  in its renderer outside SDL's calls, which only the game can tell: the census of a run gives its time and its share in
+  SDL's calls.
 - **Axes:** world and room have x right, y up and -z forward, in metres. The room turns, tilts and leans with the
   game's camera. Where the head was at the last recenter stands for the game's camera. Depth is reversed, matrices are
   column by column (`src/common/geometry.h`).
@@ -1118,25 +1175,26 @@ as each part is built:
   (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
   name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files have the name without
   spaces, written where they are read (`DirtTownAugmented.dll`, `DirtTownAugmented.ini`, `DirtTownAugmented.log`,
-  `DirtTownAugmented-frames.csv`, `DirtTownAugmented-report.txt`). The code's `dtvr` and `DTVR_` prefixes are from the
-  name before 1.0.0, Dirt Town VR; no player sees them.
+  `DirtTownAugmented-performance.txt`, `DirtTownAugmented-frames.csv`, `DirtTownAugmented-report.txt`). The code's
+  `dtvr` and `DTVR_` prefixes are from the name before 1.0.0, Dirt Town VR; no player sees them.
 - **Installer** (`installer/setup.iss`, Inno Setup 6): the release layout, the files where the zip has them, installed
   for the player alone and without administrator rights, in `%LOCALAPPDATA%\Programs\<product name>`: the mod and the
-  launcher write beside themselves (`DirtTownAugmented.ini`, `DirtTownAugmented.log` and `DirtTownAugmented-frames.csv`
-  in `mod`, `DirtTownAugmented-report.txt` beside the launcher), which Program Files would not allow. A Start menu
-  shortcut, a desktop one ticked by default, and the launcher started on the last page if the player leaves that ticked.
-  Its `AppId` is fixed for good, a rename included: Windows finds the earlier install by it, so a new version goes into
-  the same folder, replaces every file of the program, whatever their version numbers, and leaves the files written at
-  run time alone, as they are not the installer's. Just before the new files go in, after the launcher and the game, if
-  open, were offered to be closed, the installed version's own uninstaller runs silently, which keeps the run-time
-  files: so a program file the new version no longer ships does not stay behind. Its log lists exactly what that version
-  installed, where a pattern could not tell a dropped language file from a player's own translation. Uninstalling
-  (Installed apps; the entry is the player's own, under `HKEY_CURRENT_USER`) removes the installer's files and
-  shortcuts; when the player answers Yes to its question (No by default), or silently with `/REMOVESETTINGS`, the whole
-  folder too. In English, French and German, as the launcher. The name, version, publisher and address come from the
-  build's generated `dtvr_product.iss`, which CMake writes; `tools/build_installer.py` builds it from a fresh
-  `cmake --install`, and `tools/installer_test.py` updates an older version it builds with files the newer one drops,
-  uninstalls and installs it again, silently in a scratch folder. Not signed. Nothing in the mod changes for it.
+  launcher write beside themselves (`DirtTownAugmented.ini`, `DirtTownAugmented-performance.txt`,
+  `DirtTownAugmented.log` and `DirtTownAugmented-frames.csv` in `mod`, `DirtTownAugmented-report.txt` beside the
+  launcher), which Program Files would not allow. A Start menu shortcut, a desktop one ticked by default, and the
+  launcher started on the last page if the player leaves that ticked. Its `AppId` is fixed for good, a rename included:
+  Windows finds the earlier install by it, so a new version goes into the same folder, replaces every file of the
+  program, whatever their version numbers, and leaves the files written at run time alone, as they are not the
+  installer's. Just before the new files go in, after the launcher and the game, if open, were offered to be closed, the
+  installed version's own uninstaller runs silently, which keeps the run-time files: so a program file the new version
+  no longer ships does not stay behind. Its log lists exactly what that version installed, where a pattern could not
+  tell a dropped language file from a player's own translation. Uninstalling (Installed apps; the entry is the player's
+  own, under `HKEY_CURRENT_USER`) removes the installer's files and shortcuts; when the player answers Yes to its
+  question (No by default), or silently with `/REMOVESETTINGS`, the whole folder too. In English, French and German, as
+  the launcher. The name, version, publisher and address come from the build's generated `dtvr_product.iss`, which CMake
+  writes; `tools/build_installer.py` builds it from a fresh `cmake --install`, and `tools/installer_test.py` updates an
+  older version it builds with files the newer one drops, uninstalls and installs it again, silently in a scratch
+  folder. Not signed. Nothing in the mod changes for it.
 - **Languages:** every text the launcher shows has a name (`src/common/texts.h`) and its words in a language file,
   `lang/en.txt` for English: the one place to change the wording. CMake builds that file into the launcher, so every
   text has words even without it, and copies `lang` beside the mod (`mod/lang` in the release). A translation is a copy
@@ -1169,7 +1227,7 @@ as each part is built:
 | `src/xr/headset_frame.cpp` | the headset's frames: waiting for each, as the game begins to draw or at the end of the frame before, where the eyes will be, showing the pictures and panels |
 | `src/xr/headset_mask.cpp` | the part of each eye's picture the lenses never show, from OpenXR's visibility mask |
 | `src/xr/swapchain.h`, `src/xr/swapchain.cpp` | the images of one picture, an eye's or a panel's, that the OpenXR runtime shows |
-| `src/xr/graphics_marks.h`, `src/xr/graphics_marks.cpp` | marks of time in the graphics card's work on a frame, read back as each part's time, with the debug setting or while the performance view is shown (paused else) |
+| `src/xr/graphics_marks.h`, `src/xr/graphics_marks.cpp` | marks of time in the graphics card's work on a frame, read back as each part's time, in each frame with the debug setting or while the performance view is shown, else in one in ten in VR |
 | `src/xr/queue_commands.h`, `src/xr/queue_commands.cpp` | commands of the mod's own on the game's Direct3D 12 queue, after the work already on it: a list, three allocators and a fence |
 | `src/xr/image_copier.h`, `src/xr/image_copier.cpp` | copying images on the game's queue, in such commands |
 | `src/ui/interface_mirror.h`, `src/ui/interface_mirror.cpp` | the game's interface as a picture of its own, and the panels for it and the cursor |
@@ -1186,6 +1244,7 @@ as each part is built:
 | `src/stereo/stereo_view.h`, `src/stereo/stereo_view.cpp` | one frame in the headset: the game's renderer once for each eye, and both pictures |
 | `src/stereo/run_census.h`, `src/stereo/run_census.cpp` | with the debug setting, what one run of the game's renderer does (passes, compute, copies, constants, time in SDL), logged for each new kind of run |
 | `src/stereo/stereo_pair.cpp` | One Run: the renderer once for both eyes, the other eye's passes played again, both pictures kept, a frame that cannot be played drawn as Same Camera |
+| `src/stereo/stereo_turns.cpp` | the player's turning of the view: the times it is evened out by, and what the log and the table of frames say of it |
 | `src/stereo/pass_replay.h`, `src/stereo/pass_replay.cpp` | the eye's passes recorded as the game makes them and played again for the other eye right after each, into its twins, with its constants; what cannot be played again, and why |
 | `src/stereo/eye_twins.h`, `src/stereo/eye_twins.cpp` | the other eye's copies of the game's images of the eye, made the first time, released with the game's; the final one the mod's own eye texture |
 | `src/stereo/pass_recorder.h`, `src/stereo/pass_recorder.cpp` | one pass's calls and each slot's constants, kept in arenas that keep their largest size, to be played again for the other eye (unit tested) |
@@ -1213,6 +1272,7 @@ as each part is built:
 | `src/stereo/upscale_picture.h` | what a vendor's smoothing over frames (DLSS, FSR) is given of one eye: the picture, its depth, the motion of its pixels, the mode, the sizes and the frame's shift |
 | `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run and which size it draws best from, one DLSS feature for each eye, and their evaluation in a command list |
 | `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
+| `src/stereo/mirror_seat.h` | where a machine's mirrors are placed from: the driver's eyes when upright on the seat and the machine's right, kept while the seat is missed (unit tested) |
 | `src/stereo/mirror_turn.h`, `src/stereo/mirror_turn.cpp` | the machines' mirrors turned and curved: the glass block, which mirror a picture is of and its place, the change of its view-projection with the cut at the turned glass, the keys of each mirror (unit tested) |
 | `src/stereo/mirror_pass.h`, `src/stereo/mirror_pass.cpp` | a mirror's picture changed in every block of shader constants of its pass (unit tested) |
 | `src/stereo/mirror_pictures.h`, `src/stereo/mirror_pictures.cpp` | the glasses of each eye's last scene, and the change of each mirror's pass |
@@ -1259,6 +1319,13 @@ as each part is built:
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, each part's time from the marks, and which parts are the mod's (unit tested) |
 | `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how evenly a machine turns, how each fares, the frames kept for its graph (unit tested) |
+| `src/common/performance_advice.h` | the recommendations: which refresh rate a session's frames fit, what limits the PC, which settings may help (unit tested) |
+| `src/common/advice_words.h` | the recommendations in the player's words, a line each (unit tested) |
+| `src/common/work_history.h` | how long a VR session's frames worked, as counts, what of the session counts, the frames the graphics card is timed in, the headset's rate (unit tested) |
+| `src/common/play_record.h` | the last VR session's measurements and the settings it was played with, and the file they are kept in (unit tested) |
+| `src/common/steamvr_settings.h` | SteamVR's render resolution, refresh rate and headset, out of its settings file's text (unit tested) |
+| `src/common/even_turn.h` | the player's turning of the view shown in even steps by the headset's display times (unit tested) |
+| `src/common/turn_evenness.h` | how even a turn is as the game gives it and as it is shown, for the log (unit tested) |
 | `src/common/frame_pace.h` | the pace of the frames while the headset does not set it: the Frame Rate Limit's deadlines, how the window waits for the monitor, the performance view's budget on the desktop (unit tested) |
 | `src/common/steady_clock.h` | the game's clock in the headset's rhythm: each frame's step by the display times, resynced past a hitch, held near the real clock and pulled back to it, never going back (unit tested) |
 | `src/common/log_line.h` | the text of one log line (unit tested) |
@@ -1271,7 +1338,8 @@ as each part is built:
 | `src/launcher/key_values.h`, `src/launcher/key_values.cpp` | parser of Valve's KeyValues format, Steam's file format |
 | `src/launcher/steam_library.h`, `src/launcher/steam_library.cpp` | finding a game in Steam's libraries |
 | `src/launcher/game_start.h`, `src/launcher/game_start.cpp` | how the game is started with the mod: executable, folder, environment |
-| `src/launcher/windows_steam.h`, `src/launcher/windows_steam.cpp` | Windows: Steam's registry keys, starting the game's process |
+| `src/launcher/windows_steam.h`, `src/launcher/windows_steam.cpp` | Windows: whether Steam runs, starting the game's process |
+| `src/steam/steam_folder.h`, `src/steam/steam_folder.cpp` | Windows: where Steam is installed, and SteamVR's settings read from there, for the launcher and the mod |
 | `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version and language, the graphics cards, by name and through DXGI with their makers |
 | `src/launcher/vr_runtime.h`, `src/launcher/vr_runtime.cpp` | the name of the VR software, from its OpenXR manifest, and whether it is SteamVR (unit tested) |
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
@@ -1283,20 +1351,21 @@ as each part is built:
 | `src/menu/menu_input.h`, `src/menu/menu_input.cpp` | the game's SDL events into the menu's Dear ImGui context: keys by where they are, the mouse and its pointer, the wheel, typed text |
 | `src/menu/menu_drawing.h`, `src/menu/menu_drawing.cpp` | the menu's renderer, and the performance view's: Dear ImGui's textures and triangles drawn through SDL's own functions, in a copy pass and a render pass |
 | `src/menu/performance_view.h`, `src/menu/performance_view.cpp` | the performance view: its Dear ImGui context, made when it is first shown, its frames, its picture for the headset and its place on the window |
-| `src/menu/performance_window.h`, `src/menu/performance_window.cpp` | what the performance view shows: its lines in colour and its two graphs, with Dear ImGui |
+| `src/menu/performance_window.h`, `src/menu/performance_window.cpp` | what the performance view shows: its lines in colour, its two graphs and its legend, with Dear ImGui |
+| `src/advice/play_watch.h`, `src/advice/play_watch.cpp` | follows a VR session's frames for the recommendations, and writes their file out of the frames' way |
 | `src/menu/menu.hlsl`, `src/menu/menu_shaders.h`, `src/menu/menu_shaders.cpp` | the shaders that draw the menu, and their compiled DXIL code |
-| `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the font, the colours, and the small widgets both draw (a link, a heading) |
+| `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the font, the colours, and the small widgets both draw (a switch's box, a tooltip, a link, a heading) |
 | `src/settings_ui/key_labels.h` | what is printed on the keys of the player's layout, from SDL's keymap, for the launcher and the menu |
 | `src/settings_ui/key_capture.h`, `src/settings_ui/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
 | `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
-| `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3 |
+| `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3, no taller than its monitor's room |
 | `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
-| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, to look at it and as a test: it fails when a tab does not fit in the window and would scroll |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |
@@ -1314,6 +1383,8 @@ as each part is built:
 | `tests/eye_passes_test.cpp` | the unit tests of telling the eye's passes from the shared ones by their images' sizes |
 | `tests/shadow_probe_test.cpp` | the unit tests of reading the game's shadow maps from its view block |
 | `tests/steady_clock_test.cpp` | the unit tests of the steady game clock's steps |
+| `tests/even_turn_test.cpp` | the unit tests of the player's turning evened out, on foot and in a cab |
+| `tests/performance_advice_test.cpp` | the unit tests of the recommendations: the counts, their file, SteamVR's settings, the advice and its words |
 | `tests/seat_test.cpp` | the unit tests of the view fixed to the driver's seat |
 | `tests/walk_test.cpp` | the unit tests of first person on foot |
 | `tests/look_around_test.cpp` | the unit tests of looking around, in a cab and outside |
@@ -1321,7 +1392,7 @@ as each part is built:
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card), flat with that smoothing, in VR with AMD's FSR Native AA and the wall (skipped where FSR cannot run), flat and in VR with the mod's settings menu opened, used and closed by keys sent to its window, and flat and in VR with the performance view shown and hidden by its key, in VR counting the frames the fake headset drops; `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card), flat with that smoothing, in VR with AMD's FSR Native AA and the wall (skipped where FSR cannot run), flat and in VR with the mod's settings menu opened, used and closed by keys sent to its window, and flat and in VR with the performance view, its legend shown and both hidden by its key, in VR counting the frames the fake headset drops, and in VR with a session's measurements kept for the recommendations; `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, and the wall of the DLAA and DLSS runs, drawn through the game's view; and their compiled code |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, of 90 Hz, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown, the eyes' and the panels'; its eyes can have a real headset's size, by hand, and it can skip display periods, as if frames were dropped |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |

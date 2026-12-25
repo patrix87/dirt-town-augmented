@@ -72,7 +72,7 @@ TEST(settings_are_kept_for_each_mode) {
     CHECK(read.modes[PlayMode::vr].mirrorView == kMirrors);
     CHECK(read.modes[PlayMode::desktop].mirrorView == dtvr::kDefaultMirrorView);
     CHECK(read.modes[PlayMode::desktop].outlineSticks == kSticks);
-    CHECK(read.modes[PlayMode::vr].outlineSticks == dtvr::kDefaultOutline);
+    CHECK(read.modes[PlayMode::vr].outlineSticks == dtvr::kLeastOutline);
     CHECK(read.modes[PlayMode::vr].seatCamera && !read.modes[PlayMode::desktop].seatCamera);
     CHECK(inVr(dtvr::parseSettings("cab_camera_vr = sideways\n")).seatCamera);  // not a camera: the mod's
     CHECK(dtvr::formatSettings(read) == text);
@@ -359,7 +359,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(dtvr::parseSettings("").monitorView == dtvr::MonitorView::eye);
     CHECK(dtvr::parseSettings("monitor_view = none").monitorView == dtvr::MonitorView::none);
     CHECK(dtvr::parseSettings("monitor_view = sideways").monitorView == dtvr::MonitorView::eye);
-    CHECK(dtvr::parseSettings("").improvedMirrors);  // on by default
+    CHECK(!dtvr::parseSettings("").improvedMirrors);  // heavy, so the player's to turn on
 }
 
 TEST(outline_widths_survive_their_file_and_older_ones) {
@@ -381,7 +381,7 @@ TEST(outline_widths_survive_their_file_and_older_ones) {
     const dtvr::Settings byDefault = dtvr::parseSettings("");
     CHECK(inVr(byDefault).outlineInk == dtvr::kDefaultOutline && inVr(byDefault).outlineWhite == dtvr::kDefaultOutline);
     CHECK(inVr(byDefault).outlineColour == dtvr::kDefaultOutline &&
-          inVr(byDefault).outlineSticks == dtvr::kDefaultOutline);
+          inVr(byDefault).outlineSticks == dtvr::kLeastOutline);
     CHECK(inVr(byDefault).outlineMachines == dtvr::kDefaultOutline &&
           inVr(byDefault).outlineNature == dtvr::kDefaultOutline);
     // The boxes of 1.0.0's development builds: "off" is no black ink of that type; "on" keeps the default.
@@ -514,9 +514,9 @@ TEST(the_seat_moves_by_the_mode_the_game_starts_in) {
 TEST(damaged_settings_keep_their_defaults) {
     const dtvr::Settings read =
         dtvr::parseSettings("level_horizon = maybe\nno equals sign\n = on\nother = on\r\n\tseat_travel=on \r\n");
-    CHECK(!inVr(read).levelHorizon);
+    CHECK(inVr(read).levelHorizon);
     CHECK(inVr(read).seatTravel);
-    CHECK(inVr(read).mouseLook);  // not in the file
+    CHECK(!inVr(read).mouseLook);  // not in the file
 }
 
 TEST(frame_times_tell_where_the_time_goes) {
@@ -562,9 +562,10 @@ TEST(frame_times_keep_each_frame_as_a_row) {
     }
     const std::string rows = times.takeRows();
     // The day, the frame, the processor's share, 16 parts of the processor, the graphics card's whole time and its
-    // wait, and its 18 parts.
-    const std::string zeros = ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000") +
-                              ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000\n";
+    // wait, and its 18 parts, the headset's rate, and no display time nor headings.
+    const std::string zeros =
+        ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000") +
+        ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,100.0,nan,nan,nan,nan\n";
     const std::string parts =
         ",3.000,0.000,1.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
     CHECK(rows == "1700000000010,10.000,6.000" + parts + zeros + "1700000000020,10.000,6.000" + parts + zeros);
@@ -572,7 +573,7 @@ TEST(frame_times_keep_each_frame_as_a_row) {
     const std::string header = dtvr::FrameTimes::rowsHeader();
     CHECK(header.starts_with(
         "day_ms,frame_ms,processor_ms,headset_ms,window_ms,limit_ms,drawing_ms,seat_ms,uniforms_ms"));
-    CHECK(header.ends_with(",gpu_headset_end_ms\n"));
+    CHECK(header.ends_with(",headset_hz,display_ms,game_heading_deg,shown_heading_deg,seat_heading_deg\n"));
     CHECK(std::ranges::count(header, ',') == std::ranges::count(rows, ',') / 2);
 }
 

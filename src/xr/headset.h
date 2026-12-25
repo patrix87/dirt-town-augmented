@@ -42,16 +42,28 @@ class Headset {
     // card. Starting SteamVR can take several seconds.
     bool start(ID3D12CommandQueue *queue);
 
-    // Measuring from now on, or no longer: each part of a frame's work on the graphics card (src/xr/graphics_marks.h;
-    // two more submissions a frame; the marks made the first time), and the processor's time to hand a frame over
-    // (four readings of the clock). Also when the game is played flat, in frames that flatFrameBegins() begins. With
-    // the debug setting from start to end; else while the performance view is shown.
-    void measure(ID3D12CommandQueue *queue, bool measuring);
+    // What is measured of the frames.
+    enum class Measuring : std::uint8_t {
+        nothing,
+        sampled,  // the graphics card's work, in one frame in ten the headset shows: for the recommendations
+        every,    // each frame, also flat, and the hand-over: the debug setting and the performance view
+    };
+
+    // Measuring so from now on: each part of a frame's work on the graphics card (src/xr/graphics_marks.h; two more
+    // submissions in a frame it is measured in; the marks made the first time), and with every frame the processor's
+    // time to hand it over (four readings of the clock), also when the game is played flat, in frames that
+    // flatFrameBegins() begins.
+    void measure(ID3D12CommandQueue *queue, Measuring how);
+
+    // Whether SteamVR runs the headset, not another OpenXR runtime. Known once started.
+    bool isSteamVr() const {
+        return steamVr_;
+    }
 
     // A frame the headset does not show begins: launched flat, or the headset off. While measuring, its marks of time
     // get a place, as the headset's own frames' do; endFrame() ends them. Nothing else.
     void flatFrameBegins() {
-        if (!inFrame_) {
+        if (!inFrame_ && !marks_.sampled()) {
             marks_.beginFrame();
         }
     }
@@ -84,8 +96,8 @@ class Headset {
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
 
-    // The interface, the cursor, the mod's menu, the performance view, a message.
-    static constexpr std::size_t kMostPanels = 5;
+    // The interface, the cursor, the mod's menu, the performance view, the same with its legend, a message.
+    static constexpr std::size_t kMostPanels = 6;
 
     // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
     void workStarts() {
@@ -171,6 +183,7 @@ class Headset {
     ImageCopier copier_;
     GraphicsMarks marks_;
     bool timed_ = false;
+    bool steamVr_ = false;
     EndTimes endTimes_;
     std::array<Swapchain, 2> eyes_;
     std::array<Swapchain, kMostPanels> panels_;
