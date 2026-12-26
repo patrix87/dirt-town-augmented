@@ -1809,7 +1809,9 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     // Where DLSS runs, NGX has hundreds of megabytes in this process, and the mod's search for the seat through all
     // of its memory, 4 MB a frame, takes some 90 frames instead of a few: it may not be done when the game puts
     // something new before the driver, after which the seat is found a second time. (The real game's seat is in its
-    // draw list, which the mod finds in the game's code and searches first.)
+    // draw list, which the mod finds in the game's code and searches first.) The same in the vrcap run, whose frames
+    // are few before the headset is put on: by where Windows puts the game's memory, a third of its runs found it late.
+    const bool seatIsLate = dlssRuns || mode == Mode::vrCap;
     const int seatReads = times("stereo: the seat is read from the game's memory");
     // With DLSS the game draws two thirds of each side of the fake headset's 100 x 110 pixels, which DLSS enlarges,
     // and the one sampler the game makes, its interface's, reads its texture finer by the logarithm of two thirds.
@@ -1826,7 +1828,7 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     // size, so the eyes' is told by theirs.
     // The eye drawn first is played into the mod's own image in One Run, but in the first frame.
     const bool oneRun = mode == Mode::oneRun;
-    return menu && sized && oneRunLogIsRight(log, mode) && (dlssRuns ? seatReads >= 1 : seatReads == 2) &&
+    return menu && sized && oneRunLogIsRight(log, mode) && (seatIsLate ? seatReads >= 1 : seatReads == 2) &&
            times("headset: the lenses hide 1 and 1 triangles") == 2 &&
            times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
            times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
@@ -2075,8 +2077,9 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
         return overFrames(mode) ? dlaaIsRight(game, smoothed) : picturesAreRight(mode);
     };
     const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode) && picturesOfRun());
-    // With NGX's memory to search through, the seat is read later than while the camera stands (logIsRight).
-    const bool readInTime = game.readWhileParked || dlssRuns;
+    // With NGX's memory to search through, and in the vrcap run, the seat may be read later than while the camera
+    // stands (logIsRight).
+    const bool readInTime = game.readWhileParked || dlssRuns || mode == Mode::vrCap;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsRight(mode) &&
                        bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight &&
                        menuWasRight(game, logFile) && performanceWasRight(game, logFile) && headsetOutOfOrder() == 0;
