@@ -9,16 +9,20 @@ version = Version {version}
 update_available = Mise à jour disponible : v{version}
 
 # The checklist
-ready_to_play = Prêt à jouer en VR avec {runtime}
-ready_vr_not_running = Prêt à jouer sans casque. Pour jouer en VR, démarrez {runtime}.
-ready_vr_unknown = Prêt à jouer en VR avec {runtime}, ou sans casque si aucun casque ne répond
-ready_vr_missing = Prêt à jouer sans casque. Pour la VR, faites de SteamVR (ou du logiciel de votre casque) le runtime OpenXR actif.
+ready_to_play = Prêt à jouer en VR avec {runtime}, ou sans casque. Pour la VR, branchez d'abord votre casque.
+ready_vr_missing = Prêt à jouer sans casque. Aucun logiciel de VR trouvé.
 game_installed = Dirt Town est installé
 game_missing = Dirt Town est introuvable : installez-le depuis Steam
 steam_running = Steam est ouvert
 steam_not_running = Steam n'est pas ouvert : lancez-le et connectez-vous
 mod_ready = Le mod est prêt
 mod_files_missing = Des fichiers du mod manquent. Téléchargez de nouveau le mod et réinstallez-le.
+
+# À côté des noms des onglets : la liste des logiciels de VR installés, {runtime} par exemple SteamVR
+vr_software = Logiciel VR :
+vr_software_tip = Ce qui affiche le jeu dans votre casque quand vous jouez en VR. Votre choix ne vaut que pour Dirt Town : le choix par défaut de Windows ne change pas.
+vr_software_default = Par défaut dans Windows ({runtime})
+vr_software_none = Aucun trouvé
 
 # The Comfort tab
 tab_comfort = Confort
@@ -75,7 +79,7 @@ monitor_eye = Votre œil directeur
 monitor_both = Les deux yeux côte à côte
 monitor_none = Rien (noir)
 frame_rate_limit = Limite d'images
-frame_rate_limit_tip = Sur l'écran, et en VR quand le casque est retiré : le jeu dessine au plus ce nombre d'images par seconde, ce qui évite aussi que son image se brouille à très haute fréquence. Dans le casque, sa fréquence de rafraîchissement donne le rythme : changez-la dans SteamVR.
+frame_rate_limit_tip = Sur l'écran, et en VR quand le casque est retiré : le jeu dessine au plus ce nombre d'images par seconde, ce qui évite aussi que son image se brouille à très haute fréquence. Dans le casque, sa fréquence de rafraîchissement donne le rythme : changez-la dans SteamVR ou dans le logiciel de votre casque.
 frame_rate_off = Aucune
 vsync = V-Sync
 vsync_tip = Synchronisation verticale. Sur l'écran, et en VR quand le casque est retiré : si la fenêtre attend le rafraîchissement de l'écran. Désactivée, l'image peut se déchirer. Dans le casque la fenêtre n'attend jamais l'écran, ce qui retarderait le casque.
@@ -183,7 +187,7 @@ reset_keybinds = Réinitialiser les touches
 # Buttons
 start_game = Jouer en VR
 start_flat = Jouer sans casque
-game_running = Dirt Town est ouvert
+no_vr_software = Aucun logiciel de VR trouvé sur ce PC. Pour jouer en VR, installez le logiciel de votre casque ou SteamVR.
 settings_in_game = Le jeu est ouvert : appuyez sur {key} dans le jeu pour changer ces réglages.
 menu_hint = {key} ou Échap : fermer. Les changements s'appliquent tout de suite et sont enregistrés à la fermeture du menu.
 after_restart = (au prochain lancement)
@@ -202,7 +206,7 @@ both_modes_tip = Un seul réglage pour la VR et sans casque.
 vr_only_tip = Seulement en VR, quand le casque montre le jeu.
 desktop_looks_up_tip = Sans casque, la souris et le stick regardent toujours en haut et en bas, puisqu'il n'y a pas de tête pour le faire.
 headset_pace = Casque
-headset_paces_tip = En VR, le casque donne la cadence : sa fréquence d'affichage, à changer dans SteamVR, et la fenêtre n'attend jamais l'écran. La colonne Sans casque s'applique aussi en VR quand le casque est retiré.
+headset_paces_tip = En VR, le casque donne la cadence : sa fréquence d'affichage, à changer dans SteamVR ou dans le logiciel de votre casque, et la fenêtre n'attend jamais l'écran. La colonne Sans casque s'applique aussi en VR quand le casque est retiré.
 save_report = Enregistrer un rapport
 
 # Problems: {why} and {file} are Windows' own words and a file's place

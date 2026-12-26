@@ -37,9 +37,10 @@ struct LauncherView {
 enum class LauncherAction : std::uint8_t {
     None,
     SaveSettings,
-    Start,       // the game, in VR or on the desktop as the button said (startsInVr)
-    SaveReport,  // for somebody who can help
-    OpenUpdate,  // the newer release's page
+    StartVr,       // the game, in the headset
+    StartDesktop,  // the game, without it
+    SaveReport,    // for somebody who can help
+    OpenUpdate,    // the newer release's page
 };
 
 // Draws the whole window; what the player asked for.

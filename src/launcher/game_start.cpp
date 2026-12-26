@@ -4,7 +4,8 @@
 
 namespace dtvr::launcher {
 
-GameStart planStart(const std::filesystem::path &gameFolder, const std::filesystem::path &modDll, bool flat) {
+GameStart planStart(const std::filesystem::path &gameFolder, const std::filesystem::path &modDll, bool flat,
+                    const std::filesystem::path &runtime) {
     GameStart start{
         .executable = gameFolder / "dirttown.exe",
         .workingFolder = gameFolder,
@@ -19,6 +20,8 @@ GameStart planStart(const std::filesystem::path &gameFolder, const std::filesyst
     };
     if (flat) {
         start.environment.emplace_back("DTVR_PLAY", "flat");
+    } else if (!runtime.empty()) {
+        start.environment.emplace_back("XR_RUNTIME_JSON", utf8(runtime));
     }
     return start;
 }

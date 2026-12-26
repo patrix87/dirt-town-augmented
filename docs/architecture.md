@@ -925,14 +925,15 @@ as each part is built:
   file as the game left it. **Cost:** closed, one relaxed atomic load in each of the game's input hooks
   (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`, and the other readings above,
   if the game makes them), nothing on the graphics card, and nothing is made before it first opens: then its context,
-  Windows' font read from its file and its atlas, some tens of milliseconds once; about 6 MB of graphics memory stay
-  until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and one render pass on the
-  graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and 0.035 ms of the graphics
-  card while it changes; once it has settled, four frames after the player's last input, no new frame is made: on the
-  window the last triangles are drawn again without a copy pass, and in the headset its panel is kept as it is, not
-  copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows where the player is
-  (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of each mirror, each
-  with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
+  Windows' font and its bold one read from their files, and their atlas, some tens of milliseconds once (measured with
+  the first alone); about 6 MB of graphics memory stay until the game ends. Open, a Dear ImGui frame on the render
+  thread and one copy pass and one render pass on the graphics card, and in the headset its panel's copy: in the bench
+  0.04 ms of the processor and 0.035 ms of the graphics card while it changes; once it has settled, four frames after
+  the player's last input, no new frame is made: on the window the last triangles are drawn again without a copy pass,
+  and in the headset its panel is kept as it is, not copied (`unchanged`), next to nothing (`docs/performance.md`). In
+  play the Comfort tab also shows where the player is (`CurrentPlace`): the kind of machine or on foot, its camera
+  offset and the player's own turn of each mirror, each with a button that puts them back (`StereoView::currentPlace`
+  and `resetPlace`).
 - **Performance view** (`src/menu/performance_view.h`): for the product owner's tests and for players, the refresh rate
   against the frames a second, the late and the dropped frames, the processor's and the graphics card's times and a
   graph of the last four seconds. Its key (F2 by default, `KeyAction::performance`, free in the game as far as is known)
@@ -1151,26 +1152,33 @@ as each part is built:
   launcher's own folder. Nothing is written to the game folder. Before the start it switches off the game's three
   options for cameras that follow the bucket, in each account's `settings.machine.toml` under `%APPDATA%\Dirt Town`
   (`src/launcher/game_options.cpp`): the view in a cab does not follow it with the mod, and the one from outside then
-  should not either. **One button to play** (product owner, 2026-12-24) says how the game will start and follows it
-  live: in VR when SteamVR is the active OpenXR runtime, found where the mod's OpenXR loader looks for it, and its
-  server process (`vrserver.exe`) runs, else on the desktop (`vrSoftware` and `startsInVr` in
-  `src/launcher/launcher_status.cpp`, unit tested). OpenXR itself is never asked, as creating an instance starts
-  SteamVR. Other runtimes cannot be told apart from their services, which may run without a headset: with one of them
-  the button says "Play in VR", and the mod goes on flat when no headset answers (`Headset::start`), so VR stays within
-  reach; the status line says so. **Cost:** none in the game; the launcher goes through the list of processes once a
-  second, with the rest of its checklist, 3 to 5 ms, only with SteamVR as the runtime. It also
-  saves a report for support on request: one text file beside the launcher with
-  the versions, the checklist, the VR software and the mod's log, without the player's user folder. In the Graphics
-  tab it greys the choices of smoothing this PC cannot run, with why in a tooltip, and under the list when the saved
-  one is such (the file is left as it is: the mod then shows the game as drawn, and its log says why): DLAA and DLSS
-  without an NVIDIA graphics card named RTX, AMD FSR without a card that draws games, either without its files beside
-  the mod (`upscalerSupport` in `src/common/upscalers.h`). The cards come from DXGI, part of Windows, on a thread of
-  their own at start, before which nothing is greyed (`graphicsAdapters` in `src/launcher/windows_system.cpp`, tens of
-  milliseconds): no device is made and neither vendor's library is loaded in the launcher, as NVIDIA's takes two to
-  three seconds to start and loads 59 MB, for a rare answer the name gives too (only an RTX card has the tensor cores
-  DLSS needs); a driver too old for DLSS is told by the mod's log, and F4 skips it. Its logic is portable and unit
-  tested; the registry, DXGI, the process start and the window are platform code. Its settings' tabs are a module of
-  their own (`src/settings_ui`, built on Dear ImGui's core alone, without SDL), which the mod's in-game menu draws too.
+  should not either. **Two buttons to play**, side by side: "Play in VR", whenever VR software is installed
+  (`canStartInVr` in `src/launcher/launcher_status.cpp`, unit tested), and "Play on Desktop", which never touches
+  OpenXR (`DTVR_PLAY=flat`). The VR software need not run: the mod's connecting to it starts it, and the mod goes on
+  flat when no headset answers (`Headset::start`, once). The launcher never asks OpenXR itself, as creating an
+  instance starts SteamVR. **VR Software**, a list at the right of the tabs' names, has the OpenXR runtimes installed on
+  the PC (`vrSoftware` in `src/launcher/vr_runtime.cpp`, unit tested): Windows' default (`XR_RUNTIME_JSON` in the
+  launcher's own environment, else `ActiveRuntime` in the registry, as the mod's OpenXR loader looks for it), those
+  registered under `AvailableRuntimes` and not switched off, and SteamVR when it is in a Steam library, registered or
+  not. A manifest whose file is gone is left out, and the same file is listed once. The choice is `vr_software` in the
+  settings file, the manifest's path, or `auto` for Windows' default; one that is not installed any more is the default
+  again, and without a default the first one installed is used. Another than the default is given to the game alone, as
+  `XR_RUNTIME_JSON` in its environment (`planStart`): the registry is never written, so no administrator's rights are
+  needed and other games keep theirs. What a start puts in the environment is taken out of the launcher's again
+  (`startGame`), so that one start does not change the next. **Cost:** none in the game; the launcher reads a few
+  registry values and small files more once a second, with the rest of its checklist. It also saves a report for support
+  on request: one text file beside the launcher with the versions, the checklist, the VR software and the mod's log,
+  without the player's user folder. In the Graphics tab it greys the choices of smoothing this PC cannot run, with why
+  in a tooltip, and under the list when the saved one is such (the file is left as it is: the mod then shows the game as
+  drawn, and its log says why): DLAA and DLSS without an NVIDIA graphics card named RTX, AMD FSR without a card that
+  draws games, either without its files beside the mod (`upscalerSupport` in `src/common/upscalers.h`). The cards come
+  from DXGI, part of Windows, on a thread of their own at start, before which nothing is greyed (`graphicsAdapters` in
+  `src/launcher/windows_system.cpp`, tens of milliseconds): no device is made and neither vendor's library is loaded in
+  the launcher, as NVIDIA's takes two to three seconds to start and loads 59 MB, for a rare answer the name gives too
+  (only an RTX card has the tensor cores DLSS needs); a driver too old for DLSS is told by the mod's log, and F4 skips
+  it. Its logic is portable and unit tested; the registry, DXGI, the process start and the window are platform code. Its
+  settings' tabs are a module of their own (`src/settings_ui`, built on Dear ImGui's core alone, without SDL), which the
+  mod's in-game menu draws too.
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
   (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
   name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files have the name without
@@ -1340,12 +1348,12 @@ as each part is built:
 | `src/launcher/game_start.h`, `src/launcher/game_start.cpp` | how the game is started with the mod: executable, folder, environment |
 | `src/launcher/windows_steam.h`, `src/launcher/windows_steam.cpp` | Windows: whether Steam runs, starting the game's process |
 | `src/steam/steam_folder.h`, `src/steam/steam_folder.cpp` | Windows: where Steam is installed, and SteamVR's settings read from there, for the launcher and the mod |
-| `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime and its layers, the Windows version and language, the graphics cards, by name and through DXGI with their makers |
-| `src/launcher/vr_runtime.h`, `src/launcher/vr_runtime.cpp` | the name of the VR software, from its OpenXR manifest, and whether it is SteamVR (unit tested) |
+| `src/launcher/windows_system.h`, `src/launcher/windows_system.cpp` | Windows: the active OpenXR runtime, those registered and the layers, the Windows version and language, the graphics cards, by name and through DXGI with their makers |
+| `src/launcher/vr_runtime.h`, `src/launcher/vr_runtime.cpp` | the VR software installed, by the names in its OpenXR manifests, and the one to use (unit tested) |
 | `src/launcher/game_options.h`, `src/launcher/game_options.cpp` | switches off the game's options for cameras that follow the bucket (unit tested) |
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
-| `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, whether the game starts in VR or on the desktop, and the checklist the player sees (unit tested) |
-| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's window: title and version, the checklist in one line when ready, the settings' tabs, under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
+| `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, whether the game can start, on the desktop and in VR, and the checklist the player sees (unit tested) |
+| `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's window: title and version, the checklist in one line when ready, the settings' tabs, beside their names the list of the VR software, under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
 | `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in three tabs, Comfort, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: the first two in a column for VR and one for the desktop; in the game, "(after restart)" after what the game takes only as it starts |
 | `src/menu/menu.h`, `src/menu/menu.cpp` | the in-game menu: its Dear ImGui context, made when it first opens, its frames, where it is drawn |
 | `src/menu/menu_input.h`, `src/menu/menu_input.cpp` | the game's SDL events into the menu's Dear ImGui context: keys by where they are, the mouse and its pointer, the wheel, typed text |
@@ -1354,7 +1362,7 @@ as each part is built:
 | `src/menu/performance_window.h`, `src/menu/performance_window.cpp` | what the performance view shows: its lines in colour, its two graphs and its legend, with Dear ImGui |
 | `src/advice/play_watch.h`, `src/advice/play_watch.cpp` | follows a VR session's frames for the recommendations, and writes their file out of the frames' way |
 | `src/menu/menu.hlsl`, `src/menu/menu_shaders.h`, `src/menu/menu_shaders.cpp` | the shaders that draw the menu, and their compiled DXIL code |
-| `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the font, the colours, and the small widgets both draw (a switch's box, a tooltip, a link, a heading) |
+| `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the fonts, the colours, and the small widgets both draw (a switch's box, a tooltip, a link, a heading) |
 | `src/settings_ui/key_labels.h` | what is printed on the keys of the player's layout, from SDL's keymap, for the launcher and the menu |
 | `src/settings_ui/key_capture.h`, `src/settings_ui/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
@@ -1373,7 +1381,7 @@ as each part is built:
 | `tests/gamedata_test.cpp` | the unit tests of the search for the game's setting readers |
 | `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
 | `tests/windows/caller_frame_test.cpp` | finding a caller's stack frame from three calls below it |
-| `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers, and whether a program runs |
+| `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers, the VR software registered on the PC, and that starting the game leaves the launcher's environment as it was |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
 | `tests/enlarging_test.cpp` | the unit tests of the size drawn for DLSS, the count of shifts and the textures' mip bias |

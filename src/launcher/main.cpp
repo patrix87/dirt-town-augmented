@@ -43,19 +43,22 @@ using namespace dtvr::launcher;
 constexpr const char *kTitle = DTVR_PRODUCT_NAME;
 constexpr Uint64 kStatusEveryMs = 1000;  // how often the checklist is brought up to date
 
-LauncherStatus currentStatus(const std::filesystem::path &modDll) {
+// vrChoice: the player's VR software (Settings::vrSoftware). Reads a few registry values and small files: not in every
+// drawn frame. OpenXR itself is not asked, as that would start the VR software.
+LauncherStatus currentStatus(const std::filesystem::path &modDll, const std::string &vrChoice) {
     LauncherStatus status;
+    std::vector<std::filesystem::path> runtimes = registeredRuntimes();
     if (const auto steam = dtvr::steamFolder()) {
         status.game = findSteamGame(*steam, dtvr::kDirtTownAppId);
+        if (const auto steamVr = steamVrManifest(*steam)) {
+            runtimes.push_back(*steamVr);
+        }
     }
     status.steamRunning = steamRunning();
     std::error_code ignored;
     status.modPresent =
         std::filesystem::exists(modDll, ignored) && std::filesystem::exists(modDll.parent_path() / "SDL3.dll", ignored);
-    if (const auto manifest = activeRuntimeManifest()) {
-        status.vrRuntime = runtimeName(*manifest);
-        status.vrServerRuns = status.vrRuntime && isSteamVr(*status.vrRuntime) && processRunning(kSteamVrServer);
-    }
+    status.vr = vrSoftware(activeRuntimeManifest(), runtimes, vrChoice);
     return status;
 }
 
@@ -68,7 +71,7 @@ std::string saveReport(const LauncherStatus &status, const std::filesystem::path
                                          .status = status,
                                          .windows = windowsVersion(),
                                          .graphicsCards = graphicsCards(),
-                                         .runtimeManifest = manifest ? dtvr::utf8(*manifest) : std::string(),
+                                         .activeManifest = manifest ? dtvr::utf8(*manifest) : std::string(),
                                          .vrLayers = vrLayers(),
                                          .log = dtvr::readText(modDll.parent_path() / "DirtTownAugmented.log"),
                                          .personalFolder = personalFolder()});
@@ -95,15 +98,17 @@ void chooseTexts(LauncherView &view, const std::filesystem::path &languageFolder
         loadTexts(languageFolder, dtvr::chosenLanguage(view.tabs.settings.language, windowsLanguage(), codes));
 }
 
-// Starts the game, in VR or on the desktop as the button said; false when it did not start (view.problem says why).
-bool start(LauncherView &view, const std::filesystem::path &modDll, std::optional<GameProcess> &game) {
+// Starts the game, in VR with the player's VR software, or flat on the desktop; false when it did not start
+// (view.problem says why).
+bool start(LauncherView &view, const std::filesystem::path &modDll, bool flat, std::optional<GameProcess> &game) {
     // The view in a cab does not follow the bucket with the mod; the one from outside does not either then. Not being
     // able to switch them off is no reason not to play.
     if (!view.status.game) {
         return false;
     }
     stopBucketFollowing(gameDataFolder());
-    const std::string why = startGame(planStart(view.status.game->folder, modDll, !startsInVr(view.status)), game);
+    const std::string why =
+        startGame(planStart(view.status.game->folder, modDll, flat, manifestForGame(view.status.vr)), game);
     view.problem = why.empty() ? why : view.tabs.texts.of(dtvr::Text::gameDidNotStart, {{.name = "why", .value = why}});
     return why.empty();
 }
@@ -172,12 +177,12 @@ struct Session {
     // Once a frame: the checklist, the answers about the latest release and the graphics cards, the game's end.
     void update(LauncherWindow &window) {
         if (SDL_GetTicks() - checked >= kStatusEveryMs) {
-            view.status = currentStatus(modDll);
-            checked = SDL_GetTicks();
-            readPlayed();
             if (game) {
                 reload();  // as the game's menu leaves them, read-only here
             }
+            view.status = currentStatus(modDll, view.tabs.settings.vrSoftware);
+            checked = SDL_GetTicks();
+            readPlayed();
         }
         if (latest && latest->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             const std::optional<Release> release = latest->get();
@@ -227,8 +232,9 @@ struct Session {
             case LauncherAction::SaveReport:
                 view.problem = saveReport(view.status, modDll, view.tabs.texts);
                 break;
-            case LauncherAction::Start:
-                if (!game && start(view, modDll, game)) {
+            case LauncherAction::StartVr:
+            case LauncherAction::StartDesktop:
+                if (!game && start(view, modDll, action == LauncherAction::StartDesktop, game)) {
                     if (!view.tabs.settings.launcherStaysOpen) {
                         return false;
                     }
@@ -256,7 +262,7 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
     const std::filesystem::path settingsFile = modDll.parent_path() / dtvr::kSettingsFile;
     Session session{.modDll = modDll,
                     .settingsFile = settingsFile,
-                    .view = {.status = currentStatus(modDll),
+                    .view = {.status = {},
                              .tabs = {},
                              .version = DTVR_VERSION_TEXT,
                              .problem = {},
@@ -271,6 +277,7 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                     .steamVr = {},
                     .loaded = {}};
     session.reload();
+    session.view.status = currentStatus(modDll, session.view.tabs.settings.vrSoftware);
     session.readPlayed();
     session.advise();
     chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);

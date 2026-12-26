@@ -23,19 +23,26 @@ std::string listed(const std::vector<std::string> &items) {
     return text;
 }
 
-// What the launcher saw of the VR software, for whoever helps.
-std::string_view vrWords(const LauncherStatus &status) {
-    switch (vrSoftware(status)) {
-        case VrSoftware::running:
-            return "running";
-        case VrSoftware::notRunning:
-            return "not running";
-        case VrSoftware::unknown:
-            return "running or not: cannot tell";
-        case VrSoftware::missing:
-            break;
+std::string named(const VrRuntime &runtime) {
+    return std::format("{} ({})", runtime.name, utf8(runtime.manifest));
+}
+
+// The VR software that will show the game, all there is to choose from, and what Windows says is the active one.
+std::string vrLines(const VrSoftware &software, const std::string &activeManifest) {
+    const VrRuntime *used = runtimeToUse(software);
+    std::vector<std::string> installed;
+    installed.reserve(software.installed.size());
+    for (const VrRuntime &runtime : software.installed) {
+        installed.push_back(named(runtime));
     }
-    return "not set up";
+    const std::string_view why =
+        manifestForGame(software).empty() ? "Windows' default" : "in the place of Windows' default";
+    std::string text = used == nullptr ? std::string("VR software: none found\n")
+                                       : std::format("VR software: {}, {}\n", named(*used), why);
+    text += std::format("VR software installed: {}\n", listed(installed));
+    text += std::format("Active OpenXR runtime: {}{}\n", activeManifest.empty() ? "none" : activeManifest,
+                        !activeManifest.empty() && !software.byDefault ? " (its file is missing)" : "");
+    return text;
 }
 
 std::string orNone(const std::string &text) {
@@ -65,8 +72,7 @@ std::string reportText(const ReportFacts &facts) {
                                            : std::string("not found"));
     text += std::format("Windows: {}\n", orNone(facts.windows));
     text += std::format("Graphics cards: {}\n", listed(facts.graphicsCards));
-    text += std::format("VR software: {} ({}), {}\n", facts.status.vrRuntime.value_or("none"),
-                        orNone(facts.runtimeManifest), vrWords(facts.status));
+    text += vrLines(facts.status.vr, facts.activeManifest);
     text += std::format("OpenXR layers: {}\n\n", listed(facts.vrLayers));
     for (const StatusLine &line : statusLines(facts.status, englishTexts())) {  // in English, for whoever helps
         text += std::format("[{}] {}\n", line.ready ? "ok" : "!!", line.text);

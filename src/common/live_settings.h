@@ -12,8 +12,8 @@ namespace dtvr {
 
 // What the mod runs with when the player wants these settings in a game started with those: all of the wanted ones,
 // but those a running game cannot take as they were at start, and the launcher's own (the language, the detailed log,
-// the launcher kept open), which the mod reads at start. The settings' tabs say of the first three that they wait for
-// the game's next start: the game reads its driver's seat's travel as it loads its machines; the
+// the launcher kept open, the VR software), which the mod reads at start. The settings' tabs say of the first three
+// that they wait for the game's next start: the game reads its driver's seat's travel as it loads its machines; the
 // anisotropic filtering is set on the game's texture samplers as it makes them; the Enhanced Mirrors' hook on the
 // game's mirror width and their passes go together, from start. The Mirror Field of View is taken at once: the game
 // keeps drawing its mirrors as wide as at the start, and the mod shows the new width (src/stereo/mirror_turn.h,
@@ -28,6 +28,7 @@ inline Settings runningSettings(const Settings &started, const Settings &wanted)
     running.debug = started.debug;
     running.language = started.language;
     running.launcherStaysOpen = started.launcherStaysOpen;
+    running.vrSoftware = started.vrSoftware;
     return running;
 }
 
@@ -39,6 +40,7 @@ inline Settings settingsToSave(const Settings &wanted, const Settings &inFile) {
     Settings saved = wanted;
     saved.language = inFile.language;
     saved.launcherStaysOpen = inFile.launcherStaysOpen;
+    saved.vrSoftware = inFile.vrSoftware;
     saved.debug = inFile.debug;
     return saved;
 }

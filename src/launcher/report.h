@@ -14,7 +14,7 @@ struct ReportFacts {
     LauncherStatus status;
     std::string windows;
     std::vector<std::string> graphicsCards;
-    std::string runtimeManifest;           // path of the active OpenXR runtime's; empty when none is set
+    std::string activeManifest;            // path of Windows' active OpenXR runtime's, its file there or not; or empty
     std::vector<std::string> vrLayers;     // other software that sits between the game and the runtime
     std::optional<std::string> log;        // the mod's, of the last time the game was started
     std::filesystem::path personalFolder;  // named after the player: left out of the report

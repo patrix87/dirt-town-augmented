@@ -67,8 +67,14 @@ dtvr::launcher::LauncherStatus readyStatus() {
     return {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "7"},
             .steamRunning = true,
             .modPresent = true,
-            .vrRuntime = "SteamVR",
-            .vrServerRuns = true};
+            .vr = {.installed = {{.manifest = "C:/steamxr.json", .name = "SteamVR", .label = "SteamVR"}},
+                   .byDefault = 0,
+                   .chosen = {}}};
+}
+
+// An OpenXR runtime's manifest with this name in it.
+void writeManifest(const fs::path &file, const std::string &name) {
+    writeText(file, R"({ "runtime" : { "library_path" : "a.dll", "name": ")" + name + "\" } }");
 }
 
 }  // namespace
@@ -130,6 +136,15 @@ TEST(game_start_names_the_mod_and_the_steam_app) {
     CHECK(flat.environment.back().first == "DTVR_PLAY" && flat.environment.back().second == "flat");
 }
 
+TEST(game_start_names_the_vr_software_only_when_it_is_not_the_default) {
+    const auto inVr = dtvr::launcher::planStart("game", "mod/DirtTownAugmented.dll", false, "vr/other.json");
+    CHECK(inVr.environment.size() == 4);
+    CHECK(inVr.environment.back().first == "XR_RUNTIME_JSON" && inVr.environment.back().second == "vr/other.json");
+    // Flat, the headset is not started, so there is nothing to tell.
+    const auto flat = dtvr::launcher::planStart("game", "mod/DirtTownAugmented.dll", true, "vr/other.json");
+    CHECK(flat.environment.size() == 4 && flat.environment.back().first == "DTVR_PLAY");
+}
+
 TEST(launcher_starts_only_when_everything_is_ready) {
     const dtvr::launcher::LauncherStatus ready = readyStatus();
     CHECK(dtvr::launcher::canStart(ready));
@@ -147,37 +162,22 @@ TEST(launcher_starts_only_when_everything_is_ready) {
     }
 }
 
-// The one button to play: in VR with SteamVR running, on the desktop without, and in VR with VR software that cannot be
-// asked, where the mod itself falls back to the desktop.
-TEST(the_play_button_follows_the_vr_software) {
-    using dtvr::launcher::VrSoftware;
+// Both ways to play are there whether the VR software runs yet or not; without any, the desktop is.
+TEST(vr_can_be_played_with_any_vr_software_installed) {
     const dtvr::Texts english = dtvr::launcher::englishTexts();
-
-    struct Case {
-        std::optional<std::string> runtime;
-        bool serverRuns;
-        VrSoftware software;
-        bool inVr;
-        dtvr::Text words;
-    };
-
-    const std::vector<Case> cases{
-        {std::nullopt, false, VrSoftware::missing, false, dtvr::Text::readyVrMissing},
-        {"SteamVR", false, VrSoftware::notRunning, false, dtvr::Text::readyVrNotRunning},
-        {"SteamVR", true, VrSoftware::running, true, dtvr::Text::readyToPlay},
-        {"steamxr_win64", false, VrSoftware::notRunning, false, dtvr::Text::readyVrNotRunning},  // named by its file
-        {"Oculus", false, VrSoftware::unknown, true, dtvr::Text::readyVrUnknown},
-    };
-    for (const Case &one : cases) {
-        dtvr::launcher::LauncherStatus status = readyStatus();
-        status.vrRuntime = one.runtime;
-        status.vrServerRuns = one.serverRuns;
-        CHECK(dtvr::launcher::vrSoftware(status) == one.software);
-        CHECK(dtvr::launcher::startsInVr(status) == one.inVr);
-        CHECK(dtvr::launcher::canStart(status));  // the desktop needs no VR software
+    dtvr::launcher::LauncherStatus status = readyStatus();
+    for (const char *name : {"SteamVR", "Oculus"}) {
+        status.vr.installed.front().name = name;
+        CHECK(dtvr::launcher::canStart(status) && dtvr::launcher::canStartInVr(status));
         CHECK(dtvr::launcher::readyText(status, english) ==
-              english.of(one.words, {{.name = "runtime", .value = one.runtime.value_or("")}}));
+              english.of(dtvr::Text::readyToPlay, {{.name = "runtime", .value = name}}));
     }
+    status.steamRunning = false;
+    CHECK(!dtvr::launcher::canStartInVr(status));
+    status.steamRunning = true;
+    status.vr = {};
+    CHECK(dtvr::launcher::canStart(status) && !dtvr::launcher::canStartInVr(status));
+    CHECK(dtvr::launcher::readyText(status, english) == english.of(dtvr::Text::readyVrMissing));
 }
 
 // lang/en.txt gives every text its words, once, and names no text that does not exist.
@@ -258,16 +258,107 @@ TEST(runtime_named_as_in_its_manifest) {
     CHECK(dtvr::launcher::runtimeName(manifest) == "some_openxr_64");
 }
 
+TEST(vr_software_is_listed_once_without_what_was_removed) {
+    const TemporaryFolder folder("runtimes");
+    const fs::path steamVr = folder.path() / "steamxr_win64.json";
+    const fs::path other = folder.path() / "other.json";
+    const fs::path removed = folder.path() / "removed.json";
+    writeManifest(steamVr, "SteamVR");
+    writeManifest(other, "Other");
+    const std::vector<fs::path> registered{removed, other, folder.path() / "." / "steamxr_win64.json", other};
+    const auto software = dtvr::launcher::vrSoftware(steamVr, registered, "");
+    CHECK(software.installed.size() == 2);
+    CHECK(software.byDefault == std::optional<std::size_t>(0) && !software.chosen);
+    CHECK(software.installed.front().name == "SteamVR" && software.installed.front().label == "SteamVR");
+    CHECK(software.installed.back().name == "Other");
+    CHECK(dtvr::launcher::runtimeToUse(software) == &software.installed.front());
+    CHECK(dtvr::launcher::manifestForGame(software).empty());
+    // Nothing installed, or only what was removed.
+    const auto none = dtvr::launcher::vrSoftware(removed, {removed}, dtvr::utf8(removed));
+    CHECK(none.installed.empty() && !none.byDefault && !none.chosen);
+    CHECK(dtvr::launcher::runtimeToUse(none) == nullptr && dtvr::launcher::manifestForGame(none).empty());
+}
+
+TEST(vr_software_to_use_is_the_players_then_the_default_then_any) {
+    using dtvr::launcher::manifestForGame;
+    using dtvr::launcher::runtimeToUse;
+    const TemporaryFolder folder("runtime_choice");
+    const fs::path steamVr = folder.path() / "steamxr_win64.json";
+    const fs::path other = folder.path() / "other.json";
+    const fs::path removed = folder.path() / "removed.json";
+    writeManifest(steamVr, "SteamVR");
+    writeManifest(other, "Other");
+    const auto chosen = dtvr::launcher::vrSoftware(steamVr, {other}, dtvr::utf8(other));
+    CHECK(runtimeToUse(chosen)->name == "Other" && manifestForGame(chosen) == other);
+    // The default chosen by its name: the game finds it by itself.
+    const auto same = dtvr::launcher::vrSoftware(steamVr, {other}, dtvr::utf8(steamVr));
+    CHECK(same.chosen == same.byDefault && manifestForGame(same).empty());
+    // The one chosen was removed: the default.
+    const auto gone = dtvr::launcher::vrSoftware(steamVr, {other}, dtvr::utf8(removed));
+    CHECK(!gone.chosen && runtimeToUse(gone)->name == "SteamVR" && manifestForGame(gone).empty());
+    // No default: the first there is, which the game must then be told of.
+    const auto noDefault = dtvr::launcher::vrSoftware(removed, {other, steamVr}, "");
+    CHECK(!noDefault.byDefault && runtimeToUse(noDefault)->name == "Other" && manifestForGame(noDefault) == other);
+    CHECK(dtvr::launcher::vrSoftware(std::nullopt, {steamVr}, "").chosen == std::optional<std::size_t>(0));
+}
+
+TEST(vr_software_of_one_name_is_told_apart_by_its_path) {
+    const TemporaryFolder folder("runtime_names");
+    const fs::path one = folder.path() / "one.json";
+    const fs::path two = folder.path() / "two.json";
+    writeManifest(one, "Same");
+    writeManifest(two, "Same");
+    const auto software = dtvr::launcher::vrSoftware(one, {two}, "");
+    CHECK(software.installed.size() == 2);
+    CHECK(software.installed.front().label == "Same - " + dtvr::utf8(one));
+    CHECK(software.installed.back().label == "Same - " + dtvr::utf8(two));
+    CHECK(software.installed.back().name == "Same");
+}
+
+TEST(steamvr_is_found_in_a_steam_library) {
+    const TemporaryFolder steam("steamvr");
+    CHECK(!dtvr::launcher::steamVrManifest(steam.path()));
+    writeText(steam.path() / "steamapps/appmanifest_250820.acf", R"("AppState" { "installdir" "SteamVR" })");
+    fs::create_directories(steam.path() / "steamapps/common/SteamVR");
+    CHECK(dtvr::launcher::steamVrManifest(steam.path()) ==
+          steam.path() / "steamapps" / "common" / "SteamVR" / "steamxr_win64.json");
+}
+
+TEST(report_names_the_vr_software_used_and_the_rest) {
+    dtvr::launcher::ReportFacts facts{.version = "1.2.3",
+                                      .status = readyStatus(),
+                                      .windows = "24H2",
+                                      .graphicsCards = {},
+                                      .activeManifest = "C:/steamxr.json",
+                                      .vrLayers = {},
+                                      .log = {},
+                                      .personalFolder = "C:/Users/Alex"};
+    facts.status.vr.installed.push_back({.manifest = "C:/Users/Alex/other.json", .name = "Other", .label = "Other"});
+    facts.status.vr.chosen = 1;
+    const std::string chosen = dtvr::launcher::reportText(facts);
+    for (const char *line : {"VR software: Other (~/other.json), in the place of Windows' default\n",
+                             "VR software installed: SteamVR (C:/steamxr.json), Other (~/other.json)\n",
+                             "Active OpenXR runtime: C:/steamxr.json\n"}) {
+        CHECK(chosen.find(line) != std::string::npos);
+    }
+    facts.status.vr = {};
+    const std::string none = dtvr::launcher::reportText(facts);
+    for (const char *line : {"VR software: none found\n", "VR software installed: none\n",
+                             "Active OpenXR runtime: C:/steamxr.json (its file is missing)\n"}) {
+        CHECK(none.find(line) != std::string::npos);
+    }
+}
+
 TEST(report_has_the_facts_but_not_the_players_name) {
     const std::string text = dtvr::launcher::reportText({.version = "1.2.3",
                                                          .status = readyStatus(),
                                                          .windows = "24H2",
                                                          .graphicsCards = {"One card", "Another"},
-                                                         .runtimeManifest = "C:/steamxr.json",
+                                                         .activeManifest = "C:/steamxr.json",
                                                          .vrLayers = {},
                                                          .log = "loaded from C:\\Users\\Alex\\mod and C:/Users/Alex/x",
                                                          .personalFolder = "C:\\Users\\Alex"});
-    for (const char *fact : {"1.2.3", "build 7", "One card, Another", "SteamVR (C:/steamxr.json), running",
+    for (const char *fact : {"1.2.3", "build 7", "One card, Another", "SteamVR (C:/steamxr.json), Windows' default",
                              "layers: none", "[ok] Steam is running", "loaded from ~\\mod and ~/x"}) {
         CHECK(text.find(fact) != std::string::npos);
     }
