@@ -47,7 +47,8 @@ dtvr::Settings everyOther() {
                          .eyeDrawing = dtvr::EyeDrawing::sameCamera,
                          .frameRateLimit = kFrameRateLimit,
                          .vsync = dtvr::Vsync::on,
-                         .language = "fr"};
+                         .language = "fr",
+                         .vrSoftware = "C:/other.json"};
     // Each mode's settings other than the defaults, and other than the other mode's.
     for (const dtvr::PlayMode mode : {dtvr::PlayMode::vr, dtvr::PlayMode::desktop}) {
         const int apart = mode == dtvr::PlayMode::vr ? 0 : 1;  // percent
@@ -78,9 +79,9 @@ dtvr::Settings everyOther() {
 
 TEST(live_settings_take_every_line_but_the_start_ones) {
     // What a running game cannot take, by its name in the file; every other line is taken at once.
-    constexpr std::array<std::string_view, 7> kAtStart{
+    constexpr std::array<std::string_view, 8> kAtStart{
         "seat_travel_vr", "seat_travel_desktop", "anisotropic", "improved_mirrors", "debug",
-        "language",       "launcher_stays_open"};
+        "language",       "launcher_stays_open", "vr_software"};
     const dtvr::Settings started;
     const dtvr::Settings wanted = everyOther();
     const auto startLines = linesOf(started);
@@ -120,9 +121,11 @@ TEST(the_running_mod_keeps_the_launchers_own_options_from_the_file) {
     inFile.language = "de";
     inFile.launcherStaysOpen = !wanted.launcherStaysOpen;
     inFile.debug = !wanted.debug;
+    inFile.vrSoftware = "C:/chosen.json";
     inFile.improvedMirrors = !wanted.improvedMirrors;  // the mod's own: the player's wish wins
     const dtvr::Settings saved = dtvr::settingsToSave(wanted, inFile);
     CHECK(saved.language == "de" && saved.launcherStaysOpen == inFile.launcherStaysOpen && saved.debug == inFile.debug);
+    CHECK(saved.vrSoftware == inFile.vrSoftware);
     CHECK(saved.improvedMirrors == wanted.improvedMirrors);
     CHECK(saved.modes[dtvr::PlayMode::desktop].mirrorView == wanted.modes[dtvr::PlayMode::desktop].mirrorView);
 }

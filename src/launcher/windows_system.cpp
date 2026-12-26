@@ -3,13 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
-#include <cwchar>
 #include <format>
 #include <memory>
 #include <type_traits>
+#include <utility>
 #include <windows.h>
 #include <dxgi.h>
-#include <tlhelp32.h>
 #include <wrl/client.h>
 #include "common/utf8.h"
 
@@ -17,6 +16,7 @@ namespace dtvr::launcher {
 namespace {
 
 constexpr const wchar_t *kOpenXrKey = L"SOFTWARE\\Khronos\\OpenXR\\1";
+constexpr const wchar_t *kRuntimesKey = L"SOFTWARE\\Khronos\\OpenXR\\1\\AvailableRuntimes";
 constexpr const wchar_t *kLayersKey = L"SOFTWARE\\Khronos\\OpenXR\\1\\ApiLayers\\Implicit";
 constexpr const wchar_t *kWindowsKey = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
 constexpr std::size_t kLongestPath = 1024;  // characters
@@ -40,28 +40,32 @@ struct KeyCloser {
     }
 };
 
-struct HandleCloser {
-    void operator()(HANDLE handle) const {
-        CloseHandle(handle);
-    }
+// A manifest OpenXR's registry names, by the name of a value whose number is 0 while it is switched on.
+struct Registered {
+    std::filesystem::path manifest;
+    bool on = false;
 };
 
-void addLayers(HKEY hive, std::vector<std::string> &layers) {
+std::vector<Registered> registeredUnder(HKEY hive, const wchar_t *name) {
+    std::vector<Registered> found;
     HKEY opened = nullptr;
-    if (RegOpenKeyExW(hive, kLayersKey, 0, KEY_READ, &opened) != ERROR_SUCCESS) {
-        return;
+    if (RegOpenKeyExW(hive, name, 0, KEY_READ, &opened) != ERROR_SUCCESS) {
+        return found;
     }
     const std::unique_ptr<std::remove_pointer_t<HKEY>, KeyCloser> key(opened);
     std::array<wchar_t, kLongestPath> manifest{};
     for (DWORD i = 0;; i++) {
         DWORD length = static_cast<DWORD>(manifest.size());
+        DWORD type = REG_NONE;
         DWORD off = 0;
         DWORD bytes = sizeof off;
-        if (RegEnumValueW(key.get(), i, manifest.data(), &length, nullptr, nullptr, reinterpret_cast<BYTE *>(&off),
-                          &bytes) != ERROR_SUCCESS) {
-            return;
+        const LSTATUS result = RegEnumValueW(key.get(), i, manifest.data(), &length, nullptr, &type,
+                                             reinterpret_cast<BYTE *>(&off), &bytes);
+        if (result == ERROR_SUCCESS && type == REG_DWORD) {
+            found.push_back({.manifest = manifest.data(), .on = off == 0});
+        } else if (result != ERROR_SUCCESS && result != ERROR_MORE_DATA) {  // more data: not a number, passed over
+            return found;
         }
-        layers.push_back(utf8(std::filesystem::path(manifest.data())) + (off != 0 ? " (off)" : ""));
     }
 }
 
@@ -75,28 +79,24 @@ std::optional<std::filesystem::path> activeRuntimeManifest() {
     return manifest.empty() ? std::nullopt : std::optional(std::filesystem::path(manifest));
 }
 
-std::vector<std::string> vrLayers() {
-    std::vector<std::string> layers;
-    addLayers(HKEY_LOCAL_MACHINE, layers);
-    addLayers(HKEY_CURRENT_USER, layers);
-    return layers;
-}
-
-bool processRunning(const wchar_t *executable) {
-    void *const taken = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (taken == INVALID_HANDLE_VALUE) {
-        return false;
-    }
-    const std::unique_ptr<void, HandleCloser> snapshot(taken);
-    PROCESSENTRY32W process{};
-    process.dwSize = sizeof process;
-    for (BOOL more = Process32FirstW(snapshot.get(), &process); more != FALSE;
-         more = Process32NextW(snapshot.get(), &process)) {
-        if (_wcsicmp(std::data(process.szExeFile), executable) == 0) {
-            return true;
+std::vector<std::filesystem::path> registeredRuntimes() {
+    std::vector<std::filesystem::path> manifests;
+    for (Registered &runtime : registeredUnder(HKEY_LOCAL_MACHINE, kRuntimesKey)) {
+        if (runtime.on) {
+            manifests.push_back(std::move(runtime.manifest));
         }
     }
-    return false;
+    return manifests;
+}
+
+std::vector<std::string> vrLayers() {
+    std::vector<std::string> layers;
+    for (HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
+        for (const Registered &layer : registeredUnder(hive, kLayersKey)) {
+            layers.push_back(utf8(layer.manifest) + (layer.on ? "" : " (off)"));
+        }
+    }
+    return layers;
 }
 
 std::string windowsVersion() {

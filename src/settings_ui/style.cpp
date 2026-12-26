@@ -26,6 +26,14 @@ constexpr ImVec4 kGlassEdge{1.0f, 1.0f, 1.0f, 0.30f};
 constexpr ImVec4 kClear{0.0f, 0.0f, 0.0f, 0.0f};
 
 constexpr const char *kWindowsFont = "C:\\Windows\\Fonts\\segoeui.ttf";
+constexpr const char *kWindowsBoldFont = "C:\\Windows\\Fonts\\segoeuib.ttf";
+constexpr int kBoldPlace = 1;  // among the fonts of the context, after the usual one
+
+// Whether it could. Dear ImGui would stop the program on a file that is not there.
+bool addFontFile(const char *file) {
+    std::error_code ignored;
+    return std::filesystem::exists(file, ignored) && ImGui::GetIO().Fonts->AddFontFromFileTTF(file) != nullptr;
+}
 
 }  // namespace
 
@@ -96,11 +104,12 @@ bool drawLink(const char *label, const ImVec4 &colour) {
     return pressed;
 }
 
-bool drawPlainButton(const std::string &label) {
+bool drawPlainButton(const std::string &label, float width) {
     ImGui::PushStyleColor(ImGuiCol_Button, kButton);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
     ImGui::PushStyleColor(ImGuiCol_Text, kText);
-    const bool pressed = ImGui::Button(label.c_str());
+    const BoldText bold;
+    const bool pressed = ImGui::Button(label.c_str(), {width, 0.0f});
     ImGui::PopStyleColor(3);
     return pressed;
 }
@@ -182,19 +191,28 @@ void setGlass() {
 }
 
 void addFont() {
-    const ImFontAtlas *fonts = ImGui::GetIO().Fonts;
-    std::error_code ignored;
-    if (std::filesystem::exists(kWindowsFont, ignored)) {
-        ImGui::GetIO().Fonts->AddFontFromFileTTF(kWindowsFont);
-    }
-    if (fonts->Fonts.empty()) {
+    if (!addFontFile(kWindowsFont)) {
         ImGui::GetIO().Fonts->AddFontDefaultVector();
     }
+}
+
+void addBoldFont() {
+    static_cast<void>(addFontFile(kWindowsBoldFont));  // without it, BoldText keeps the usual one
+}
+
+BoldText::BoldText(float size) {
+    const ImVector<ImFont *> &fonts = ImGui::GetIO().Fonts->Fonts;
+    ImGui::PushFont(fonts.Size > kBoldPlace ? fonts[kBoldPlace] : nullptr, size);
+}
+
+BoldText::~BoldText() {
+    ImGui::PopFont();
 }
 
 void applyStyle(float displayScale) {
     setLook(displayScale);
     addFont();
+    addBoldFont();
 }
 
 }  // namespace dtvr::settings_ui

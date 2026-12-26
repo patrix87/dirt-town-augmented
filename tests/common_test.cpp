@@ -342,6 +342,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     changed.launcherStaysOpen = true;
     changed.rightEyeDominant = false;
     changed.language = "pt-BR";
+    changed.vrSoftware = "C:\\Program Files (x86)\\a = b\\été.json";
     changed.lensMask = false;
     changed.anisotropic = false;
     changed.monitorView = dtvr::MonitorView::both;
@@ -353,6 +354,9 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(read.keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);  // unchanged
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
+    CHECK(read.vrSoftware == changed.vrSoftware);
+    CHECK(dtvr::parseSettings("").vrSoftware.empty() && dtvr::parseSettings("vr_software = auto").vrSoftware.empty());
+    CHECK(dtvr::parseSettings("vr_software = a\tb.json").vrSoftware.empty());  // no path has a tab in it
     CHECK(!read.lensMask);
     CHECK(!read.anisotropic && inVr(read).mirrorView == kMirrors && !read.improvedMirrors);
     CHECK(read.monitorView == dtvr::MonitorView::both);

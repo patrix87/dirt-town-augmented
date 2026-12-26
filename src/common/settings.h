@@ -304,7 +304,10 @@ struct Settings {
     int frameRateLimit = 0;
     Vsync vsync = Vsync::off;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
-    ModKeys keys{};          // the mod's keys
+    // The launcher's: the VR software that shows the game, by its OpenXR manifest's path; empty: Windows' default. The
+    // launcher tells the game (planStart), the mod does not read it.
+    std::string vrSoftware{};
+    ModKeys keys{};                              // the mod's keys
     MachineValues eyes{"eyes ", kFarthestEyes};  // where the player has moved the view in each cab
     // How far the player has turned the mirrors of each kind of machine from the mod's, degrees of the glass: x
     // outwards, y up. Kept apart for VR and the desktop (product owner, 2026-12-23): a mirror is not seen from the same
@@ -395,7 +398,8 @@ constexpr std::string_view kDominantEye = "dominant_eye";
 constexpr std::string_view kRight = "right";
 constexpr std::string_view kLeft = "left";
 constexpr std::string_view kLanguage = "language";
-constexpr std::string_view kAuto = "auto";  // the language: Windows' own
+constexpr std::string_view kVrSoftware = "vr_software";
+constexpr std::string_view kAuto = "auto";  // the language and the VR software: Windows' own
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
 
@@ -549,6 +553,21 @@ inline void readLanguage(std::string_view value, std::string &setting) {
     if (value == kAuto) {
         setting.clear();
     } else if (isCode) {
+        setting = value;
+    }
+}
+
+// The path of an OpenXR runtime's manifest; "auto" for Windows' default. Whether it is installed is the launcher's to
+// say.
+inline void readVrSoftware(std::string_view value, std::string &setting) {
+    constexpr std::size_t kLongest = 4096;  // bytes: longer than a path the launcher reads from the registry
+    constexpr unsigned char kFirstPrintable = 0x20;
+    const bool isPath = !value.empty() && value.size() <= kLongest && std::ranges::all_of(value, [](char letter) {
+        return static_cast<unsigned char>(letter) >= kFirstPrintable;
+    });
+    if (value == kAuto) {
+        setting.clear();
+    } else if (isPath) {
         setting = value;
     }
 }
@@ -813,6 +832,8 @@ inline Settings parseSettings(const std::string &text) {
             settings.rightEyeDominant = value == settings_text::kRight;
         } else if (name == settings_text::kLanguage) {
             settings_text::readLanguage(value, settings.language);
+        } else if (name == settings_text::kVrSoftware) {
+            settings_text::readVrSoftware(value, settings.vrSoftware);
         } else {
             settings_text::readModKey(name, value, settings.keys);
         }
@@ -850,6 +871,8 @@ inline std::string formatSettings(const Settings &settings) {
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            text(settings_text::kLanguage,
                 settings.language.empty() ? std::string(settings_text::kAuto) : settings.language) +
+           text(settings_text::kVrSoftware,
+                settings.vrSoftware.empty() ? std::string(settings_text::kAuto) : settings.vrSoftware) +
            settings_text::modKeysText(settings.keys) + settings.eyes.text() + settings.mirrors[PlayMode::vr].text() +
            settings.mirrors[PlayMode::desktop].text();
 }

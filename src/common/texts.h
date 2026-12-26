@@ -19,8 +19,6 @@ enum class Text : std::uint8_t {
     version,
     updateAvailable,
     readyToPlay,
-    readyVrNotRunning,
-    readyVrUnknown,
     readyVrMissing,
     gameInstalled,
     gameMissing,
@@ -28,6 +26,10 @@ enum class Text : std::uint8_t {
     steamNotRunning,
     modReady,
     modFilesMissing,
+    vrSoftware,  // the list of what can show the game in the headset, beside the tabs' names
+    vrSoftwareTip,
+    vrSoftwareDefault,
+    vrSoftwareNone,
     tabComfort,
     firstPersonView,
     lookUpOnFoot,
@@ -180,7 +182,7 @@ enum class Text : std::uint8_t {
     resetKeybinds,
     startGame,
     startFlat,
-    gameRunning,
+    noVrSoftware,  // why the button to play in VR is greyed
     settingsInGame,
     menuHint,
     afterRestart,
@@ -242,7 +244,7 @@ enum class Text : std::uint8_t {
     perfMeansTurn,
     perfMeansColours,
 };
-constexpr std::size_t kTexts = 226;
+constexpr std::size_t kTexts = 228;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -250,8 +252,6 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "version",
     "update_available",
     "ready_to_play",
-    "ready_vr_not_running",
-    "ready_vr_unknown",
     "ready_vr_missing",
     "game_installed",
     "game_missing",
@@ -259,6 +259,10 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "steam_not_running",
     "mod_ready",
     "mod_files_missing",
+    "vr_software",
+    "vr_software_tip",
+    "vr_software_default",
+    "vr_software_none",
     "tab_comfort",
     "first_person_view",
     "look_up_on_foot",
@@ -411,7 +415,7 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "reset_keybinds",
     "start_game",
     "start_flat",
-    "game_running",
+    "no_vr_software",
     "settings_in_game",
     "menu_hint",
     "after_restart",

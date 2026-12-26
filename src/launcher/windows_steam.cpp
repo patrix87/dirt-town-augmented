@@ -1,7 +1,9 @@
 // windows_steam.cpp - Steam's registry keys and starting the game's process.
 #include "launcher/windows_steam.h"
 #include <format>
+#include <string>
 #include <utility>
+#include <vector>
 #include <windows.h>
 #include "common/utf8.h"
 
@@ -25,6 +27,42 @@ struct ProcessHandles {
             CloseHandle(info.hProcess);
         }
     }
+};
+
+// The launcher's own environment with a few variables set, for the game to inherit, until this goes: they are then as
+// before. The launcher stays open, and what one start of the game was told must not reach the next one, nor be read by
+// the launcher as the PC's own (XR_RUNTIME_JSON).
+class EnvironmentForGame {
+  public:
+    EnvironmentForGame() = default;
+    EnvironmentForGame(const EnvironmentForGame &) = delete;
+    EnvironmentForGame &operator=(const EnvironmentForGame &) = delete;
+
+    ~EnvironmentForGame() {
+        for (const auto &[name, value] : before_) {
+            SetEnvironmentVariableW(name.c_str(), value ? value->c_str() : nullptr);
+        }
+    }
+
+    // Whether it could.
+    bool set(const std::wstring &name, const std::wstring &value) {
+        before_.emplace_back(name, valueOf(name));
+        return SetEnvironmentVariableW(name.c_str(), value.c_str()) != 0;
+    }
+
+  private:
+    // Nothing when it is not set.
+    static std::optional<std::wstring> valueOf(const std::wstring &name) {
+        const DWORD size = GetEnvironmentVariableW(name.c_str(), nullptr, 0);  // with its ending zero
+        if (size == 0) {
+            return std::nullopt;
+        }
+        std::wstring value(size, L'\0');
+        value.resize(GetEnvironmentVariableW(name.c_str(), value.data(), size));
+        return value;
+    }
+
+    std::vector<std::pair<std::wstring, std::optional<std::wstring>>> before_;
 };
 
 }  // namespace
@@ -61,8 +99,9 @@ bool GameProcess::running() const {
 }
 
 std::string startGame(const GameStart &start, std::optional<GameProcess> &process) {
-    for (const auto &[name, value] : start.environment) {  // the game inherits the launcher's environment
-        if (SetEnvironmentVariableW(pathFromUtf8(name).c_str(), pathFromUtf8(value).c_str()) == 0) {
+    EnvironmentForGame environment;
+    for (const auto &[name, value] : start.environment) {
+        if (!environment.set(pathFromUtf8(name).wstring(), pathFromUtf8(value).wstring())) {
             return std::format("could not set {} (Windows error {})", name, GetLastError());
         }
     }

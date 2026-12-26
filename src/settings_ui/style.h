@@ -33,11 +33,24 @@ void setGlass();
 // Windows' interface font, read from its file, or Dear ImGui's own: once.
 void addFont();
 
-// Both, once.
+// Its bold one, for BoldText: once, after addFont, where bold text is drawn.
+void addBoldFont();
+
+// setLook and both fonts, once.
 void applyStyle(float displayScale);
 
 // A size at the display scale.
 float scaled(float size);
+
+// While it lives, text is drawn bold: the names of the tabs and the words of the buttons. size: in pixels at a display
+// scale of 100 %; 0 for the size of the text around it.
+class BoldText {
+  public:
+    explicit BoldText(float size = 0.0f);
+    BoldText(const BoldText &) = delete;
+    BoldText &operator=(const BoldText &) = delete;
+    ~BoldText();
+};
 
 // While it lives, what is drawn is greyed when it is not the player's to choose: faded and not taking input, as Dear
 // ImGui's BeginDisabled does, and with the machines' yellow of the ticks, the lists' arrows and the buttons in grey, as
@@ -66,8 +79,9 @@ void drawFixedCheckbox(const char *label, bool ticked);
 // A button that looks like text, for the smaller actions. Whether it was pressed.
 bool drawLink(const char *label, const ImVec4 &colour);
 
-// A plain button, lighter than the boxes, as wide as its words. Whether it was pressed.
-bool drawPlainButton(const std::string &label);
+// A plain button, lighter than the boxes. width: 0 for as wide as its words, -1 for all the room of the row. Whether it
+// was pressed.
+bool drawPlainButton(const std::string &label, float width = 0.0f);
 
 // A tooltip at the mouse now: the text wrapped at a comfortable width, never wider than the window, on an opaque
 // background, wholly inside the window. Every tooltip of the settings and the launcher is drawn by it.

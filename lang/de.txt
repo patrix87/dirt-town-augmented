@@ -8,16 +8,20 @@ version = Version {version}
 update_available = Update verfügbar: v{version}
 
 # The checklist
-ready_to_play = Bereit für VR mit {runtime}
-ready_vr_not_running = Bereit zum Spielen ohne Headset. Für VR starten Sie {runtime}.
-ready_vr_unknown = Bereit für VR mit {runtime}, oder ohne Headset, falls keines antwortet
-ready_vr_missing = Bereit zum Spielen ohne Headset. Für VR SteamVR (oder die Software des Headsets) als aktive OpenXR-Runtime festlegen.
+ready_to_play = Bereit für VR mit {runtime} oder ohne Headset. Für VR zuerst das Headset verbinden.
+ready_vr_missing = Bereit zum Spielen ohne Headset. Keine VR-Software gefunden.
 game_installed = Dirt Town ist installiert
 game_missing = Dirt Town wurde nicht gefunden: über Steam installieren
 steam_running = Steam läuft
 steam_not_running = Steam läuft nicht: starten und anmelden
 mod_ready = Die Mod ist bereit
 mod_files_missing = Dateien der Mod fehlen. Laden Sie die Mod erneut herunter und installieren Sie sie neu.
+
+# Neben den Namen der Registerkarten: die Liste der installierten VR-Software, {runtime} zum Beispiel SteamVR
+vr_software = VR-Software:
+vr_software_tip = Zeigt das Spiel in Ihrem Headset, wenn Sie in VR spielen. Ihre Wahl gilt nur für Dirt Town: Der Windows-Standard bleibt, wie er ist.
+vr_software_default = Windows-Standard ({runtime})
+vr_software_none = Keine gefunden
 
 # The Comfort tab
 tab_comfort = Komfort
@@ -74,7 +78,7 @@ monitor_eye = Ihr dominantes Auge
 monitor_both = Beide Augen nebeneinander
 monitor_none = Nichts (schwarz)
 frame_rate_limit = Bildratenlimit
-frame_rate_limit_tip = Am Monitor und in VR bei abgesetztem Headset: Das Spiel zeichnet höchstens so viele Bilder pro Sekunde, was auch verhindert, dass sein Bild bei sehr hohen Bildraten flackert. Im Headset bestimmt dessen Bildwiederholrate den Takt: Ändern Sie sie in SteamVR.
+frame_rate_limit_tip = Am Monitor und in VR bei abgesetztem Headset: Das Spiel zeichnet höchstens so viele Bilder pro Sekunde, was auch verhindert, dass sein Bild bei sehr hohen Bildraten flackert. Im Headset bestimmt dessen Bildwiederholrate den Takt: Ändern Sie sie in SteamVR oder in der Software Ihres Headsets.
 frame_rate_off = Aus
 vsync = V-Sync
 vsync_tip = Am Monitor und in VR bei abgesetztem Headset: ob das Fenster auf die Bildwiederholung des Monitors wartet. Aus kann zu Bildrissen führen. Im Headset wartet das Fenster nie auf den Monitor, was das Headset aufhalten würde.
@@ -182,7 +186,7 @@ reset_keybinds = Tastenbelegung zurücksetzen
 # Buttons
 start_game = In VR spielen
 start_flat = Ohne Headset spielen
-game_running = Dirt Town läuft
+no_vr_software = Auf diesem PC wurde keine VR-Software gefunden. Um in VR zu spielen, installieren Sie die Software Ihres Headsets oder SteamVR.
 settings_in_game = Das Spiel läuft: Drücken Sie {key} im Spiel, um diese Einstellungen zu ändern.
 menu_hint = {key} oder Esc: schließen. Änderungen gelten sofort und werden beim Schließen des Menüs gespeichert.
 after_restart = (nach Neustart)
@@ -201,7 +205,7 @@ both_modes_tip = Eine Einstellung für VR und ohne Headset.
 vr_only_tip = Nur in VR, wenn das Headset das Spiel zeigt.
 desktop_looks_up_tip = Ohne Headset schauen Maus und Stick immer auch nach oben und unten, da kein Kopf es tut.
 headset_pace = Headset
-headset_paces_tip = In VR gibt das Headset den Takt vor: seine Bildwiederholrate, die Sie in SteamVR ändern, und das Fenster wartet nie auf den Monitor. Die Spalte Ohne Headset gilt auch in VR, solange das Headset abgesetzt ist.
+headset_paces_tip = In VR gibt das Headset den Takt vor: seine Bildwiederholrate, die Sie in SteamVR oder in der Software Ihres Headsets ändern, und das Fenster wartet nie auf den Monitor. Die Spalte Ohne Headset gilt auch in VR, solange das Headset abgesetzt ist.
 save_report = Bericht speichern
 
 # Problems: {why} and {file} are Windows' own words and a file's place

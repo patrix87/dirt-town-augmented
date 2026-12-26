@@ -451,15 +451,11 @@ bool drawKeys(SettingsView &view) {
     changed = drawMirrorKeys(view) || changed;
     drawKeyNote(view);
     ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Button, kButton);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kButtonHovered);
-    ImGui::PushStyleColor(ImGuiCol_Text, kText);
-    if (ImGui::Button(view.texts.of(Text::resetKeybinds).c_str(), {-1.0f, 0.0f})) {
+    if (drawPlainButton(view.texts.of(Text::resetKeybinds), -1.0f)) {
         view.settings.keys = ModKeys{};
         view.choosingKey.reset();
         changed = true;
     }
-    ImGui::PopStyleColor(3);
     return changed;
 }
 
@@ -827,6 +823,7 @@ void drawTabNames(SettingsView &view) {
     float bottom = corner.y;
     for (const auto &[tab, text] : kTabs) {
         const bool shown = view.tab == tab;
+        const BoldText bold;
         if (drawLink(view.texts.of(text).c_str(), shown ? kYellow : kFaintText) && !shown) {
             view.tab = tab;
             view.choosingKey.reset();

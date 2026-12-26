@@ -85,6 +85,7 @@ bool Menu::makeContext() {
     input.BackendFlags |= ImGuiBackendFlags_HasGamepad;
     // NOLINTEND(bugprone-signed-bitwise)
     settings_ui::addFont();
+    settings_ui::addBoldFont();
     view_.upscalers = filesBesideTheMod();
     view_.keyLabels = settings_ui::keyLabels([this](int code) {
         return sdl_.SDL_GetKeyName(sdl_.SDL_GetKeyFromScancode(static_cast<SDL_Scancode>(code), SDL_KMOD_NONE, false));

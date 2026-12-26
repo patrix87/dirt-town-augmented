@@ -16,8 +16,9 @@ and first person on your monitor.
 
 ### In VR
 
-- **The whole game in your headset:** on foot, in every machine and in the menus. It works with OpenXR: SteamVR, Meta
-  Quest Link, Virtual Desktop, Pimax, WMR. We test on a Valve Index with SteamVR.
+- **The whole game in your headset:** on foot, in every machine and in the menus. It uses OpenXR, so it
+  should work with SteamVR, Meta Quest Link, Virtual Desktop, Pimax, Varjo and WMR. We test on a Valve Index with
+  SteamVR only: tell us how yours does.
 - **A steady seat in the cab,** with the horizon kept level.
 - **Tools aim where you look,** and you walk where you look.
 - **Take the headset off** and the game goes on on your monitor. Put it back on and you are in VR again.
@@ -52,7 +53,7 @@ The mod starts light, for the best frame rate. Anti-aliasing and Enhanced Mirror
 | The launcher | The settings menu in the game (F3) |
 | --- | --- |
 | ![The launcher's Comfort tab, ready to play in VR](docs/images/launcher_ready.png) | ![The settings menu's Comfort tab, with the camera offset and the mirrors of the machine the player sits in](docs/images/menu_comfort.png) |
-| Ready to play in VR, or on the desktop. | In a machine, the menu shows its camera offset and mirrors. |
+| Two buttons: in VR, or on the desktop. | In a machine, the menu shows its camera offset and mirrors. |
 | ![The Graphics tab, with a choice this PC cannot run greyed out](docs/images/menu_graphics.png) | ![The Controls tab, with a key used twice in red](docs/images/menu_keys.png) |
 | Graphics: what your PC cannot run is greyed out. | Controls: a key used twice shows in red. |
 
@@ -67,12 +68,15 @@ If Windows says it **protected your PC**, click **More info**, then **Run anyway
 
 ## Play
 
-1. Start Steam. To play in VR, start SteamVR too.
+1. Start Steam. To play in VR, connect your headset first.
 2. Open **Dirt Town Augmented**. It finds the game and says if anything is missing.
-3. Press **Play in VR** or **Play on Desktop**. The button follows SteamVR: running, you play in VR.
+3. Press **Play in VR** or **Play on Desktop**.
 
-With other VR software, the launcher cannot tell whether a headset is ready. The button says **Play in VR**, and the
-game starts on the desktop if no headset answers.
+- **Play in VR** starts your VR software if it needs to. If no headset answers, the game goes on on your monitor: close
+  it, connect the headset and start again.
+- **Play on Desktop** never starts your VR software.
+- **VR Software,** at the top right, chooses what shows the game in your headset, such as SteamVR or your headset's own
+  app. It is for Dirt Town only: Windows' default stays as it is.
 
 Started from Steam, the game runs without the mod.
 

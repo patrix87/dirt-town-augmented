@@ -1,10 +1,10 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
 // that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
-// tab, with the game running: read-only), launcher_desktop.png (SteamVR not running) and launcher_not_ready.png into
-// the current folder, and given the folder of the language files, each tab in each translation (launcher_ready_fr.png,
-// launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it fits; and the mod's
-// in-game menu, each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png, and
-// menu_comfort_fr.png...), and the performance view without and with its legend (performance.png,
+// tab, with the game running: read-only), launcher_desktop.png (no VR software installed) and launcher_not_ready.png
+// into the current folder, and given the folder of the language files, each tab in each translation
+// (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it
+// fits; and the mod's in-game menu, each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png,
+// menu_keys.png, and menu_comfort_fr.png...), and the performance view without and with its legend (performance.png,
 // performance_legend.png, performance_fr.png...).
 #include <array>
 #include <cmath>
@@ -109,7 +109,7 @@ bool savePreview(LauncherView view, const char *file) {
 }
 
 // The view on a monitor 1080 pixels high at a display scale of 125 %, where the window is made less tall
-// (LauncherWindow::fitToMonitor): the tab scrolls, with the button to play under it.
+// (LauncherWindow::fitToMonitor): the tab scrolls, with the buttons to play under it.
 bool saveShort(LauncherView view, const char *file) {
     constexpr int kShortHeight = 777;  // pixels at 100 %
     return saveDrawing(dtvr::launcher::kViewWidth, kShortHeight, file, false, [&view] {
@@ -260,7 +260,7 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
         return false;
     }
     LauncherView desktop = ready;
-    desktop.status.vrServerRuns = false;
+    desktop.status.vr = {};
     LauncherView graphics = shown;
     graphics.tabs.texts = ready.tabs.texts;
     LauncherView clash = keys;
@@ -300,18 +300,23 @@ dtvr::settings_ui::SettingsView comfortTab() {
 
 // languageFolder: the language files to draw too, or empty for English only.
 bool savePreviews(const std::filesystem::path &languageFolder) {
-    const LauncherView ready{.status = {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "1"},
-                                        .steamRunning = true,
-                                        .modPresent = true,
-                                        .vrRuntime = "SteamVR",
-                                        .vrServerRuns = true},
-                             .tabs = comfortTab(),
-                             .version = "1.2.3",
-                             .problem = {},
-                             .gameRunning = false,
-                             .update = {},
-                             .languages = {{.code = "en", .name = "English"}}};
-    const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = false, .vrRuntime = {}},
+    const LauncherView ready{
+        .status = {.game = dtvr::launcher::SteamGame{.folder = "game", .build = "1"},
+                   .steamRunning = true,
+                   .modPresent = true,
+                   .vr = {.installed = {{.manifest = "steamxr_win64.json", .name = "SteamVR", .label = "SteamVR"},
+                                        {.manifest = "virtualdesktop-openxr.json",
+                                         .name = "VirtualDesktopXR",
+                                         .label = "VirtualDesktopXR"}},
+                          .byDefault = 0,
+                          .chosen = {}}},
+        .tabs = comfortTab(),
+        .version = "1.2.3",
+        .problem = {},
+        .gameRunning = false,
+        .update = {},
+        .languages = {{.code = "en", .name = "English"}}};
+    const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = false, .vr = {}},
                                 .tabs = comfortTab(),
                                 .version = "1.2.3",
                                 .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
@@ -328,6 +333,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                 dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
     keys.tabs.settings.keys.set(dtvr::KeyAction::firstPerson,
                                 dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
+    keys.status.vr.chosen = 1;  // another than Windows' default
     keys.gameRunning = true;
     keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
     LauncherView graphics = keys;
@@ -340,7 +346,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
     graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
     LauncherView desktop = ready;
-    desktop.status.vrServerRuns = false;
+    desktop.status.vr = {};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(desktop, "launcher_desktop.png") ||
         !savePreview(notReady, "launcher_not_ready.png") || !savePreview(graphics, "launcher_graphics.png") ||
         !savePreview(keys, "launcher_keys.png") || !saveShort(graphics, "launcher_short.png") ||
