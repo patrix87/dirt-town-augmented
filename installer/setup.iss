@@ -82,6 +82,9 @@ Name: "{autodesktop}\{#ProductName}"; Filename: "{app}\{#LauncherExe}"; Tasks: d
 [Run]
 Filename: "{app}\{#LauncherExe}"; Description: "{cm:LaunchProgram,{#StringChange(ProductName, '&', '&&')}}"; \
   Flags: nowait postinstall skipifsilent
+; Started by the launcher's Update button (src/launcher/update_file.cpp), silently and with /STARTLAUNCHER: the launcher,
+; which closed for its files to be replaced, comes back by itself. Not after any other silent install.
+Filename: "{app}\{#LauncherExe}"; Flags: nowait; Check: StartsLauncher
 
 [Code]
 // Updating: just before the new files go in (after the launcher and the game, if open, were offered to be closed), the
@@ -92,6 +95,21 @@ Filename: "{app}\{#LauncherExe}"; Description: "{cm:LaunchProgram,{#StringChange
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#StringChange(SetupSetting("AppId"), "{{", "{")}_is1';
   UninstallWaitMs = 60000; // the uninstaller runs a copy of itself and returns before that copy is done
+
+function HasParam(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+      Result := True;
+end;
+
+function StartsLauncher(): Boolean;
+begin
+  Result := WizardSilent and HasParam('/STARTLAUNCHER');
+end;
 
 function InstalledUninstaller(): String;
 var
@@ -140,16 +158,6 @@ end;
 // remove it: then the whole folder goes. Silently, only with /REMOVESETTINGS on the uninstaller's command line.
 var
   RemoveEverything: Boolean;
-
-function HasParam(const Name: String): Boolean;
-var
-  I: Integer;
-begin
-  Result := False;
-  for I := 1 to ParamCount do
-    if CompareText(ParamStr(I), Name) = 0 then
-      Result := True;
-end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin

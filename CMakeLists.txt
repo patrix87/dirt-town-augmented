@@ -27,10 +27,17 @@ if(DTVR_VERSION STREQUAL "0.0.0")
         endif()
     endif()
 endif()
+# Who the program is to Windows, by the installer's script, where it never changes: the launcher finds by it whether it
+# was installed, or unzipped by the player.
+file(STRINGS "${CMAKE_SOURCE_DIR}/installer/setup.iss" DTVR_INSTALLER_ID REGEX "^AppId=")
+if(NOT DTVR_INSTALLER_ID MATCHES "^AppId={({[0-9A-F-]+})$")
+    message(FATAL_ERROR "No AppId in installer/setup.iss")
+endif()
+set(DTVR_INSTALLER_ID "${CMAKE_MATCH_1}")
 # In a header, not a compiler definition: the assembler is given the definitions too, and its command line cannot take
 # spaces in one.
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
-     CONTENT "// dtvr_version.h - the product's name, and the version the launcher and the log show, written by CMake.\n#pragma once\n#define DTVR_PRODUCT_NAME \"${DTVR_PRODUCT_NAME}\"\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n")
+     CONTENT "// dtvr_version.h - the product's name, the version the launcher and the log show, and the installer's AppId, written by CMake.\n#pragma once\n#define DTVR_PRODUCT_NAME \"${DTVR_PRODUCT_NAME}\"\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n#define DTVR_INSTALLER_ID \"${DTVR_INSTALLER_ID}\"\n")
 
 # The same for the Windows installer (installer/setup.iss, built by tools/build_installer.py), with the version, who
 # publishes it and where it lives.
@@ -40,9 +47,10 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_product.iss"
      CONTENT "; dtvr_product.iss - the product as the installer names it, written by CMake.\n#define ProductName \"${DTVR_PRODUCT_NAME}\"\n#define ProductVersion \"${PROJECT_VERSION}\"\n#define Publisher \"${DTVR_PUBLISHER}\"\n#define ProductUrl \"${DTVR_HOMEPAGE}\"\n")
 
 # The launcher's English, lang/en.txt, built in so that every text has words even without the file. Read again when
-# it changes. One raw string: MSVC takes up to 16 KB in one.
+# it changes. MSVC takes up to 16 KB in one raw string: one for each group of lines, which the compiler joins.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lang/en.txt")
 file(READ "${CMAKE_SOURCE_DIR}/lang/en.txt" DTVR_ENGLISH)
+string(REPLACE "\n\n" "\n\n)dtvr_text\"\nR\"dtvr_text(" DTVR_ENGLISH "${DTVR_ENGLISH}")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_english.h"
      CONTENT "// dtvr_english.h - lang/en.txt, written by CMake.\n#pragma once\n#include <string_view>\nconstexpr std::string_view kEnglishTexts = R\"dtvr_text(@DTVR_ENGLISH@)dtvr_text\";\n"
      @ONLY)
@@ -201,6 +209,13 @@ add_library(dtvr_launcher_core STATIC
     "${SRC}/launcher/game_options.cpp"
     "${SRC}/launcher/release_check.h"
     "${SRC}/launcher/release_check.cpp"
+    "${SRC}/launcher/release_notes.h"
+    "${SRC}/launcher/release_notes.cpp"
+    "${SRC}/launcher/json.h"
+    "${SRC}/launcher/json.cpp"
+    "${SRC}/launcher/web_address.h"
+    "${SRC}/launcher/web_address.cpp"
+    "${SRC}/launcher/install_place.h"
     "${SRC}/launcher/language_files.h"
     "${SRC}/launcher/language_files.cpp")
 if(WIN32)
@@ -210,8 +225,12 @@ if(WIN32)
         "${SRC}/launcher/windows_system.h"
         "${SRC}/launcher/windows_system.cpp"
         "${SRC}/launcher/windows_web.h"
-        "${SRC}/launcher/windows_web.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 winhttp dxgi)
+        "${SRC}/launcher/windows_web.cpp"
+        "${SRC}/launcher/update_file.h"
+        "${SRC}/launcher/update_file.cpp"
+        "${SRC}/launcher/update_download.h"
+        "${SRC}/launcher/update_download.cpp")
+    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 winhttp bcrypt dxgi)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 target_include_directories(dtvr_launcher_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
@@ -530,7 +549,9 @@ if(WIN32)
     # What the launcher's window shows, apart from the window, so the preview can draw it too.
     add_library(dtvr_launcher_view STATIC
         "${SRC}/launcher/launcher_view.h"
-        "${SRC}/launcher/launcher_view.cpp")
+        "${SRC}/launcher/launcher_view.cpp"
+        "${SRC}/launcher/update_panel.h"
+        "${SRC}/launcher/update_panel.cpp")
     target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core dtvr_settings_ui imgui)
     target_include_directories(dtvr_launcher_view PRIVATE "${CMAKE_BINARY_DIR}/generated")
     dtvr_defaults(dtvr_launcher_view)
@@ -586,6 +607,7 @@ if(DTVR_BUILD_TESTS)
         target_sources(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests/windows/hook_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/caller_frame_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/adapters_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/update_file_test.cpp"
                        "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp")
         target_link_libraries(dtvr_tests PRIVATE minhook)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")

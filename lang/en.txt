@@ -8,6 +8,22 @@ language_name = English
 # The title
 version = Version {version}
 update_available = Update available: v{version}
+# The panel it opens: the new version's notes, what Update does or why it is not offered, and the buttons
+update_notes = What's New
+update_how = Update downloads the installer from GitHub ({size} MB), checks it and installs it over this version. Your settings are kept.
+update_unzipped = This copy was unzipped, not installed. Download the new zip from the release page, close the launcher and unzip it over this folder. Your settings are kept.
+update_by_hand = This version cannot be installed from here. Download it from the release page.
+update_game_running = Close the game first, then update.
+update_downloading = Downloading: {percent}%
+update_install = Update
+update_page = Open the Release Page
+update_later = Not Now
+update_cancel = Cancel
+update_cancelled = Cancelled. Nothing was installed.
+update_no_download = The download did not work. Check your internet connection, then try again. Nothing was installed.
+update_not_saved = The download could not be saved. Your disk may be full. Nothing was installed.
+update_wrong_file = The downloaded file is not the released one. It was deleted, and nothing was installed.
+update_not_started = The installer did not start. Nothing was installed. You can download it from the release page.
 
 # The checklist
 ready_to_play = Ready to play in VR with {runtime}, or on the desktop. For VR, connect your headset first.

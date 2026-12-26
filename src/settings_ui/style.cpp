@@ -23,6 +23,7 @@ constexpr float kGlassOpacity = 0.62f;
 constexpr float kGlassBoxOpacity = 0.80f;  // of the boxes, lists and sliders on it
 constexpr float kGlassRounding = 16.0f;
 constexpr ImVec4 kGlassEdge{1.0f, 1.0f, 1.0f, 0.30f};
+constexpr ImVec4 kBehindPanel{0.0f, 0.0f, 0.0f, 0.6f};  // over the window behind a panel that is to be answered first
 constexpr ImVec4 kClear{0.0f, 0.0f, 0.0f, 0.0f};
 
 constexpr const char *kWindowsFont = "C:\\Windows\\Fonts\\segoeui.ttf";
@@ -173,6 +174,7 @@ void setLook(float displayScale) {
     style.Colors[ImGuiCol_ButtonActive] = kYellowPressed;
     style.Colors[ImGuiCol_Separator] = kRaised;
     style.Colors[ImGuiCol_Border] = kRaised;
+    style.Colors[ImGuiCol_ModalWindowDimBg] = kBehindPanel;
 }
 
 void setGlass() {

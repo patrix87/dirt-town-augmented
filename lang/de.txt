@@ -6,6 +6,22 @@ language_name = Deutsch
 # The title
 version = Version {version}
 update_available = Update verfügbar: v{version}
+# The panel it opens: the new version's notes, what Update does or why it is not offered, and the buttons
+update_notes = Neuigkeiten
+update_how = „Aktualisieren“ lädt das Installationsprogramm von GitHub herunter ({size} MB), prüft es und installiert es über diese Version. Ihre Einstellungen bleiben erhalten.
+update_unzipped = Diese Kopie wurde entpackt, nicht installiert. Laden Sie das neue Zip von der Release-Seite herunter, schließen Sie den Launcher und entpacken Sie es über diesen Ordner. Ihre Einstellungen bleiben erhalten.
+update_by_hand = Diese Version kann nicht von hier aus installiert werden. Laden Sie sie von der Release-Seite herunter.
+update_game_running = Bitte zuerst das Spiel schließen, dann aktualisieren.
+update_downloading = Herunterladen: {percent} %
+update_install = Aktualisieren
+update_page = Release-Seite öffnen
+update_later = Nicht jetzt
+update_cancel = Abbrechen
+update_cancelled = Abgebrochen. Es wurde nichts installiert.
+update_no_download = Das Herunterladen hat nicht geklappt. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut. Es wurde nichts installiert.
+update_not_saved = Der Download konnte nicht gespeichert werden. Vielleicht ist Ihr Datenträger voll. Es wurde nichts installiert.
+update_wrong_file = Die heruntergeladene Datei ist nicht die veröffentlichte. Sie wurde gelöscht, und es wurde nichts installiert.
+update_not_started = Das Installationsprogramm ist nicht gestartet. Es wurde nichts installiert. Sie können es von der Release-Seite herunterladen.
 
 # The checklist
 ready_to_play = Bereit für VR mit {runtime} oder ohne Headset. Für VR zuerst das Headset verbinden.

@@ -8,7 +8,7 @@
 #include <vector>
 #include "launcher/language_files.h"
 #include "launcher/launcher_status.h"
-#include "launcher/release_check.h"
+#include "launcher/update_panel.h"
 #include "settings_ui/settings_tabs.h"
 
 namespace dtvr::launcher {
@@ -30,7 +30,7 @@ struct LauncherView {
     std::string version;
     std::string problem;                  // what went wrong last; empty when there is nothing to say
     bool gameRunning = false;             // started from here, with the launcher kept open
-    std::optional<Release> update;        // a newer release, when one is out
+    std::optional<UpdatePanel> update;    // about a newer release, when one is out
     std::vector<LanguageFile> languages;  // to choose from
 };
 
@@ -40,7 +40,10 @@ enum class LauncherAction : std::uint8_t {
     StartVr,       // the game, in the headset
     StartDesktop,  // the game, without it
     SaveReport,    // for somebody who can help
-    OpenUpdate,    // the newer release's page
+    ShowUpdate,    // the panel about the newer release
+    Update,        // download its installer and run it
+    CancelUpdate,
+    OpenReleasePage,
 };
 
 // Draws the whole window; what the player asked for.

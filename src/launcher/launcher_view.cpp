@@ -72,7 +72,7 @@ bool drawTitle(const LauncherView &view) {
     ImGui::SameLine();
     ImGui::SetCursorPosY(lower);
     const std::string label =
-        view.tabs.texts.of(Text::updateAvailable, {{.name = "version", .value = view.update->version}});
+        view.tabs.texts.of(Text::updateAvailable, {{.name = "version", .value = view.update->release.version}});
     return drawLink(label.c_str(), kYellow);
 }
 
@@ -215,6 +215,21 @@ LauncherAction drawPlayButtons(const LauncherView &view) {
     return action;
 }
 
+// The panel about a newer version, while it is open. What the player chose in it.
+LauncherAction drawUpdate(LauncherView &view) {
+    switch (view.update ? drawUpdatePanel(*view.update, view.tabs.texts) : UpdateChoice::none) {
+        case UpdateChoice::install:
+            return LauncherAction::Update;
+        case UpdateChoice::cancel:
+            return LauncherAction::CancelUpdate;
+        case UpdateChoice::openPage:
+            return LauncherAction::OpenReleasePage;
+        case UpdateChoice::none:
+            break;
+    }
+    return LauncherAction::None;
+}
+
 // How high the bottom of the window is: the launcher's options, the buttons to play.
 float bottomHeight() {
     return ImGui::GetFrameHeight() + scaled(kPadding * 0.5f) + scaled(kButtonHeight) + ImGui::GetStyle().ItemSpacing.y;
@@ -228,7 +243,7 @@ LauncherAction drawLauncher(LauncherView &view) {
     ImGui::SetNextWindowSize(viewport->Size);
     // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
     ImGui::Begin("launcher", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
-    const bool openUpdate = drawTitle(view);
+    const bool showUpdate = drawTitle(view);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f)});
     if (view.gameRunning) {
         // In the place of the checklist, which is done with: the settings are changed in the game, with its menu.
@@ -260,9 +275,13 @@ LauncherAction drawLauncher(LauncherView &view) {
     const LauncherAction option = drawLauncherOptions(view);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f) - style.ItemSpacing.y});
     const LauncherAction play = drawPlayButtons(view);
+    const LauncherAction update = drawUpdate(view);
     ImGui::End();
-    if (openUpdate) {
-        return LauncherAction::OpenUpdate;
+    if (showUpdate) {
+        return LauncherAction::ShowUpdate;
+    }
+    if (update != LauncherAction::None) {
+        return update;
     }
     if (changed) {
         return LauncherAction::SaveSettings;

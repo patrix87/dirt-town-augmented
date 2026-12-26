@@ -18,6 +18,21 @@ enum class Text : std::uint8_t {
     languageName,  // the language's own name for itself, in the launcher's list of languages
     version,
     updateAvailable,
+    updateNotes,  // the panel of a newer version: over its notes, then what Update does, or why it is not offered
+    updateHow,
+    updateUnzipped,
+    updateByHand,
+    updateGameRunning,
+    updateDownloading,
+    updateInstall,  // its buttons
+    updatePage,
+    updateLater,
+    updateCancel,
+    updateCancelled,  // how a download ended
+    updateNoDownload,
+    updateNotSaved,
+    updateWrongFile,
+    updateNotStarted,
     readyToPlay,
     readyVrMissing,
     gameInstalled,
@@ -244,13 +259,28 @@ enum class Text : std::uint8_t {
     perfMeansTurn,
     perfMeansColours,
 };
-constexpr std::size_t kTexts = 228;
+constexpr std::size_t kTexts = 243;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
     "language_name",
     "version",
     "update_available",
+    "update_notes",
+    "update_how",
+    "update_unzipped",
+    "update_by_hand",
+    "update_game_running",
+    "update_downloading",
+    "update_install",
+    "update_page",
+    "update_later",
+    "update_cancel",
+    "update_cancelled",
+    "update_no_download",
+    "update_not_saved",
+    "update_wrong_file",
+    "update_not_started",
     "ready_to_play",
     "ready_vr_missing",
     "game_installed",

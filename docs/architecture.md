@@ -1179,6 +1179,28 @@ as each part is built:
   it. Its logic is portable and unit tested; the registry, DXGI, the process start and the window are platform code. Its
   settings' tabs are a module of their own (`src/settings_ui`, built on Dear ImGui's core alone, without SDL), which the
   mod's in-game menu draws too.
+- **Update of the launcher:** at start the launcher asks GitHub's API for the latest release, once, on a thread; when it
+  is newer, "Update available: vX" stands beside the version. It opens a panel (`src/launcher/update_panel.cpp`) with
+  the notes, which came in the same answer, as plain lines without Markdown's marks (`plainNotes` in
+  `src/launcher/release_notes.cpp`, unit tested), and the choice: Update, Open the Release Page, Not Now. **Nothing is
+  ever downloaded or installed by itself** (product owner: an automatic update is a supply chain risk). Update is
+  offered only over a copy the installer put there: its entry in Installed apps (the `AppId` in `installer/setup.iss`,
+  which CMake writes to `dtvr_version.h`) must name the launcher's own folder (`isInstalledCopy` in
+  `src/launcher/install_place.h`, unit tested); a copy the player unzipped is told to unzip the new version over it. It
+  is greyed while a game has the mod loaded, whoever started it (`isLoaded` in `src/launcher/windows_system.cpp`),
+  looked at once a second while the panel is open, and again before the installer runs. **What is trusted:** GitHub's
+  answer over HTTPS, for three things only: the version, three numbers from which every address and the file's name are
+  made (`src/launcher/release_check.cpp`), and the installer's size and SHA-256 (`digest`) in the release's list of
+  files; without a digest there is no Update. No address, path or name is taken from the answer, and its notes are only
+  drawn. Requests go to `github.com`, `api.github.com` and `*.githubusercontent.com` alone, each redirect checked
+  (`src/launcher/web_address.cpp`, unit tested). The digest comes from the same place as the file: it shows a file
+  damaged or changed on its way, not a release made by somebody who took over the repository. The file goes into a new
+  folder with a random name under the user's temporary folder, no more bytes than expected; it is then read back, hashed
+  with Windows' BCrypt and held open against any change until it runs (`src/launcher/update_file.cpp`, unit tested). On
+  any failure, or when the player cancels, the file goes and the panel says why (`src/launcher/update_download.cpp`).
+  The installer runs with `/SILENT` (its progress window, no questions), `/NOCANCEL`, as the installed version is
+  removed first, and `/STARTLAUNCHER`, which starts the new launcher at the end; the launcher closes for its files to be
+  replaced. The folder is removed at a later start. **Cost:** none in the game, and no request more at start.
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
   (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
   name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files have the name without
@@ -1190,7 +1212,8 @@ as each part is built:
   launcher write beside themselves (`DirtTownAugmented.ini`, `DirtTownAugmented-performance.txt`,
   `DirtTownAugmented.log` and `DirtTownAugmented-frames.csv` in `mod`, `DirtTownAugmented-report.txt` beside the
   launcher), which Program Files would not allow. A Start menu shortcut, a desktop one ticked by default, and the
-  launcher started on the last page if the player leaves that ticked. Its `AppId` is fixed for good, a rename included:
+  launcher started on the last page if the player leaves that ticked, or by itself at the end of an update from the
+  launcher (`/SILENT /STARTLAUNCHER`). Its `AppId` is fixed for good, a rename included:
   Windows finds the earlier install by it, so a new version goes into the same folder, replaces every file of the
   program, whatever their version numbers, and leaves the files written at run time alone, as they are not the
   installer's. Just before the new files go in, after the launcher and the game, if open, were offered to be closed, the
@@ -1366,14 +1389,22 @@ as each part is built:
 | `src/settings_ui/key_labels.h` | what is printed on the keys of the player's layout, from SDL's keymap, for the launcher and the menu |
 | `src/settings_ui/key_capture.h`, `src/settings_ui/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
 | `src/launcher/language_files.h`, `src/launcher/language_files.cpp` | the launcher's languages: English built in from `lang/en.txt`, the files in the mod's `lang` folder (unit tested) |
-| `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read and the versions compared (unit tested) |
-| `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | one HTTPS request with Windows's own web client, for the update notice |
+| `src/launcher/release_check.h`, `src/launcher/release_check.cpp` | whether a newer release is out: GitHub's answer read, with the installer's size and SHA-256, the versions compared, and the addresses made from a version (unit tested) |
+| `src/launcher/json.h`, `src/launcher/json.cpp` | a strict reader of JSON, for GitHub's answer (unit tested) |
+| `src/launcher/release_notes.h`, `src/launcher/release_notes.cpp` | a release's notes from Markdown to plain lines (unit tested) |
+| `src/launcher/web_address.h`, `src/launcher/web_address.cpp` | the web addresses the launcher may ask: HTTPS on GitHub's hosts (unit tested) |
+| `src/launcher/install_place.h` | whether this copy was installed by the installer or unzipped by the player (unit tested) |
+| `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | HTTPS requests to GitHub with Windows's own web client, for the update notice and the download |
+| `src/launcher/update_file.h`, `src/launcher/update_file.cpp` | Windows: the downloaded installer on the disk: written to a folder of its own, checked, run, removed |
+| `src/launcher/update_download.h`, `src/launcher/update_download.cpp` | Windows: the download of an update on a thread, with its progress and how it ended |
+| `src/launcher/update_panel.h`, `src/launcher/update_panel.cpp` | the panel about a newer version, with Dear ImGui: its notes and the choice to install it |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3, no taller than its monitor's room |
 | `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
-| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll |
+| `tests/update_test.cpp` | those of its update: GitHub's answer, the notes, the addresses, the installed copy |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |
@@ -1381,6 +1412,7 @@ as each part is built:
 | `tests/gamedata_test.cpp` | the unit tests of the search for the game's setting readers |
 | `tests/windows/hook_test.cpp` | MinHook on a function with AVX instructions, as the game has |
 | `tests/windows/caller_frame_test.cpp` | finding a caller's stack frame from three calls below it |
+| `tests/windows/update_file_test.cpp` | that only the released file passes, that nobody can change it then, and that nothing is left behind |
 | `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers, the VR software registered on the PC, and that starting the game leaves the launcher's environment as it was |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |

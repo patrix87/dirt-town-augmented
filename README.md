@@ -232,8 +232,9 @@ The defaults suit most PCs. Change these only to compare.
 
 ## Update, remove and report a bug
 
-- **Update:** the launcher says when a new version is out. Close the game and the launcher, then run the new
-  installer, or unzip over the old folder. Your settings are kept.
+- **Update:** the launcher says when a new version is out. Close the game, press **Update available** to read what is
+  new, then **Update** to install it. Nothing is downloaded before you do. With the zip, close the launcher and unzip
+  the new version over the old folder. Your settings are kept.
 - **From Dirt Town VR (0.4.0 or older):** the mod has a new name, so your settings do not carry over. Install it, then
   delete the old folder.
 - **Remove:** uninstall it in Windows' settings, or delete the unzipped folder.
