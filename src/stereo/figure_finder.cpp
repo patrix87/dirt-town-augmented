@@ -107,7 +107,15 @@ ChestOffset chestOffset(const Pose &walker, const Pose &camera) {
 }
 
 std::optional<double> offRole(Role role, const Pose &figure, const Pose &camera, const std::optional<Pose> &last) {
-    return role == Role::driver ? headAside(figure, camera.place) : walkerOff(figure, camera, last);
+    switch (role) {
+        case Role::driver:
+            return headAside(figure, camera.place);
+        case Role::walker:
+            return walkerOff(figure, camera, last);
+        case Role::rider:
+            return last && isSame(figure, *last) ? std::optional(0.0) : std::nullopt;
+    }
+    return std::nullopt;
 }
 
 void FigureFinder::note(const Pose &figure) {

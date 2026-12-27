@@ -1,16 +1,21 @@
 // headset.h - the headset: an OpenXR session on the game's Direct3D 12 queue.
 // Everything here runs on the game's render thread. Any failure is logged once and ends the session; the game goes on,
-// flat.
+// flat, until another is opened (src/xr/headset_link.h).
 #pragma once
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
+#include <utility>
 #include <vector>
 #include "common/eye_view.h"
 #include "common/panel.h"
+#include "xr/connection_state.h"
 #include "xr/graphics_marks.h"
+#include "xr/headset_finder.h"
 #include "xr/image_copier.h"
 #include "xr/openxr_d3d12.h"
 #include "xr/swapchain.h"
@@ -38,9 +43,37 @@ struct PanelImage {
 
 class Headset {
   public:
-    // Connects to the headset. False when there is none: no OpenXR runtime, no headset, or one on another graphics
-    // card. Starting SteamVR can take several seconds.
-    bool start(ID3D12CommandQueue *queue);
+    // Opens a session with the headset that was found. The runtime's instance is the headset's from here on, also when
+    // that fails, until takeRuntime(). A moment's wait: between two frames.
+    SessionResult open(VrRuntime runtime, ID3D12CommandQueue *queue);
+
+    // Asks the VR software to end the session: the frames go on until it says that it is over (hasEnded()), as OpenXR
+    // orders it, for two seconds at most. Ended as the next frame begins when the headset does not show the game.
+    void leave();
+
+    // Whether a session is open. The headset may still be off (running()).
+    bool connected() const {
+        return session_ != nullptr;
+    }
+
+    // A session that ended, once: why, and whether the headset had taken a frame in it.
+    struct Ended {
+        Ending why = Ending::lost;
+        bool ran = false;
+    };
+
+    bool hasEnded() const {
+        return ended_.has_value();
+    }
+
+    std::optional<Ended> takeEnded() {
+        return std::exchange(ended_, std::nullopt);
+    }
+
+    // The instance back, once no session is open; without one when it was taken already.
+    VrRuntime takeRuntime() {
+        return std::exchange(runtime_, {});
+    }
 
     // What is measured of the frames.
     enum class Measuring : std::uint8_t {
@@ -55,9 +88,14 @@ class Headset {
     // flatFrameBegins() begins.
     void measure(ID3D12CommandQueue *queue, Measuring how);
 
-    // Whether SteamVR runs the headset, not another OpenXR runtime. Known once started.
+    // Whether SteamVR runs the headset, not another OpenXR runtime. While a session is open.
     bool isSteamVr() const {
-        return steamVr_;
+        return std::string_view(runtime_.name).starts_with("SteamVR");  // "SteamVR/OpenXR"
+    }
+
+    // Whether the runtime takes pictures in this format as they are.
+    bool takes(DXGI_FORMAT format) const {
+        return isOffered(format, formats_);
     }
 
     // A frame the headset does not show begins: launched flat, or the headset off. While measuring, its marks of time
@@ -148,17 +186,16 @@ class Headset {
         return hiddenVersion_;
     }
 
+    // The game ends: also what is measured, and the instance.
     void stop();
 
   private:
-    static bool runtimeOffers(const char *extension);
     void findHiddenAreaFunction();
     void fetchHiddenAreas();
     bool fetchHiddenArea(std::size_t eye);
-    bool createInstance();
-    bool findSystem();
-    bool checkGraphicsCard(ID3D12Device *device);
+    SessionResult checkGraphicsCard(ID3D12Device *device);
     bool findEyeSize();
+    bool findFormats();
     bool createSession(ID3D12Device *device, ID3D12CommandQueue *queue);
     bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue);
     bool startMarks(ID3D12CommandQueue *queue);
@@ -169,13 +206,16 @@ class Headset {
     bool locateEyes();
     bool copyPictures(const EyeImages *images, std::span<const PanelImage> panels);
     bool endWithLayers(bool eyes, std::span<const PanelImage> panels);
-    void stopAfterError();
-    // Whether the call succeeded; logs it when it did not.
-    bool check(XrResult result, const char *call) const;
+    bool openWith(ID3D12Device *device, ID3D12CommandQueue *queue);
+    void describeEyes() const;
+    void end(Ending why);
+    void endAfterError();
+    void closeSession();
+    // Whether the call succeeded; logs it when it did not, and keeps the error for why the session ends.
+    bool check(XrResult result, const char *call);
 
     // In the order they are created; destroyed in reverse.
-    InstanceHandle instance_;
-    XrSystemId system_ = XR_NULL_SYSTEM_ID;
+    VrRuntime runtime_;
     SessionHandle session_;
     SpaceHandle room_;  // OpenXR's LOCAL space: origin at the head's starting place, metres, y up
     SpaceHandle head_;  // OpenXR's VIEW space: the head, metres, x right, y up, -z ahead
@@ -183,11 +223,16 @@ class Headset {
     ImageCopier copier_;
     GraphicsMarks marks_;
     bool timed_ = false;
-    bool steamVr_ = false;
     EndTimes endTimes_;
     std::array<Swapchain, 2> eyes_;
     std::array<Swapchain, kMostPanels> panels_;
+    std::vector<std::int64_t> formats_;  // the runtime's, for its images: DXGI_FORMAT
     bool running_ = false;
+    bool ran_ = false;            // a frame ended well in this session
+    std::optional<Ended> ended_;  // the last session, until takeEnded()
+    // The player leaves VR: when the session is closed at the latest.
+    std::optional<std::chrono::steady_clock::time_point> leaveBy_;
+    XrResult lastError_ = XR_SUCCESS;  // of the last call that failed
 
     // OpenXR's visibility mask. The function is nullptr when the runtime has none, or after it failed.
     PFN_xrGetVisibilityMaskKHR getHiddenArea_ = nullptr;

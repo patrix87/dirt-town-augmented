@@ -45,6 +45,10 @@ struct EyePair {
 // degrees upright. aspect: width over height of the image the game draws.
 EyePair pairCamera(const EyeCamera &left, const EyeCamera &right, double aspect);
 
+// Whether that camera can see all of what this headset's eyes see, by how they are turned and how far they see, however
+// the head is held: false for displays so wide and so angled that things would be missing at the edges.
+bool oneCameraCovers(const EyeView &leftEye, const EyeView &rightEye, double aspect);
+
 // The flat game's one picture as an eye: the camera as the game would draw it in its window, seen straight ahead, with
 // its own field of view upright and aspect (width over height) across. For the mod's work on the flat picture, as on
 // an eye's (launched flat, or the headset off).

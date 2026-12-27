@@ -1,12 +1,14 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
 // that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
 // tab, with the game running: read-only), launcher_desktop.png (no VR software installed) and launcher_not_ready.png
-// into the current folder, and given the folder of the language files, each tab in each translation
+// into the current folder, the first two tabs with Advanced open too (launcher_comfort_advanced.png,
+// launcher_graphics_advanced.png), and given the folder of the language files, each tab in each translation
 // (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it
 // fits; and over it the panel about a newer version (launcher_update.png, launcher_update_fr.png..., and
 // launcher_update_zip.png for a copy the player unzipped); and the mod's in-game menu, each of its tabs at its layout's
-// size (menu_comfort.png, menu_graphics.png, menu_keys.png, and menu_comfort_fr.png...), and the performance view
-// without and with its legend (performance.png, performance_legend.png, performance_fr.png...).
+// size (menu_comfort.png, menu_graphics.png, menu_keys.png, menu_comfort_advanced.png, menu_graphics_advanced.png, and
+// menu_comfort_fr.png...), and the performance view without and with its legend (performance.png,
+// performance_legend.png, performance_fr.png...).
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -100,7 +102,8 @@ bool saveDrawing(int layoutWidth, int layoutHeight, const char *file, bool overG
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui::DestroyContext();
     if (!fits) {
-        return SDL_SetError("a tab or a panel does not fit in the window (%s)", file != nullptr ? file : "not ready");
+        return SDL_SetError("a tab or a panel does not fit in the window, or fits where it is to scroll (%s)",
+                            file != nullptr ? file : "not ready");
     }
     return file == nullptr || SDL_SavePNG(surface.get(), file);
 }
@@ -226,11 +229,38 @@ dtvr::Advice longestAdvice() {
     return advice;
 }
 
+// With Advanced open, and settings in it other than the defaults, which the button under them puts back; the outlines'
+// widths differ, which the Outline Width in sight says.
+dtvr::Settings withAdvanced(dtvr::Settings settings) {
+    dtvr::ModeSettings &inVr = settings.modes[dtvr::PlayMode::vr];
+    settings.showAdvanced = true;
+    settings.lookUpOnFoot = true;
+    settings.improvedMirrors = true;
+    inVr.outlineMachines = dtvr::kLeastOutline;
+    inVr.outlineWhite = dtvr::kMostOutline;
+    return settings;
+}
+
 // The mod's in-game menu on these tabs, in a game started with the same settings, each tab into a file named after it
-// and the language's code (none for English). Not when a tab does not fit in the menu.
+// and the language's code (none for English), Comfort and Graphics with Advanced open too. Not when a tab does not fit
+// in the menu; Graphics with Advanced open may scroll, as it does with a line in it about a smoothing that cannot run.
 bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
-    constexpr std::array<std::pair<SettingsTab, const char *>, 3> kTabs{
-        {{SettingsTab::comfort, "comfort"}, {SettingsTab::graphics, "graphics"}, {SettingsTab::keybinds, "keys"}}};
+    struct Picture {
+        SettingsTab tab;
+        const char *name;
+        bool advanced;
+        bool mayScroll;
+    };
+
+    constexpr std::array<Picture, 5> kPictures{
+        {{.tab = SettingsTab::comfort, .name = "comfort", .advanced = false, .mayScroll = false},
+         {.tab = SettingsTab::graphics, .name = "graphics", .advanced = false, .mayScroll = false},
+         {.tab = SettingsTab::keybinds, .name = "keys", .advanced = false, .mayScroll = false},
+         {.tab = SettingsTab::comfort, .name = "comfort_advanced", .advanced = true, .mayScroll = false},
+         {.tab = SettingsTab::graphics, .name = "graphics_advanced", .advanced = true, .mayScroll = true}}};
+    const dtvr::Settings closed = tabs.settings;
+    constexpr int kMonitorHz = 144;
+    tabs.monitorHz = kMonitorHz;
     tabs.started = tabs.settings;
     tabs.choosingKey.reset();
     tabs.playing = dtvr::PlayMode::vr;  // its column marked
@@ -245,18 +275,20 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
                                                  .resetOffset = false,
                                                  .resetMirrors = false};
     const std::string hint = tabs.texts.of(dtvr::Text::menuHint, {{.name = "key", .value = "F3"}});
-    for (const auto &[tab, name] : kTabs) {
-        tabs.tab = tab;
-        const std::string file = std::string("menu_") + name + (code.empty() ? "" : "_" + code) + ".png";
+    for (const Picture &picture : kPictures) {
+        tabs.tab = picture.tab;
+        tabs.settings = picture.advanced ? withAdvanced(closed) : closed;
+        const std::string file = std::string("menu_") + picture.name + (code.empty() ? "" : "_" + code) + ".png";
         const bool saved = saveDrawing(dtvr::settings_ui::kMenuWidth, dtvr::settings_ui::kMenuHeight, file.c_str(),
-                                       true, [&tabs, &hint] {
+                                       true, [&tabs, &hint, &picture] {
                                            dtvr::settings_ui::drawMenuWindow(tabs, hint);
-                                           return !tabs.tabScrolls;
+                                           return !tabs.tabScrolls || picture.mayScroll;
                                        });
         if (!saved) {
             return false;
         }
     }
+    tabs.settings = closed;
     tabs.tab = SettingsTab::comfort;
     tabs.advice = longestAdvice();
     return saveDrawing(dtvr::settings_ui::kMenuWidth, dtvr::settings_ui::kMenuHeight, nullptr, true, [&tabs, &hint] {
@@ -374,6 +406,7 @@ dtvr::settings_ui::SettingsView comfortTab() {
             .started = {},
             .place = {},
             .playing = {},
+            .monitorHz = 0,
             .advice = usualAdvice()};
 }
 
@@ -418,19 +451,20 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     keys.update->open = false;
     LauncherView graphics = keys;
     graphics.tabs.tab = SettingsTab::graphics;
-    dtvr::ModeSettings &inVr = graphics.tabs.settings.modes[dtvr::PlayMode::vr];
-    inVr.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
-    inVr.outlineColour = 0;
-    inVr.outlineSticks = 0;
-    inVr.outlineMachines = dtvr::kLeastOutline;
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
     graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
+    LauncherView comfortOpen = ready;
+    comfortOpen.tabs.settings = withAdvanced(ready.tabs.settings);
+    LauncherView graphicsOpen = graphics;
+    graphicsOpen.tabs.settings = withAdvanced(graphics.tabs.settings);
+    graphicsOpen.gameRunning = false;  // the player's to change
     LauncherView desktop = ready;
     desktop.status.vr = {};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(desktop, "launcher_desktop.png") ||
         !savePreview(notReady, "launcher_not_ready.png") || !savePreview(graphics, "launcher_graphics.png") ||
-        !savePreview(keys, "launcher_keys.png") || !saveShort(graphics, "launcher_short.png") ||
-        !saveUpdate(ready, "launcher_update.png") ||
+        !savePreview(keys, "launcher_keys.png") || !savePreview(comfortOpen, "launcher_comfort_advanced.png") ||
+        !savePreview(graphicsOpen, "launcher_graphics_advanced.png") ||
+        !saveShort(graphicsOpen, "launcher_short.png") || !saveUpdate(ready, "launcher_update.png") ||
         !savePanel(ready, usualUpdate(false), dtvr::launcher::kViewHeight, "launcher_update_zip.png") ||
         !saveMenus(graphics.tabs, "") || !savePerformance(graphics.tabs.texts, "") ||
         !tallestFit(notReady, graphics, keys, graphics.tabs.texts)) {

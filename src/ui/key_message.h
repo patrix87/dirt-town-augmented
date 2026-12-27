@@ -1,5 +1,6 @@
 // key_message.h - a short message when a key of the mod changes something, such as "First Person: On", for two
-// seconds: in the headset a small panel fixed to the head, flat the same picture on the window (window_message.h).
+// seconds, or a longer one on the headset's connection: in the headset a small panel fixed to the head, flat the same
+// picture on the window (window_message.h).
 // Everything runs on the game's render thread.
 #pragma once
 #include <string>
@@ -15,9 +16,17 @@ class KeyMessage {
     void start(SDL_GPUDevice *device, const SdlTable &sdl);
     void stop();
 
+    static constexpr double kGlance = 2.0;    // seconds: read at a glance, gone before it is in the way
+    static constexpr double kSentence = 9.0;  // seconds: for a sentence the player does not expect
+
     // Shows this text from now on, in place of any other. Its picture is drawn and sent to the graphics card here,
-    // once; the frames only show it. now: seconds.
-    void show(std::string_view text, double now);
+    // once; the frames only show it. now, shownFor: seconds.
+    void show(std::string_view text, double now, double shownFor = kGlance);
+
+    // No message from now on: what it said is no longer so.
+    void hide() {
+        until_ = 0.0;
+    }
 
     // This frame's panel; one without an image when no message is shown. now: seconds.
     xr::PanelImage panel(double now);

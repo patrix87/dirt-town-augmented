@@ -2,11 +2,17 @@
 // the game's function that sets its aim.
 #include "test.h"
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <vector>
 #include "common/aim_ray.h"
+#include "common/aim_spot.h"
+#include "gamedata/aim_work.h"
 #include "gamedata/player_places.h"
 #include "stereo/eye_camera.h"
 
@@ -29,6 +35,60 @@ constexpr std::array<unsigned char, 86> kAimSetter{
     0x00, 0xc5, 0xf8, 0x2f, 0xd8, 0x0f, 0x92, 0xc0, 0x88, 0x81, 0xd8, 0x49, 0x02, 0x00};
 
 constexpr std::size_t kBefore = 32;  // bytes of other code before the function
+
+// Further in that function, at 0xd263fc, where it calls the function that works out what the ray meets.
+constexpr std::array<unsigned char, 29> kWorkCalled{0x48, 0x89, 0xda, 0x48, 0x89, 0xf1, 0xc5, 0xf8, 0x77, 0xe8,
+                                                    0xc6, 0xf4, 0xff, 0xff, 0xc5, 0xfe, 0x6f, 0x06, 0x48, 0x89,
+                                                    0xd9, 0xc5, 0xfe, 0x7f, 0x83, 0xa0, 0x0a, 0x00, 0x00};
+constexpr std::size_t kWorkCalledAt = 0x7c;  // from the setter's beginning
+constexpr std::size_t kWorkCallAt = 10;      // in kWorkCalled: the call's distance, from the 4 bytes' end
+
+// That function, at 0xd258d0: its beginning, where it compares the tool with the spray can's (0xd25bd6), and where it
+// loads the spray's reach (0xd25dae).
+constexpr std::array<unsigned char, 14> kWorkBegins{0x41, 0x57, 0x41, 0x56, 0x57, 0x56, 0x53,
+                                                    0x48, 0x81, 0xec, 0x90, 0x02, 0x00, 0x00};
+constexpr std::array<unsigned char, 11> kSprayInHand{0x83, 0xbe, 0x88, 0x0a, 0x00, 0x00, 0x08, 0xc5, 0xf9, 0xef, 0xc0};
+constexpr std::size_t kSprayInHandAt = 0x306;
+constexpr std::array<unsigned char, 17> kSprayReach{0xc5, 0xfa, 0x10, 0xb6, 0xb4, 0x18, 0x01, 0x00, 0xb8,
+                                                    0xff, 0xff, 0xff, 0xff, 0x4c, 0x8d, 0x84, 0x24};
+constexpr std::size_t kSprayReachAt = 0x4de;
+constexpr std::size_t kWorkBytes = 0xaa4;
+
+// The chain's code: a distance compared with its reach (0x124a268), and its angle loaded (0xe4cab0).
+constexpr std::array<unsigned char, 16> kChainReached{0xc5, 0xfb, 0x51, 0xc0, 0xc5, 0xfb, 0x5a, 0xc0,
+                                                      0xc5, 0xf8, 0x2f, 0x83, 0x88, 0x3d, 0x01, 0x00};
+constexpr std::array<unsigned char, 13> kChainAngle{0xc5, 0xfa, 0x10, 0x91, 0xa4, 0x3d, 0x01,
+                                                    0x00, 0xe9, 0x77, 0xff, 0xff, 0xff};
+
+constexpr std::size_t kSetterAt = kBefore;
+constexpr std::size_t kWorkAt = 0x200;
+constexpr std::size_t kChainAt = kWorkAt + kWorkBytes;
+constexpr std::size_t kProgramBytes = kChainAt + 0x100;
+
+void put(std::vector<std::byte> &bytes, std::size_t place, std::span<const unsigned char> values) {
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        bytes.at(place + i) = static_cast<std::byte>(values[i]);
+    }
+}
+
+// The setter, the function it calls and the chain's code, each at a place of its own.
+std::vector<std::byte> aimCode() {
+    std::vector<std::byte> bytes(kProgramBytes);
+    put(bytes, kSetterAt, kAimSetter);
+    put(bytes, kSetterAt + kWorkCalledAt, kWorkCalled);
+    const std::size_t call = kSetterAt + kWorkCalledAt + kWorkCallAt;
+    constexpr std::uint32_t kLowByte = 0xFF;
+    const auto distance = static_cast<std::uint32_t>(kWorkAt - (call + sizeof(std::uint32_t)));
+    for (std::size_t i = 0; i < sizeof distance; ++i) {
+        bytes.at(call + i) = static_cast<std::byte>((distance >> (8U * i)) & kLowByte);
+    }
+    put(bytes, kWorkAt, kWorkBegins);
+    put(bytes, kWorkAt + kSprayInHandAt, kSprayInHand);
+    put(bytes, kWorkAt + kSprayReachAt, kSprayReach);
+    put(bytes, kChainAt, kChainReached);
+    put(bytes, kChainAt + kBefore, kChainAngle);
+    return bytes;
+}
 
 // The function, copies times, in a section between other bytes.
 std::vector<std::byte> codeWith(int copies, const std::array<unsigned char, kAimSetter.size()> &function) {
@@ -64,6 +124,46 @@ constexpr GameCamera kCamera{.position = {100.0, 20.0, -300.0, 0.0},
 
 EyeView eyeAt(const Vector3 &position, const dtvr::Rotation &orientation) {
     return {.position = position, .orientation = orientation, .left = -1.0, .right = 1.0, .up = 1.0, .down = -1.0};
+}
+
+// A world of the game, as far as the function that works out the aim reads it, and that function in its place: it
+// tells what it was asked, and gives the record it was told to.
+struct AimWorld {
+    std::int32_t tool = static_cast<std::int32_t>(dtvr::HandTool::chain);
+    float sprayReach = 3.5F;
+    float chainReach = 2.5F;
+};
+
+constexpr dtvr::gamedata::AimWorkPlaces kWorldPlaces{.function = 0,
+                                                     .tool = offsetof(AimWorld, tool),
+                                                     .sprayReach = offsetof(AimWorld, sprayReach),
+                                                     .chainReach = offsetof(AimWorld, chainReach)};
+
+struct Asked {
+    int times = 0;
+    AimWorld world;
+    std::array<std::byte, dtvr::gamedata::kAimRecordBytes> record{};
+};
+
+Asked &asked() {
+    static Asked instance;
+    return instance;
+}
+
+void *workOut(void *record, const void *world) {
+    asked().times++;
+    std::memcpy(&asked().world, world, sizeof(AimWorld));
+    std::memcpy(record, asked().record.data(), asked().record.size());
+    return record;
+}
+
+// What the function gives: whether there is a point, the point, and the machine it is on, -1 for none.
+void answer(bool met, const dtvr::gamedata::WorldPoint &point, std::int32_t machine) {
+    constexpr std::size_t kMachineAt = 0x70;
+    asked() = {};
+    asked().record.at(0) = met ? std::byte{1} : std::byte{0};
+    std::memcpy(&asked().record.at(dtvr::gamedata::kAimRecordPointAt), point.data(), sizeof point);
+    std::memcpy(&asked().record.at(kMachineAt), &machine, sizeof machine);
 }
 
 }  // namespace
@@ -109,6 +209,29 @@ TEST(the_sight_moves_and_turns_with_the_games_camera) {
     const auto same = dtvr::sightNow({.origin = kCameraThen, .direction = {0.0, -0.5, -1.0}}, seen);
     checkVector(same.value_or(AimRay{}).origin, sight.origin);
     checkVector(same.value_or(AimRay{}).direction, sight.direction);
+}
+
+TEST(two_rays_are_apart_once_the_player_could_see_it) {
+    constexpr double kDegree = std::numbers::pi / 180.0;
+    const auto turned = [](double degrees) {
+        constexpr Vector3 kEyesThere{200.0, 15.0, -50.0};
+        return AimRay{.origin = kEyesThere,
+                      .direction = {std::sin(degrees * kDegree), 0.0, -std::cos(degrees * kDegree)}};
+    };
+    const AimRay ray = turned(0.0);
+    CHECK(!dtvr::apart(ray, ray));
+    constexpr double kHeldStill = 0.03;  // degrees
+    constexpr double kSeen = 0.07;
+    constexpr double kBehind = 180.0;
+    CHECK(!dtvr::apart(ray, turned(kHeldStill)) && !dtvr::apart(turned(-kHeldStill), ray));
+    CHECK(dtvr::apart(ray, turned(kSeen)));
+    CHECK(dtvr::apart(ray, turned(kBehind)));
+    constexpr double kMillimetre = 0.001;
+    AimRay moved = ray;
+    moved.origin.y += kMillimetre;
+    CHECK(!dtvr::apart(ray, moved));
+    moved.origin.y += 2.0 * kMillimetre;
+    CHECK(dtvr::apart(ray, moved));
 }
 
 TEST(the_game_keeps_its_aim_when_a_ray_is_no_ray) {
@@ -159,4 +282,86 @@ TEST(aim_setter_is_found_by_its_beginning) {
     CHECK(dtvr::gamedata::findAimSetter(programOf(codeWith(1, moved), true)).has_value());
     moved.at(kFlagAt + 1) += kMoved;
     CHECK(!dtvr::gamedata::findAimSetter(programOf(codeWith(1, moved), true)));
+}
+
+TEST(what_the_aim_meets_is_found_from_the_function_that_sets_it) {
+    const std::vector<std::byte> bytes = aimCode();
+    const auto program = programOf(bytes, true);
+    CHECK(dtvr::gamedata::findAimSetter(program) == kSetterAt);
+    const auto places = dtvr::gamedata::findAimWork(program, kSetterAt);
+    CHECK(places.has_value());
+    const dtvr::gamedata::AimWorkPlaces found = places.value_or(dtvr::gamedata::AimWorkPlaces{});
+    CHECK(found.function == kWorkAt && found.tool == 0xa88);
+    CHECK(found.sprayReach == 0x118b4 && found.chainReach == 0x13d88);
+    CHECK(!dtvr::gamedata::findAimWork(programOf(bytes, false), kSetterAt));  // not in code
+    CHECK(!dtvr::gamedata::findAimWork(program, bytes.size()));               // no such place
+}
+
+TEST(what_the_aim_meets_is_not_found_in_other_code) {
+    const auto without = [](std::size_t place) {
+        std::vector<std::byte> bytes = aimCode();
+        constexpr std::byte kOther{0xCC};
+        bytes.at(place) = kOther;
+        return dtvr::gamedata::findAimWork(programOf(bytes, true), kSetterAt).has_value();
+    };
+    CHECK(!without(kSetterAt + kWorkCalledAt));
+    CHECK(!without(kSetterAt + kWorkCalledAt + kWorkCallAt + 3));  // the call goes outside the code
+    CHECK(!without(kWorkAt));                                      // another beginning
+    CHECK(!without(kWorkAt + kSprayInHandAt));
+    CHECK(!without(kWorkAt + kSprayReachAt));
+    CHECK(!without(kChainAt));            // no distance compared with the chain's reach
+    CHECK(!without(kChainAt + kBefore));  // no angle of the chain's
+}
+
+TEST(the_chains_reach_is_the_one_beside_its_angle) {
+    constexpr std::size_t kPlaceAt = 12;  // in kChainReached
+    constexpr unsigned char kMoved = 0x40;
+    std::array<unsigned char, kChainReached.size()> other = kChainReached;
+    other.at(kPlaceAt) += kMoved;
+    // The same code with another place: a reach of something else.
+    std::vector<std::byte> bytes = aimCode();
+    put(bytes, kChainAt + 2 * kBefore, other);
+    const auto places = dtvr::gamedata::findAimWork(programOf(bytes, true), kSetterAt);
+    CHECK(places.value_or(dtvr::gamedata::AimWorkPlaces{}).chainReach == 0x13d88);
+    // An angle beside that one too: which is the chain's?
+    std::array<unsigned char, kChainAngle.size()> angle = kChainAngle;
+    constexpr std::size_t kAngleAt = 4;  // in kChainAngle
+    angle.at(kAngleAt) += kMoved;
+    put(bytes, kChainAt + 3 * kBefore, angle);
+    CHECK(!dtvr::gamedata::findAimWork(programOf(bytes, true), kSetterAt));
+}
+
+TEST(the_chain_is_asked_for_as_the_spray_can_and_the_world_put_back) {
+    const dtvr::gamedata::AimWork work(kWorldPlaces, &workOut);
+    AimWorld world;
+    CHECK(work.found() && work.toolIn(&world) == static_cast<std::int32_t>(dtvr::HandTool::chain));
+    constexpr dtvr::gamedata::WorldPoint kPoint{200.5, 14.25, -48.0, 0.0};
+    constexpr std::int32_t kMachine = 3;
+    answer(true, kPoint, kMachine);
+    const auto onMachine = work.chainAim(&world);
+    CHECK(asked().times == 1);
+    CHECK(asked().world.tool == static_cast<std::int32_t>(dtvr::HandTool::spray));
+    CHECK(asked().world.sprayReach == world.chainReach);
+    const AimWorld games;
+    CHECK(world.tool == games.tool && world.sprayReach == games.sprayReach && world.chainReach == games.chainReach);
+    CHECK(onMachine.has_value());
+    const dtvr::gamedata::ChainAim met = onMachine.value_or(dtvr::gamedata::ChainAim{});
+    CHECK(met.point == kPoint && met.onObject && met.reachM == games.chainReach);
+    answer(true, kPoint, -1);
+    constexpr dtvr::gamedata::ChainAim kOnObject{.reachM = 0.0F, .point = std::nullopt, .onObject = true};
+    CHECK(!work.chainAim(&world).value_or(kOnObject).onObject);  // the ground
+    answer(false, kPoint, -1);
+    const auto nothing = work.chainAim(&world);
+    CHECK(nothing.has_value() && !nothing.value_or(dtvr::gamedata::ChainAim{}).point);  // no spot
+}
+
+TEST(the_chain_is_not_asked_for_with_a_reach_that_is_none) {
+    const dtvr::gamedata::AimWork work(kWorldPlaces, &workOut);
+    answer(true, {}, -1);
+    for (const float reach : {0.0F, -1.0F, 1000.0F, std::numeric_limits<float>::quiet_NaN()}) {
+        AimWorld world;
+        world.chainReach = reach;
+        CHECK(!work.chainAim(&world));
+    }
+    CHECK(asked().times == 0);
 }

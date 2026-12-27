@@ -1,6 +1,6 @@
 // frame_pace_test.cpp - the pace of the game's frames while the headset does not set it (src/common/frame_pace.h): the
-// Frame Rate Limit's deadlines at a steady pace, after a late frame, at a change of the limit and without one; how the
-// window waits for the monitor; the performance view's budget on the desktop; and both settings in their file.
+// Frame Rate Limit's deadlines at a steady pace, after a late frame, at a change of the limit and without one; the
+// performance view's budget on the desktop; and the setting in its file.
 #include "test.h"
 #include <cstdint>
 #include <optional>
@@ -75,17 +75,6 @@ TEST(a_new_limit_paces_from_the_last_deadline_and_no_limit_waits_not) {
     CHECK(pace.frameEnds(later + 3 * kMillisecondNs, kPeriodNs) == later + 2 * kMillisecondNs + kPeriodNs);
 }
 
-TEST(the_window_never_waits_for_the_monitor_while_the_headset_paces_the_game) {
-    using dtvr::Vsync;
-    using dtvr::WindowPace;
-    CHECK(dtvr::windowPace(true, Vsync::game) == WindowPace::noWait);
-    CHECK(dtvr::windowPace(true, Vsync::on) == WindowPace::noWait);
-    CHECK(dtvr::windowPace(true, Vsync::off) == WindowPace::noWait);
-    CHECK(dtvr::windowPace(false, Vsync::game) == WindowPace::asked);
-    CHECK(dtvr::windowPace(false, Vsync::on) == WindowPace::monitor);
-    CHECK(dtvr::windowPace(false, Vsync::off) == WindowPace::noWait);
-}
-
 TEST(the_desktop_budget_is_the_longer_of_a_refresh_and_a_frame_at_the_limit) {
     constexpr double kMonitorMs = kMsPerSecond / 144.0;
     CHECK(dtvr::desktopBudgetMs(kMonitorMs, 0) == kMonitorMs);
@@ -93,25 +82,37 @@ TEST(the_desktop_budget_is_the_longer_of_a_refresh_and_a_frame_at_the_limit) {
     CHECK(dtvr::desktopBudgetMs(kMonitorMs, 240) == kMonitorMs);
 }
 
-TEST(frame_pace_settings_survive_their_file_and_apply_at_once) {
+TEST(the_frame_rate_limit_survives_its_file_and_applies_at_once) {
     const dtvr::Settings defaults;
-    CHECK(defaults.frameRateLimit == 0);
-    CHECK(defaults.vsync == dtvr::Vsync::off);
+    CHECK(defaults.frameRateLimit == dtvr::kMonitorFrameRate);
     dtvr::Settings chosen;
     chosen.frameRateLimit = kLimit;
-    chosen.vsync = dtvr::Vsync::on;
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(chosen));
     CHECK(read.frameRateLimit == kLimit);
-    CHECK(read.vsync == dtvr::Vsync::on);
     const dtvr::Settings running = dtvr::runningSettings(defaults, chosen);
     CHECK(running.frameRateLimit == kLimit);
-    CHECK(running.vsync == dtvr::Vsync::on);
-    CHECK(dtvr::formatSettings(defaults).find("frame_rate_limit = off\nvsync = off\n") != std::string::npos);
-    // Out of bounds: held within them; not a number or a choice: the default.
+    CHECK(dtvr::formatSettings(defaults).find("frame_rate_limit = monitor\n") != std::string::npos);
+    CHECK(dtvr::parseSettings("frame_rate_limit = 72\nframe_rate_limit = monitor\n").frameRateLimit ==
+          dtvr::kMonitorFrameRate);
+    // No limit stays none, by either name, as every file of 1.0.0 has it.
+    for (const char *const none : {"frame_rate_limit = 0\n", "frame_rate_limit = off\n"}) {
+        const dtvr::Settings without = dtvr::parseSettings(none);
+        CHECK(without.frameRateLimit == 0);
+        CHECK(dtvr::formatSettings(without).find("frame_rate_limit = off\n") != std::string::npos);
+    }
+    // Out of bounds: held within them; not a number: the default.
     CHECK(dtvr::parseSettings("frame_rate_limit = 5\n").frameRateLimit == dtvr::kLeastFrameRateLimit);
     CHECK(dtvr::parseSettings("frame_rate_limit = 99999\n").frameRateLimit == dtvr::kMostFrameRateLimit);
-    CHECK(dtvr::parseSettings("frame_rate_limit = fast\n").frameRateLimit == 0);
+    CHECK(dtvr::parseSettings("frame_rate_limit = fast\n").frameRateLimit == dtvr::kMonitorFrameRate);
     CHECK(dtvr::parseSettings("frame_rate_limit = 72\nframe_rate_limit = off\n").frameRateLimit == 0);
-    CHECK(dtvr::parseSettings("vsync = off\n").vsync == dtvr::Vsync::off);
-    CHECK(dtvr::parseSettings("vsync = sometimes\n").vsync == dtvr::Vsync::off);
+}
+
+TEST(the_limit_is_the_monitors_rate_a_number_or_none) {
+    constexpr int kMonitorHz = 144;
+    CHECK(dtvr::mostFrames(dtvr::kMonitorFrameRate, kMonitorHz) == kMonitorHz);
+    CHECK(dtvr::mostFrames(kLimit, kMonitorHz) == kLimit);
+    CHECK(dtvr::mostFrames(0, kMonitorHz) == 0);
+    // A rate that is not known, or the 1 Hz some drivers say then: no limit.
+    CHECK(dtvr::mostFrames(dtvr::kMonitorFrameRate, 0) == 0);
+    CHECK(dtvr::mostFrames(dtvr::kMonitorFrameRate, 1) == 0);
 }

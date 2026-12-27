@@ -59,10 +59,9 @@ void MirrorPictures::begin(const ViewMatrices &view, std::size_t eye, const Mirr
         return;
     }
     const MirrorGlass glass = glassNow(*found, view.viewProjection);
-    const MirrorPlace place = placeOf(glass, turns.right, turns.eyeFromSeat);
+    const MirrorPlace place = placeOf(glass, turns.right, turns.cameraFromSeat);
     const MirrorTurn turn = turns.placed ? turns.byPlace.at(static_cast<std::size_t>(place)) : MirrorTurn{};
-    const std::optional<MirrorChange> change =
-        mirrorChange(view.viewProjection, glass, turn, turns.right, turns.widening);
+    const std::optional<MirrorChange> change = mirrorChange(view.viewProjection, glass, turn, turns);
     if (change) {
         pass_.emplace(view, *change);
     }

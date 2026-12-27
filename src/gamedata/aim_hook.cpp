@@ -3,11 +3,15 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <mutex>
 #include <optional>
 #include <span>
+#include <utility>
 #include <windows.h>
 #include <MinHook.h>
+#include "common/aim_spot.h"
+#include "gamedata/aim_work.h"
 #include "gamedata/player_places.h"
 #include "gamedata/reader_hook.h"
 #include "mod/log.h"
@@ -20,6 +24,20 @@ namespace {
 using AimSetter = void (*)(void *world, const double *origin, const float *direction);
 
 constexpr std::size_t kRayNumbers = 4;
+
+// The fourth numbers of the game's origin and direction, which stay the game's.
+struct Fourths {
+    double origin = 0.0;
+    float direction = 0.0F;
+};
+
+// The ray the game set last, for the frame to come.
+struct SetRay {
+    void *world = nullptr;
+    DWORD thread = 0;
+    Fourths fourths;
+    std::optional<AimRay> sight;  // the player's, given in its place
+};
 
 using Clock = std::chrono::steady_clock;
 
@@ -34,8 +52,12 @@ struct Shared {
     std::optional<AimRay> seen;  // the player's sight as the game's camera saw it
     Clock::time_point seenAt;
     AimNotes notes;
-    DWORD caller = 0;  // the thread of the last call
+    DWORD caller = 0;           // the thread of the last call
+    std::optional<SetRay> set;  // since the last frame was drawn
+    std::optional<ChainAim> chain;
+    // Set once, before the hook is on, and only read after.
     AimSetter original = nullptr;
+    AimWork work;
 };
 
 Shared &shared() {
@@ -65,6 +87,16 @@ std::optional<AimRay> sightFor(const AimRay &game) {
     return sight;
 }
 
+// Sets the ray along the player's sight in the game, which works out what it meets. original: the game's own function.
+// On the thread the game sets its ray on.
+void setSight(AimSetter original, void *world, const AimRay &sight, const Fourths &fourths) {
+    const std::array<double, kRayNumbers> place{sight.origin.x, sight.origin.y, sight.origin.z, fourths.origin};
+    const std::array<float, kRayNumbers> way{static_cast<float>(sight.direction.x),
+                                             static_cast<float>(sight.direction.y),
+                                             static_cast<float>(sight.direction.z), fourths.direction};
+    original(world, place.data(), way.data());
+}
+
 // On the game's thread, in each frame the player walks.
 // NOLINTNEXTLINE(misc-const-correctness): the signature is the game's
 void setAim(void *world, const double *origin, const float *direction) {
@@ -78,17 +110,18 @@ void setAim(void *world, const double *origin, const float *direction) {
     }
     const std::span<const double, kRayNumbers> place(origin, kRayNumbers);
     const std::span<const float, kRayNumbers> way(direction, kRayNumbers);
+    const Fourths fourths{.origin = place[3], .direction = way[3]};
     const std::optional<AimRay> sight = sightFor({.origin = vectorOf(place), .direction = {way[0], way[1], way[2]}});
+    {
+        Shared &state = shared();
+        const std::scoped_lock held(state.lock);
+        state.set = SetRay{.world = world, .thread = GetCurrentThreadId(), .fourths = fourths, .sight = sight};
+    }
     if (!sight) {
         original(world, origin, direction);
         return;
     }
-    // The fourth numbers stay the game's.
-    const std::array<double, kRayNumbers> sightPlace{sight->origin.x, sight->origin.y, sight->origin.z, place[3]};
-    const std::array<float, kRayNumbers> sightWay{static_cast<float>(sight->direction.x),
-                                                  static_cast<float>(sight->direction.y),
-                                                  static_cast<float>(sight->direction.z), way[3]};
-    original(world, sightPlace.data(), sightWay.data());
+    setSight(original, world, *sight, fourths);
 }
 
 }  // namespace
@@ -108,6 +141,10 @@ bool hookAim() {
     MH_STATUS status = MH_CreateHook(function, reinterpret_cast<void *>(&setAim), &original);
     if (status == MH_OK) {
         // Before the hook is on: the game may call it at once.
+        if (!shared().work.find(program, *place)) {
+            log::write("the game's function that works out what its aim meets was not found; the chain's spot stays on "
+                       "the ground, and the aim follows the head a frame later");
+        }
         shared().original = reinterpret_cast<AimSetter>(original);
         status = MH_EnableHook(function);
     }
@@ -128,10 +165,48 @@ void aimAlong(const AimRay &seen) {
     state.seenAt = Clock::now();
 }
 
+void aimNow(const void *world, const AimRay &sight) {
+    Shared &state = shared();
+    std::optional<SetRay> set;
+    {
+        const std::scoped_lock held(state.lock);
+        set = std::exchange(state.set, std::nullopt);
+        state.chain.reset();
+    }
+    if (!set || set->world != world || set->thread != GetCurrentThreadId() || !state.work.found()) {
+        return;
+    }
+    const std::int32_t tool = state.work.toolIn(set->world);
+    if (!aimsWithSpot(tool) && tool != static_cast<std::int32_t>(HandTool::drill)) {
+        return;
+    }
+    // Without the lock while the game's code runs.
+    const bool again = !set->sight || apart(*set->sight, sight);
+    if (again) {
+        setSight(state.original, set->world, sight, set->fourths);
+    }
+    const bool withChain = tool == static_cast<std::int32_t>(HandTool::chain);
+    const std::optional<ChainAim> chain = withChain ? state.work.chainAim(set->world) : std::nullopt;
+    const std::scoped_lock held(state.lock);
+    state.chain = chain;
+    if (again) {
+        state.notes.again++;
+        state.notes.sight = sight;
+    }
+}
+
 void aimAsGame() {
     Shared &state = shared();
     const std::scoped_lock held(state.lock);
     state.seen.reset();
+    state.set.reset();
+    state.chain.reset();
+}
+
+std::optional<ChainAim> chainAim() {
+    Shared &state = shared();
+    const std::scoped_lock held(state.lock);
+    return state.chain;
 }
 
 bool sightIsAim() {
@@ -144,6 +219,7 @@ AimNotes takeAimNotes() {
     Shared &state = shared();
     const std::scoped_lock held(state.lock);
     AimNotes notes = state.notes;
+    notes.chain = state.chain;
     notes.otherThread = state.caller != 0 && state.caller != GetCurrentThreadId();
     state.notes = {};
     return notes;

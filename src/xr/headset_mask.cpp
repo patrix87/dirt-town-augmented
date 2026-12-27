@@ -1,31 +1,14 @@
 // headset_mask.cpp - the part of each eye's picture that the headset's lenses never show, from OpenXR's visibility mask
 // (XR_KHR_visibility_mask). Without it, or when a call fails, there is none, and all of each picture is drawn.
 #include <algorithm>
-#include <string_view>
 #include <vector>
 #include "mod/log.h"
 #include "xr/headset.h"
 
 namespace dtvr::xr {
 
-// Whether the OpenXR runtime has an extension; asked before there is an instance.
-bool Headset::runtimeOffers(const char *extension) {
-    std::uint32_t count = 0;
-    if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, 0, &count, nullptr)) || count == 0) {
-        return false;
-    }
-    std::vector<XrExtensionProperties> offered(count, {XR_TYPE_EXTENSION_PROPERTIES});
-    if (XR_FAILED(xrEnumerateInstanceExtensionProperties(nullptr, count, &count, offered.data()))) {
-        return false;
-    }
-    offered.resize(std::min<std::size_t>(count, offered.size()));
-    return std::ranges::any_of(offered, [extension](const XrExtensionProperties &properties) {
-        return std::string_view(properties.extensionName) == extension;
-    });
-}
-
 void Headset::findHiddenAreaFunction() {
-    if (!check(xrGetInstanceProcAddr(instance_.get(), "xrGetVisibilityMaskKHR",
+    if (!check(xrGetInstanceProcAddr(runtime_.instance.get(), "xrGetVisibilityMaskKHR",
                                      reinterpret_cast<PFN_xrVoidFunction *>(&getHiddenArea_)),
                "xrGetInstanceProcAddr (the lenses' hidden area)")) {
         getHiddenArea_ = nullptr;

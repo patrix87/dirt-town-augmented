@@ -76,10 +76,14 @@ endfunction()
 
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
+    "${SRC}/common/advanced_settings.h"
     "${SRC}/common/advice_words.h"
     "${SRC}/common/aim_ray.h"
     "${SRC}/common/aim_spot.h"
+    "${SRC}/common/chase_math.h"
     "${SRC}/common/even_turn.h"
+    "${SRC}/common/direction_words.h"
+    "${SRC}/common/eye_angles.h"
     "${SRC}/common/eye_view.h"
     "${SRC}/common/machine_values.h"
     "${SRC}/common/menu_input.h"
@@ -98,6 +102,9 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/performance_stats.h"
     "${SRC}/common/play_record.h"
     "${SRC}/common/steady_clock.h"
+    "${SRC}/common/steady_feet.h"
+    "${SRC}/common/soft_turn.h"
+    "${SRC}/common/ride_fall.h"
     "${SRC}/common/steamvr_settings.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"
@@ -126,6 +133,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/steady_camera.cpp"
     "${SRC}/stereo/walk_view.h"
     "${SRC}/stereo/walk_view.cpp"
+    "${SRC}/stereo/chase_view.h"
+    "${SRC}/stereo/chase_view.cpp"
     "${SRC}/stereo/cab_entry.h"
     "${SRC}/stereo/cab_entry.cpp"
     "${SRC}/stereo/figure_finder.h"
@@ -172,12 +181,16 @@ target_link_libraries(dtvr_ui_layout PUBLIC dtvr_common)
 dtvr_defaults(dtvr_ui_layout)
 
 # Finding the functions the game reads its settings with, and where its world keeps the player (src/gamedata): the
-# search is portable, the hooks and reading are not.
+# search is portable, the hooks and reading are not. So is the asking of the game's function for the chain (aim_work.h).
 add_library(dtvr_gamedata_search STATIC
+    "${SRC}/gamedata/aim_work.h"
+    "${SRC}/gamedata/aim_work.cpp"
     "${SRC}/gamedata/named_reader.h"
     "${SRC}/gamedata/named_reader.cpp"
     "${SRC}/gamedata/player_places.h"
-    "${SRC}/gamedata/player_places.cpp")
+    "${SRC}/gamedata/player_places.cpp"
+    "${SRC}/gamedata/view_record.h"
+    "${SRC}/gamedata/view_record.cpp")
 target_link_libraries(dtvr_gamedata_search PUBLIC dtvr_common)
 dtvr_defaults(dtvr_gamedata_search)
 
@@ -416,6 +429,8 @@ if(WIN32)
         "${SRC}/mod/game_clock.cpp"
         "${SRC}/mod/frame_limiter.h"
         "${SRC}/mod/frame_limiter.cpp"
+        "${SRC}/mod/monitor_rate.h"
+        "${SRC}/mod/monitor_rate.cpp"
         "${SRC}/mod/input_hiding.h"
         "${SRC}/mod/input_hiding.cpp"
         "${SRC}/mod/mod_texts.h"
@@ -447,6 +462,14 @@ if(WIN32)
         "${SRC}/stereo/figure_memory.cpp"
         "${SRC}/gamedata/driver_seat.cpp"
         "${SRC}/xr/openxr_d3d12.h"
+        "${SRC}/xr/openxr_check.h"
+        "${SRC}/xr/openxr_check.cpp"
+        "${SRC}/xr/connection_state.h"
+        "${SRC}/xr/connection_words.h"
+        "${SRC}/xr/headset_finder.h"
+        "${SRC}/xr/headset_finder.cpp"
+        "${SRC}/xr/headset_link.h"
+        "${SRC}/xr/headset_link.cpp"
         "${SRC}/xr/headset.h"
         "${SRC}/xr/headset.cpp"
         "${SRC}/xr/headset_frame.cpp"
@@ -491,12 +514,15 @@ if(WIN32)
         "${SRC}/stereo/stereo_view.cpp"
         "${SRC}/stereo/run_census.h"
         "${SRC}/stereo/run_census.cpp"
+        "${SRC}/stereo/stereo_connection.cpp"
         "${SRC}/stereo/stereo_pair.cpp"
         "${SRC}/stereo/stereo_turns.cpp"
         "${SRC}/stereo/pass_replay.h"
         "${SRC}/stereo/pass_replay.cpp"
         "${SRC}/stereo/eye_twins.h"
         "${SRC}/stereo/eye_twins.cpp"
+        "${SRC}/stereo/mirror_twins.h"
+        "${SRC}/stereo/mirror_twins.cpp"
         "${SRC}/stereo/image_redirect.h"
         "${SRC}/stereo/image_redirect.cpp"
         "${SRC}/stereo/hidden_area.h"
@@ -638,8 +664,10 @@ if(DTVR_BUILD_TESTS)
         # mod's settings menu opened, used and closed (menu), once the same with the fake headset (vrmenu), and with
         # the performance view, flat (perf) and with the fake headset (vrperf), and with the fake headset in real time
         # and the Steady Game Clock (vrclock) or the headset waited for at the end of each frame (vrwait), and with the
-        # Frame Rate Limit, flat (flatcap) and with the fake headset while it is off (vrcap). None needs a headset nor
-        # starts SteamVR.
+        # Frame Rate Limit, flat (flatcap) and with the fake headset while it is off (vrcap), and with a headset that
+        # comes while the game runs (late), that drops out and comes back (lost), launched flat and switched to VR and
+        # back (switch), and whose eyes are turned outwards (canted, cantedrun), and with mirrors to look into
+        # (mirrorpair, mirrorrun). None needs a headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -695,13 +723,25 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_pair "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_samecam "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_onerun "${DTVR_RUNTIME_vr}")
-        # Flat, with the Frame Rate Limit and V-Sync off; and with the fake headset, limited while it is off.
+        # Flat, with the Frame Rate Limit; and with the fake headset, limited while it is off.
         set(DTVR_RUNTIME_flatcap "${DTVR_RUNTIME_flat}")
         set(DTVR_RUNTIME_vrcap "${DTVR_RUNTIME_vr}")
+        # With a headset that is not there at the start, of a plain runtime; with one that drops out, and a runtime that
+        # closes; launched flat, to VR and back by the key; and with eyes turned outwards, each from its own place, then
+        # both from one run of the renderer.
+        set(DTVR_RUNTIME_late "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_lost "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_switch "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_canted "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_cantedrun "${DTVR_RUNTIME_vr}")
+        # With two mirrors in sight: each eye from its own place, then both from one run of the renderer.
+        set(DTVR_RUNTIME_mirrorpair "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_mirrorrun "${DTVR_RUNTIME_vr}")
         # With the fake headset, and pictures the game makes of its modded machines.
         set(DTVR_RUNTIME_vrpictures "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait
-                vradvice pair samecam onerun flatcap vrcap vrpictures)
+                vradvice pair samecam onerun flatcap vrcap late lost switch canted cantedrun
+                mirrorpair mirrorrun vrpictures)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
@@ -719,5 +759,9 @@ if(DTVR_BUILD_TESTS)
         # The pair run's pictures are what the other ways of drawing the eyes are compared with.
         set_tests_properties(dtvr_fake_game_pair PROPERTIES FIXTURES_SETUP pair_pictures)
         set_tests_properties(dtvr_fake_game_samecam dtvr_fake_game_onerun PROPERTIES FIXTURES_REQUIRED pair_pictures)
+        set_tests_properties(dtvr_fake_game_canted PROPERTIES FIXTURES_SETUP canted_pictures)
+        set_tests_properties(dtvr_fake_game_cantedrun PROPERTIES FIXTURES_REQUIRED canted_pictures)
+        set_tests_properties(dtvr_fake_game_mirrorpair PROPERTIES FIXTURES_SETUP mirror_pictures)
+        set_tests_properties(dtvr_fake_game_mirrorrun PROPERTIES FIXTURES_REQUIRED mirror_pictures)
     endif()
 endif()

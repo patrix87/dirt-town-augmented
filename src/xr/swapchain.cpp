@@ -2,6 +2,8 @@
 #include "xr/swapchain.h"
 #include <algorithm>
 #include <array>
+#include <string_view>
+#include "mod/log.h"
 
 namespace dtvr::xr {
 namespace {
@@ -17,28 +19,40 @@ std::array<DXGI_FORMAT, 2> formatsFor(DXGI_FORMAT source) {
     return {DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R8G8B8A8_UNORM};
 }
 
+constexpr std::string_view nameOf(std::int64_t format) {
+    switch (format) {
+        case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
+            return "R8G8B8A8_UNORM_SRGB";
+        case DXGI_FORMAT_R8G8B8A8_UNORM:
+            return "R8G8B8A8_UNORM";
+        case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
+            return "B8G8R8A8_UNORM_SRGB";
+        default:
+            return "B8G8R8A8_UNORM";
+    }
+}
+
 }  // namespace
 
-XrResult Swapchain::fit(XrSession session, const D3D12_RESOURCE_DESC &image) {
+bool isOffered(DXGI_FORMAT source, std::span<const std::int64_t> offered) {
+    const auto formats = formatsFor(source);
+    return std::ranges::find_first_of(formats, offered) != formats.end();
+}
+
+bool Swapchain::fits(const D3D12_RESOURCE_DESC &image) const {
+    return swapchain_ && static_cast<std::int32_t>(image.Width) == width_ &&
+           static_cast<std::int32_t>(image.Height) == height_ && image.Format == source_;
+}
+
+XrResult Swapchain::create(XrSession session, const D3D12_RESOURCE_DESC &image, std::span<const std::int64_t> offered) {
     const auto width = static_cast<std::int32_t>(image.Width);
     const auto height = static_cast<std::int32_t>(image.Height);
-    if (swapchain_ && width == width_ && height == height_ && image.Format == source_) {
-        return XR_SUCCESS;
-    }
     swapchain_.reset();
     holdsPicture_ = false;
-    std::uint32_t count = 0;
-    XrResult result = xrEnumerateSwapchainFormats(session, 0, &count, nullptr);
-    std::vector<std::int64_t> offered(count);
-    if (XR_SUCCEEDED(result)) {
-        result = xrEnumerateSwapchainFormats(session, count, &count, offered.data());
-    }
-    if (XR_FAILED(result)) {
-        return result;
-    }
     const auto formats = formatsFor(image.Format);
     const auto format = std::ranges::find_first_of(formats, offered);
     if (format == formats.end()) {
+        log::info("headset: it takes no pictures in the format {} of the game's", static_cast<int>(image.Format));
         return XR_ERROR_SWAPCHAIN_FORMAT_UNSUPPORTED;
     }
     XrSwapchainCreateInfo info{XR_TYPE_SWAPCHAIN_CREATE_INFO};
@@ -51,11 +65,12 @@ XrResult Swapchain::fit(XrSession session, const D3D12_RESOURCE_DESC &image) {
     info.arraySize = 1;
     info.mipCount = 1;
     XrSwapchain created = XR_NULL_HANDLE;
-    result = xrCreateSwapchain(session, &info, &created);
+    XrResult result = xrCreateSwapchain(session, &info, &created);
     if (XR_FAILED(result)) {
         return result;
     }
     swapchain_.reset(created);
+    std::uint32_t count = 0;
     result = xrEnumerateSwapchainImages(created, 0, &count, nullptr);
     images_.assign(count, {XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR});
     if (XR_SUCCEEDED(result)) {
@@ -65,6 +80,7 @@ XrResult Swapchain::fit(XrSession session, const D3D12_RESOURCE_DESC &image) {
     width_ = width;
     height_ = height;
     source_ = image.Format;
+    log::info("headset: {} images of {} x {} pixels, {}", count, width, height, nameOf(*format));
     return result;
 }
 

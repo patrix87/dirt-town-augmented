@@ -25,8 +25,13 @@ class MirrorPictures {
         return drawn_;
     }
 
-    // A pass of a camera of the game's own begins.
+    // A pass of a camera of the game's own begins, or is played again for the other eye.
     void passStarted();
+
+    // Whether the pass now is a mirror's whose picture the mod changes: each eye's is then its own.
+    bool changes() const {
+        return pass_.has_value();
+    }
 
     // A block of such a pass, for this eye, changed in place. view: its matrices, when it is a view block. How many
     // matrices it changed.

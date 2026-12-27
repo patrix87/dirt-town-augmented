@@ -61,8 +61,10 @@ void InterfaceMirror::stop() {
     }
     dropFrame();
     sdl_.SDL_ReleaseGPUTexture(device_, picture_);
+    sdl_.SDL_ReleaseGPUTexture(device_, copy_);
     sdl_.SDL_ReleaseGPUTexture(device_, cursor_);
     picture_ = nullptr;
+    copy_ = nullptr;
     cursor_ = nullptr;
     device_ = nullptr;
 }
@@ -145,12 +147,47 @@ void InterfaceMirror::submitted(const SDL_GPUCommandBuffer *gameCommands) {
     if (commands_ == nullptr || gameCommands != gameCommands_ || !onRenderThread()) {
         return;
     }
+    if (redFirst_) {
+        copyRedFirst();
+    }
     if (marks_ != nullptr) {
         marks_->mark(commandList(commands_, device_), GraphicsMark::panel);
     }
     submitted_ = sdl_.SDL_SubmitGPUCommandBuffer(commands_);
     commands_ = nullptr;
     windowImage_ = nullptr;
+}
+
+// The picture into one of the headset's own order of colours, in the same commands, where the window's is another.
+void InterfaceMirror::copyRedFirst() {
+    if (pictureInfo_.format != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM &&
+        pictureInfo_.format != SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB) {
+        return;
+    }
+    if (copy_ == nullptr) {
+        // The same kind of format, so that the bytes stay what the game wrote: linear or not, both ways alike.
+        const SDL_GPUTextureCreateInfo info = textureFor(
+            pictureInfo_.format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM ? SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
+                                                                        : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB,
+            SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, pictureInfo_.width, pictureInfo_.height);
+        copy_ = sdl_.SDL_CreateGPUTexture(device_, &info);
+        if (copy_ == nullptr) {
+            log::info("interface: no picture with red first for the headset ({})", sdl_.SDL_GetError());
+            failed_ = true;
+            return;
+        }
+        log::write("interface: the headset takes no pictures with blue first, as the window's: the panel's is copied");
+    }
+    SDL_GPUBlitInfo blit{};
+    blit.source.texture = picture_;
+    blit.source.w = pictureInfo_.width;
+    blit.source.h = pictureInfo_.height;
+    blit.destination.texture = copy_;
+    blit.destination.w = pictureInfo_.width;
+    blit.destination.h = pictureInfo_.height;
+    blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    blit.filter = SDL_GPU_FILTER_NEAREST;
+    sdl_.SDL_BlitGPUTexture(commands_, &blit);
 }
 
 // Our commands for this frame, and the pictures to draw.
@@ -172,6 +209,8 @@ bool InterfaceMirror::preparePicture(const SDL_GPUTextureCreateInfo &window) {
         return true;
     }
     sdl_.SDL_ReleaseGPUTexture(device_, picture_);
+    sdl_.SDL_ReleaseGPUTexture(device_, copy_);
+    copy_ = nullptr;
     pictureInfo_ = textureFor(window.format, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, window.width, window.height);
     picture_ = sdl_.SDL_CreateGPUTexture(device_, &pictureInfo_);
     if (picture_ != nullptr) {
@@ -214,11 +253,12 @@ bool InterfaceMirror::prepareCursor() {
 }
 
 std::span<const xr::PanelImage> InterfaceMirror::panels(const TrackingOrigin &origin) {
-    if (!submitted_) {
+    if (!submitted_ || failed_) {
         return {};
     }
+    const SDL_GPUTexture *const shown = redFirst_ && copy_ != nullptr ? copy_ : picture_;
     const Panel panel = interfacePanel(origin, static_cast<double>(pictureInfo_.width) / pictureInfo_.height);
-    panels_[0] = {.image = textureResource(picture_), .panel = panel, .unchanged = false, .onHead = false};
+    panels_[0] = {.image = textureResource(shown), .panel = panel, .unchanged = false, .onHead = false};
     panels_[1] = {};
     const std::optional<Pointer> pointer = pointerIn(window_, sdl_);
     if (!pointer) {

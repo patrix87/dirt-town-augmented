@@ -18,11 +18,6 @@ namespace {
 // The game's depth image of the scene (its log: format 60 of SDL, cleared to 0): the motion pass reads it as one float.
 constexpr SDL_GPUTextureFormat kDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 
-// What is nearer than this in a frame whose view is fixed to a cab's seat moves with the seat: the cab's inside. A
-// guess, to be set by a test in the headset: levers, the dashboard and the window frames are within it, the ground
-// beside a small machine and a long bonnet may be on the wrong side of it.
-constexpr double kCabReachM = 2.5;
-
 SDL_GPUTextureCreateInfo flatTexture(SDL_GPUTextureFormat format, Uint32 width, Uint32 height,
                                      SDL_GPUTextureUsageFlags usage) {
     SDL_GPUTextureCreateInfo info{};
@@ -398,7 +393,7 @@ void FrameSmoothing::setMotion(Eye &eye, const DrawnEye &drawn, const PixelShift
     eye.motion.shift = {static_cast<float>(shift.x), static_cast<float>(shift.y)};
     if (drawn.carried && last.carried) {
         eye.motion.carried = motionMatrix(drawn.frame, last.frame, *drawn.carried, *last.carried);
-        eye.motion.carriedDepth = static_cast<float>(depthAt(drawn.frame.depth, kCabReachM));
+        eye.motion.carriedDepth = static_cast<float>(depthAt(drawn.frame.depth, drawn.reachM));
     } else {
         eye.motion.carried = eye.motion.still;
         eye.motion.carriedDepth = MotionConstants::kNothing;

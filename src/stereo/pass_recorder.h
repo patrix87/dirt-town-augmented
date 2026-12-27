@@ -14,23 +14,29 @@
 namespace dtvr::stereo {
 
 // What a recorded call is, for the layer that makes it again. The codes from kFirstPush on are the shader constants of
-// a stage and slot (pushCode); the others are that layer's.
+// a stage and slot (pushCode), those from kFirstSamePush on constants that are the same for both eyes; the others are
+// that layer's.
 using CallCode = std::uint16_t;
 
 constexpr std::size_t kConstantStages = 2;  // vertex and fragment: a render pass has no compute constants
 constexpr std::size_t kConstantSlots = 4;   // of a stage, SDL's
 constexpr CallCode kFirstPush = 0xFF00;
+constexpr CallCode kFirstSamePush = kFirstPush + kConstantStages * kConstantSlots;
 
-constexpr CallCode pushCode(std::size_t stage, std::size_t slot) {
-    return static_cast<CallCode>(kFirstPush + stage * kConstantSlots + slot);
+constexpr CallCode pushCode(std::size_t stage, std::size_t slot, bool sameForBoth = false) {
+    return static_cast<CallCode>((sameForBoth ? kFirstSamePush : kFirstPush) + stage * kConstantSlots + slot);
 }
 
 constexpr bool isPush(CallCode code) {
-    return code >= kFirstPush && code < kFirstPush + kConstantStages * kConstantSlots;
+    return code >= kFirstPush && code < kFirstSamePush + kConstantStages * kConstantSlots;
+}
+
+constexpr bool isSameForBoth(CallCode code) {
+    return code >= kFirstSamePush;
 }
 
 constexpr std::size_t stageOf(CallCode code) {
-    return (code - kFirstPush) / kConstantSlots;
+    return (code - kFirstPush) / kConstantSlots % kConstantStages;
 }
 
 constexpr std::size_t slotOf(CallCode code) {
@@ -66,7 +72,8 @@ class PassRecorder {
 
     // The game gave constants to a stage and slot, in a pass or between passes, while the renderer runs: given, as the
     // game gave them, recorded in a pass and kept as the slot's; sent, what SDL got for this eye, kept to be given
-    // again once the other eye's pass is played (restore).
+    // again once the other eye's pass is played (restore). The same bytes, not copied: there was nothing of the eye's
+    // to change in them, so nothing of the other's either, and they need not be looked through again.
     void pushed(std::size_t stage, std::size_t slot, std::span<const std::byte> given, std::span<const std::byte> sent);
 
     // The pass ends: its calls stay until the next begins.
@@ -99,6 +106,7 @@ class PassRecorder {
         std::vector<std::byte> given;
         std::vector<std::byte> sent;
         bool pushed = false;
+        bool sameForBoth = false;
     };
 
     bool add(std::span<const std::byte> bytes, std::uint32_t &first);

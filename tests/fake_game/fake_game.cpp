@@ -6,7 +6,8 @@
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
 // mod's smoothing of edges. Usage:
 // dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock|vrwait|vradvice|
-//                pair|samecam|onerun|flatcap|vrcap|vrpictures <the mod's log>
+//                pair|samecam|onerun|flatcap|vrcap|late|lost|switch|
+//                canted|cantedrun|mirrorpair|mirrorrun|vrpictures <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -19,7 +20,8 @@
 //           texture samplers must read their textures finer. Skipped where DLSS cannot run, as the dlaa run
 //   taa     the same as the dlaa run with the setting for the mod's own smoothing over frames, which must run on every
 //           graphics card: never skipped for the want of one
-//   flattaa flat, with the setting for the mod's own smoothing over frames on the flat picture
+//   flattaa flat, with the setting for the mod's own smoothing over frames on the flat picture; and launched flat, as
+//           the launcher's Play on Desktop does: the mod must not have called OpenXR at all
 //   fsr     the same as the dlaa run with the setting for AMD's FSR Native AA, which runs on most graphics cards (FSR
 //           3.1, or 4 on an AMD card that has it): skipped where it cannot, as on CI's software graphics card
 //   menu    flat, with the mod's settings menu opened by F3, a setting changed with the keyboard, a key pressed that
@@ -46,16 +48,38 @@
 //           at most a thousandth of its pixels apart (ctest runs the pair run first)
 //   onerun  the same with both eyes drawn from one run of the renderer (One Run) and the debug setting: each eye must
 //           be the pair run's, the log must say what was played again, and the census of a run be in it
-//   flatcap flat, with the Frame Rate Limit at 144 frames a second and V-Sync off: over the last 300 frames the game
-//           must make no more than the limit and 5 %, and the log must say the limit and the window's mode; and with
+//   flatcap flat, with the Frame Rate Limit at 144 frames a second: over the last 300 frames the game must make no more
+//           than the limit and 5 %, and the log must say the limit; and with
 //           the game's own cab camera on the desktop, the view must never be fixed to the seat; and the cab has two
 //           mirrors, the driver's head turned 57 degrees aside: the mod must find the seat and tell the left one from
 //           the right one all the same
-//   vrcap   with the fake headset, the Frame Rate Limit at 72 and V-Sync on: while the headset is off (its first 200
-//           frames), the game must make no more frames a second than the limit and 5 % (over 75 of them), the window at
-//           the monitor's refresh; once it is put on, the limit must stop and the window no longer wait for the
-//           monitor, and the log must say each, and that the mod plays in VR from then on, with VR's mirror turns; and
-//           with the game's own cab camera on the desktop, the view must be fixed to the seat only once in VR
+//   vrcap   with the fake headset and the Frame Rate Limit at 72: while the headset is off (its first 200 frames), the
+//           game must make no more frames a second than the limit and 5 % (over 75 of them); once it is put on, the
+//           limit must stop, and the log must say it, and that the mod plays in VR from then on, with VR's mirror
+//           turns; in every run the game's window must never wait for the monitor; and with the game's own cab camera
+//           on the desktop, the view must be fixed to the seat only once in VR
+//   late    with the fake headset not there for the first 200 frames, and a plain runtime: another name, no hidden
+//           area, pictures with red first only. The player must be told once that there is no headset; once it is
+//           there, the game must go on in VR by itself as in the vr run, with one instance ever created
+//   lost    with the fake headset, which drops out in play and comes back, has a call that fails, and whose runtime
+//           then closes: after the first two the game must be back in VR by itself; after the third nothing must be
+//           created until F10 is pressed, and then once; each told to the player, and the eyes right at the end
+//   switch  launched flat, with the fake headset, and F10, which switches between VR and the desktop, pressed four
+//           times: no call of OpenXR before the first; in VR after it; back on the desktop after the second, the
+//           session ended in the order OpenXR asks for, and nothing created until the third, in VR again; at the fourth
+//           the runtime never answers: the game must leave it after two seconds. Then in VR once more, the eyes right
+//           at the end, each step told to the player
+//   canted  the pair run with each eye turned 10 degrees outwards, as an angled display's, the camera standing at the
+//           end and a post at each side that only one eye sees, near its outer edge; the renderer leaves out what its
+//           camera does not see. Each pixel of each eye is checked against a ray cast from where the fake headset has
+//           that eye
+//   cantedrun the same with both eyes from one run (One Run), which must also show what the canted run did
+//   mirrorpair the pair run with two mirrors ahead in the cab, each with a pole of its own behind the player: the game
+//           draws each mirror's picture, goes over it in a pass without depth and copies it beside the other's, as Dirt
+//           Town does (its census, 2026-12-24), and the glasses read that. Each eye must see each pole where a convex
+//           mirror's image of it is from that eye, which the mod's code has no part in working out
+//   mirrorrun the same with both eyes from one run (One Run): each eye must be the mirrorpair run's, and the log must
+//           say that the mirrors' passes were played again
 //   vrpictures the vr run, but for some frames the game draws no scene and makes pictures of modded machines, larger
 //           than the eyes, with a renderer of its own: each must be drawn once, by the game's own camera for it, and
 //           the headset be shown the scene again as before
@@ -128,7 +152,8 @@ constexpr Uint8 kNoBlue = 0;
 constexpr Uint8 kSwapBlue = 51;  // in the frame of the swap only
 constexpr Uint8 kAllBlue = 255;
 constexpr double kCameraX = 10.0;
-constexpr float kCabNear = 0.05f;  // metres
+constexpr float kCabNear = 0.05f;       // metres
+constexpr double kSeatBelowHead = 1.1;  // metres
 constexpr ImU32 kSheet = IM_COL32(0, 0, 255, 128);
 constexpr SDL_GPUTextureFormat kPictureFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr SDL_GPUTextureFormat kDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
@@ -153,15 +178,40 @@ enum class Mode : std::uint8_t {
     pair,        // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
     sameCam,     // the same, both eyes from one camera between them
     oneRun,      // the same, both eyes from one run of the renderer
-    flatCap,     // flat, with the Frame Rate Limit and V-Sync off
+    flatCap,     // flat, with the Frame Rate Limit
     vrCap,       // with the fake headset and the Frame Rate Limit, limited while it is off
+    late,        // with a headset that comes while the game runs, of a plain runtime
+    lost,        // with a headset that drops out and comes back, and a runtime that closes
+    switched,    // launched flat, to VR and back by the key
+    canted,      // the pair run with eyes turned outwards
+    cantedRun,   // the same, both eyes from one run of the renderer
+    mirrorPair,  // the pair run with mirrors to look into
+    mirrorRun,   // the same, both eyes from one run of the renderer
     vrPictures,  // with the fake headset, and pictures made of modded machines
 };
+
+// Whether the fake headset's eyes are turned outwards, and by how much.
+constexpr int kCantDegrees = 10;
+
+bool isCanted(Mode mode) {
+    return mode == Mode::canted || mode == Mode::cantedRun;
+}
+
+// Whether a run has mirrors to look into, in the cab.
+bool looksInMirrors(Mode mode) {
+    return mode == Mode::mirrorPair || mode == Mode::mirrorRun;
+}
+
+// Whether both eyes are drawn from one run of the renderer (Eye Drawing: One Run).
+bool isOneRun(Mode mode) {
+    return mode == Mode::oneRun || mode == Mode::cantedRun || mode == Mode::mirrorRun;
+}
 
 // Whether a run tells the eyes apart by what they see of the world, the same for every way of drawing them: the
 // picture cleared to grey whatever the camera, a pole 1 m ahead and the wall.
 bool isPairRun(Mode mode) {
-    return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun;
+    return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun || isCanted(mode) ||
+           looksInMirrors(mode);
 }
 
 // Whether a pair run has the clods of dirt: the eyes with nothing else beside the wall.
@@ -315,9 +365,14 @@ struct Game {
     SDL_GPUBuffer *clodDraw = nullptr;
     SDL_GPUGraphicsPipeline *clods = nullptr;
     PicturesSeen *pictures = nullptr;  // in the renderer of the pictures only
-    // In the cap runs: the pictures of the cab's two mirrors are drawn into these, one after the other.
+    // In the cap and the mirror runs: the pictures of the cab's two mirrors are drawn into these, one after the other.
     SDL_GPUTexture *mirrorPicture = nullptr;
     SDL_GPUTexture *mirrorDepth = nullptr;
+    // In the mirror runs: what the pass after each mirror's draws into, the one picture with both side by side, and the
+    // pipeline of the glasses, which read it.
+    SDL_GPUTexture *mirrorFinished = nullptr;
+    SDL_GPUTexture *mirrorPictures = nullptr;
+    SDL_GPUGraphicsPipeline *glass = nullptr;
     SDL_GPUGraphicsPipeline *scene = nullptr;  // draws yellow where nothing is nearer
     SDL_GPUGraphicsPipeline *wall = nullptr;   // in the dlaa run: draws the wall that stands in the world
     std::vector<std::uint32_t> parkedEarlier;  // in the dlaa run: the left eye's picture while the camera stands,
@@ -357,6 +412,9 @@ struct Game {
     // In the cap runs: SDL's clock at the start of the first and the last frame measured, nanoseconds.
     Uint64 capFromNs = 0;
     Uint64 capToNs = 0;
+    // In the late, lost and switch runs: what the fake headset was asked for at each step was as it should be.
+    bool connectionWasRight = true;
+    int picturesBefore = 0;  // shown to it as it went
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -454,41 +512,99 @@ void uploadWall(SDL_GPUCommandBuffer *commands, const GameCamera &eye, double as
     SDL_PushGPUVertexUniformData(commands, 1, corners.data(), sizeof corners);
 }
 
-// The cab's mirrors in the cap runs: the left and the right one, from the driver's head when it looks ahead, metres,
-// each looking straight back.
-constexpr std::array<dtvr::Vector3, 2> kCabMirrors{{{-1.0, 0.0, -0.6}, {1.0, 0.0, -0.6}}};
+// The cab's mirrors, the left and the right one, each looking straight back, from the driver's head when it looks
+// ahead, metres: in the cap runs far to the sides, in the mirror runs where both eyes see them.
+using CabMirrors = std::array<dtvr::Vector3, 2>;
+constexpr CabMirrors kCabMirrors{{{-1.0, 0.0, -0.6}, {1.0, 0.0, -0.6}}};
+constexpr CabMirrors kSeenMirrors{{{-0.25, 0.1, -0.4}, {0.25, 0.1, -0.4}}};
+constexpr double kMirrorHalf = 0.1;    // metres, each side of the glass
+constexpr Uint32 kMirrorSide = 48;     // pixels of a mirror's picture: no size of the eye's
+constexpr double kMirrorDrawn = 0.1;   // the game's k: drawn ten times as wide as a flat mirror
+constexpr double kMirrorFocal = 1.0;   // metres: the mod shows it a fifth as wide, k = 0.5, so f = k / (1 - k)
+constexpr double kBehindHalf = 0.25;   // metres: half the width of a pole behind the player
+constexpr double kBehindHeight = 3.0;  // and half its height
+// The poles behind the player in the mirror runs, one for each mirror, from the driver's head.
+constexpr CabMirrors kBehind{{{-2.06, 0.0, 2.5}, {1.9, 0.0, 2.5}}};
 
-// The view-projection the game draws a mirror's picture with, for a glass at centre from the eye that looks along +z:
-// only its last row, (n, -(1 + k) c.n), and its place aside are as the game's.
-dtvr::Matrix4 mirrorView(const dtvr::Vector3 &centre) {
-    constexpr double kWider = 1.1;  // 1 + k: ten times as wide as flat
-    return {-1.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            1.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            0.0f,
-            1.0f,
-            static_cast<float>(centre.x),
-            0.0f,
-            0.5f,
-            static_cast<float>(-kWider * centre.z)};
+const CabMirrors &cabMirrors(const Game &game) {
+    return looksInMirrors(game.mode) ? kSeenMirrors : kCabMirrors;
 }
 
-// The passes of the mirrors' pictures, before the scene, as the game draws them: each with a view block of its own.
+// A place in the cab, from the camera the game draws from.
+dtvr::Vector3 fromCamera(const dtvr::Vector3 &inCab, const GameCamera &eye) {
+    const Drawn &driver = drawnList().at(driverAt());
+    return dtvr::Vector3{driver.place[0], driver.place[1] + kSeatBelowHead, driver.place[2]} + inCab -
+           dtvr::stereo::placeOf(eye);
+}
+
+// The view-projection the game draws a mirror's picture with, for a glass at c, from the eye that looks along +z: from
+// c - k (c - E'), E' the eye's reflection in the glass, with the glass as its window, and w how far ahead of there. The
+// depth is 1 at the glass and 0 far away.
+dtvr::Matrix4 mirrorView(const dtvr::Vector3 &glass) {
+    const dtvr::Vector3 from{glass.x * (1.0 - kMirrorDrawn), glass.y * (1.0 - kMirrorDrawn),
+                             glass.z * (1.0 + kMirrorDrawn)};
+    const double window = glass.z - from.z;  // how far ahead the glass is
+    const auto aside = [&](double centre, double camera) {
+        return static_cast<float>(-(centre - camera) / kMirrorHalf);
+    };
+    const auto offset = [&](double centre, double camera) {
+        return static_cast<float>((-camera * window + (centre - camera) * from.z) / kMirrorHalf);
+    };
+    const auto across = static_cast<float>(window / kMirrorHalf);
+    return {across,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            across,
+            0.0f,
+            0.0f,
+            aside(glass.x, from.x),
+            aside(glass.y, from.y),
+            0.0f,
+            1.0f,
+            offset(glass.x, from.x),
+            offset(glass.y, from.y),
+            static_cast<float>(window),
+            static_cast<float>(-from.z)};
+}
+
+constexpr Uint32 kPoleCorners = 6;  // of its two triangles
+Uint32 firstBehind();
+
+// In the mirror runs, once a mirror's picture is drawn: a pass over it, without depth, into another image, then a copy
+// of that beside the other mirror's, as the game does.
+void finishMirror(const Game &game, SDL_GPUCommandBuffer *commands, Uint32 mirror) {
+    SDL_GPUColorTargetInfo target{};
+    target.texture = game.mirrorFinished;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *const pass = SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+    SDL_BindGPUGraphicsPipeline(pass, game.post);
+    const SDL_GPUTextureSamplerBinding read{.texture = game.mirrorPicture, .sampler = game.point};
+    SDL_BindGPUFragmentSamplers(pass, 0, &read, 1);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+    SDL_GPUCopyPass *const copy = SDL_BeginGPUCopyPass(commands);
+    const SDL_GPUTextureLocation from{
+        .texture = game.mirrorFinished, .mip_level = 0, .layer = 0, .x = 0, .y = 0, .z = 0};
+    const SDL_GPUTextureLocation into{
+        .texture = game.mirrorPictures, .mip_level = 0, .layer = 0, .x = mirror * kMirrorSide, .y = 0, .z = 0};
+    SDL_CopyGPUTextureToTexture(copy, &from, &into, kMirrorSide, kMirrorSide, 1, false);
+    SDL_EndGPUCopyPass(copy);
+}
+
+// The passes of the mirrors' pictures, before the scene, as the game draws them: each with a view block of its own. In
+// the mirror runs each has the pole behind the player that its mirror shows.
 void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
     constexpr std::size_t kViewFloats = 532;
     constexpr std::size_t kInverseAt = 16;
     constexpr std::size_t kViewAt = 48;
-    const Drawn &driver = drawnList().at(driverAt());
-    for (const dtvr::Vector3 &mirror : kCabMirrors) {
+    constexpr SDL_FColor kTeal{0.0f, 0.3f, 0.3f, 1.0f};
+    for (Uint32 mirror = 0; mirror < cabMirrors(game).size(); mirror++) {
         SDL_GPUColorTargetInfo target{};
         target.texture = game.mirrorPicture;
+        target.clear_color = kTeal;
         target.load_op = SDL_GPU_LOADOP_CLEAR;
         target.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPUDepthStencilTargetInfo depth{};
@@ -496,28 +612,35 @@ void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCam
         depth.load_op = SDL_GPU_LOADOP_CLEAR;
         depth.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass *const pass = SDL_BeginGPURenderPass(commands, &target, 1, &depth);
-        const dtvr::Vector3 centre{driver.place[0] + mirror.x - eye.position[0], mirror.y,
-                                   driver.place[2] + mirror.z - eye.position[2]};
-        const dtvr::Matrix4 view = mirrorView(centre);
+        const dtvr::Matrix4 view = mirrorView(fromCamera(cabMirrors(game).at(mirror), eye));
         std::array<float, kViewFloats> block{};
         std::ranges::copy(view, block.begin());
         std::ranges::copy(view, block.begin() + kInverseAt);
         std::ranges::copy(dtvr::rotationMatrix(dtvr::aboutUp(std::numbers::pi)), block.begin() + kViewAt);
         SDL_PushGPUVertexUniformData(commands, 0, block.data(), sizeof block);
+        if (game.glass != nullptr) {
+            SDL_BindGPUGraphicsPipeline(pass, game.polePipeline);
+            const SDL_GPUBufferBinding places{.buffer = game.pole, .offset = 0};
+            SDL_BindGPUVertexBuffers(pass, 0, &places, 1);
+            SDL_DrawGPUPrimitives(pass, kPoleCorners, 1, firstBehind() + mirror * kPoleCorners, 0);
+        }
         SDL_EndGPURenderPass(pass);
+        if (game.glass != nullptr) {
+            finishMirror(game, commands, mirror);
+        }
     }
 }
 
-// The block the glasses are drawn with, in the scene: their pictures' view-projections, centres and normals.
-void uploadGlasses(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
+// The block the glasses are drawn with, in the scene: their pictures' view-projections, centres, normals and axes.
+void uploadGlasses(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
     constexpr std::size_t kCentresAt = dtvr::stereo::kMostMirrors * std::tuple_size_v<dtvr::Matrix4>;
     constexpr std::size_t kNormalsAt = kCentresAt + dtvr::stereo::kMostMirrors * 4;
+    constexpr std::size_t kAcrossAt = kNormalsAt + dtvr::stereo::kMostMirrors * 4;
+    constexpr std::size_t kUpwardsAt = kAcrossAt + dtvr::stereo::kMostMirrors * 4;
     constexpr Uint32 kFreeSlot = 2;  // not the wall's
-    const Drawn &driver = drawnList().at(driverAt());
     std::array<float, dtvr::stereo::kGlassBlockFloats> block{};
-    for (std::size_t i = 0; i < kCabMirrors.size(); i++) {
-        const dtvr::Vector3 centre{driver.place[0] + kCabMirrors.at(i).x - eye.position[0], kCabMirrors.at(i).y,
-                                   driver.place[2] + kCabMirrors.at(i).z - eye.position[2]};
+    for (std::size_t i = 0; i < cabMirrors(game).size(); i++) {
+        const dtvr::Vector3 centre = fromCamera(cabMirrors(game).at(i), eye);
         const dtvr::Matrix4 view = mirrorView(centre);
         std::ranges::copy(view, block.begin() + static_cast<std::ptrdiff_t>(i * view.size()));
         block.at(kCentresAt + i * 4) = static_cast<float>(centre.x);
@@ -525,31 +648,87 @@ void uploadGlasses(SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
         block.at(kCentresAt + i * 4 + 2) = static_cast<float>(centre.z);
         block.at(kCentresAt + i * 4 + 3) = 1.0f;  // drawn
         block.at(kNormalsAt + i * 4 + 2) = 1.0f;
+        block.at(kAcrossAt + i * 4) = static_cast<float>(kMirrorHalf);
+        block.at(kUpwardsAt + i * 4 + 1) = static_cast<float>(kMirrorHalf);
     }
     SDL_PushGPUVertexUniformData(commands, kFreeSlot, block.data(), sizeof block);
 }
 
-constexpr Uint32 kPoleCorners = 6;  // of its two triangles
+// A pole of the pair runs, upright and facing the camera: its middle from where the camera stands at first, metres.
+struct Pole {
+    double right = 0.0;
+    double ahead = 0.0;
+    double halfHeight = 0.0;
+};
 
-// The pole of the pair runs: 10 cm wide and 80 cm tall, 1 m ahead of where the camera stands, facing it; or with
-// `away`, 30 m to the side. Its corners from the camera into its vertex buffer, through an upload that SDL cycles, as
-// a game uploads what it draws anew in each frame.
+constexpr double kPoleHalfWidth = 0.05;  // metres
+// The one of every pair run, 1 m ahead; and those of the canted runs: 55 to 59 degrees to the left of the left eye,
+// which sees 61.6 with its turn, and 51 to 55 to the right of the right eye, which sees 55.8. The other eye sees
+// neither.
+constexpr std::array<Pole, 3> kPoles{{{.right = 0.0, .ahead = 1.0, .halfHeight = 0.4},
+                                      {.right = -0.8, .ahead = 0.5, .halfHeight = 0.3},
+                                      {.right = 0.7, .ahead = 0.5, .halfHeight = 0.3}}};
+
+std::size_t polesDrawn(Mode mode) {
+    return isCanted(mode) ? kPoles.size() : 1;
+}
+
+// The vertex buffer has the poles, then those behind the player in the mirror runs: the first corner of these.
+Uint32 firstBehind() {
+    return static_cast<Uint32>(kPoles.size()) * kPoleCorners;
+}
+
+constexpr std::size_t kPolesKept = kPoles.size() + kBehind.size();
+
+// Whether the game's renderer draws a pole for this camera: it leaves out what is beyond one side of its symmetric
+// view, as Dirt Town's does. aspect: the picture's width over its height.
+bool isInView(const Pole &pole, const GameCamera &camera, double aspect) {
+    const double upright = std::tan(static_cast<double>(camera.fovDegrees) * std::numbers::pi / 360.0);
+    const double across = upright * aspect;
+    const dtvr::Rotation cameraFromWorld = dtvr::inverse(dtvr::stereo::turnOf(camera));
+    std::array<int, 4> beyond{};
+    for (const double side : {-kPoleHalfWidth, kPoleHalfWidth}) {
+        for (const double height : {-pole.halfHeight, pole.halfHeight}) {
+            const dtvr::Vector3 corner{kCamera.position[0] + pole.right + side, kCamera.position[1] + height,
+                                       kCamera.position[2] - pole.ahead};
+            const dtvr::Vector3 seen = dtvr::rotate(cameraFromWorld, corner - dtvr::stereo::placeOf(camera));
+            beyond[0] += seen.x < across * seen.z ? 1 : 0;
+            beyond[1] += seen.x > -across * seen.z ? 1 : 0;
+            beyond[2] += seen.y < upright * seen.z ? 1 : 0;
+            beyond[3] += seen.y > -upright * seen.z ? 1 : 0;
+        }
+    }
+    return std::ranges::none_of(beyond, [](int corners) { return corners == 4; });
+}
+
+// The poles, or with `away`, 30 m to the side. Their corners from the camera into their vertex buffer, through an
+// upload that SDL cycles, as a game uploads what it draws anew in each frame.
 void uploadPole(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye, bool away) {
-    constexpr double kAhead = 1.0;  // metres
-    constexpr double kHalfWidth = 0.05;
-    constexpr double kHalfHeight = 0.4;
-    constexpr double kAway = 30.0;
+    constexpr double kAway = 30.0;  // metres
     constexpr std::array<std::size_t, kPoleCorners> kCorners{0, 1, 2, 2, 1, 3};
-    std::array<float, std::size_t{kPoleCorners} * 4> corners{};
-    for (std::size_t i = 0; i < kPoleCorners; i++) {
-        const std::size_t corner = kCorners.at(i);
+    std::array<float, kPolesKept * kPoleCorners * 4> corners{};
+    for (std::size_t i = 0; i < kPoles.size() * kPoleCorners; i++) {
+        const Pole &pole = kPoles.at(i / kPoleCorners);
+        const std::size_t corner = kCorners.at(i % kPoleCorners);
         const std::array<double, 3> place{
-            kCamera.position[0] + ((corner & 1U) != 0 ? kHalfWidth : -kHalfWidth) + (away ? kAway : 0.0),
-            kCamera.position[1] + (corner >= 2 ? kHalfHeight : -kHalfHeight), kCamera.position[2] - kAhead};
+            kCamera.position[0] + pole.right + ((corner & 1U) != 0 ? kPoleHalfWidth : -kPoleHalfWidth) +
+                (away ? kAway : 0.0),
+            kCamera.position[1] + (corner >= 2 ? pole.halfHeight : -pole.halfHeight), kCamera.position[2] - pole.ahead};
         for (std::size_t axis = 0; axis < 3; axis++) {
             corners.at(i * 4 + axis) = static_cast<float>(place.at(axis) - eye.position.at(axis));
         }
         corners.at(i * 4 + 3) = 1.0f;
+    }
+    for (std::size_t i = 0; i < kBehind.size() * kPoleCorners; i++) {
+        const std::size_t corner = kCorners.at(i % kPoleCorners);
+        const dtvr::Vector3 side{((corner & 1U) != 0 ? kBehindHalf : -kBehindHalf) + (away ? kAway : 0.0),
+                                 corner >= 2 ? kBehindHeight : -kBehindHeight, 0.0};
+        const dtvr::Vector3 place = fromCamera(kBehind.at(i / kPoleCorners) + side, eye);
+        const std::size_t first = (firstBehind() + i) * 4;
+        corners.at(first) = static_cast<float>(place.x);
+        corners.at(first + 1) = static_cast<float>(place.y);
+        corners.at(first + 2) = static_cast<float>(place.z);
+        corners.at(first + 3) = 1.0f;
     }
     void *const mapped = SDL_MapGPUTransferBuffer(game.device, game.poleUpload, true);
     if (mapped == nullptr) {
@@ -656,6 +835,35 @@ void cullClods(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamer
     SDL_EndGPUComputePass(pass);
 }
 
+// The wall and, in the runs of a pair, the clods and the poles, in the pass of the scene.
+void drawWall(const Game &game, SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, const GameCamera &camera,
+              double aspect) {
+    if (game.wall == nullptr) {
+        return;
+    }
+    constexpr Uint32 kWallCorners = 6;  // of its two triangles
+    uploadView(commands, camera, aspect);
+    uploadWall(commands, camera, wallAside(game));
+    SDL_BindGPUGraphicsPipeline(pass, game.wall);
+    SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
+    if (!isPairRun(game.mode)) {
+        return;
+    }
+    if (game.clods != nullptr) {
+        SDL_BindGPUGraphicsPipeline(pass, game.clods);
+        SDL_BindGPUVertexStorageBuffers(pass, 0, &game.clodList, 1);
+        SDL_DrawGPUPrimitivesIndirect(pass, game.clodDraw, 0, 1);
+    }
+    SDL_BindGPUGraphicsPipeline(pass, game.polePipeline);
+    const SDL_GPUBufferBinding places{.buffer = game.pole, .offset = 0};
+    SDL_BindGPUVertexBuffers(pass, 0, &places, 1);
+    for (std::size_t i = 0; i < polesDrawn(game.mode); i++) {
+        if (isInView(kPoles.at(i), camera, aspect)) {
+            SDL_DrawGPUPrimitives(pass, kPoleCorners, 1, static_cast<Uint32>(i * kPoleCorners), 0);
+        }
+    }
+}
+
 // With the arguments of the game's renderer.
 // NOLINTNEXTLINE(misc-const-correctness): the signature is the game's
 __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*world*/, const GameCamera *camera,
@@ -707,26 +915,16 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &target, 1, &depth);
     SDL_BindGPUGraphicsPipeline(pass, game->scene);
     if (mirrors) {
-        uploadGlasses(commands, *camera);
+        uploadGlasses(*game, commands, *camera);
     }
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-    if (game->wall != nullptr) {
-        constexpr Uint32 kWallCorners = 6;  // of its two triangles
+    drawWall(*game, commands, pass, *camera, aspect);
+    if (mirrors && game->glass != nullptr) {
         uploadView(commands, *camera, aspect);
-        uploadWall(commands, *camera, wallAside(*game));
-        SDL_BindGPUGraphicsPipeline(pass, game->wall);
-        SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
-        if (pairRun) {
-            if (game->clods != nullptr) {
-                SDL_BindGPUGraphicsPipeline(pass, game->clods);
-                SDL_BindGPUVertexStorageBuffers(pass, 0, &game->clodList, 1);
-                SDL_DrawGPUPrimitivesIndirect(pass, game->clodDraw, 0, 1);
-            }
-            SDL_BindGPUGraphicsPipeline(pass, game->polePipeline);
-            const SDL_GPUBufferBinding places{.buffer = game->pole, .offset = 0};
-            SDL_BindGPUVertexBuffers(pass, 0, &places, 1);
-            SDL_DrawGPUPrimitives(pass, kPoleCorners, 1, 0, 0);
-        }
+        SDL_BindGPUGraphicsPipeline(pass, game->glass);
+        const SDL_GPUTextureSamplerBinding read{.texture = game->mirrorPictures, .sampler = game->point};
+        SDL_BindGPUFragmentSamplers(pass, 0, &read, 1);
+        SDL_DrawGPUPrimitives(pass, kPoleCorners, static_cast<Uint32>(cabMirrors(*game).size()), 0, 0);
     }
     SDL_EndGPURenderPass(pass);
     if (pairRun) {
@@ -774,6 +972,42 @@ SDL_GPUGraphicsPipeline *scenePipeline(SDL_GPUDevice *device, bool wall) {
 }
 
 SDL_GPUTexture *newPicture(const Game &game);
+
+// The mirror runs' own: the pipeline of the glasses, over everything in the scene's pass.
+SDL_GPUGraphicsPipeline *glassPipeline(SDL_GPUDevice *device) {
+    SDL_GPUShaderCreateInfo code{};
+    code.format = SDL_GPU_SHADERFORMAT_DXIL;
+    code.code = kFakeGlassVertexShader.data();
+    code.code_size = kFakeGlassVertexShader.size();
+    code.entrypoint = "glassVertexMain";
+    code.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+    code.num_uniform_buffers = 3;
+    SDL_GPUShader *vertexShader = SDL_CreateGPUShader(device, &code);
+    code.code = kFakeGlassPixelShader.data();
+    code.code_size = kFakeGlassPixelShader.size();
+    code.entrypoint = "glassPixelMain";
+    code.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    code.num_uniform_buffers = 0;
+    code.num_samplers = 1;
+    SDL_GPUShader *pixelShader = SDL_CreateGPUShader(device, &code);
+    SDL_GPUColorTargetDescription colour{};
+    colour.format = kPictureFormat;
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertexShader;
+    info.fragment_shader = pixelShader;
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+    info.depth_stencil_state.enable_depth_test = true;
+    info.target_info.depth_stencil_format = kDepthFormat;
+    info.target_info.has_depth_stencil_target = true;
+    info.target_info.color_target_descriptions = &colour;
+    info.target_info.num_color_targets = 1;
+    SDL_GPUGraphicsPipeline *pipeline =
+        vertexShader != nullptr && pixelShader != nullptr ? SDL_CreateGPUGraphicsPipeline(device, &info) : nullptr;
+    SDL_ReleaseGPUShader(device, vertexShader);
+    SDL_ReleaseGPUShader(device, pixelShader);
+    return pipeline;
+}
 
 // The pair runs' own: the pole's pipeline, from its vertex buffer, over everything; and the last pass's, which reads
 // the scene's picture into the final one.
@@ -891,7 +1125,7 @@ bool openPairRun(Game &game) {
     shared.layer_count_or_depth = 1;
     shared.num_levels = 1;
     game.shared = SDL_CreateGPUTexture(game.device, &shared);
-    constexpr auto kPoleBytes = static_cast<Uint32>(std::size_t{kPoleCorners} * 4 * sizeof(float));
+    constexpr auto kPoleBytes = static_cast<Uint32>(kPolesKept * kPoleCorners * 4 * sizeof(float));
     const SDL_GPUBufferCreateInfo pole{.usage = SDL_GPU_BUFFERUSAGE_VERTEX, .size = kPoleBytes, .props = 0};
     game.pole = SDL_CreateGPUBuffer(game.device, &pole);
     const SDL_GPUTransferBufferCreateInfo upload{
@@ -922,16 +1156,22 @@ SDL_GPUTexture *newPicture(const Game &game) {
 
 SDL_GPUTexture *newDepth(const Game &game);
 
-// What only the cap runs draw their mirrors with. Whether it was made.
+// What only the cap and the mirror runs draw their mirrors with. Whether it was made.
 bool openMirrors(Game &game) {
-    constexpr Uint32 kMirrorSize = 32;  // pixels: no size of the eye's
     Game sized;
     sized.device = game.device;
-    sized.width = kMirrorSize;
-    sized.height = kMirrorSize;
+    sized.width = kMirrorSide;
+    sized.height = kMirrorSide;
     game.mirrorPicture = newPicture(sized);
     game.mirrorDepth = newDepth(sized);
-    return game.mirrorPicture != nullptr && game.mirrorDepth != nullptr;
+    if (game.mirrorPicture == nullptr || game.mirrorDepth == nullptr || !looksInMirrors(game.mode)) {
+        return game.mirrorPicture != nullptr && game.mirrorDepth != nullptr;
+    }
+    game.mirrorFinished = newPicture(sized);
+    sized.width = kMirrorSide * static_cast<Uint32>(dtvr::stereo::kMostMirrors);
+    game.mirrorPictures = newPicture(sized);
+    game.glass = glassPipeline(game.device);
+    return game.mirrorFinished != nullptr && game.mirrorPictures != nullptr && game.glass != nullptr;
 }
 
 // The depth image the scene is drawn with, of the picture's size.
@@ -996,9 +1236,15 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     camera.nearM = kCabNear;
     camera.yaw = 1.0f;
     constexpr double kMetresPerFrame = 0.05;
-    constexpr double kSeatBelowHead = 1.1;
     constexpr int kParkedUntil = 260;  // frames, well after the fake headset is put on
-    camera.position[2] += kMetresPerFrame * std::max(game.frame - kParkedUntil, 0);
+    int framesAway = std::max(game.frame - kParkedUntil, 0);
+    if (isCanted(game.mode)) {
+        // And back, to stand where the pictures are checked from. It moves while the driver changes place in the list
+        // (kReordered): one who stands still is as right at the old place, and would be read there on.
+        constexpr int kBackAt = 360;
+        framesAway = std::min(framesAway, std::max(kBackAt - game.frame, 0));
+    }
+    camera.position[2] += kMetresPerFrame * framesAway;
     if (overFrames(game.mode)) {
         // And up and down, 3 m in 20 frames each way: the wall then moves across the picture, by half a pixel to more
         // than one in a frame, also in the last frame.
@@ -1098,7 +1344,10 @@ void sendKey(SDL_Window *window, WPARAM virtualKey, unsigned scancode, bool exte
     constexpr unsigned kExtended = 1U << 24U;
     constexpr unsigned kReleased = 0xC0000000U;  // it was down, and goes up
     const unsigned place = 1U | (scancode << kScancodeAt) | (extended ? kExtended : 0U) | (down ? 0U : kReleased);
-    PostMessageW(hwnd, down ? WM_KEYDOWN : WM_KEYUP, virtualKey, static_cast<LPARAM>(place));
+    // F10 opens a window's menu: Windows sends it as a system key, without Alt too.
+    const bool system = virtualKey == VK_F10;
+    const UINT message = down ? (system ? WM_SYSKEYDOWN : WM_KEYDOWN) : (system ? WM_SYSKEYUP : WM_KEYUP);
+    PostMessageW(hwnd, message, virtualKey, static_cast<LPARAM>(place));
 }
 
 // A panel's picture as a PNG file in the current folder, to look at. Nothing is tested with it.
@@ -1232,8 +1481,10 @@ void playPerformance(Game &game) {
 // In the menu run, each frame: the events, as the game polls them, and the keys of the test, a frame or two apart, as
 // Dear ImGui takes one press a frame. F3 opens the mod's menu; Down, to the first setting (First Person in VR's column:
 // keyboard navigation starts on the first item it goes down to), Right to the Desktop column's, and Space turn it off
-// there; in the vrmenu run the keypad's 2 and 5 turn it off in VR's column. W is pressed and let go while the menu is
-// open, which the game must not see go down but must see go up; F3 closes the menu, which writes the settings file.
+// there, or on this run's window of 64 pixels, where the rows are one pixel apart and Right may land on the next one,
+// Horizon Lock on; in the vrmenu run the keypad's 2 and 5 turn First Person off in VR's column. W is pressed and let go
+// while the menu is open, which the game must not see go down but must see go up; F3 closes the menu, which writes the
+// settings file.
 void playMenu(Game &game) {
     constexpr int kOpen = 200;
     constexpr int kKeys = 210;
@@ -1280,6 +1531,183 @@ void playMenu(Game &game) {
     }
     if (game.frame == kHidden && game.mode == Mode::vrMenu) {
         game.menuPanelShown = menuPanelIsRight();
+    }
+}
+
+// A function of the fake headset, which the mod's OpenXR loader has loaded into this process.
+template <class Function>
+Function headsetFunction(const char *name) {
+    HMODULE const headset = GetModuleHandleW(L"dtvr_fake_headset.dll");
+    return headset != nullptr ? reinterpret_cast<Function>(GetProcAddress(headset, name)) : nullptr;
+}
+
+FakeCalls headsetCalls() {
+    FakeCalls calls;
+    if (const auto read = headsetFunction<decltype(&fakeHeadsetCalls)>("fakeHeadsetCalls"); read != nullptr) {
+        read(&calls);
+    }
+    return calls;
+}
+
+int headsetPictures() {
+    const auto read = headsetFunction<decltype(&fakeHeadsetPictures)>("fakeHeadsetPictures");
+    return read != nullptr ? read() : -1;
+}
+
+void plugHeadset(bool there) {
+    if (const auto plug = headsetFunction<decltype(&fakeHeadsetPlug)>("fakeHeadsetPlug"); plug != nullptr) {
+        plug(there);
+    }
+}
+
+void endSession(FakeEnd how) {
+    if (const auto end = headsetFunction<decltype(&fakeHeadsetEnd)>("fakeHeadsetEnd"); end != nullptr) {
+        end(how);
+    }
+}
+
+// How often the mod asks for a headset in the late, lost and switch runs, milliseconds (DTVR_LOOK_EVERY_MS).
+constexpr const char *kLookEveryMs = "50";
+constexpr DWORD kSeveralLooksMs = 300;
+
+// Until the mod's own thread was told, `found` times in all, that the headset is there, and has said so to the mod.
+void waitUntilFound(int found) {
+    constexpr int kMostWaits = 1000;
+    constexpr DWORD kEachMs = 5;
+    for (int i = 0; i < kMostWaits && headsetCalls().found < found; i++) {
+        Sleep(kEachMs);
+    }
+    constexpr DWORD kThenMs = 50;
+    Sleep(kThenMs);
+}
+
+// A step of the late, lost or switch run: the instances and sessions created so far, and whether a session is open.
+void expectCalls(Game &game, int instances, int sessions, bool open) {
+    const FakeCalls calls = headsetCalls();
+    if (calls.instances != instances || calls.sessions != sessions || calls.open != open) {
+        std::printf(
+            "fake_game: FAILED: in frame %d the mod had created %d instances and %d sessions, %s; not %d and %d, "
+            "%s\n",
+            game.frame, calls.instances, calls.sessions, calls.open ? "one open" : "none open", instances, sessions,
+            open ? "one open" : "none open");
+        game.connectionWasRight = false;
+    }
+}
+
+// In the late run, at the start of each frame: the headset is there from the 200th on.
+void playLate(Game &game) {
+    constexpr int kThere = 200;
+    if (game.frame == kThere) {
+        expectCalls(game, 1, 0, false);
+        plugHeadset(true);
+        waitUntilFound(1);
+    } else if (game.frame == kThere + 1) {
+        expectCalls(game, 1, 1, true);
+    }
+}
+
+// The key that switches between VR and the desktop, down in this frame and up two later.
+void pressSwitchKey(const Game &game, int frame) {
+    constexpr unsigned kF10Place = 0x44;  // set 1
+    if (game.frame == frame || game.frame == frame + 2) {
+        sendKey(game.window, VK_F10, kF10Place, false, game.frame == frame);
+    }
+}
+
+// In the lost run, at the start of each frame: the headset drops out and comes back; a call fails; the runtime closes,
+// and nothing is created until the player's key.
+void playLost(Game &game) {
+    constexpr int kDrops = 150;
+    constexpr int kBack = 160;
+    constexpr int kFails = 175;
+    constexpr int kAgain = 178;
+    constexpr int kCloses = 200;
+    constexpr int kNothing = 215;
+    constexpr int kKey = 216;
+    constexpr int kEnds = 220;
+    if (game.frame == kDrops) {
+        expectCalls(game, 1, 1, true);
+        game.connectionWasRight = game.connectionWasRight && headsetPictures() > 0;
+        plugHeadset(false);
+        endSession(FakeEnd::lost);
+    } else if (game.frame == kDrops + 2) {
+        expectCalls(game, 1, 1, false);
+        game.picturesBefore = headsetPictures();
+    } else if (game.frame == kBack) {
+        game.connectionWasRight = game.connectionWasRight && headsetPictures() == game.picturesBefore;
+        plugHeadset(true);
+        waitUntilFound(2);
+    } else if (game.frame == kFails) {
+        expectCalls(game, 1, 2, true);
+        endSession(FakeEnd::failingCall);
+    } else if (game.frame == kAgain) {
+        expectCalls(game, 1, 2, false);
+        waitUntilFound(3);
+    } else if (game.frame == kCloses) {
+        expectCalls(game, 1, 3, true);
+        endSession(FakeEnd::runtimeCloses);
+    } else if (game.frame == kNothing) {
+        Sleep(kSeveralLooksMs);
+        expectCalls(game, 1, 3, false);
+    } else if (game.frame == kEnds) {
+        waitUntilFound(4);
+    } else if (game.frame == kEnds + 1) {
+        expectCalls(game, 2, 4, true);
+    }
+    pressSwitchKey(game, kKey);
+    for (SDL_Event event; SDL_PollEvent(&event);) {
+    }
+}
+
+// In the switch run, at the start of each frame: to VR, to the desktop, to VR, to the desktop with a runtime that never
+// answers, and to VR.
+void playSwitch(Game &game) {
+    constexpr std::array<int, 5> kPresses{100, 150, 180, 210, 230};
+    constexpr int kSoon = 4;  // frames: the mod has seen the key
+    constexpr int kThen = 8;  // and done what it asks for
+    constexpr DWORD kPastLimitMs = 2100;
+    const auto answersExit = [](bool answers) {
+        const auto set = headsetFunction<decltype(&fakeHeadsetAnswersExit)>("fakeHeadsetAnswersExit");
+        if (set != nullptr) {
+            set(answers);
+        }
+    };
+    if (game.frame == kPresses[0]) {
+        // The mod's OpenXR loader has not even loaded a runtime.
+        game.connectionWasRight = game.connectionWasRight && GetModuleHandleW(L"dtvr_fake_headset.dll") == nullptr;
+    } else if (game.frame == kPresses[0] + kSoon) {
+        waitUntilFound(1);
+    } else if (game.frame == kPresses[0] + kThen) {
+        expectCalls(game, 1, 1, true);
+    } else if (game.frame == kPresses[1]) {
+        game.connectionWasRight = game.connectionWasRight && headsetPictures() > 0;
+    } else if (game.frame == kPresses[1] + kThen) {
+        expectCalls(game, 1, 1, false);
+        game.picturesBefore = headsetPictures();
+        Sleep(kSeveralLooksMs);
+    } else if (game.frame == kPresses[2]) {
+        expectCalls(game, 1, 1, false);
+        game.connectionWasRight = game.connectionWasRight && headsetPictures() == game.picturesBefore;
+    } else if (game.frame == kPresses[2] + kSoon) {
+        waitUntilFound(2);
+    } else if (game.frame == kPresses[2] + kThen) {
+        expectCalls(game, 2, 2, true);
+        answersExit(false);
+    } else if (game.frame == kPresses[3] + kSoon) {
+        expectCalls(game, 2, 2, true);  // still waited for
+        Sleep(kPastLimitMs);
+    } else if (game.frame == kPresses[3] + kThen) {
+        expectCalls(game, 2, 2, false);
+        answersExit(true);
+    } else if (game.frame == kPresses[4] + kSoon) {
+        waitUntilFound(3);
+    } else if (game.frame == kPresses[4] + kThen) {
+        expectCalls(game, 3, 3, true);
+    }
+    for (const int press : kPresses) {
+        pressSwitchKey(game, press);
+    }
+    for (SDL_Event event; SDL_PollEvent(&event);) {
     }
 }
 
@@ -1339,6 +1767,13 @@ bool drawFrame(Game &game) {
     if (showsPerformance(game.mode)) {
         playPerformance(game);
     }
+    if (game.mode == Mode::late) {
+        playLate(game);
+    } else if (game.mode == Mode::lost) {
+        playLost(game);
+    } else if (game.mode == Mode::switched) {
+        playSwitch(game);
+    }
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(game.device);
     SDL_GPUTexture *window = nullptr;
     if (commands == nullptr ||
@@ -1351,7 +1786,8 @@ bool drawFrame(Game &game) {
     } else {
         resize(&game, windowSize().width, windowSize().height, 1.0f);
         constexpr int kStillOff = kMenuFrames + 40;  // the fake headset is put on later
-        if (game.frame == kStillOff) {
+        constexpr int kOffAgain = 175;               // in the switch run, back on the desktop (playSwitch)
+        if (game.frame == (game.mode == Mode::switched ? kOffAgain : kStillOff)) {
             // Flat, the mod's DLSS has the game draw fewer pixels, which it enlarges to the window's: DLSS Quality
             // draws 44 x 44 for the window's 64 x 64 (its log).
             constexpr std::uint32_t kDlssFlat = 44;
@@ -1403,7 +1839,7 @@ bool open(Game &game) {
     if (hasClods(game.mode) && !openClods(game)) {
         return false;
     }
-    if ((game.mode == Mode::flatCap || game.mode == Mode::vrCap) && !openMirrors(game)) {
+    if ((game.mode == Mode::flatCap || game.mode == Mode::vrCap || looksInMirrors(game.mode)) && !openMirrors(game)) {
         return false;
     }
     return ImGui_ImplSDLGPU3_Init(&backend) && game.picture != nullptr && game.depth != nullptr &&
@@ -1420,6 +1856,9 @@ void close(const Game &game) {
     SDL_ReleaseGPUTexture(game.device, game.shared);
     SDL_ReleaseGPUTexture(game.device, game.mirrorPicture);
     SDL_ReleaseGPUTexture(game.device, game.mirrorDepth);
+    SDL_ReleaseGPUTexture(game.device, game.mirrorFinished);
+    SDL_ReleaseGPUTexture(game.device, game.mirrorPictures);
+    SDL_ReleaseGPUGraphicsPipeline(game.device, game.glass);
     SDL_ReleaseGPUBuffer(game.device, game.pole);
     SDL_ReleaseGPUTransferBuffer(game.device, game.poleUpload);
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.polePipeline);
@@ -1461,12 +1900,15 @@ bool eyesAreRight(Uint8 blue, Mode mode) {
     }
     constexpr int kMissable = 3;  // when it is put on, and the last frame
     // And in the frames without a scene, while the game makes pictures of modded machines.
-    if (missed() > kMissable + picturesSeen().made) {
+    if (missed() > kMissable * std::max(headsetCalls().sessions, 1) + picturesSeen().made) {
         std::printf("fake_game: FAILED: the headset missed %d pictures\n", missed());
         return false;
     }
     std::printf("fake_game: %d pictures, left %08x, right %08x in the hidden corner, %08x and %08x in the middle\n",
                 pictures(), pixel(0), pixel(1), middle(0), middle(1));
+    if (mode == Mode::late) {  // a runtime that hides nothing: yellow to the corners
+        return pixel(0) == kYellow && pixel(1) == kYellow && middle(0) == kYellow && middle(1) == kYellow;
+    }
     return overFrames(mode) || isPairRun(mode) ||
            (pixel(0) == (kRed | tint) && pixel(1) == kBlack && middle(0) == kYellow && middle(1) == kYellow);
 }
@@ -1760,14 +2202,15 @@ __declspec(noinline) float readMachine(void * /*table*/, const char *name, float
 }
 
 // Whether the driver's seat is as the mode the game started in has it, and nothing else of it changed: still with the
-// headset, also while it is off (vrcap); the game's own flat, but in the flatcap run, which asks for it still there.
+// headset, also while it is off (vrcap); the game's own flat, also when a headset comes later (late, switch), but in
+// the flatcap run, which asks for it still there.
 bool seatIsRight(Mode mode) {
     const float rate = readMachine(nullptr, "seat_hz", 1.0f);
     const float damping = readMachine(nullptr, "seat_damping", 1.0f);
     const float travel = readMachine(nullptr, "seat_travel", 1.0f);
     std::printf("fake_game: the seat bounces by %g\n", travel);
     constexpr float kGames = 12.0f;  // one, and the name's length (readMachine)
-    const bool still = !isFlat(mode) || mode == Mode::flatCap;
+    const bool still = (!isFlat(mode) && mode != Mode::late && mode != Mode::switched) || mode == Mode::flatCap;
     return travel == (still ? 0.0f : kGames) && rate != 0.0f && damping != 0.0f;
 }
 
@@ -1814,12 +2257,13 @@ bool bucketIsLeftAlone() {
 }
 
 // What every run is played with but for what it tests, whatever the mod's defaults are: each eye in a run of its own,
-// the improved mirrors, the view fixed to the seat in both modes, each type of outline thinner than the game's.
+// the improved mirrors, the view fixed to the seat in both modes, each type of outline thinner than the game's, no
+// Frame Rate Limit.
 constexpr std::string_view kEveryRun = "eye_drawing = two_runs\nimproved_mirrors = on\nwait_at_frame_end = off\n"
-                                       "vsync = game\ncab_camera = seat\nmouse_look = on\nlevel_horizon = off\n"
+                                       "cab_camera = seat\nmouse_look = on\nlevel_horizon = off\n"
                                        "outline_width = 80\noutline_sticks_width = 80\noutline_machines_width = 80\n"
                                        "outline_nature_width = 80\noutline_white_width = 80\n"
-                                       "outline_colour_width = 80\n";
+                                       "outline_colour_width = 80\nframe_rate_limit = off\n";
 
 // The mod reads its settings beside its log, at the game's first SDL call: those of every run, then the run's own,
 // which count after them.
@@ -1849,14 +2293,13 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = "wait_at_frame_end = on\n";
     } else if (mode == Mode::sameCam) {
         settings = "eye_drawing = same_camera\n";
-    } else if (mode == Mode::oneRun) {
+    } else if (isOneRun(mode)) {
         settings = "eye_drawing = one_run\ndebug = on\n";  // with the census of a run
     } else if (mode == Mode::flatCap || mode == Mode::vrCap) {
         // And the game's own cab camera on the desktop: the view is fixed to the seat only once the headset is on.
         // And the seat the other way than by default on the desktop: still flat, and with the headset still by VR's.
-        settings =
-            std::format("frame_rate_limit = {0}\nvsync = {1}\ncab_camera_desktop = game\nseat_travel_desktop = {1}\n",
-                        capFrames(mode).limit, mode == Mode::flatCap ? "off" : "on");
+        settings = std::format("frame_rate_limit = {}\ncab_camera_desktop = game\nseat_travel_desktop = {}\n",
+                               capFrames(mode).limit, mode == Mode::flatCap ? "off" : "on");
     }
     if (mode != Mode::vrClock) {
         // The other runs' headset shows its frames as fast as they come, which is no clock for a game: the clock is
@@ -1931,18 +2374,31 @@ bool playedWasRight(Mode mode, const char *logFile, const std::string &log) {
            played->setup.eyeWidth == kEyeWidth && played->setup.eyeHeight == kEyeHeight && !played->steamVr;
 }
 
+// How many times the log says that.
+int timesIn(const std::string &log, std::string_view text) {
+    int count = 0;
+    for (std::size_t found = log.find(text); found != std::string::npos; found = log.find(text, found + 1)) {
+        count++;
+    }
+    return count;
+}
+
 // One Run: what it played again said once, with the census of its run; a frame drawn as Same Camera only as the
-// picture's size changed, when the passes are not yet known as the eye's; in every other run nothing of it.
+// picture's size changed, when the passes are not yet known as the eye's; in the mirrorrun run the mirrors' two passes
+// each and their copies, once; in every other run nothing of it.
 bool oneRunLogIsRight(const std::string &log, Mode mode) {
     const auto times = [&log](std::string_view text) {
-        int count = 0;
-        for (std::size_t at = log.find(text); at != std::string::npos; at = log.find(text, at + 1)) {
-            count++;
-        }
-        return count;
+        return timesIn(log, text);
     };
-    if (mode != Mode::oneRun) {
+    if (!isOneRun(mode)) {
         return times("one run:") == 0;
+    }
+    const int mirrors = looksInMirrors(mode) ? 1 : 0;
+    if (times("one run: each eye sees the mirrors from its own place: 4 passes of the mirrors played again for the "
+              "other, into 4 copies") != mirrors ||
+        times("one run: each eye sees the mirrors") != mirrors || times("one run: both eyes see one picture") != 0) {
+        std::puts("fake_game: FAILED: the log's lines on the mirrors in One Run are not as they should be");
+        return false;
     }
     constexpr std::string_view kResized = "one run: a frame is drawn as Same Camera: its picture is not in an image";
     return times("one run: both eyes from one run of the renderer: 1 passes of the eye played again") +
@@ -1957,11 +2413,7 @@ bool oneRunLogIsRight(const std::string &log, Mode mode) {
 // for each format), hidden by its key, what it saw in the log; in every other run nothing of it.
 bool performanceLogIsRight(const std::string &log, Mode mode) {
     const auto times = [&log](std::string_view text) {
-        int count = 0;
-        for (std::size_t at = log.find(text); at != std::string::npos; at = log.find(text, at + 1)) {
-            count++;
-        }
-        return count;
+        return timesIn(log, text);
     };
     if (!showsPerformance(mode)) {
         return times("performance view") == 0;
@@ -1975,14 +2427,94 @@ bool performanceLogIsRight(const std::string &log, Mode mode) {
            times("performance view: drawn into a picture of 616 x ") == 2 * pictures;
 }
 
+// Whether the log tells of the headset's connection what a run should have done, and what the player was told.
+bool connectionLogIsRight(const std::string &log, Mode mode) {
+    const auto times = [&log](std::string_view text) {
+        return timesIn(log, text);
+    };
+    const int told = times("stereo: the player is told: ");
+    if (mode == Mode::flatTaa) {
+        // Launched flat: not a line of the headset's, whose every step and failure is logged.
+        return told == 0 && times("headset:") == 0 && times("flat: the launcher asked to play flat") == 1;
+    }
+    if (isFlat(mode)) {
+        return told == 1 && times("is told: No VR software answered. Start it and the headset, then press F10") == 1 &&
+               times("headset: not connected") == 1;
+    }
+    const int instances = times("headset: OpenXR runtime ");
+    const bool described =
+        times(isCanted(mode) ? "headset: the eyes face 20.0 degrees apart, 64.0 mm between them"
+                             : "headset: the eyes face 0.0 degrees apart, 64.0 mm between them") >= 1 &&
+        times("headset: it wants a frame every 11.11 ms") >= 1 &&
+        times("headset: 3 images of 100 x 110 pixels, R8G8") >= 2;
+    if (mode == Mode::late) {
+        return described && told == 1 && instances == 1 && times("stereo: the driver's seat keeps the travel") == 1 &&
+               times("is told: No headset found with Plain XR. Connect it, then press F10 to try again.") == 1 &&
+               times("stereo: a headset connected while the game runs") == 1 &&
+               times("interface: the headset takes no pictures with blue first") == 1 && times("B8G8R8A8_UNORM") == 0;
+    }
+    if (mode == Mode::lost) {
+        return described && told == 4 && instances == 2 && times("stereo: the driver's seat keeps the travel") == 0 &&
+               times("is told: Headset lost. VR comes back by itself when Fake headset finds it again.") == 2 &&
+               times("is told: Fake headset has closed VR. Press F10 to start VR again.") == 1 &&
+               times("is told: Looking for a headset...") == 1 &&
+               times("stereo: a headset connected while the game runs") == 3;
+    }
+    if (mode == Mode::switched) {
+        constexpr int kTold = 5;
+        return described && told == kTold && instances == 3 && times("flat: the launcher asked to play flat") == 1 &&
+               times("is told: Looking for a headset...") == 3 &&
+               times("is told: Playing on the desktop. Press F10 for VR.") == 2 &&
+               times("headset: the game has left VR") == 1 &&
+               times("headset: the session is closed without waiting for the VR software any longer") == 1 &&
+               times("stereo: the driver's seat keeps the travel") == 1 &&
+               times("stereo: a headset connected while the game runs") == 3;
+    }
+    return described && told == 0 && instances == 1 && times("headset: not connected") == 0;
+}
+
+// Whether the log of a flat run tells of the menu and of the flat picture's smoothing what the run should have done.
+bool flatLogIsRight(const std::string &log, Mode mode) {
+    const auto times = [&log](std::string_view text) {
+        return timesIn(log, text);
+    };
+    // The mod works on the flat game: its renderer once a frame, for the window; with TAA the picture smoothed.
+    // With TAA the flat picture is shifted in each frame as TAA is told (a fault before the review of
+    // 2026-12-23: told, and never shifted).
+    const bool smoothed =
+        mode != Mode::flatTaa ||
+        (times("pixels are smoothed over frames with TAA") == 1 &&
+         times("stereo: the flat picture is shifted by less than a pixel in each frame") == 1 &&
+         times("flat: the game's picture cannot be read") == 0 && times("could not be smoothed") == 0);
+    // The menu run: opened, drawn over the window and closed, and the file written with the setting it changed.
+    const bool menu =
+        mode != Mode::menu || (times("menu: open") == 1 && times("menu: closed") == 1 &&
+                               times("menu: the game reads SDL_GetModState while the menu is open") == 1 &&
+                               times("menu: the game reads SDL_GetRelativeMouseState while the menu is open") == 1 &&
+                               times("menu: drawn with a pipeline of the mod's own") == 1 &&
+                               times("menu: it cannot be drawn") == 0 && times("menu: the game polls its events") == 0);
+    return menu && times("flat: the game is played flat, with the mod's choices") > 0 &&
+           times("stereo: the flat picture: ") > 0 && smoothed;
+}
+
+// Whether the log of a run with the headset tells the smoothing of the eyes the run asked for, and no other.
+bool smoothingLogIsRight(const std::string &log, Mode mode, bool dlssRuns) {
+    const auto times = [&log](std::string_view text) {
+        return timesIn(log, text);
+    };
+    return times("100 x 110 pixels are smoothed with SMAA") == (mode == Mode::smooth ? 1 : 0) &&
+           times("the edges are not smoothed") == 0 &&
+           times("100 x 110 pixels are smoothed over frames with DLAA") == (dlssRuns && mode == Mode::dlaa ? 1 : 0) &&
+           times("100 x 110 pixels are smoothed over frames with TAA") == (mode == Mode::taa ? 1 : 0) &&
+           times("100 x 110 pixels are smoothed over frames with AMD FSR Native AA") ==
+               (dlssRuns && mode == Mode::fsr ? 1 : 0) &&
+           times("could not be smoothed") == 0 && times("the eyes are not smoothed any more") == 0;
+}
+
 // Whether the mod's log tells what a run should have done. dlssRuns: in the dlaa run, DLSS runs here.
 bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     const auto times = [&log](std::string_view text) {
-        int count = 0;
-        for (std::size_t at = log.find(text); at != std::string::npos; at = log.find(text, at + 1)) {
-            count++;
-        }
-        return count;
+        return timesIn(log, text);
     };
     // The game ended as a game does, with SDL_Quit, and the log's last lines say so.
     if (times("game: the game releases its graphics device") != 1 || times("game: the game ends normally") != 1) {
@@ -1992,27 +2524,13 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
         std::puts("fake_game: FAILED: the performance view's lines in the log are not as they should be");
         return false;
     }
-    if (isFlat(mode)) {
-        // The mod works on the flat game: its renderer once a frame, for the window; with TAA the picture smoothed.
-        // With TAA the flat picture is shifted in each frame as TAA is told (a fault before the review of
-        // 2026-12-23: told, and never shifted).
-        const bool smoothed =
-            mode != Mode::flatTaa ||
-            (times("pixels are smoothed over frames with TAA") == 1 &&
-             times("stereo: the flat picture is shifted by less than a pixel in each frame") == 1 &&
-             times("flat: the game's picture cannot be read") == 0 && times("could not be smoothed") == 0);
-        // The menu run: opened, drawn over the window and closed, and the file written with the setting it changed.
-        const bool menu = mode != Mode::menu ||
-                          (times("menu: open") == 1 && times("menu: closed") == 1 &&
-                           times("menu: the game reads SDL_GetModState while the menu is open") == 1 &&
-                           times("menu: the game reads SDL_GetRelativeMouseState while the menu is open") == 1 &&
-                           times("menu: drawn with a pipeline of the mod's own") == 1 &&
-                           times("menu: it cannot be drawn") == 0 && times("menu: the game polls its events") == 0);
-        return menu && times("headset: not connected; the game stays flat") > 0 &&
-               times("flat: the game is played flat, with the mod's choices") > 0 &&
-               times("stereo: the flat picture: ") > 0 && smoothed;
+    if (!connectionLogIsRight(log, mode)) {
+        std::puts("fake_game: FAILED: the log's lines on the headset's connection are not as they should be");
+        return false;
     }
-    const bool smoothed = mode == Mode::smooth;
+    if (isFlat(mode)) {
+        return flatLogIsRight(log, mode);
+    }
     // The vrmenu run: opened, drawn into its picture for the headset and onto the window for the monitor (a pipeline
     // for each's format), closed.
     const bool menu =
@@ -2041,19 +2559,16 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     // frames before the headset shows the game are flat, with the mod's choices: their smoothing has the window's
     // size, so the eyes' is told by theirs.
     // The eye drawn first is played into the mod's own image in One Run, but in the first frame.
-    const bool oneRun = mode == Mode::oneRun;
-    return menu && sized && oneRunLogIsRight(log, mode) && (seatIsLate ? seatReads >= 1 : seatReads == 2) &&
-           times("headset: the lenses hide 1 and 1 triangles") == 2 &&
-           times("the lenses' hidden area is left out, at depth 1 (reversed depth)") == 1 &&
+    const bool oneRun = isOneRun(mode);
+    // As each session begins, and once as it is put on; and the part left out, once. The plain runtime tells none.
+    const int areas = times("headset: the lenses hide 1 and 1 triangles");
+    const int leftOut = times("the lenses' hidden area is left out, at depth 1 (reversed depth)");
+    const int sessions = mode == Mode::lost ? 4 : mode == Mode::switched ? 3 : 1;
+    const bool hides = mode == Mode::late ? areas == 0 && leftOut == 0 : areas == sessions + 1 && leftOut == 1;
+    return menu && sized && oneRunLogIsRight(log, mode) && (seatIsLate ? seatReads >= 1 : seatReads == 2) && hides &&
            times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
            times("stereo: the eye drawn first is copied from the game's image") >= (oneRun ? 1 : 2) &&
-           times("100 x 110 pixels are smoothed with SMAA") == (smoothed ? 1 : 0) &&
-           times("the edges are not smoothed") == 0 &&
-           times("100 x 110 pixels are smoothed over frames with DLAA") == (dlssRuns && mode == Mode::dlaa ? 1 : 0) &&
-           times("100 x 110 pixels are smoothed over frames with TAA") == (mode == Mode::taa ? 1 : 0) &&
-           times("100 x 110 pixels are smoothed over frames with AMD FSR Native AA") ==
-               (dlssRuns && mode == Mode::fsr ? 1 : 0) &&
-           times("could not be smoothed") == 0 && times("the eyes are not smoothed any more") == 0;
+           smoothingLogIsRight(log, mode, dlssRuns);
 }
 
 // In the performance runs: its key hid the view, which the settings file says; in the vrperf run the view was on its
@@ -2107,8 +2622,8 @@ Vendor vendorOf(Mode mode) {
 }
 
 // In the menu run: the game saw W let go but never down while the menu was open, and the menu wrote the settings file
-// as it closed, with the menu's key and First Person off in the column of the run's mode only: the Desktop's flat, VR's
-// with the fake headset.
+// as it closed, with the menu's key and one switch turned in the column of the run's mode only: VR's with the fake
+// headset, First Person off; the Desktop's flat, that one or the next, Horizon Lock on (playMenu).
 bool menuWasRight(const Game &game, const char *logFile) {
     if (!opensMenu(game.mode)) {
         return true;
@@ -2121,12 +2636,15 @@ bool menuWasRight(const Game &game, const char *logFile) {
     std::printf("fake_game: with the menu open the game saw W go down %s, held %s, up %s\n",
                 game.keyDownSeen ? "yes" : "no", game.keyHeldSeen ? "yes" : "no", game.keyUpSeen ? "yes" : "no");
     const bool inVr = game.mode == Mode::vrMenu;
-    const bool firstPerson =
-        file.find(inVr ? "first_person_vr = off\n" : "first_person_desktop = off\n") != std::string::npos &&
-        file.find(inVr ? "first_person_desktop = on\n" : "first_person_vr = on\n") != std::string::npos;
-    std::printf("fake_game: the menu turned First Person off %s only: %s\n", inVr ? "in VR" : "on the desktop",
-                firstPerson ? "yes" : "no");
-    return !game.keyDownSeen && !game.keyHeldSeen && game.keyUpSeen && firstPerson &&
+    const auto has = [&file](std::string_view line) {
+        return file.find(line) != std::string::npos;
+    };
+    const bool turned = inVr ? has("first_person_vr = off\n") && has("first_person_desktop = on\n")
+                             : (has("first_person_desktop = off\n") && has("first_person_vr = on\n")) ||
+                                   (has("level_horizon_desktop = on\n") && has("level_horizon_vr = off\n"));
+    std::printf("fake_game: the menu turned a switch %s only: %s\n", inVr ? "in VR" : "on the desktop",
+                turned ? "yes" : "no");
+    return !game.keyDownSeen && !game.keyHeldSeen && game.keyUpSeen && turned &&
            file.find("key_menu = F3\n") != std::string::npos;
 }
 
@@ -2170,16 +2688,20 @@ bool clockWasRight(const Game &game, const std::string &log) {
 }
 
 // In the cap runs: the game made no more frames a second than the limit, and 5 % for the clock's and the timer's
-// grain, over the frames measured; the log says the limit and the window's mode, and with the fake headset that both
-// changed once it was put on, and that the mod plays in VR from then on, with VR's mirror turns (flat, never). The
-// desktop has the game's own cab camera: the view is fixed to the seat only in VR. In
-// every other run the mod sets no limit, and the window's mode only as the game asks or for the fake headset.
+// grain, over the frames measured; the log says the limit, and with the fake headset that it stopped once it was put
+// on, and that the mod plays in VR from then on, with VR's mirror turns (flat, never). The desktop has the game's own
+// cab camera: the view is fixed to the seat only in VR. In every other run the mod sets no limit. In all of them the
+// window never waits for the monitor.
 bool capWasRight(const Game &game, const std::string &log) {
     const auto said = [&log](std::string_view text) {
         return log.find(text) != std::string::npos;
     };
+    if (!said("window: present mode ") || said("window: present mode 0") || said("it gets 0")) {
+        std::puts("fake_game: FAILED: the game's window waits for the monitor");
+        return false;
+    }
     if (game.mode != Mode::flatCap && game.mode != Mode::vrCap) {
-        return !said("frame rate:") && !said("(V-Sync");
+        return !said("frame rate:");
     }
     constexpr double kTolerance = 1.05;
     const CapFrames frames = capFrames(game.mode);
@@ -2187,10 +2709,7 @@ bool capWasRight(const Game &game, const std::string &log) {
     const double rate = seconds > 0.0 ? (frames.last - frames.first) / seconds : 0.0;
     std::printf("fake_game: %.1f frames a second over %.2f s, at a limit of %d\n", rate, seconds, frames.limit);
     const bool logRight = said(std::format("frame rate: at most {} frames a second (Frame Rate Limit)", frames.limit));
-    const bool windowRight = game.mode == Mode::flatCap
-                                 ? said("(V-Sync off)")
-                                 : said("window: present mode 0 (V-Sync on)") && said("(the headset paces the game)") &&
-                                       said("frame rate: no limit from the mod");
+    const bool stopsRight = game.mode == Mode::flatCap || said("frame rate: no limit from the mod");
     const std::size_t inVr = log.find("stereo: played in VR now, with that mode's settings");
     const std::size_t atSeat = log.find("stereo: the view is fixed to the driver's seat");
     const bool modeRight = game.mode == Mode::flatCap
@@ -2203,16 +2722,16 @@ bool capWasRight(const Game &game, const std::string &log) {
     std::printf("fake_game: the mirrors are placed by the seat: %s\n", mirrorsRight ? "yes" : "no");
     std::printf("fake_game: the cab camera the game's own on the desktop, the mod's in VR: %s\n",
                 modeRight ? "yes" : "no");
-    if (!logRight || !windowRight || !modeRight || !mirrorsRight) {
-        std::puts(
-            "fake_game: FAILED: the log does not say the limit, the window's mode, the mode played or the mirrors");
+    if (!logRight || !stopsRight || !modeRight || !mirrorsRight) {
+        std::puts("fake_game: FAILED: the log does not say the limit, the mode played or the mirrors");
     }
-    return rate > 0.0 && rate <= frames.limit * kTolerance && logRight && windowRight && modeRight && mirrorsRight;
+    return rate > 0.0 && rate <= frames.limit * kTolerance && logRight && stopsRight && modeRight && mirrorsRight;
 }
 
 // The pair run's last pictures of each eye, in the current folder, for the runs that draw the eyes another way.
-std::string pairFile(int eye) {
-    return "fake_game_pair_eye" + std::to_string(eye) + ".rgba";
+std::string pairFile(Mode mode, int eye) {
+    const std::string_view run = isCanted(mode) ? "canted" : (looksInMirrors(mode) ? "mirrorpair" : "pair");
+    return std::format("fake_game_{}_eye{}.rgba", run, eye);
 }
 
 // How many pixels of two pictures differ by more than rounding in a colour; all of them when the sizes differ.
@@ -2234,6 +2753,120 @@ std::size_t pixelsApart(const std::vector<std::uint32_t> &one, const std::vector
     return apart;
 }
 
+// What a canted eye must see in a pixel, by a ray cast from the place, the turn and the edges the fake headset gives
+// that eye: none of the mod's work on cameras and matrices is in it.
+enum class Seen : std::uint8_t {
+    pole,
+    wall,
+    other
+};
+
+Seen seenAt(std::size_t eye, int column, int row) {
+    // As fake_headset.cpp has them: radians, metres.
+    constexpr double kLeft = -0.9;
+    constexpr double kRight = 0.8;
+    constexpr double kUp = 0.85;
+    constexpr double kHalfEyeDistance = 0.032;
+    const double outward = kCantDegrees * std::numbers::pi / 180.0 * (eye == 0 ? 1.0 : -1.0);  // positive to the left
+    const double fromLeft = (column + 0.5) / kEyeWidth;
+    const double fromTop = (row + 0.5) / kEyeHeight;
+    const double across = std::tan(kLeft) + (std::tan(kRight) - std::tan(kLeft)) * fromLeft;
+    const double upwards = std::tan(kUp) * (1.0 - 2.0 * fromTop);
+    const double right = across * std::cos(outward) - std::sin(outward);
+    const double ahead = across * std::sin(outward) + std::cos(outward);
+    const double eyeRight = eye == 0 ? -kHalfEyeDistance : kHalfEyeDistance;
+    const auto isOn = [&](double distance, double turn, double middle, double halfWidth, double halfHeight) {
+        const double x = eyeRight + right / ahead * distance - middle;
+        const double y = upwards / ahead * distance;
+        return ahead > 0.0 && std::abs(x * std::cos(turn) + y * std::sin(turn)) <= halfWidth &&
+               std::abs(y * std::cos(turn) - x * std::sin(turn)) <= halfHeight;
+    };
+    for (const Pole &pole : kPoles) {
+        if (isOn(pole.ahead, 0.0, pole.right, kPoleHalfWidth, pole.halfHeight)) {
+            return Seen::pole;
+        }
+    }
+    // As uploadWall has it.
+    constexpr double kWallAhead = 6.0;
+    constexpr double kWallHalf = 2.5;
+    constexpr double kWallTurn = 0.2;
+    return isOn(kWallAhead, kWallTurn, 0.0, kWallHalf, kWallHalf) ? Seen::wall : Seen::other;
+}
+
+// In the canted runs: whether an eye was shown the poles and the wall where it must see them, but for a few pixels at
+// their edges, and its own post near its outer edge.
+bool cantedEyeIsRight(std::size_t eye, const std::vector<std::uint32_t> &picture) {
+    constexpr std::uint32_t kMagenta = 0xFFFF00FF;
+    constexpr int kOuterColumns = 15;
+    constexpr int kLeastOfPost = 60;  // pixels
+    constexpr int kMostWrong = 11;    // a thousandth of them
+    if (picture.empty()) {
+        return false;
+    }
+    int wrong = 0;
+    int ofPost = 0;
+    for (int row = 0; row < kEyeHeight; row++) {
+        for (int column = 0; column < kEyeWidth; column++) {
+            const std::uint32_t pixel =
+                picture.at(static_cast<std::size_t>(row) * kEyeWidth + static_cast<std::size_t>(column));
+            const bool wall = part(pixel, 2) >= 0x40 && pixel != kMagenta && pixel != picture.front();
+            const Seen shown = pixel == kMagenta ? Seen::pole : (wall ? Seen::wall : Seen::other);
+            const Seen expected = seenAt(eye, column, row);
+            const bool corner = expected == Seen::other && pixel == picture.front();  // what the lens hides
+            wrong += shown != expected && !corner ? 1 : 0;
+            const bool outer = eye == 0 ? column < kOuterColumns : column >= kEyeWidth - kOuterColumns;
+            ofPost += outer && shown == Seen::pole ? 1 : 0;
+        }
+    }
+    std::printf("fake_game: eye %zu has %d pixels that are not what a ray from it meets, and %d of its post\n", eye,
+                wrong, ofPost);
+    return wrong <= kMostWrong && ofPost >= kLeastOfPost;
+}
+
+// In the mirror runs: whether an eye sees each mirror's pole where the mirror's image of it is, seen from that eye. A
+// convex mirror's image of a point d in front of it is f d / (d + f) behind it, f / (d + f) as large, and at one place
+// in the world whichever eye looks: so the eyes see it behind the glass, in depth. In one picture for both eyes, as on
+// a sticker, it would be two pixels aside for each.
+bool mirrorsAreInDepth(std::size_t eye, const std::vector<std::uint32_t> &picture) {
+    // As fake_headset.cpp has them: radians, metres.
+    constexpr double kLeft = -0.9;
+    constexpr double kRight = 0.8;
+    constexpr double kUp = 0.85;
+    constexpr double kHalfEyeDistance = 0.032;
+    constexpr std::uint32_t kMagenta = 0xFFFF00FF;
+    constexpr double kMostAside = 1.0;  // pixels
+    const double eyeRight = eye == 0 ? -kHalfEyeDistance : kHalfEyeDistance;
+    const auto column = [&](double right, double ahead) {
+        return ((right - eyeRight) / ahead - std::tan(kLeft)) / (std::tan(kRight) - std::tan(kLeft)) * kEyeWidth;
+    };
+    if (picture.empty()) {
+        return false;
+    }
+    bool right = true;
+    for (std::size_t mirror = 0; mirror < kSeenMirrors.size(); mirror++) {
+        const dtvr::Vector3 &glass = kSeenMirrors.at(mirror);
+        const dtvr::Vector3 offset = kBehind.at(mirror) - glass;
+        const double scale = kMirrorFocal / (offset.z + kMirrorFocal);
+        const double wanted = column(glass.x + offset.x * scale, -glass.z + offset.z * scale);
+        const auto row = static_cast<int>((1.0 - glass.y / -glass.z / std::tan(kUp)) * 0.5 * kEyeHeight);
+        const int from = static_cast<int>(column(glass.x - kMirrorHalf, -glass.z));
+        const int until = static_cast<int>(column(glass.x + kMirrorHalf, -glass.z));
+        double sum = 0.0;
+        int count = 0;
+        for (int at = from; at <= until; at++) {
+            if (picture.at(static_cast<std::size_t>(row) * kEyeWidth + static_cast<std::size_t>(at)) == kMagenta) {
+                sum += at + 0.5;
+                count++;
+            }
+        }
+        const double seen = count != 0 ? sum / count : 0.0;
+        std::printf("fake_game: eye %zu sees the pole in mirror %zu at column %.1f, %d wide; its image is at %.1f\n",
+                    eye, mirror + 1, seen, count, wanted);
+        right = right && count != 0 && std::abs(seen - wanted) <= kMostAside;
+    }
+    return right;
+}
+
 // In the pair runs: the eyes differ by the pole's parallax; the pair run keeps them, and the others must show what it
 // did, at most a thousandth of the pixels apart (the edges of the pole, rounded another way), the lens's corners too.
 bool pairPicturesAreRight(Mode mode) {
@@ -2244,13 +2877,19 @@ bool pairPicturesAreRight(Mode mode) {
     bool right = parallax >= kLeastParallax && !eyes[0].empty();
     for (int eye = 0; eye < 2; eye++) {
         const std::vector<std::uint32_t> &picture = eyes.at(static_cast<std::size_t>(eye));
-        if (mode == Mode::pair) {
-            std::ofstream(pairFile(eye), std::ios::binary)
+        if (isCanted(mode)) {
+            right = cantedEyeIsRight(static_cast<std::size_t>(eye), picture) && right;
+        }
+        if (looksInMirrors(mode)) {
+            right = mirrorsAreInDepth(static_cast<std::size_t>(eye), picture) && right;
+        }
+        if (mode == Mode::pair || mode == Mode::canted || mode == Mode::mirrorPair) {
+            std::ofstream(pairFile(mode, eye), std::ios::binary)
                 .write(reinterpret_cast<const char *>(picture.data()),
                        static_cast<std::streamsize>(picture.size() * sizeof(std::uint32_t)));
             continue;
         }
-        std::ifstream stream(pairFile(eye), std::ios::binary);
+        std::ifstream stream(pairFile(mode, eye), std::ios::binary);
         std::vector<std::uint32_t> drawn(picture.size());
         stream.read(reinterpret_cast<char *>(drawn.data()),
                     static_cast<std::streamsize>(drawn.size() * sizeof(std::uint32_t)));
@@ -2260,6 +2899,19 @@ bool pairPicturesAreRight(Mode mode) {
         right = right && apart * kPerMost <= picture.size() && picture.front() == drawn.front();
     }
     return right;
+}
+
+// The checks made as the run went that did not say so themselves.
+void sayWhatWasWrong(const Game &game) {
+    if (!game.flatIsRight) {
+        std::puts("fake_game: FAILED: without the headset the game's picture did not have the window's shape");
+    }
+    if (!game.connectionWasRight) {
+        std::puts("fake_game: FAILED: a step of the headset's connection was not as it should be");
+    }
+    if (const int together = headsetCalls().together; together != 0) {
+        std::printf("fake_game: FAILED: %d of the headset's calls ran beside another\n", together);
+    }
 }
 
 // After the last frame: what the headset was shown, what the game's readers were given and what the mod logged. The
@@ -2296,7 +2948,9 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     const bool readInTime = game.readWhileParked || dlssRuns || mode == Mode::vrCap;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsRight(mode) &&
                        bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight &&
-                       menuWasRight(game, logFile) && performanceWasRight(game, logFile) && headsetOutOfOrder() == 0;
+                       menuWasRight(game, logFile) && performanceWasRight(game, logFile) && headsetOutOfOrder() == 0 &&
+                       game.connectionWasRight && headsetCalls().together == 0;
+    sayWhatWasWrong(game);
     close(game);
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
@@ -2330,6 +2984,23 @@ int play(Mode mode, const char *name, const char *logFile) {
     }
     if (mode == Mode::vrClock || mode == Mode::vrWait || mode == Mode::vrAdvice) {
         SetEnvironmentVariableA("DTVR_FAKE_PACED", "1");
+    }
+    if (mode == Mode::flatTaa || mode == Mode::switched) {
+        SetEnvironmentVariableA("DTVR_PLAY", "flat");  // read by the mod
+    }
+    if (mode == Mode::late) {
+        SetEnvironmentVariableA("DTVR_FAKE_AWAY", "1");
+        SetEnvironmentVariableA("DTVR_FAKE_PLAIN", "1");
+        SetEnvironmentVariableA("DTVR_FAKE_PUT_ON", "5");
+        SetEnvironmentVariableA("DTVR_LOOK_EVERY_MS", kLookEveryMs);  // read by the mod
+    } else if (mode == Mode::switched) {
+        SetEnvironmentVariableA("DTVR_FAKE_PUT_ON", "5");
+        SetEnvironmentVariableA("DTVR_LOOK_EVERY_MS", kLookEveryMs);
+    } else if (mode == Mode::lost) {
+        SetEnvironmentVariableA("DTVR_FAKE_PUT_ON", "130");
+        SetEnvironmentVariableA("DTVR_LOOK_EVERY_MS", kLookEveryMs);
+    } else if (isCanted(mode)) {
+        SetEnvironmentVariableA("DTVR_FAKE_CANT", std::to_string(kCantDegrees).c_str());
     }
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return fail("SDL_Init");
@@ -2377,10 +3048,11 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 21> kModes{
-            "flat",     "vr",   "smooth",  "dlaa",   "dlss",    "taa",     "flattaa",
-            "fsr",      "menu", "vrmenu",  "perf",   "vrperf",  "vrclock", "vrwait",
-            "vradvice", "pair", "samecam", "onerun", "flatcap", "vrcap",   "vrpictures"};  // as Mode
+        constexpr std::array<std::string_view, 28> kModes{
+            "flat",     "vr",     "smooth",  "dlaa",      "dlss",       "taa",       "flattaa",
+            "fsr",      "menu",   "vrmenu",  "perf",      "vrperf",     "vrclock",   "vrwait",
+            "vradvice", "pair",   "samecam", "onerun",    "flatcap",    "vrcap",     "late",
+            "lost",     "switch", "canted",  "cantedrun", "mirrorpair", "mirrorrun", "vrpictures"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

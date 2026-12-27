@@ -25,7 +25,7 @@ void PassRecorder::begin(std::span<const std::byte> header) {
         for (std::size_t slot = 0; slot < kConstantSlots; slot++) {
             const Slot &held = slots_.at(stage).at(slot);
             if (held.pushed) {
-                record(pushCode(stage, slot), held.given);
+                record(pushCode(stage, slot, held.sameForBoth), held.given);
             }
         }
     }
@@ -61,7 +61,8 @@ void PassRecorder::pushed(std::size_t stage, std::size_t slot, std::span<const s
     held.given.assign(given.begin(), given.end());  // keeps its capacity
     held.sent.assign(sent.begin(), sent.end());
     held.pushed = true;
-    record(pushCode(stage, slot), given);
+    held.sameForBoth = given.data() == sent.data();
+    record(pushCode(stage, slot, held.sameForBoth), given);
 }
 
 std::span<const std::byte> PassRecorder::header() const {

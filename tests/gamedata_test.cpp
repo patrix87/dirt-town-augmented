@@ -10,12 +10,22 @@
 #include <vector>
 #include "gamedata/named_reader.h"
 #include "gamedata/player_places.h"
+#include "gamedata/view_record.h"
 
+using dtvr::gamedata::DrawListPlaces;
 using dtvr::gamedata::findPlayerPlaces;
 using dtvr::gamedata::findReader;
+using dtvr::gamedata::Followed;
+using dtvr::gamedata::isRideIn;
+using dtvr::gamedata::kRideMachineAt;
+using dtvr::gamedata::kRideRecordBytes;
+using dtvr::gamedata::kRideRiderAt;
 using dtvr::gamedata::looksLikeName;
 using dtvr::gamedata::machineClass;
 using dtvr::gamedata::Program;
+using dtvr::gamedata::riderEntryIn;
+using dtvr::gamedata::viewIn;
+using dtvr::gamedata::ViewRecord;
 
 namespace {
 
@@ -313,6 +323,86 @@ TEST(figures_table_found_where_the_game_fills_it) {
     other.insert(other.end(), otherBytes.begin(), otherBytes.end());
     CHECK(!findFigures(programOf(other, true)));
     CHECK(!findFigures(programOf(lookUp, true)));
+}
+
+// The bytes of build 27535554: where the game notes the rider's entry of the draw list in its table of dirt bikes and
+// snowmobiles (0xeac510), and where it goes through that table for a frame (0xe867f1).
+TEST(rides_table_found_where_the_game_notes_the_rider) {
+    constexpr std::array<unsigned char, 37> kNoted{0x48, 0x39, 0xC5, 0x48, 0x8B, 0x96, 0xB8, 0x6C, 0x01, 0x00,
+                                                   0x48, 0x8B, 0x86, 0x48, 0x70, 0x01, 0x00, 0x41, 0x8D, 0x4E,
+                                                   0xFF, 0x41, 0x0F, 0x94, 0xC0, 0x4A, 0x89, 0x54, 0x20, 0x10,
+                                                   0x48, 0x3B, 0x96, 0xC0, 0x6C, 0x01, 0x00};
+    constexpr std::array<unsigned char, 27> kPassed{0x48, 0x3B, 0x9E, 0x50, 0x70, 0x01, 0x00, 0x0F, 0x83,
+                                                    0xBC, 0x03, 0x00, 0x00, 0x48, 0x89, 0xDA, 0x48, 0x89,
+                                                    0xF1, 0x4C, 0x8B, 0xAE, 0x48, 0x70, 0x01, 0x00, 0xE8};
+    constexpr DrawListPlaces kDrawList{.list = 0x16cb0, .count = 0x16cb8};
+    constexpr std::size_t kTable = 0x17048;
+    const std::vector<std::byte> noted = bytesOf(kNoted);
+    const std::vector<std::byte> passed = bytesOf(kPassed);
+    std::vector<std::byte> code = noted;
+    code.insert(code.end(), passed.begin(), passed.end());
+    const auto places = findRides(programOf(code, true), kDrawList);
+    CHECK(places.has_value() && places->table == kTable);
+    CHECK(!findRides(programOf(code, true), {.list = 0x16cc0, .count = 0x16cc8}));  // of another list
+    CHECK(!findRides(programOf(noted, true), kDrawList));
+    CHECK(!findRides(programOf(passed, true), kDrawList));
+    std::vector<std::byte> twice = code;
+    twice.insert(twice.end(), noted.begin(), noted.end());
+    CHECK(!findRides(programOf(twice, true), kDrawList));
+}
+
+TEST(the_riders_entry_is_the_one_on_the_players_bike) {
+    constexpr std::size_t kNumbers = kRideRecordBytes / sizeof(std::int64_t);
+    constexpr std::size_t kRider = kRideRiderAt / sizeof(std::int64_t);
+    constexpr std::size_t kMachine = kRideMachineAt / sizeof(std::int64_t);
+    std::array<std::int64_t, 2 * kNumbers> records{};
+    records.at(kRider) = -1;  // parked
+    records.at(kMachine) = 3;
+    constexpr std::int64_t kEntry = 120;
+    constexpr std::int32_t kRidden = 5;
+    records.at(kNumbers + kRider) = kEntry;
+    records.at(kNumbers + kMachine) = kRidden;
+    CHECK(riderEntryIn(records, kRidden) == kEntry);
+    CHECK(!riderEntryIn(records, 3));
+    CHECK(!riderEntryIn(records, 4));
+    CHECK(!riderEntryIn({}, kRidden));
+    CHECK(isRideIn(records, kRidden) && isRideIn(records, 3));  // parked too
+    CHECK(!isRideIn(records, 4) && !isRideIn({}, kRidden));
+}
+
+TEST(the_record_of_the_view_says_what_it_follows_and_its_camera) {
+    std::array<std::byte, ViewRecord::kBytes> record{};
+    const auto put = [&record](std::size_t place, auto value) {
+        std::memcpy(&record.at(place), &value, sizeof value);
+    };
+    constexpr std::int32_t kMachine = 7;
+    constexpr std::array<double, 3> kPivot{1.0, 2.0, 3.0};
+    constexpr std::array<double, 3> kLookAt{4.0, 5.0, 6.0};
+    constexpr float kElevation = 0.25F;
+    constexpr float kDistance = 6.0F;
+    constexpr float kRaise = 0.75F;
+    constexpr float kLookUp = 0.125F;
+    CHECK(!viewIn(record));  // before a site is loaded
+    put(ViewRecord::kTargetAt, std::uint8_t{2});
+    put(ViewRecord::kIndexAt, kMachine);
+    put(ViewRecord::kPivotAt, kPivot);
+    put(ViewRecord::kLookAtAt, kLookAt);
+    put(ViewRecord::kYawAt, 0.5F);
+    put(ViewRecord::kElevationAt, kElevation);
+    put(ViewRecord::kDistanceAt, kDistance);
+    put(ViewRecord::kRaiseAt, kRaise);
+    put(ViewRecord::kLookUpAt, kLookUp);
+    const auto view = viewIn(record);
+    CHECK(view.has_value() && view->followed == Followed::ride && view->machine == kMachine);
+    CHECK(view && view->chase.pivot.y == kPivot[1] && view->chase.lookAt.z == kLookAt[2] && view->chase.yaw == 0.5);
+    CHECK(view && view->chase.elevation == kElevation && view->chase.distance == kDistance &&
+          view->chase.raise == kRaise);
+    CHECK(view && view->chase.lookUp == kLookUp && !view->chase.behindMachine);
+    put(ViewRecord::kTargetAt, std::uint8_t{1});
+    const auto onMachine = viewIn(record);
+    CHECK(onMachine && onMachine->chase.behindMachine);
+    put(ViewRecord::kTargetAt, std::uint8_t{4});
+    CHECK(!viewIn(record));
 }
 
 namespace {

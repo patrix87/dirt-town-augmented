@@ -74,6 +74,18 @@ inline Rotation aboutBack(double angle) {
     return {0.0, 0.0, std::sin(angle * 0.5), std::cos(angle * 0.5)};
 }
 
+// The middle of two rotations: their quaternions added, on the same side, and made whole again.
+inline Rotation middleOf(const Rotation &one, const Rotation &other) {
+    const double side = one.x * other.x + one.y * other.y + one.z * other.z + one.w * other.w < 0.0 ? -1.0 : 1.0;
+    const Rotation sum{one.x + side * other.x, one.y + side * other.y, one.z + side * other.z, one.w + side * other.w};
+    const double length = std::sqrt(sum.x * sum.x + sum.y * sum.y + sum.z * sum.z + sum.w * sum.w);
+    constexpr double kLeastLength = 1e-9;  // two opposite rotations have no middle: no headset's eyes are
+    if (length < kLeastLength) {
+        return one;
+    }
+    return {sum.x / length, sum.y / length, sum.z / length, sum.w / length};
+}
+
 constexpr Vector3 kForward{0.0, 0.0, -1.0};
 
 // The rotation that takes the axes to these three unit vectors, square to each other. The largest of its four parts

@@ -10,6 +10,7 @@
 #include "common/upscalers.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
+#include "mod/monitor_rate.h"
 #include "settings_ui/key_capture.h"
 #include "settings_ui/key_labels.h"
 #include "settings_ui/style.h"
@@ -262,6 +263,10 @@ Menu::Frame Menu::frame(double now, bool inHeadset, std::uint32_t padDown) {
     // the headset is put on or taken off.
     if (const PlayMode playing = inHeadset ? PlayMode::vr : PlayMode::desktop; view_.playing != playing) {
         view_.playing = playing;
+        wake();
+    }
+    if (const int monitorHz = monitor_rate::hz(); view_.monitorHz != monitorHz) {
+        view_.monitorHz = monitorHz;  // the window is on another monitor
         wake();
     }
     if (inHeadset) {

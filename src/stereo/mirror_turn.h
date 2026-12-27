@@ -21,8 +21,12 @@
 //   from 1 m far things look as small as in the game's mirror. It is a mirror's image near its axis: a projective map
 //   that keeps the glass's plane.
 //
-// All in the world around the eye: the game's world positions are relative to the camera it draws from, which the
-// mod makes each eye's. Metres; matrices column-major, as the game's.
+// - With both eyes drawn from one camera between them (Eye Drawing: One Run), the game's picture is made for that
+//   camera's reflection. The same strain takes the picture's camera to the reflection of the eye itself instead, so
+//   that each eye sees the mirror from its own place, in depth, with the game's one matrix for the glass.
+//
+// All in the world around the camera the game draws from, to which its world positions are relative: the eye, or in One
+// Run the camera between the eyes, with the eye beside it. Metres; matrices column-major, as the game's.
 #pragma once
 #include <array>
 #include <cstddef>
@@ -40,7 +44,7 @@ constexpr std::size_t kGlassBlockFloats = 96;
 constexpr std::size_t kMostMirrors = 3;
 
 struct MirrorGlass {
-    Vector3 centre;            // metres, from the eye
+    Vector3 centre;            // metres, from the camera the game draws from
     Vector3 normal;            // length 1, towards the eye
     Matrix4 viewProjection{};  // of its picture, as the game drew it last
 };
@@ -73,19 +77,20 @@ enum class MirrorPlace : std::uint8_t {
 constexpr std::size_t kMirrorPlaces = 3;
 constexpr double kCentreWidth = 0.6;  // metres: half a cab's width
 
-// right: the machine's right, level, length 1, in the world around the eye.
-// eyeFromSeat: how far the eye is from the driver's eyes when upright on the seat (src/stereo/mirror_seat.h), world
-// metres: the glass is placed from there, so that leaning does not turn the left mirror into the middle one (review of
-// 2026-12-23).
-MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right, const Vector3 &eyeFromSeat = {});
+// right: the machine's right, level, length 1, in the world around the camera.
+// cameraFromSeat: how far the camera the game draws from is from the driver's eyes when upright on the seat
+// (src/stereo/mirror_seat.h), world metres: the glass is placed from there, so that leaning does not turn the left
+// mirror into the middle one (review of 2026-12-23).
+MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right, const Vector3 &cameraFromSeat = {});
 
 // The turn of each of a machine's mirrors, by place, and the machine's right.
 struct MirrorTurns {
     std::array<MirrorTurn, kMirrorPlaces> byPlace{};
     Vector3 right{1.0, 0.0, 0.0};
-    Vector3 eyeFromSeat{};  // for placeOf: of the eye drawn now
-    bool placed = false;    // the machine's right and the seat are known; without them no mirror is turned
-    double widening = 1.0;  // the player's widening of the mirrors over the drawn one (mirrorWidening, settings.h)
+    Vector3 cameraFromSeat{};  // for placeOf: the same for both eyes when one camera draws them
+    Vector3 eyeFromCamera{};   // the eye the picture is for, from the camera the game draws from; world metres
+    bool placed = false;       // the machine's right and the seat are known; without them no mirror is turned
+    double widening = 1.0;     // the player's widening of the mirrors over the drawn one (mirrorWidening, settings.h)
 };
 
 // How many times as wide as a flat mirror the mod shows one the game drew drawnWidth times as wide (1 / k): the game
@@ -116,10 +121,10 @@ struct MirrorChange {
 MirrorGlass glassNow(const MirrorGlass &last, const Matrix4 &viewProjection);
 
 // For the picture of this glass drawn with this view-projection: nothing when the picture is not of the glass, or
-// there is nothing to change (a flat mirror, not turned). right: the machine's right, as for placeOf; widening: as in
-// MirrorTurns.
+// there is nothing to change (a flat mirror, not turned, seen from the camera the game draws from). turns: the
+// machine's right, the widening and the eye.
 std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const MirrorGlass &glass,
-                                         const MirrorTurn &turn, const Vector3 &right, double widening = 1.0);
+                                         const MirrorTurn &turn, const MirrorTurns &turns);
 
 // Whether the player holds a key that turns one of the mirrors: the view does not turn meanwhile.
 bool turnsAMirror(ActionsDown down);

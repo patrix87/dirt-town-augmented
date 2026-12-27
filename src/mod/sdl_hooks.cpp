@@ -16,7 +16,6 @@
 #include <vector>
 #include <windows.h>
 #include <MinHook.h>
-#include "common/frame_pace.h"
 #include "common/settings.h"
 #include "gamedata/bucket_follow.h"
 #include "gamedata/driver_seat.h"
@@ -26,6 +25,7 @@
 #include "mod/input_hiding.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
+#include "mod/monitor_rate.h"
 #include "mod/record_hooks.h"
 #include "stereo/image_redirect.h"
 #include "stereo/outline_shaders.h"
@@ -38,18 +38,6 @@
 namespace dtvr {
 namespace {
 
-// The game's window and how it shows its pictures, as the game last asked and as the mod set it. Under its lock: the
-// game may claim its window on another thread than it draws on.
-struct WindowMode {
-    std::mutex lock;
-    SDL_Window *window = nullptr;  // the one the game claimed last; nullptr: none yet
-    SDL_GPUSwapchainComposition composition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
-    SDL_GPUPresentMode asked = SDL_GPU_PRESENTMODE_VSYNC;  // SDL's own, until the game asks for another
-    SDL_GPUPresentMode given = SDL_GPU_PRESENTMODE_VSYNC;
-    WindowPace pace = WindowPace::asked;  // what the mode was chosen for
-    bool headsetPaces = false;            // and whether the headset paced the game then
-};
-
 struct HookState {
     int sdlVersion = 0;
     // As the game started with them: what is set once, as it loads (the samplers, the outline tags, the mirrors'
@@ -60,7 +48,6 @@ struct HookState {
 
     SDL_GPUDevice *device = nullptr;  // the device the mod works on, with the headset or flat; nullptr: none
     DWORD thread = 0;                 // the one that created it, and draws
-    bool headset = false;             // the headset started with the game
     ui::InterfaceMirror interfaceMirror;
     stereo::StereoView view{interfaceMirror};
 
@@ -80,7 +67,6 @@ struct HookState {
     // The keyboard as the game sees it while the mod's settings menu is open: every key up.
     const std::array<bool, SDL_SCANCODE_COUNT> keysUp{};
     std::atomic<bool> menuThreadLogged = false;  // the log says the game polls its events on another thread
-    WindowMode windowMode;
 };
 
 HookState &state() {
@@ -107,8 +93,8 @@ bool playsFlat() {
 }
 
 // Before the game reads its machines, whether their seats bounce: as the player chose for the mode the game started in,
-// VR with the headset started, else the desktop. The game reads them once, as it starts (docs/architecture.md, the
-// seat's bounce), so the headset taken off or put on changes nothing.
+// VR with the headset connected, else the desktop. The game reads them once, as it starts (docs/architecture.md, the
+// seat's bounce), so the headset taken off or put on, or connected later, changes nothing.
 void chooseSeat(bool headset) {
     gamedata::setDriverSeat(state().settings.modes[headset ? PlayMode::vr : PlayMode::desktop].seatTravel);
 }
@@ -125,14 +111,10 @@ void startHeadset(SDL_GPUDevice *device) {
         return;
     }
     if (hooks.view.start(device, queue.Get(), hooks.realSdl, hooks.settings, playsFlat())) {
-        hooks.headset = hooks.view.headsetStarted();
-        if (hooks.headset) {
-            hooks.interfaceMirror.start(device, hooks.realSdl);
-        }
         hooks.thread = GetCurrentThreadId();
         hooks.device = device;
     }
-    chooseSeat(hooks.headset);
+    chooseSeat(hooks.view.hasHeadset());
 }
 
 // Whether the mouse looks around: not while the game shows a cursor, in a menu.
@@ -224,6 +206,9 @@ bool SDLCALL pollEvent(SDL_Event *event) {
             view->lookInput().mouseMoved(event->motion.xrel, event->motion.yrel, event->motion.state != 0);
         }
     }
+    if (got && event != nullptr) {
+        monitor_rate::noteEvent(state().realSdl, *event);
+    }
     if (got && event != nullptr && event->type == SDL_EVENT_QUIT && !state().quitLogged.exchange(true)) {
         log::write("game: Windows asks the game to quit (its window closed, or Alt+F4)");
     }
@@ -286,133 +271,57 @@ void SDLCALL destroyDevice(SDL_GPUDevice *device) {
     if (device != nullptr && device == hooks.device) {
         log::write("game: the game releases its graphics device");
         hooks.view.stop();
-        hooks.interfaceMirror.stop();
         hooks.device = nullptr;
     }
     hooks.sdl.SDL_DestroyGPUDevice(device);
 }
 
-// How the window shows its pictures, for the way it should (src/common/frame_pace.h): without waiting for the monitor,
-// mailbox where the graphics card has it, else immediate; or at the monitor's refresh; or as the game asks.
-SDL_GPUPresentMode presentMode(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUPresentMode asked, WindowPace pace) {
-    if (pace == WindowPace::monitor) {
-        return SDL_GPU_PRESENTMODE_VSYNC;  // every graphics card has it
+// How the window shows its pictures: on the mod's device without ever waiting for the monitor, mailbox where the
+// graphics card has it, else immediate, which may tear. The graphics card would wait on the queue the headset's
+// pictures go through too: 4.2 ms of each frame in the place of 0.2, on a monitor of 240 Hz in the fake game. On
+// another device, or a card with neither, as the game asks. On any thread that claims the window.
+SDL_GPUPresentMode presentMode(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUPresentMode asked) {
+    const HookState &hooks = state();
+    if (hooks.device == nullptr || device != hooks.device) {
+        return asked;
     }
-    if (pace == WindowPace::noWait) {
-        for (const SDL_GPUPresentMode mode : {SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_IMMEDIATE}) {
-            if (state().realSdl.SDL_WindowSupportsGPUPresentMode(device, window, mode)) {
-                return mode;
-            }
+    for (const SDL_GPUPresentMode mode : {SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_IMMEDIATE}) {
+        if (hooks.realSdl.SDL_WindowSupportsGPUPresentMode(device, window, mode)) {
+            return mode;
         }
     }
     return asked;
 }
 
-constexpr std::string_view paceText(WindowPace pace, bool headsetPaces) {
-    if (headsetPaces) {
-        return "the headset paces the game";
-    }
-    switch (pace) {
-        case WindowPace::monitor:
-            return "V-Sync on";
-        case WindowPace::noWait:
-            return "V-Sync off";
-        case WindowPace::asked:
-            break;
-    }
-    return "as the game asks";
-}
-
-// The refresh rate of the window's monitor, for the log: the most pictures a second it shows with V-Sync.
-std::string monitorText(SDL_Window *window) {
-    const SdlTable &sdl = state().realSdl;
-    const SDL_DisplayMode *const mode = sdl.SDL_GetCurrentDisplayMode(sdl.SDL_GetDisplayForWindow(window));
-    return mode != nullptr ? std::format("on a monitor of {:.2f} Hz", mode->refresh_rate)
-                           : std::string("on a monitor SDL does not know");
-}
-
-// The way the window should show its pictures now, under the lock: on the render thread, the view's (the headset
-// worn, the player's V-Sync setting); on another thread, the last one chosen; on a device that is not the mod's, as the
-// game asks.
-void notePace(const SDL_GPUDevice *device, WindowMode &mode) {
-    const HookState &hooks = state();
-    if (hooks.device == nullptr || device != hooks.device) {
-        mode.pace = WindowPace::asked;
-        mode.headsetPaces = false;
-    } else if (const stereo::StereoView *view = activeView(); view != nullptr) {
-        mode.headsetPaces = view->headsetPaces();
-        mode.pace = windowPace(mode.headsetPaces, view->vsync());
-    }
-}
-
-// The window's mode set for the way it should show its pictures (mode.pace), under the lock. The log says what the
-// window got and why, when it changed or when told is false.
-void setWindowMode(SDL_GPUDevice *device, WindowMode &mode, bool told = true) {
-    const SDL_GPUPresentMode wanted = presentMode(device, mode.window, mode.asked, mode.pace);
-    if (wanted == mode.given) {
-        if (!told) {
-            log::info("window: present mode {} ({}), {}", static_cast<int>(wanted),
-                      paceText(mode.pace, mode.headsetPaces), monitorText(mode.window));
-        }
-        return;
-    }
-    if (!state().sdl.SDL_SetGPUSwapchainParameters(device, mode.window, mode.composition, wanted)) {
-        log::info("window: present mode {} refused ({}); it keeps {}", static_cast<int>(wanted),
-                  state().realSdl.SDL_GetError(), static_cast<int>(mode.given));
-        return;
-    }
-    mode.given = wanted;
-    log::info("window: present mode {} ({}), {}", static_cast<int>(wanted), paceText(mode.pace, mode.headsetPaces),
-              monitorText(mode.window));
+// The refresh rate of the window's monitor, Hz, for the log; 0: not known.
+std::string monitorText(float rate) {
+    return rate > 0.0f ? std::format("on a monitor of {:.2f} Hz", rate)
+                       : std::string("on a monitor whose refresh rate SDL does not know");
 }
 
 bool SDLCALL setSwapchain(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUSwapchainComposition composition,
                           SDL_GPUPresentMode wanted) {
-    WindowMode &mode = state().windowMode;
-    const std::scoped_lock lock(mode.lock);
-    mode.window = window;
-    mode.composition = composition;
-    mode.asked = wanted;
-    notePace(device, mode);
-    const SDL_GPUPresentMode given = presentMode(device, window, wanted, mode.pace);
+    const SDL_GPUPresentMode given = presentMode(device, window, wanted);
     log::info("window: the game wants present mode {}, it gets {}", static_cast<int>(wanted), static_cast<int>(given));
-    const bool result = state().sdl.SDL_SetGPUSwapchainParameters(device, window, composition, given);
-    mode.given = result ? given : mode.given;
-    return result;
+    return state().sdl.SDL_SetGPUSwapchainParameters(device, window, composition, given);
 }
 
 bool SDLCALL claimWindow(SDL_GPUDevice *device, SDL_Window *window) {
     if (!state().sdl.SDL_ClaimWindowForGPUDevice(device, window)) {
         return false;
     }
-    // SDL starts a window in this mode; the game may choose another one later.
-    WindowMode &mode = state().windowMode;
-    const std::scoped_lock lock(mode.lock);
-    mode.window = window;
-    mode.composition = SDL_GPU_SWAPCHAINCOMPOSITION_SDR;
-    mode.asked = SDL_GPU_PRESENTMODE_VSYNC;
-    mode.given = SDL_GPU_PRESENTMODE_VSYNC;
-    notePace(device, mode);
-    setWindowMode(device, mode, false);
-    return true;
-}
-
-// On the render thread, as the game asks for its window's image, between the last frame's pictures and this one's: the
-// window's mode changed when the way it should show its pictures changed, as the headset is put on or taken off, or the
-// player changes V-Sync in the menu. SDL makes the window's images anew then, after the graphics card has finished
-// what it was given (a moment's wait, once; it failed, the log says so once and the window keeps its mode). Nearly
-// always a reading of the clock, a lock and two comparisons.
-void keepWindowPace(const SDL_Window *window, const stereo::StereoView &view) {
-    const bool headsetPaces = view.headsetPaces();
-    const WindowPace pace = windowPace(headsetPaces, view.vsync());
-    WindowMode &mode = state().windowMode;
-    const std::scoped_lock lock(mode.lock);
-    if (window != mode.window || pace == mode.pace) {
-        return;
+    const float rate = monitor_rate::follow(state().realSdl, window);
+    // SDL starts a window waiting for the monitor; the game may ask for another mode later (setSwapchain).
+    constexpr SDL_GPUPresentMode kFirst = SDL_GPU_PRESENTMODE_VSYNC;
+    const SDL_GPUPresentMode mode = presentMode(device, window, kFirst);
+    if (mode != kFirst &&
+        !state().sdl.SDL_SetGPUSwapchainParameters(device, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode)) {
+        log::info("window: present mode {} refused ({}); it keeps {}", static_cast<int>(mode),
+                  state().realSdl.SDL_GetError(), static_cast<int>(kFirst));
+        return true;
     }
-    mode.pace = pace;
-    mode.headsetPaces = headsetPaces;
-    setWindowMode(state().device, mode);
+    log::info("window: present mode {}, {}", static_cast<int>(mode), monitorText(rate));
+    return true;
 }
 
 // Gets the game its next window image: tells the view before, how long it took and what it got.
@@ -424,7 +333,6 @@ bool windowImage(Function get, SDL_GPUCommandBuffer *commands, SDL_Window *windo
         return get(commands, window, texture, width, height);
     }
     view->windowRequested(commands);
-    keepWindowPace(window, *view);
     const Uint64 before = state().realSdl.SDL_GetTicksNS();
     Uint32 imageWidth = 0;
     Uint32 imageHeight = 0;

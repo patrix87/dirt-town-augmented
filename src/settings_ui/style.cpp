@@ -16,7 +16,10 @@ constexpr float kRowGap = 3.0f;            // between rows
 constexpr float kBoxEdge = 1.5f;           // the line around a switch's box
 constexpr float kTipWidth = 420.0f;        // of a tooltip's text, at most
 constexpr float kTipPadding = 12.0f;
-constexpr float kTipMargin = 8.0f;  // from the window's edges
+constexpr float kTipMargin = 8.0f;    // from the window's edges
+constexpr float kFoldGap = 10.0f;     // above the bar of a fold, which is no part of the rows over it
+constexpr float kFoldPadding = 7.0f;  // beside its arrow
+constexpr float kScrollbar = 8.0f;    // thin, in the margin right of the settings' columns, which it would cover
 
 // The glass over the game: how much of it is the window's own colour, chosen over a bright sky.
 constexpr float kGlassOpacity = 0.62f;
@@ -122,6 +125,25 @@ void drawHeading(const std::string &text) {
     ImGui::PopStyleColor();
 }
 
+bool drawFold(const std::string &title, const char *name, bool &open) {
+    ImGui::Dummy({0.0f, scaled(kFoldGap)});
+    ImGui::SetNextItemOpen(open);  // what the player keeps, not what Dear ImGui remembers
+    ImGui::PushStyleColor(ImGuiCol_Header, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));  // seen through on the glass
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, kButton);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, kButtonHovered);
+    ImGui::PushStyleColor(ImGuiCol_Text, kYellow);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {scaled(kFoldPadding), scaled(kFramePaddingHigh)});
+    {
+        const BoldText bold;
+        ImGui::CollapsingHeader((title + "###" + name).c_str());
+    }
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor(4);
+    const bool pressed = ImGui::IsItemToggledOpen();
+    open = open != pressed;
+    return pressed;
+}
+
 void drawTooltip(const std::string &text) {
     const float padding = scaled(kTipPadding);
     const float margin = scaled(kTipMargin);
@@ -155,6 +177,7 @@ void setLook(float displayScale) {
     style.FramePadding = {kFramePadding, kFramePaddingHigh};  // larger boxes and buttons
     style.ItemSpacing = {kFramePadding, kRowGap};
     style.WindowBorderSize = 0.0f;
+    style.ScrollbarSize = kScrollbar;
     style.DisplaySafeAreaPadding = {kTipMargin, kTipMargin};
     style.ScaleAllSizes(displayScale);
     style.FontSizeBase = kTextSize;

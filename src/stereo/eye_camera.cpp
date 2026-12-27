@@ -87,18 +87,6 @@ Matrix4 translation(const Vector3 &offset) {
             1.0f};
 }
 
-// The middle of two rotations: their quaternions added, on the same side, and made whole again.
-Rotation middleOf(const Rotation &one, const Rotation &other) {
-    const double side = one.x * other.x + one.y * other.y + one.z * other.z + one.w * other.w < 0.0 ? -1.0 : 1.0;
-    const Rotation sum{one.x + side * other.x, one.y + side * other.y, one.z + side * other.z, one.w + side * other.w};
-    const double length = std::sqrt(sum.x * sum.x + sum.y * sum.y + sum.z * sum.z + sum.w * sum.w);
-    constexpr double kLeastLength = 1e-9;  // two opposite rotations have no middle: no headset's eyes are
-    if (length < kLeastLength) {
-        return one;
-    }
-    return {sum.x / length, sum.y / length, sum.z / length, sum.w / length};
-}
-
 // How far a camera must see to each side and upwards, as tangents, for every corner of an eye's picture, from the
 // camera's axes (the eye's ways turned into them). Ways at or behind the camera's side cannot be seen: infinity.
 struct Reach {
@@ -160,6 +148,19 @@ EyePair pairCamera(const EyeCamera &left, const EyeCamera &right, double aspect)
         eye.camera = pair.camera;
     }
     return pair;
+}
+
+bool oneCameraCovers(const EyeView &leftEye, const EyeView &rightEye, double aspect) {
+    // From a level head that looks ahead: the turn the renderer's camera can have is held short of straight up and
+    // down, where the pair's camera needs more for a moment.
+    const Rotation levelled = inverse(middleOf(leftEye.orientation, rightEye.orientation));
+    const TrackingOrigin origin{.position = (leftEye.position + rightEye.position) * 0.5, .heading = 0.0};
+    const auto level = [&](EyeView eye) {
+        eye.position = origin.position + rotate(levelled, eye.position - origin.position);
+        eye.orientation = levelled * eye.orientation;
+        return eyeCamera(GameCamera{}, origin, eye, aspect);
+    };
+    return pairCamera(level(leftEye), level(rightEye), aspect).covers;
 }
 
 TrackingOrigin originAt(const EyeView &leftEye, const EyeView &rightEye) {

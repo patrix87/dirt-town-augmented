@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include "gamedata/named_reader.h"
 
@@ -48,6 +49,18 @@ struct ViewRecord {
     static constexpr std::size_t kIndexAt = 8;      // int32: the machine viewed, in the machine list
     static constexpr std::size_t kUnlessAt = 0x25;  // byte
     static constexpr std::int32_t kCabKind = 1;     // int32 at the record's start
+
+    // How the game worked out its camera behind the player in this frame (docs/game-memory.md, "The camera behind the
+    // player"), read by src/gamedata/view_record.cpp. The sums are checked against the camera in each frame
+    // (isCameraOf in src/common/chase_math.h).
+    static constexpr std::size_t kLookUpAt = 0x18;      // float, radians: tilt past the lowest elevation
+    static constexpr std::size_t kPivotAt = 0x280;      // doubles, the world: the point the camera turns around
+    static constexpr std::size_t kLookAtAt = 0x2a0;     // doubles, the world: the point it looks at
+    static constexpr std::size_t kYawAt = 0x2c0;        // float, radians
+    static constexpr std::size_t kElevationAt = 0x2c4;  // float, radians
+    static constexpr std::size_t kDistanceAt = 0x2c8;   // float, metres
+    static constexpr std::size_t kRaiseAt = 0x2cc;      // float, metres
+    static constexpr std::size_t kBytes = 0x2d0;        // to the end of the last of them
 };
 
 // The game's list of what it draws, in the world: a pointer to its first entry and their count, each kDrawEntryBytes,
@@ -85,6 +98,31 @@ constexpr std::size_t kFigureEntryAt = 8;   // int64: the figure's entry in the 
 // Nothing when either is not found as expected.
 std::optional<FigurePlaces> findFigures(const Program &program);
 
+// The game's table of its dirt bikes and snowmobiles, in the world, made again with the draw list: for each, which
+// entry of the draw list is the rider on it, and which machine it is. The game puts the rider's frame into that entry
+// in each frame it draws, worked out with the bike's own parts, so the two are never out of step.
+struct RidePlaces {
+    std::size_t table = 0;  // a pointer to the first record, kRideRecordBytes each; their count, an int64, 8 after
+};
+
+constexpr std::size_t kRideRecordBytes = 0x50;
+constexpr std::size_t kRideRiderAt = 0x10;    // int64: the rider's entry in the draw list, -1 without a rider
+constexpr std::size_t kRideMachineAt = 0x18;  // int64: in the machine list
+
+// Found where the game notes a rider's entry: `cmp rbp, rax; mov rdx, [rsi + draw count]; mov rax, [rsi + table]; lea
+// ecx, [r14 - 1]; sete r8b; mov [rax + r12 + 0x10], rdx; cmp rdx, [rsi + draw room]`, and where it goes through the
+// table before it draws, which has the count too: `cmp rbx, [rsi + count]; jae; mov rdx, rbx; mov rcx, rsi; mov r13,
+// [rsi + table]; call` (build 27535554: table 0x17048, at 0xeac510 and 0xe867f1; docs/game-memory.md, "The rider").
+// Nothing when either is not found once, or the two and the draw list do not agree.
+std::optional<RidePlaces> findRides(const Program &program, const DrawListPlaces &list);
+
+// The rider's entry in the draw list on that machine of the machine list, in the table's records, as int64s; nothing
+// without a rider, or when the machine is no dirt bike or snowmobile.
+std::optional<std::int64_t> riderEntryIn(std::span<const std::int64_t> records, std::int32_t machine);
+
+// Whether that machine is a dirt bike or a snowmobile: it has a record in the table, with a rider or without.
+bool isRideIn(std::span<const std::int64_t> records, std::int32_t machine);
+
 // The game's function that sets the ray its tools on foot aim along, as bytes from the program's start:
 // `void f(world *, const double origin[4], const float direction[4])`, the origin in the world in metres, the direction
 // of any length. The play screen calls it in each frame the player walks, with its camera's place and direction; it
@@ -93,6 +131,30 @@ std::optional<FigurePlaces> findFigures(const Program &program);
 // direction has a length, 8 bytes before it (build 27535554: at 0xd26380, the ray's flag at world + 0x249d8;
 // docs/game-memory.md, "The aim on foot"). Nothing when that code is not found once.
 std::optional<std::size_t> findAimSetter(const Program &program);
+
+// What the game works the aim out with, once the ray is set: `Record *f(Record *out, const world *)`, a function that
+// reads the ray in the world and changes nothing there. For the spray can it looks for machines and trees along
+// the ray as well as for the ground and rocks, as far as the spray reaches; for every other tool for the ground and
+// rocks only, and where these are out of reach it gives the ground below the ray's farthest point in reach. The chain
+// is used on what the player looks at, within a reach of its own (build 27535554: the function at 0xd258d0, called at
+// 0xd26405; docs/game-memory.md, "What the ray meets").
+struct AimWorkPlaces {
+    std::size_t function = 0;  // as bytes from the program's start
+    // Bytes from the start of the game's world:
+    std::size_t tool = 0;        // int32: the tool in the player's hand on foot (src/common/aim_spot.h)
+    std::size_t sprayReach = 0;  // float: how far the spray can reaches, metres
+    std::size_t chainReach = 0;  // float: how far the player reaches with the chain (the setting `chain.reach`), metres
+};
+
+// The aim's record, as far as the mod reads it, and all its bytes.
+constexpr std::size_t kAimRecordBytes = 0xB4;
+constexpr std::size_t kAimRecordPointAt = 0x20;  // four doubles; the byte at 0 says whether there is a point
+
+// Found by the call in the function that sets the ray (setter, from findAimSetter), then in the function called: where
+// it compares the tool with the spray can's, and the load of the spray's reach. The chain's reach is found where its
+// code compares a distance with it, and by the angle the chain's targets are looked for in, a setting of the same
+// block. Nothing when one of them is not found as expected.
+std::optional<AimWorkPlaces> findAimWork(const Program &program, std::size_t setter);
 
 // How the game reads what the player pushes to walk. Its play screen, in each frame the player is on foot, asks one
 // function for two controls, `float f(bindings *, uint8 control, uint8 layer, more *)`: how far ahead and how far to

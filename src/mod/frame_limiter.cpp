@@ -24,7 +24,7 @@ constexpr DWORD kTimerSlackMs = 2;
 
 void FrameLimiter::frameEnds(int framesPerSecond) {
     if (framesPerSecond == 0 && limit_ == 0) {
-        return;  // no limit: nearly always
+        return;  // no limit, as in the headset
     }
     if (framesPerSecond != limit_) {
         limit_ = framesPerSecond;

@@ -1,6 +1,7 @@
 // player_machine.cpp - reading the player's machine from the game's world, with every pointer checked first.
 #include "gamedata/player_machine.h"
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -175,6 +176,19 @@ std::string_view PlayerMachine::readName(const std::byte *machine) {
     log::info("the player controls {}, at {:#x} in a world at {:#x}", name_, reinterpret_cast<std::uintptr_t>(machine),
               reinterpret_cast<std::uintptr_t>(world_));
     return name_;
+}
+
+// Read with a Windows function that fails, instead of crashing, where the game has given memory back.
+std::optional<ViewNow> PlayerMachine::viewNow(const void *world) const {
+    std::array<std::byte, ViewRecord::kBytes> record{};
+    SIZE_T got = 0;
+    if (!record_ || world == nullptr ||
+        ReadProcessMemory(GetCurrentProcess(), static_cast<const std::byte *>(world) + *record_, record.data(),
+                          record.size(), &got) == 0 ||
+        got != record.size()) {
+        return std::nullopt;
+    }
+    return viewIn(record);
 }
 
 bool PlayerMachine::showCab(void *world) {

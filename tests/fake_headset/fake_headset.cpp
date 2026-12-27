@@ -1,13 +1,16 @@
 // fake_headset.cpp - an OpenXR runtime for tests: a headset nobody wears. It has the functions the mod uses, wants
 // a picture from the moment it is put on, keeps both eyes still, tells which corner of the pictures its lenses hide,
-// refuses a frame's calls out of their order as a runtime does, and lets the test read what was shown. The OpenXR
-// loader finds it through XR_RUNTIME_JSON.
+// refuses a frame's calls out of their order as a runtime does, and lets the test read what was shown. It can come
+// late, drop out and close, when the test says so. The OpenXR loader finds it through XR_RUNTIME_JSON.
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
+#include <numbers>
 #include <queue>
 #include <span>
 #include <string_view>
@@ -29,10 +32,31 @@ using Microsoft::WRL::ComPtr;
 
 constexpr std::uint32_t kImages = 3;
 // In frames the mod asks for, up to two for each of the game's: after the fake game has gone from its menu to its map.
-constexpr XrTime kPutOnAt = 200;
-constexpr XrTime kLostFrom = 260;  // tracking, for some frames
-constexpr XrTime kLostUntil = 270;
+constexpr XrTime kUsuallyPutOnAt = 200;
+constexpr XrTime kLostAfter = 60;  // tracking, so many frames after it is put on, for some frames
+constexpr XrTime kLostFor = 10;
 constexpr XrFovf kFov{.angleLeft = -0.9f, .angleRight = 0.8f, .angleUp = 0.85f, .angleDown = -0.85f};
+
+// A number a variable of the environment gives; `usual` without it.
+int numberFrom(const char *variable, int usual) {
+    std::array<char, 16> text{};
+    const DWORD length = GetEnvironmentVariableA(variable, text.data(), static_cast<DWORD>(text.size()));
+    int number = usual;
+    if (length < text.size()) {
+        std::from_chars(text.data(), text.data() + length, number);
+    }
+    return number;
+}
+
+XrTime putOnAt() {
+    static const XrTime time = numberFrom("DTVR_FAKE_PUT_ON", static_cast<int>(kUsuallyPutOnAt));
+    return time;
+}
+
+bool isPlain() {
+    static const bool plain = numberFrom("DTVR_FAKE_PLAIN", 0) != 0;
+    return plain;
+}
 
 struct Swapchain {
     std::array<ComPtr<ID3D12Resource>, kImages> images;
@@ -57,12 +81,48 @@ struct Runtime {
     bool waited = false;
     bool begun = false;
     int outOfOrder = 0;
+
+    // Asked for on the thread that looks for the headset and changed by the test on the game's.
+    std::mutex lock;
+    bool there = numberFrom("DTVR_FAKE_AWAY", 0) == 0;
+    bool closing = false;      // the instance's end is to be told
+    bool failsNext = false;    // xrEndFrame
+    bool sessionOpen = false;  // and none is ended by the headset's going
+    bool sessionRuns = false;  // from xrBeginSession to xrEndSession
+    bool stopping = false;     // the game was told to call xrEndSession
+    bool exits = false;        // the game asked for the session's end
+    bool answersExit = true;
+    FakeCalls calls;
+    std::atomic<int> inside = 0;  // calls on the instance that are running
 };
 
 Runtime &runtime() {
     static Runtime instance;
     return instance;
 }
+
+// A call on the instance, or one that creates or destroys it: OpenXR wants them one at a time where one destroys, and
+// the mod never makes two at once. It takes a little time, as a runtime's does.
+class InstanceCall {
+  public:
+    InstanceCall() {
+        const bool beside = runtime_.inside.fetch_add(1) != 0;
+        const std::scoped_lock lock(runtime_.lock);
+        runtime_.calls.together += beside ? 1 : 0;
+    }
+
+    ~InstanceCall() {
+        runtime_.inside.fetch_sub(1);
+    }
+
+    InstanceCall(const InstanceCall &) = delete;
+    InstanceCall &operator=(const InstanceCall &) = delete;
+    InstanceCall(InstanceCall &&) = delete;
+    InstanceCall &operator=(InstanceCall &&) = delete;
+
+  private:
+    Runtime &runtime_ = runtime();
+};
 
 // Any value that is not null does as a handle.
 template <class Handle>
@@ -93,22 +153,40 @@ XrResult XRAPI_CALL enumerateExtensions(const char * /*layer*/, std::uint32_t ro
                                         XrExtensionProperties *out) {
     std::array<XrExtensionProperties, 2> extensions{{{XR_TYPE_EXTENSION_PROPERTIES}, {XR_TYPE_EXTENSION_PROPERTIES}}};
     setText(extensions[0].extensionName, XR_KHR_D3D12_ENABLE_EXTENSION_NAME);
+    if (isPlain()) {
+        return giveList(std::array{extensions[0]}, room, count, out);
+    }
     setText(extensions[1].extensionName, XR_KHR_VISIBILITY_MASK_EXTENSION_NAME);
     return giveList(extensions, room, count, out);
 }
 
 XrResult XRAPI_CALL createInstance(const XrInstanceCreateInfo * /*info*/, XrInstance *instance) {
+    const InstanceCall call;
+    const std::scoped_lock lock(runtime().lock);
+    runtime().calls.instances++;
+    runtime().closing = false;
     *instance = handle<XrInstance>(1);
     return XR_SUCCESS;
 }
 
+XrResult XRAPI_CALL destroyInstance(XrInstance /*instance*/) {
+    const InstanceCall call;
+    return XR_SUCCESS;
+}
+
 XrResult XRAPI_CALL instanceProperties(XrInstance /*instance*/, XrInstanceProperties *properties) {
-    setText(properties->runtimeName, "Fake headset");
+    setText(properties->runtimeName, isPlain() ? "Plain XR" : "Fake headset");
     properties->runtimeVersion = 1;
     return XR_SUCCESS;
 }
 
 XrResult XRAPI_CALL getSystem(XrInstance /*instance*/, const XrSystemGetInfo * /*info*/, XrSystemId *system) {
+    const InstanceCall call;
+    const std::scoped_lock lock(runtime().lock);
+    if (!runtime().there) {
+        return XR_ERROR_FORM_FACTOR_UNAVAILABLE;
+    }
+    runtime().calls.found++;
     *system = 1;
     return XR_SUCCESS;
 }
@@ -135,9 +213,24 @@ XrResult XRAPI_CALL viewSizes(XrInstance /*instance*/, XrSystemId /*system*/, Xr
 }
 
 XrResult XRAPI_CALL createSession(XrInstance /*instance*/, const XrSessionCreateInfo *info, XrSession *session) {
+    const InstanceCall call;
+    const std::scoped_lock lock(runtime().lock);
+    if (runtime().sessionOpen) {
+        return XR_ERROR_LIMIT_REACHED;
+    }
     const auto *graphics = static_cast<const XrGraphicsBindingD3D12KHR *>(info->next);
     runtime().device = graphics->device;
     runtime().queue = graphics->queue;
+    runtime().sessionOpen = true;
+    runtime().sessionRuns = false;
+    runtime().stopping = false;
+    runtime().exits = false;
+    runtime().calls.sessions++;
+    runtime().states = {};
+    runtime().waited = false;
+    runtime().begun = false;
+    runtime().failsNext = false;
+    runtime().panels.clear();
     runtime().states.push(XR_SESSION_STATE_IDLE);
     runtime().states.push(XR_SESSION_STATE_READY);
     *session = handle<XrSession>(1);
@@ -145,6 +238,9 @@ XrResult XRAPI_CALL createSession(XrInstance /*instance*/, const XrSessionCreate
 }
 
 XrResult XRAPI_CALL destroySession(XrSession /*session*/) {
+    const InstanceCall call;
+    const std::scoped_lock lock(runtime().lock);
+    runtime().sessionOpen = false;
     runtime().device.Reset();
     runtime().queue.Reset();
     return XR_SUCCESS;
@@ -166,7 +262,16 @@ XrResult XRAPI_CALL visibilityMask(XrSession /*session*/, XrViewConfigurationTyp
 }
 
 XrResult XRAPI_CALL pollEvent(XrInstance /*instance*/, XrEventDataBuffer *buffer) {
-    if (runtime().states.empty() && runtime().time > kPutOnAt && !runtime().hiddenAreaChanged) {
+    const InstanceCall call;
+    const std::scoped_lock lock(runtime().lock);
+    if (std::exchange(runtime().closing, false)) {
+        const XrEventDataInstanceLossPending event{
+            .type = XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING, .next = nullptr, .lossTime = 0};
+        std::memcpy(buffer, &event, sizeof event);
+        return XR_SUCCESS;
+    }
+    if (runtime().states.empty() && runtime().sessionOpen && !isPlain() && runtime().time > putOnAt() &&
+        !runtime().hiddenAreaChanged) {
         runtime().hiddenAreaChanged = true;
         const XrEventDataVisibilityMaskChangedKHR event{.type = XR_TYPE_EVENT_DATA_VISIBILITY_MASK_CHANGED_KHR,
                                                         .next = nullptr,
@@ -184,11 +289,44 @@ XrResult XRAPI_CALL pollEvent(XrInstance /*instance*/, XrEventDataBuffer *buffer
     event.session = handle<XrSession>(1);
     event.state = runtime().states.front();
     runtime().states.pop();
+    runtime().stopping = runtime().stopping || event.state == XR_SESSION_STATE_STOPPING;
     std::memcpy(buffer, &event, sizeof event);
     return XR_SUCCESS;
 }
 
 XrResult XRAPI_CALL beginSession(XrSession /*session*/, const XrSessionBeginInfo * /*info*/) {
+    const std::scoped_lock lock(runtime().lock);
+    runtime().sessionRuns = true;
+    return XR_SUCCESS;
+}
+
+// The states follow as the specification orders them: STOPPING, then, once the game has ended the session, IDLE and
+// EXITING.
+XrResult XRAPI_CALL requestExit(XrSession /*session*/) {
+    const std::scoped_lock lock(runtime().lock);
+    if (!runtime().sessionRuns) {
+        return XR_ERROR_SESSION_NOT_RUNNING;
+    }
+    if (runtime().answersExit) {
+        runtime().exits = true;
+        runtime().states.push(XR_SESSION_STATE_VISIBLE);
+        runtime().states.push(XR_SESSION_STATE_SYNCHRONIZED);
+        runtime().states.push(XR_SESSION_STATE_STOPPING);
+    }
+    return XR_SUCCESS;
+}
+
+XrResult XRAPI_CALL endSession(XrSession /*session*/) {
+    const std::scoped_lock lock(runtime().lock);
+    if (!std::exchange(runtime().stopping, false)) {
+        runtime().outOfOrder++;
+        return XR_ERROR_SESSION_NOT_STOPPING;
+    }
+    runtime().sessionRuns = false;
+    if (runtime().exits) {
+        runtime().states.push(XR_SESSION_STATE_IDLE);
+        runtime().states.push(XR_SESSION_STATE_EXITING);
+    }
     return XR_SUCCESS;
 }
 
@@ -237,7 +375,7 @@ XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*i
     constexpr XrTime kDropEvery = 40;
     constexpr int kDropped = 2;
     static const bool drops = GetEnvironmentVariableA("DTVR_FAKE_DROPS", nullptr, 0) != 0;
-    if (drops && runtime().time > kPutOnAt && runtime().time % kDropEvery == 0) {
+    if (drops && runtime().time > putOnAt() && runtime().time % kDropEvery == 0) {
         runtime().time += kDropped;
         runtime().dropped += kDropped;
     }
@@ -255,7 +393,7 @@ XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*i
         frame->predictedDisplayTime = runtime().time++ * kPeriod;
     }
     frame->predictedDisplayPeriod = kPeriod;
-    frame->shouldRender = runtime().time > kPutOnAt ? XR_TRUE : XR_FALSE;
+    frame->shouldRender = runtime().time > putOnAt() ? XR_TRUE : XR_FALSE;
     runtime().wanted += frame->shouldRender == XR_TRUE ? 1 : 0;
     return XR_SUCCESS;
 }
@@ -272,21 +410,23 @@ XrResult XRAPI_CALL beginFrame(XrSession /*session*/, const XrFrameBeginInfo * /
     return XR_SUCCESS;
 }
 
-// Both eyes level, looking ahead, side by side.
+// Both eyes level, side by side, looking ahead or, with DTVR_FAKE_CANT, each turned outwards about the way up.
 XrResult XRAPI_CALL locateViews(XrSession /*session*/, const XrViewLocateInfo * /*info*/, XrViewState *state,
                                 std::uint32_t /*room*/, std::uint32_t *count, XrView *views) {
     constexpr float kHalfEyeDistance = 0.032f;
     *count = 2;
-    if (runtime().time > kLostFrom && runtime().time <= kLostUntil) {
+    if (runtime().time > putOnAt() + kLostAfter && runtime().time <= putOnAt() + kLostAfter + kLostFor) {
         state->viewStateFlags = 0;  // and the views mean nothing
         return XR_SUCCESS;
     }
     state->viewStateFlags = XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT;
+    static const float turn = static_cast<float>(numberFrom("DTVR_FAKE_CANT", 0)) * std::numbers::pi_v<float> / 180.0f;
     // As a real headset's: each eye sees farther outwards than to the nose.
     static const bool mirrored = GetEnvironmentVariableA("DTVR_FAKE_MIRRORED", nullptr, 0) != 0;
     for (std::size_t i = 0; i < 2; i++) {
         const std::span<XrView, 2> eyes(views, 2);
-        eyes[i].pose = {.orientation = {0.0f, 0.0f, 0.0f, 1.0f},
+        const float half = (i == 0 ? turn : -turn) * 0.5f;  // positive to the left
+        eyes[i].pose = {.orientation = {0.0f, std::sin(half), 0.0f, std::cos(half)},
                         .position = {i == 0 ? -kHalfEyeDistance : kHalfEyeDistance, 0.0f, 0.0f}};
         eyes[i].fov = kFov;
         if (mirrored && i == 1) {
@@ -299,6 +439,9 @@ XrResult XRAPI_CALL locateViews(XrSession /*session*/, const XrViewLocateInfo * 
 
 XrResult XRAPI_CALL swapchainFormats(XrSession /*session*/, std::uint32_t room, std::uint32_t *count,
                                      std::int64_t *out) {
+    if (isPlain()) {
+        return giveList(std::array<std::int64_t, 1>{DXGI_FORMAT_R8G8B8A8_UNORM_SRGB}, room, count, out);
+    }
     return giveList(std::array<std::int64_t, 2>{DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB}, room,
                     count, out);
 }
@@ -374,6 +517,9 @@ XrResult XRAPI_CALL endFrame(XrSession /*session*/, const XrFrameEndInfo *info) 
         runtime().outOfOrder++;
         return XR_ERROR_CALL_ORDER_INVALID;
     }
+    if (std::exchange(runtime().failsNext, false)) {
+        return XR_ERROR_RUNTIME_FAILURE;
+    }
     runtime().panels.clear();
     for (const XrCompositionLayerBaseHeader *layer : std::span(info->layers, info->layerCount)) {
         if (layer->type == XR_TYPE_COMPOSITION_LAYER_QUAD) {
@@ -407,7 +553,7 @@ const auto &functions() {
         std::pair{std::string_view("xrGetInstanceProcAddr"), any(&getFunction)},
         std::pair{std::string_view("xrEnumerateInstanceExtensionProperties"), any(&enumerateExtensions)},
         std::pair{std::string_view("xrCreateInstance"), any(&createInstance)},
-        std::pair{std::string_view("xrDestroyInstance"), any(&finish)},
+        std::pair{std::string_view("xrDestroyInstance"), any(&destroyInstance)},
         std::pair{std::string_view("xrGetInstanceProperties"), any(&instanceProperties)},
         std::pair{std::string_view("xrGetSystem"), any(&getSystem)},
         std::pair{std::string_view("xrGetSystemProperties"), any(&systemProperties)},
@@ -418,7 +564,8 @@ const auto &functions() {
         std::pair{std::string_view("xrGetVisibilityMaskKHR"), any(&visibilityMask)},
         std::pair{std::string_view("xrPollEvent"), any(&pollEvent)},
         std::pair{std::string_view("xrBeginSession"), any(&beginSession)},
-        std::pair{std::string_view("xrEndSession"), any(&finish)},
+        std::pair{std::string_view("xrRequestExitSession"), any(&requestExit)},
+        std::pair{std::string_view("xrEndSession"), any(&endSession)},
         std::pair{std::string_view("xrCreateReferenceSpace"), any(&createSpace)},
         std::pair{std::string_view("xrDestroySpace"), any(&finish)},
         std::pair{std::string_view("xrWaitFrame"), any(&waitFrame)},
@@ -541,11 +688,42 @@ std::uint32_t shownPixel(const Swapchain &swapchain, bool middle = false) {
 
 extern "C" __declspec(dllexport) XrResult XRAPI_CALL
 xrNegotiateLoaderRuntimeInterface(const XrNegotiateLoaderInfo * /*loader*/, XrNegotiateRuntimeRequest *request) {
+    // The loader unloads its runtime with each instance: what was counted and shown stays for the test all the same.
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                       reinterpret_cast<const wchar_t *>(&getFunction), &self);
     request->runtimeInterfaceVersion = XR_CURRENT_LOADER_RUNTIME_VERSION;
     // NOLINTNEXTLINE(bugprone-signed-bitwise): inside OpenXR's version macro
     request->runtimeApiVersion = XR_CURRENT_API_VERSION;
     request->getInstanceProcAddr = &getFunction;
     return XR_SUCCESS;
+}
+
+void fakeHeadsetPlug(bool there) {
+    const std::scoped_lock lock(runtime().lock);
+    runtime().there = there;
+}
+
+void fakeHeadsetEnd(FakeEnd how) {
+    const std::scoped_lock lock(runtime().lock);
+    if (how == FakeEnd::lost) {
+        runtime().states.push(XR_SESSION_STATE_LOSS_PENDING);
+    } else if (how == FakeEnd::failingCall) {
+        runtime().failsNext = true;
+    } else {
+        runtime().closing = true;
+    }
+}
+
+void fakeHeadsetAnswersExit(bool answers) {
+    const std::scoped_lock lock(runtime().lock);
+    runtime().answersExit = answers;
+}
+
+void fakeHeadsetCalls(FakeCalls *calls) {
+    const std::scoped_lock lock(runtime().lock);
+    *calls = runtime().calls;
+    calls->open = runtime().sessionOpen;
 }
 
 int fakeHeadsetPictures() {

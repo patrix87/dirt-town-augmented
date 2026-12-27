@@ -26,9 +26,11 @@ namespace dtvr::stereo {
 // An eye as it was drawn in a frame.
 struct DrawnEye {
     EyeFrame frame;
-    std::optional<Pose> carried;  // what the view rides on, in the world: the seat of the cab it is fixed to
-    int view = 0;                 // which kind of view the frame has: the frames before are of no use to another
-    double time = 0.0;            // when it was drawn, seconds
+    std::optional<Pose>
+        carried;          // what the view rides on, in the world: the seat of the cab it is fixed to, or the rider
+    double reachM = 0.0;  // how far from the eye that has parts, metres
+    int view = 0;         // which kind of view the frame has: the frames before are of no use to another
+    double time = 0.0;    // when it was drawn, seconds
 };
 
 // What makes the smoothed picture.

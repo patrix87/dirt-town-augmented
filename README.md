@@ -20,17 +20,20 @@ and first person on your monitor.
   should work with SteamVR, Meta Quest Link, Virtual Desktop, Pimax, Varjo and WMR. We test on a Valve Index with
   SteamVR only: tell us how yours does.
 - **A steady seat in the cab,** with the horizon kept level.
-- **Tools aim where you look,** and you walk where you look.
+- **Tools aim where you look,** the chain too, and you walk where you look.
 - **Take the headset off** and the game goes on on your monitor. Put it back on and you are in VR again.
+- **Switch between VR and the desktop** while you play, with F10. A headset that connects late or drops out is found
+  again by itself.
 - **Recommendations** after three minutes of play: what limits your PC, which settings to try and which refresh rate
   fits.
 - **Spectator View** for streaming: one eye, both eyes or nothing on the monitor.
 
 ### In VR and on the desktop
 
-- **First person** on foot and in the cab.
+- **First person** on foot, in the cab and on the dirt bike.
 - **Anti-aliasing and upscaling:** SMAA, TAA, NVIDIA DLAA and DLSS, AMD FSR.
-- **Enhanced Mirrors:** wide, convex mirrors that you can turn.
+- **Enhanced Mirrors:** wide, convex mirrors that you can turn, with real depth in VR.
+- **A camera that rough ground does not shake,** as soft as you like.
 - **Outlines** as thin as you like, or none, by type.
 - **A settings menu in the game** (F3), and a **performance view** (F2).
 - **Keys and gamepad buttons** of your choice, on any keyboard layout.
@@ -72,9 +75,9 @@ If Windows says it **protected your PC**, click **More info**, then **Run anyway
 2. Open **Dirt Town Augmented**. It finds the game and says if anything is missing.
 3. Press **Play in VR** or **Play on Desktop**.
 
-- **Play in VR** starts your VR software if it needs to. If no headset answers, the game goes on on your monitor: close
-  it, connect the headset and start again.
-- **Play on Desktop** never starts your VR software.
+- **Play in VR** starts your VR software if it needs to. If no headset answers, the game goes on on your monitor and
+  tells you. Connect the headset, and VR starts by itself.
+- **Play on Desktop** never starts your VR software, unless you press **F10** in the game.
 - **VR Software,** at the top right, chooses what shows the game in your headset, such as SteamVR or your headset's own
   app. It is for Dirt Town only: Windows' default stays as it is.
 
@@ -91,7 +94,8 @@ You can change every key in the **Controls** tab, and add gamepad buttons.
 | **F4** | Next anti-aliasing, to compare |
 | **F5** | Recenter the view. Hold: reset the camera offset. |
 | **F6** | Horizon Lock on or off |
-| **F7** | First or third person on foot |
+| **F7** | First or third person, on foot and on the dirt bike |
+| **F10** | Switch between VR and the desktop, or look for the headset again |
 | **Home**, **End** | Camera offset: forward, back |
 | **Delete**, **Page Down** | Camera offset: left, right |
 | **Page Up**, **Insert** | Camera offset: up, down |
@@ -107,21 +111,25 @@ You can change every key in the **Controls** tab, and add gamepad buttons.
 ## Settings
 
 Change them in the launcher, or in the game with F3. **VR** and **Desktop** have a column each, so the two can differ.
-Greyed settings do not apply to that mode. Point at a setting to see what it does.
+Greyed settings do not apply to that mode. Point at a setting to see what it does. The ones most players never need are
+under **Advanced**, at the bottom of each tab.
 
 <details>
 <summary>Comfort</summary>
 
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
-| **First Person View** | First person on foot, and in the cab from the start. | On | On |
-| **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
+| **First Person View** | First person on foot and on the dirt bike, and in the cab from the start. | On | On |
 | **Horizon Lock** | Keeps the horizon level. | On | On |
 | **Cab Camera** | **Fixed Seat** stays still above the seat. **Game's Own** moves with the driver's head. | Fixed Seat | Game's Own |
+| **Seat Motion** | The seat bounces on its spring. Set it before you start the game. | Off | On |
+| **Dominant Eye** | The eye that tools aim from, and that the monitor shows. | Right | |
+| *Under Advanced* | | | |
+| **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. | On | |
-| **Seat Motion** | The seat bounces on its spring. Changes after a restart. | Off | On |
-| **Dominant Eye** | The eye that tools aim from, and that the monitor shows. | Right | |
+| **Smooth Movement** | How softly the camera follows you over rough ground, 0 to 100 %. | 50 % | 35 % |
+| **Smooth Turning** | How softly the camera turns with the mouse and stick, 0 to 100 %. Your own head is never smoothed. | 25 % | 0 % |
 
 </details>
 
@@ -132,17 +140,17 @@ Greyed settings do not apply to that mode. Point at a setting to see what it doe
 | --- | --- | --- | --- |
 | **Anti-Aliasing & Upscaling** | Smoother edges, or a higher frame rate. See below. | Off | Off |
 | **Render Scale** | Fewer pixels for speed, more for sharpness: 40 to 150 %. | 100 % | |
-| **Lens Mask** | Skips what your lenses never show. Faster. | On | |
-| **Spectator View** | What the monitor shows while you play in VR. | Dominant eye | |
-| **Frame Rate Limit** | The most frames a second. | | Off |
-| **V-Sync** | Holds the frame rate to your monitor's refresh rate. | | Off |
 | **Enhanced Mirrors** | Wide, convex mirrors. Heavy. Changes after a restart. | Off | Off |
+| **Outline Width** | 100 % is the game's own, 0 % is none. Each type has its own under Advanced. | 80 %, grade sticks 0 % | 100 % |
+| **Frame Rate Limit** | The most frames a second. **Monitor** is as many as yours can show. | | Monitor |
+| **Spectator View** | What the monitor shows while you play in VR. | Dominant eye | |
+| *Under Advanced* | | | |
 | **Mirror Field of View** | How much Enhanced Mirrors show. | 250 % | 250 % |
+| **Lens Mask** | Skips what your lenses never show. Faster. | On | |
 | **Anisotropic Filtering** | Sharp ground ahead. Changes after a restart. | On | On |
-| **Outline Width** | 100 % is the game's own, 0 % is none. | 80 %, grade sticks 0 % | 100 % |
 
-**If the game's main menu glitches on the desktop,** it is running at hundreds of frames a second. Set a **Frame Rate
-Limit**.
+**If the game's main menu glitches on the desktop,** it is running at hundreds of frames a second. Set **Frame Rate
+Limit** to **Monitor**. If you had 1.0 before, yours is still **Off**.
 
 </details>
 
@@ -210,9 +218,9 @@ The defaults suit most PCs. Change these only to compare.
 - **Steady Game Clock** (on): the game's time follows the headset's refreshes, so machines turn more evenly.
 - **Wait for the Headset at Frame End** (on): the game moves the world closer to when you see it, but has less time to
   draw it.
-- **Eye Drawing:** **One Run**, the default, draws both eyes at once and is the fastest. Its mirrors have no depth,
-  and it uses about 250 MB more graphics memory. **Two Runs** draws each eye on its own, with depth in the mirrors.
-  **Same Camera** is there for comparing.
+- **Eye Drawing:** **One Run**, the default, draws both eyes at once and is the fastest. Its mirrors have depth with
+  Enhanced Mirrors on, and it uses about 250 MB more graphics memory. **Two Runs** draws each eye on its own. **Same
+  Camera** is there for comparing.
 
 </details>
 
@@ -226,6 +234,8 @@ The defaults suit most PCs. Change these only to compare.
 - **The view does not follow the bucket:** the launcher turns that option off in the game.
 - **F3 with a gamepad:** give **Toggle Settings Menu** a button in the Controls tab. In the menu, use the D-pad, A, B,
   LB and RB.
+- **Broken pictures of modded machines** come from version 1.0, which could spoil them in VR. Close the game, delete
+  the `mod-pictures` folder in `%APPDATA%\Dirt Town`, inside the folder with your number, and the game makes them again.
 - **If your key for changing the view is not C,** set it as `view_key` in `DirtTownAugmented.ini`.
 
 </details>
@@ -253,7 +263,6 @@ Town Augmented`.
 - Distant trees shimmer. TAA, DLAA, DLSS and FSR help.
 - With those four, moving machines look softer or leave short trails.
 - A mirror turned very far may miss some ground at its edge.
-- The chain's pointer points at the ground.
 
 ## Translate and contribute
 

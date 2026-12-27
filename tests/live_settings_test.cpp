@@ -37,6 +37,7 @@ dtvr::Settings everyOther() {
                          .debug = !dtvr::kDebugBuild,
                          .lookUpOnFoot = true,
                          .launcherStaysOpen = false,
+                         .showAdvanced = true,
                          .rightEyeDominant = false,
                          .lensMask = false,
                          .monitorView = dtvr::MonitorView::both,
@@ -46,11 +47,12 @@ dtvr::Settings everyOther() {
                          .waitAtFrameEnd = false,
                          .eyeDrawing = dtvr::EyeDrawing::sameCamera,
                          .frameRateLimit = kFrameRateLimit,
-                         .vsync = dtvr::Vsync::on,
                          .language = "fr",
                          .vrSoftware = "C:/other.json"};
     // Each mode's settings other than the defaults, and other than the other mode's.
     for (const dtvr::PlayMode mode : {dtvr::PlayMode::vr, dtvr::PlayMode::desktop}) {
+        constexpr int kMovement = 90;                          // percent
+        constexpr int kTurning = 70;                           // percent
         const int apart = mode == dtvr::PlayMode::vr ? 0 : 1;  // percent
         other.modes[mode] = {.firstPerson = false,
                              .levelHorizon = false,
@@ -58,6 +60,8 @@ dtvr::Settings everyOther() {
                              .hideDriver = false,
                              .seatCamera = mode == dtvr::PlayMode::desktop,
                              .seatTravel = mode == dtvr::PlayMode::vr,
+                             .smoothMovement = kMovement + apart,
+                             .smoothTurning = kTurning + apart,
                              .smoothing = mode == dtvr::PlayMode::vr ? dtvr::Smoothing::taa : dtvr::Smoothing::smaa,
                              .mirrorView = kMirrorView + apart,
                              .outlineInk = kWidths[0] + apart,
@@ -130,6 +134,22 @@ TEST(the_running_mod_keeps_the_launchers_own_options_from_the_file) {
     CHECK(saved.modes[dtvr::PlayMode::desktop].mirrorView == wanted.modes[dtvr::PlayMode::desktop].mirrorView);
 }
 
+TEST(advanced_stays_open_or_closed_across_the_launcher_and_the_game) {
+    // Opened in the game's menu: in the file, and kept there by a launcher that read the file before and changes
+    // something else.
+    dtvr::Settings inGame;
+    inGame.showAdvanced = true;
+    const dtvr::Settings inFile =
+        dtvr::parseSettings(dtvr::formatSettings(dtvr::settingsToSave(inGame, dtvr::Settings{})));
+    CHECK(inFile.showAdvanced);
+    const dtvr::Settings before;
+    dtvr::Settings after = before;
+    after.launcherStaysOpen = false;
+    CHECK(dtvr::launcherChanges(before, after, inFile).showAdvanced);
+    // Closed in the launcher, it is closed.
+    CHECK(!dtvr::launcherChanges(inFile, before, inFile).showAdvanced);
+}
+
 TEST(the_launcher_writes_only_what_the_player_changed_in_it) {
     // The launcher read the file; then the game's menu turned Enhanced Mirrors off and a mirror was turned, in a game
     // the launcher may not know of; then the player changed the language and the resolution in the launcher.
@@ -159,15 +179,19 @@ TEST(the_launcher_writes_only_what_the_player_changed_in_it) {
     CHECK(linesOf(dtvr::launcherChanges(before, before, inFile)) == linesOf(inFile));
 }
 
-// Settings of a few development builds of 2026-12-24, and gone: their lines are passed over.
+// Settings of a few development builds of 2026-12-24, and 1.0.0's V-Sync, all gone: their lines are passed over, what
+// is beside them is read, and the next save leaves them out.
 TEST(an_older_files_removed_settings_are_passed_over) {
     const dtvr::Settings read =
-        dtvr::parseSettings("steady_frame_rate = on\nheadset_refresh_rate = 90\nsmooth_turning = off\nvsync = off\n");
-    CHECK(read.vsync == dtvr::Vsync::off);
+        dtvr::parseSettings("steady_frame_rate = on\nheadset_refresh_rate = 90\nsmooth_turning = off\nvsync = on\n"
+                            "frame_rate_limit = 90\nvsync = game\n");
+    constexpr int kLimit = 90;
+    CHECK(read.frameRateLimit == kLimit);
     const std::string written = dtvr::formatSettings(read);
     CHECK(written.find("steady_frame_rate") == std::string::npos);
     CHECK(written.find("headset_refresh_rate") == std::string::npos);
     CHECK(written.find("smooth_turning") == std::string::npos);
+    CHECK(written.find("vsync") == std::string::npos);
 }
 
 TEST(the_wait_at_frame_end_is_on_by_default_saved_and_taken_in_play) {
@@ -219,7 +243,7 @@ TEST(the_defaults_are_the_product_owners_settings) {
         }
         CHECK(!read.improvedMirrors && read.launcherStaysOpen && read.steadyClock && read.waitAtFrameEnd);
         CHECK(read.eyeDrawing == dtvr::EyeDrawing::oneRun);
-        CHECK(read.vsync == dtvr::Vsync::off && read.frameRateLimit == 0);
+        CHECK(read.frameRateLimit == dtvr::kMonitorFrameRate && !read.showAdvanced);
         CHECK(read.debug == dtvr::kDebugBuild && read.language.empty());
     }
 }

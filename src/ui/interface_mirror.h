@@ -17,8 +17,16 @@ namespace dtvr::ui {
 class InterfaceMirror {
   public:
     // With SDL's own functions, without any hooks.
+    // Once, as a headset first connects; until then nothing is repeated.
     void start(SDL_GPUDevice *device, const SdlTable &sdl);
     void stop();
+
+    // Whether the headset takes no pictures with blue first (B8G8R8A8), as the game's window has them: the panel's
+    // picture is then copied into one with red first, one pass more over it in each frame it is drawn in. The game's
+    // interface is drawn with pipelines made for the window's format, so it cannot be drawn in another one.
+    void redFirst(bool wanted) {
+        redFirst_ = wanted;
+    }
 
     // With the debug setting, or while the performance view is shown: the graphics card's time for the interface on
     // the monitor and for its panel is marked in the game's commands and the mirror's own, and the processor's time of
@@ -62,6 +70,7 @@ class InterfaceMirror {
     bool prepare(const SDL_GPUTextureCreateInfo &window);
     bool preparePicture(const SDL_GPUTextureCreateInfo &window);
     bool prepareCursor();
+    void copyRedFirst();
 
     SDL_GPUDevice *device_ = nullptr;  // nullptr: no headset, nothing is repeated
     SDL_ThreadID thread_ = 0;
@@ -71,6 +80,8 @@ class InterfaceMirror {
 
     SDL_GPUTexture *picture_ = nullptr;
     SDL_GPUTextureCreateInfo pictureInfo_{};
+    SDL_GPUTexture *copy_ = nullptr;  // of picture_, with red first; nullptr when the headset takes that one
+    bool redFirst_ = false;
     SDL_GPUTexture *cursor_ = nullptr;
     bool failed_ = false;       // logged; the headset gets no interface
     bool cursorShown_ = false;  // once at least, and logged
