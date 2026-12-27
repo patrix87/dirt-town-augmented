@@ -57,10 +57,12 @@ Matrix4 inverseProjection(const EyeView &eye, const DepthRange &depth) {
             narrow(depth.scale / depth.offset)};
 }
 
+constexpr double kMargin = 1.05;          // a camera sees more than the picture made of it by this
+constexpr double kWidestDegrees = 170.0;  // upright: the widest view the game can draw
+
 // The vertical field of view, in degrees, with which the game's even view covers all of the eye's uneven one: the game
 // leaves out what its camera does not see.
 float cullingFov(const EyeView &eye, double aspect) {
-    constexpr double kMargin = 1.05;
     constexpr double kDegrees = 180.0 / std::numbers::pi;  // per radian
     const double upright = std::max(std::fabs(eye.up), std::fabs(eye.down));
     const double sideways = std::max(std::fabs(eye.left), std::fabs(eye.right));
@@ -117,8 +119,6 @@ Vector3 eyePlace(const EyeCamera &eye) {
 }
 
 EyePair pairCamera(const EyeCamera &left, const EyeCamera &right, double aspect) {
-    constexpr double kMargin = 1.05;  // as an eye's own culling
-    constexpr double kWidestDegrees = 170.0;
     constexpr double kDegrees = 180.0 / std::numbers::pi;  // per radian
     const Vector3 middle = (eyePlace(left) + eyePlace(right)) * 0.5;
     EyePair pair{.camera = left.camera, .eyes = {left, right}};
@@ -201,6 +201,20 @@ EyeCamera flatEye(const GameCamera &camera, double aspect) {
         .view = {.position = {}, .orientation = {}, .left = -across, .right = across, .up = upward, .down = -upward},
         .worldFromEye = turnOf(camera),
         .drawnFrom = {}};
+}
+
+EyeView headView(const EyeView &leftEye, const EyeView &rightEye, double fovDegrees, const PictureShapes &shapes) {
+    constexpr double kHalfRadians = std::numbers::pi / 360.0;  // of half an angle, per degree of the whole
+    const double wanted = std::tan(fovDegrees * kHalfRadians);
+    const double most = std::tan(kWidestDegrees * kHalfRadians) / kMargin;
+    const double upward = std::min(wanted, most / std::max(shapes.shape / shapes.aspect, 1.0));
+    const double across = upward * shapes.shape;
+    return {.position = (leftEye.position + rightEye.position) * 0.5,
+            .orientation = middleOf(leftEye.orientation, rightEye.orientation),
+            .left = -across,
+            .right = across,
+            .up = upward,
+            .down = -upward};
 }
 
 AimRay cameraRay(const GameCamera &camera) {

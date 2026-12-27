@@ -517,20 +517,27 @@ as each part is built:
   (`windowHalves` in `src/stereo/mirror_crop.cpp`); or nothing: the game's copy is left out and the window cleared to
   black as its commands go (`blackenWindow`), so the game's interface, drawn onto the window after the copy, is not
   shown either (product owner, 2026-12-23: Off still showed the HUD); one clear of the window where the copy was a pass
-  over it. **The Streamer View** (`streamer`, `src/stereo/stereo_streamer.cpp`) is the game as on a monitor: its own
-  camera, also where the headset's view is from the player's eyes, its own field of view and the window's shape, steady
-  whatever the head does, and where the game's interface expects the picture under it. It takes one more run of the
-  game's renderer in each frame, before the eyes', which draw over what it leaves in the game's images: its final image
-  is replaced by a texture of the mod's own meanwhile, as for the eye drawn first (36 MB for a Valve Index's eye, made
-  only with this choice). The game's images have an eye's shape, and are not made anew twice a frame: the run's camera
-  sees as far to the sides as the monitor's picture and further up and down, and each pass into an image of the eye's
-  size has a scissor that leaves only the band across the middle that the window shows, with some pixels more around it
-  for the outlines, the FXAA and the bloom (`streamerBand` and `withMargin` in `src/stereo/mirror_crop.cpp`): 56 % of a
-  Valve Index's eye for a window of 16:9. The pixels are as wide as high, so the outlines are even. The run leaves the
-  player's figure in, has no lens mask, follows no figure and keeps the game's own FXAA, whatever smoothing the eyes
-  have; with an upscaler it has the fewer pixels the eyes are drawn with. Its cost is in `docs/performance.md`: with it
-  the renderer runs three times a frame, or twice with One Run, which is why it is a choice and says so. In a frame
-  without it, as the first, the dominant eye is shown. Not tried in the game yet. The game's interface goes on top in
+  over it. **The Streamer View** (`streamer`, `src/stereo/stereo_streamer.cpp`) is what the player sees as a
+  monitor shows a game (product owner, 2026-12-27): it takes one more run of the game's renderer in each frame, before
+  the eyes'. Its view is placed as an eye's (`headView` in `src/stereo/eye_camera.cpp`, unit tested): from the middle of
+  the two eyes, where the head looks and as it leans, on the same steadied camera, so it moves exactly as the headset's
+  view does; with the game's own field of view upright and the window's shape. The player's figure is left out as in the
+  eyes, and there is no lens mask. The game's images have an eye's shape and size, and are not made anew twice a frame:
+  in this run each of them, and each half of it down to the bloom's last, is replaced by a copy of the window's size,
+  halved as often (`src/stereo/sized_images.cpp`, by the hooks of `src/stereo/image_redirect.cpp`), so the window gets a
+  pixel for each of its own, whatever Render Scale, DLSS or FSR have the eyes drawn at. That this gives the game's
+  picture was read in its census (nine passes of the eye, which draw into such images and read only them, no copy among
+  them) and in its shaders: none asks a texture for its size or reads one by a pixel's place, and the sizes the passes
+  over the whole picture step by are five pairs of the view block, which get the copies' (`resizePictures`); the lights
+  are found by the game's own view, not by the pixel (above). A viewport or a scissor the game sets is scaled. A copy, a
+  blit, an upload or a compute pass that names one of these images could not be: the picture is then given up, the
+  monitor shows the dominant eye and the log says so, until the choice is made again. It keeps the game's own FXAA, as
+  smoothing over frames would take a history of its own. The copies are some 320 MB at 3840 x 2160 (estimated from the
+  census; the log says it), made with this choice only, again when the window's size changes. Its cost is in
+  `docs/performance.md`: with it the renderer runs three times a frame, or twice with One Run, which is why it is a
+  choice and says so. In a frame without it, as the first, the dominant eye is shown. The marks the game's interface
+  puts over things are placed by the game's own camera, so they are beside them here as in the other choices. Not tried
+  in the game yet. The game's interface goes on top in
   all but Off, and the settings menu, while open, over all of them (`src/menu/menu.h`). While the headset is off, the
   game draws for its window, at the window's size. When tracking is
   lost, the eyes stay where they were last, and still turn with the head if that is known.
@@ -1465,13 +1472,14 @@ as each part is built:
 | `src/stereo/stereo_pair.cpp` | One Run: the renderer once for both eyes, the other eye's passes played again, both pictures kept, a frame that cannot be played drawn as Same Camera |
 | `src/stereo/stereo_turns.cpp` | the player's turning of the view: the times it is evened out by, and what the log and the table of frames say of it |
 | `src/stereo/pass_replay.h`, `src/stereo/pass_replay.cpp` | the eye's passes recorded as the game makes them and played again for the other eye right after each, into its twins, with its constants, and the mirrors' passes and copies with Enhanced Mirrors on; what cannot be played again, and why |
-| `src/stereo/eye_twins.h`, `src/stereo/eye_twins.cpp` | the other eye's copies of the game's images of the eye, made the first time, released with the game's; the final one the mod's own eye texture |
+| `src/stereo/eye_twins.h`, `src/stereo/eye_twins.cpp` | the other eye's copies of the game's images of the eye, made the first time, released with the game's; the final one the mod's own eye texture; the same at another size, for the Streamer View |
 | `src/stereo/mirror_twins.h`, `src/stereo/mirror_twins.cpp` | the other eye's copies of the mirrors' images in One Run, and which of them differ from the game's in this run |
 | `src/stereo/pass_recorder.h`, `src/stereo/pass_recorder.cpp` | one pass's calls and each slot's constants, kept in arenas that keep their largest size, to be played again for the other eye (unit tested) |
-| `src/stereo/eye_passes.h`, `src/stereo/eye_passes.cpp` | which passes of a run draw the eye's own picture, a mirror's, or what both eyes share, by their images' sizes (unit tested) |
-| `src/stereo/stereo_streamer.cpp` | the Streamer View: the game drawn once more in each frame from its own camera, for the monitor while the headset is worn |
+| `src/stereo/eye_passes.h`, `src/stereo/eye_passes.cpp` | which passes of a run draw the eye's own picture, a mirror's, or what both eyes share, by their images' sizes, and those sizes for a picture of another size (unit tested) |
+| `src/stereo/stereo_streamer.cpp` | the Streamer View: the game drawn once more in each frame from the player's head, at the window's size, for the monitor while the headset is worn |
+| `src/stereo/sized_images.h`, `src/stereo/sized_images.cpp` | the game's images of the eye, each made anew at the window's size, that the Streamer View's run draws into and reads |
 | `src/stereo/eye_textures.h` | how the mod's textures for a picture are made, like the game's image it is drawn into |
-| `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it |
+| `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it; or of several, for the Streamer View |
 | `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hooks on the game's renderer and its resize function |
 | `src/stereo/renderer_finder.h`, `src/stereo/renderer_finder.cpp` | finding the game's renderer while the game runs |
 | `src/stereo/resize_finder.h`, `src/stereo/resize_finder.cpp` | finding the game's function that sets the size of the scene |
@@ -1494,7 +1502,7 @@ as each part is built:
 | `src/stereo/fsr.h`, `src/stereo/fsr.cpp` | AMD's FSR API: its DLLs loaded from the mod's folder, which FSR runs on the game's graphics device, one FSR context for each eye, and each frame's dispatch in a command list |
 | `src/stereo/upscale_picture.h` | what a vendor's smoothing over frames (DLSS, FSR) is given of one eye: the picture, its depth, the motion of its pixels, the mode, the sizes and the frame's shift |
 | `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run and which size it draws best from, one DLSS feature for each eye, and their evaluation in a command list |
-| `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape, or where all of it goes; the part of an image the Streamer View draws (unit tested) |
+| `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape, or where all of it goes (unit tested) |
 | `src/stereo/mirror_seat.h` | where a machine's mirrors are placed from: the driver's eyes when upright on the seat and the machine's right, kept while the seat is missed (unit tested) |
 | `src/stereo/mirror_turn.h`, `src/stereo/mirror_turn.cpp` | the machines' mirrors turned and curved: the glass block, which mirror a picture is of and its place, the change of its view-projection with the cut at the turned glass, the keys of each mirror (unit tested) |
 | `src/stereo/mirror_pass.h`, `src/stereo/mirror_pass.cpp` | a mirror's picture changed in every block of shader constants of its pass (unit tested) |

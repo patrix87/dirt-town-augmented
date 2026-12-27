@@ -62,6 +62,13 @@ constexpr std::size_t kOutlineWidthAt = 100;
 // two of its "post01" constants, at byte 784 (dxc -dumpbin of outline_fs.dxil, build 27535554).
 constexpr std::size_t kOutlinePictureAt = 196;
 
+// The first of the sizes in pixels, across and up, of the pictures that the game's passes over the whole picture read:
+// its "post01", "post23" and "post4" constants, five sizes one after the other, of which each of those passes steps
+// aside by a pixel. The outlines', the bloom's, the composite's and the FXAA's shaders read them, and no other of the
+// game's; none asks a texture for its size or reads one by a pixel's place (dxc -dumpbin of every one, 2026-12-27).
+constexpr std::size_t kPictureSizesAt = kOutlinePictureAt;
+constexpr std::size_t kPictureSizes = 5;
+
 // The switch of the game's FXAA in its view block: the first of its "flags" constants, at byte 448. Only the shader of
 // the renderer's last pass reads it, fxaa_fs, in the block its pixels get: below 0.5 it gives the picture as it is
 // (read in every compiled shader of the game with dxc -dumpbin, build 27535554).

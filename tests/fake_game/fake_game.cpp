@@ -80,10 +80,11 @@
 //           mirror's image of it is from that eye, which the mod's code has no part in working out
 //   mirrorrun the same with both eyes from one run (One Run): each eye must be the mirrorpair run's, and the log must
 //           say that the mirrors' passes were played again
-//   streamer the pair run with Spectator View's Streamer View: the window must be filled by what a ray cast from the
-//           game's own camera meets, which looks 14 degrees aside, at its own field of view and in the window's shape;
-//           the eyes must be the pair run's; and the renderer must run once more in each frame, which it must not do
-//           in the pair and onerun runs
+//   streamer the pair run with Spectator View's Streamer View: the window must be filled, pixel by pixel, by what a
+//           ray cast from the middle of the head meets, at the game's own field of view and in the window's shape,
+//           though the game's own camera looks 14 degrees aside and its images have an eye's size and shape; the eyes
+//           must be the pair run's; and the renderer must run once more in each frame, which it must not do in the pair
+//           and onerun runs
 //   streamerrun the same with both eyes from one run (One Run)
 //   vrpictures the vr run, but for some frames the game draws no scene and makes pictures of modded machines, larger
 //           than the eyes, with a renderer of its own: each must be drawn once, by the game's own camera for it, and
@@ -671,7 +672,9 @@ void uploadGlasses(const Game &game, SDL_GPUCommandBuffer *commands, const GameC
     SDL_PushGPUVertexUniformData(commands, kFreeSlot, block.data(), sizeof block);
 }
 
-constexpr float kStreamerYaw = 0.25f;  // radians to the right: the game's camera in the streamer runs
+// Radians to the right: the game's camera in the streamer runs, whose driver has turned the head a little aside. The
+// headset's view is straight ahead of the seat all the same, and so must the Streamer View's be.
+constexpr float kStreamerYaw = 0.25f;
 
 // A pole of the pair runs, upright and facing the camera: its middle from where the camera stands at first, metres.
 struct Pole {
@@ -854,6 +857,20 @@ void cullClods(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamer
     SDL_EndGPUComputePass(pass);
 }
 
+// The whole picture as the area to draw into, in its own pixels: what a pass has anyway, but named, as a game may. What
+// is played again or drawn at another size must have it too.
+void nameArea(const Game &game, SDL_GPURenderPass *pass) {
+    const SDL_GPUViewport viewport{.x = 0.0f,
+                                   .y = 0.0f,
+                                   .w = static_cast<float>(game.width),
+                                   .h = static_cast<float>(game.height),
+                                   .min_depth = 0.0f,
+                                   .max_depth = 1.0f};
+    SDL_SetGPUViewport(pass, &viewport);
+    const SDL_Rect scissor{.x = 0, .y = 0, .w = static_cast<int>(game.width), .h = static_cast<int>(game.height)};
+    SDL_SetGPUScissor(pass, &scissor);
+}
+
 // The wall and, in the runs of a pair, the clods and the poles, in the pass of the scene.
 void drawWall(const Game &game, SDL_GPUCommandBuffer *commands, SDL_GPURenderPass *pass, const GameCamera &camera,
               double aspect) {
@@ -939,6 +956,9 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
     depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
     SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &target, 1, &depth);
+    if (pairRun) {
+        nameArea(*game, pass);
+    }
     SDL_BindGPUGraphicsPipeline(pass, game->scene);
     if (mirrors) {
         uploadGlasses(*game, commands, *camera);
@@ -2935,20 +2955,18 @@ Seen seenAt(std::size_t eye, int column, int row) {
     return seenAlong(eye == 0 ? -kHalfEyeDistance : kHalfEyeDistance, {right, upwards, ahead}, kPoles);
 }
 
-// In the streamer runs, at a pixel of the wider window's: by a ray from the game's own camera, which stands, looks to
-// the right by its yaw and has its field of view upright, whatever the window's shape.
-Seen seenByGame(int column, int row) {
+// In the streamer runs, at a pixel of the wider window's: by a ray from the middle of the fake headset's eyes, which
+// look straight ahead from the seat, with the game's own field of view upright, whatever the window's shape.
+Seen seenByHead(int column, int row) {
     const double upright = std::tan(static_cast<double>(kCamera.fovDegrees) * std::numbers::pi / 360.0);
     const double across = upright * kMonitorWidth / kMonitorHeight * (2.0 * (column + 0.5) / kMonitorWidth - 1.0);
     const double upwards = upright * (1.0 - 2.0 * (row + 0.5) / kMonitorHeight);
-    const double yaw = kStreamerYaw;
-    return seenAlong(0.0, {across * std::cos(yaw) + std::sin(yaw), upwards, std::cos(yaw) - across * std::sin(yaw)},
-                     std::span(kPoles).first(polesDrawn(Mode::streamer)));
+    return seenAlong(0.0, {across, upwards, 1.0}, std::span(kPoles).first(polesDrawn(Mode::streamer)));
 }
 
-// In the streamer runs: each pixel of the window as seenByGame has it, but for those beside an edge, as the picture is
-// enlarged; none of it black; and the renderer run once more in a frame than for the eyes, in which the other pair runs
-// have none.
+// In the streamer runs: each pixel of the window as seenByHead has it, also right beside an edge, which a picture of
+// another size than the window's would smear; none of it black; and the renderer run once more in a frame than for the
+// eyes, in which the other pair runs have none.
 bool streamerIsRight(const Game &game) {
     if (!isPairRun(game.mode) || isCanted(game.mode)) {
         return true;
@@ -2971,19 +2989,12 @@ bool streamerIsRight(const Game &game) {
     constexpr std::uint32_t kBlack = 0xFF000000;
     constexpr int kColumns = kMonitorWidth;
     constexpr int kRows = kMonitorHeight;
-    constexpr int kBeside = 2;  // pixels: the reach of the enlarging
     std::array<int, 3> matched{};
     int wrong = 0;
     for (int place = 0; place < kColumns * kRows; place++) {
         const int column = place % kColumns;
         const int row = place / kColumns;
-        const Seen expected = seenByGame(column, row);
-        const bool atEdge =
-            seenByGame(column - kBeside, row) != expected || seenByGame(column + kBeside, row) != expected ||
-            seenByGame(column, row - kBeside) != expected || seenByGame(column, row + kBeside) != expected;
-        if (atEdge) {
-            continue;
-        }
+        const Seen expected = seenByHead(column, row);
         const std::uint32_t pixel = game.monitor.at(static_cast<std::size_t>(place));
         const bool wall = part(pixel, 2) >= 0x40 && pixel != kMagenta;
         const Seen shown = pixel == kMagenta ? Seen::pole : (wall ? Seen::wall : Seen::other);
@@ -2991,7 +3002,7 @@ bool streamerIsRight(const Game &game) {
         wrong += right ? 0 : 1;
         matched.at(static_cast<std::size_t>(expected)) += right ? 1 : 0;
     }
-    std::printf("fake_game: in the streamer view %d pixels are not what a ray from the game's camera meets; %d of the "
+    std::printf("fake_game: in the streamer view %d pixels are not what a ray from the head meets; %d of the "
                 "pole, %d of the wall and %d of the rest are\n",
                 wrong, matched[0], matched[1], matched[2]);
     constexpr int kLeastOfPole = 30;

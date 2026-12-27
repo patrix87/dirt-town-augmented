@@ -62,6 +62,7 @@
 #include "stereo/figure_memory.h"
 #include "stereo/seat_view.h"
 #include "stereo/shadow_probe.h"
+#include "stereo/sized_images.h"
 #include "stereo/steady_camera.h"
 #include "stereo/walk_view.h"
 #include "common/texts.h"
@@ -225,6 +226,7 @@ class StereoView {
     // The game releases a texture. On any thread.
     void textureReleased(const SDL_GPUTexture *texture) {
         replay_.textureReleased(texture);
+        streamer_.images.textureReleased(texture);
         finalImage_.compare_exchange_strong(texture, nullptr);
     }
 
@@ -372,10 +374,9 @@ class StereoView {
     SceneSize flatSceneSize(const SceneSize &wanted);
     PictureSize flatShown() const;
     void renderFlat(RenderFunction original, const RenderCall &call);
-    void drawStreamer(RenderFunction original, const RenderCall &call);
-    bool keepStreamer(SDL_GPUCommandBuffer *commands, const SDL_GPUTexture *drawnInto);
+    void drawStreamer(RenderFunction original, const RenderCall &call, const xr::EyeViews &views);
+    void keepStreamer();
     bool blitStreamer(SDL_GPUBlitInfo &info);
-    void releaseStreamer();
     void aimFlat(const RenderCall &call, const GameCamera &steady);
     bool drawPicture(RenderFunction original, const RenderCall &call, const EyeCamera &eye, std::size_t index);
     GameCamera steadyCamera(RenderFunction original, const RenderCall &call);
@@ -684,13 +685,14 @@ class StereoView {
 
     // The Streamer View's picture (src/stereo/stereo_streamer.cpp).
     struct Streamer {
-        SDL_GPUTexture *picture = nullptr;  // the mod's, of the eyes' size
-        SDL_GPUTextureCreateInfo made{};    // as it was made
-        PictureRect band;                   // of it, what the window shows
-        PictureRect scissor;                // and what is drawn
-        double windowShape = 16.0 / 9.0;    // the window's width over its height, by the last copy into it
-        bool drawing = false;               // now, in a frame with the headset's views: flatPicture_ too
-        bool drawn = false;                 // in this frame
+        SizedImages images;                 // the game's images of an eye, of the window's size
+        SDL_GPUTexture *picture = nullptr;  // the final one of them, when it was drawn in this frame
+        ImageSize window;                   // by the last copy into the window; none yet: 0
+        ImageSize logged;                   // the last one the log said
+        std::size_t notes = 0;              // how often it did
+        bool held = false;                  // the images are made, or some of them
+        bool drawing = false;               // now
+        bool givenUp = false;               // a run could not be drawn so, until the choice is made again
     };
 
     Streamer streamer_;

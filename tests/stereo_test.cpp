@@ -560,33 +560,43 @@ TEST(all_of_the_eye_fits_in_the_window_in_its_own_shape) {
     CHECK(none.width == kWindow.width && none.height == kWindow.height);
 }
 
-// The Streamer View: the game's own view, upright and to the sides, in a band of the window's shape across an image of
-// an eye's.
-TEST(the_streamer_view_has_the_games_view_in_the_windows_shape) {
-    using dtvr::stereo::PictureRect;
-    constexpr std::uint32_t kWidth = 2848;
-    constexpr std::uint32_t kHeight = 3168;
+// The Streamer View: from the middle of the head, as it is turned, with the game's own field of view in the window's
+// shape, all of it inside what the game's camera sees.
+TEST(the_streamer_view_is_the_heads_in_the_windows_shape) {
     constexpr double kFov = 60.0;
-    constexpr double kWide = 16.0 / 9.0;
+    constexpr dtvr::stereo::PictureShapes kShapes{.shape = 16.0 / 9.0, .aspect = 0.9};
     constexpr double kRadians = std::numbers::pi / 360.0;  // of half an angle, per degree
-    const dtvr::stereo::StreamerBand band = dtvr::stereo::streamerBand(kWidth, kHeight, kWide, kFov);
-    constexpr PictureRect kBand{.x = 0, .y = 783, .width = kWidth, .height = 1602};
-    CHECK(band.shown == kBand);
-    // The band's share of the image's view upright is the game's own.
-    CHECK_NEAR(std::tan(band.fovDegrees * kRadians) * kBand.height / kHeight, std::tan(kFov * kRadians), kTolerance);
-    // A window narrower than the image: all of its height.
-    const dtvr::stereo::StreamerBand narrow = dtvr::stereo::streamerBand(kWidth, kHeight, 0.5, kFov);
-    constexpr PictureRect kNarrow{.x = 632, .y = 0, .width = 1584, .height = kHeight};
-    CHECK(narrow.shown == kNarrow);
-    CHECK_NEAR(narrow.fovDegrees, kFov, kTolerance);
-    // No wider than the game can draw, and nothing without a size.
+    constexpr double kOutward = 0.1;                       // radians: each eye's picture is turned away from the other
+    constexpr double kLean = 0.3;
+    constexpr double kHalfEyeDistance = 0.032;
+    constexpr dtvr::Vector3 kHead{1.0, 1.6, -0.5};
+    constexpr EyeView kEdges{.position = {}, .orientation = {}, .left = -1.2, .right = 1.0, .up = 1.1, .down = -1.1};
+    const dtvr::Rotation head = dtvr::aboutUp(0.5) * dtvr::aboutRight(-0.2) * dtvr::aboutBack(kLean);
+    const auto eyeAt = [&](double side) {
+        EyeView eye = kEdges;
+        eye.position = kHead + dtvr::rotate(head, {kHalfEyeDistance * side, 0.0, 0.0});
+        eye.orientation = head * dtvr::aboutUp(-kOutward * side);
+        return eye;
+    };
+    const EyeView seen = dtvr::stereo::headView(eyeAt(-1.0), eyeAt(1.0), kFov, kShapes);
+    CHECK_NEAR(seen.position.x, kHead.x, kTolerance);
+    CHECK_NEAR(seen.position.y, kHead.y, kTolerance);
+    CHECK_NEAR(seen.position.z, kHead.z, kTolerance);
+    for (const dtvr::Vector3 axis : {dtvr::Vector3{1.0, 0.0, 0.0}, dtvr::Vector3{0.0, 1.0, 0.0}}) {
+        const dtvr::Vector3 apart = dtvr::rotate(seen.orientation, axis) - dtvr::rotate(head, axis);
+        CHECK_NEAR(dtvr::dot(apart, apart), 0.0, kTolerance);
+    }
+    CHECK_NEAR(seen.up, std::tan(kFov * kRadians), kTolerance);
+    CHECK_NEAR(seen.right, seen.up * kShapes.shape, kTolerance);
+    CHECK(seen.left == -seen.right && seen.down == -seen.up);
+    // A window far wider than high: its shape, and no more than the game can draw.
+    constexpr dtvr::stereo::PictureShapes kVeryWide{.shape = 30.0, .aspect = 0.9};
+    const EyeView wide = dtvr::stereo::headView(eyeAt(-1.0), eyeAt(1.0), kFov, kVeryWide);
+    CHECK_NEAR(wide.right, wide.up * kVeryWide.shape, kTolerance);
+    const dtvr::stereo::EyeCamera drawn =
+        dtvr::stereo::eyeCamera(GameCamera{}, dtvr::TrackingOrigin{}, wide, kVeryWide.aspect);
     constexpr double kWidest = 170.0;
-    constexpr double kVeryWide = 100.0;
-    CHECK_NEAR(dtvr::stereo::streamerBand(kWidth, kHeight, kVeryWide, kFov).fovDegrees, kWidest, kTolerance);
-    CHECK(dtvr::stereo::streamerBand(0, 0, kWide, kFov).shown == PictureRect{});
-    constexpr PictureRect kWithMargin{.x = 0, .y = 694, .width = kWidth, .height = 1780};
-    CHECK(dtvr::stereo::withMargin(kBand, kWidth, kHeight) == kWithMargin);
-    CHECK(dtvr::stereo::withMargin(kNarrow, kWidth, kHeight).height == kHeight);
+    CHECK_NEAR(static_cast<double>(drawn.camera.fovDegrees), kWidest, 1e-3);
 }
 
 // Both eyes on the monitor: each in half of the window, side by side, covering all of it.

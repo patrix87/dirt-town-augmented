@@ -54,6 +54,18 @@ bool oneCameraCovers(const EyeView &leftEye, const EyeView &rightEye, double asp
 // an eye's (launched flat, or the headset off).
 EyeCamera flatEye(const GameCamera &camera, double aspect);
 
+// The shapes of two pictures, width over height: the one shown and the image the game draws.
+struct PictureShapes {
+    double shape = 1.0;
+    double aspect = 1.0;
+};
+
+// What a monitor shows of what the player sees, as an eye in the room: from the middle of the two eyes, along the
+// middle of their ways, with the head's lean; as far up and down as the game's own field of view, and as far to the
+// sides as the monitor's shape has it. Less, in a window so wide that the game's camera, in its own image's shape,
+// could not see all of it (170 degrees upright).
+EyeView headView(const EyeView &leftEye, const EyeView &rightEye, double fovDegrees, const PictureShapes &shapes);
+
 // The line of sight of the flat picture: from the camera, where it looks. World, metres.
 AimRay cameraRay(const GameCamera &camera);
 

@@ -38,6 +38,7 @@ void EyeTwins::drop(std::size_t index) {
         sdl_.SDL_ReleaseGPUTexture(device_, twin.twin);
     }
     twins_.erase(twins_.begin() + static_cast<std::ptrdiff_t>(index));
+    holds_ = !twins_.empty();
 }
 
 SDL_GPUTexture *EyeTwins::existing(const SDL_GPUTexture *source) const {
@@ -48,29 +49,34 @@ SDL_GPUTexture *EyeTwins::existing(const SDL_GPUTexture *source) const {
     return found != twins_.end() ? found->twin : nullptr;
 }
 
-SDL_GPUTexture *EyeTwins::twinOf(const SDL_GPUTexture *source) {
+SDL_GPUTexture *EyeTwins::twinOf(const SDL_GPUTexture *source, std::optional<ImageSize> size) {
     if (source == nullptr || device_ == nullptr) {
         return nullptr;
     }
     const SDL_GPUTextureCreateInfo &info = textureInfo(source);
+    const ImageSize wanted = size.value_or(ImageSize{.width = info.width, .height = info.height});
     const auto found = std::ranges::find(twins_, source, &Twin::source);
     if (found != twins_.end()) {
-        if (!found->owned || sameTexture(found->info, info)) {
+        if (!found->owned || (found->size == wanted && sameTexture(found->info, info))) {
             return found->twin;
         }
-        drop(static_cast<std::size_t>(found - twins_.begin()));  // another texture of the game's at that address
+        // Another texture of the game's at that address, or another size wanted.
+        drop(static_cast<std::size_t>(found - twins_.begin()));
     }
     SDL_GPUTextureCreateInfo made = info;
     made.props = 0;  // a name or the like of the game's is not the twin's
+    made.width = wanted.width;
+    made.height = wanted.height;
     SDL_GPUTexture *const twin = sdl_.SDL_CreateGPUTexture(device_, &made);
     if (twin == nullptr) {
-        log::info("one run: no twin of a {} x {} image of the eye (format {}): {}", info.width, info.height,
-                  static_cast<int>(info.format), sdl_.SDL_GetError());
+        log::info("stereo: no copy of {} x {} pixels of a {} x {} image of the eye (format {}): {}", made.width,
+                  made.height, info.width, info.height, static_cast<int>(info.format), sdl_.SDL_GetError());
         return nullptr;
     }
     const std::uint64_t bytes =
-        sdl_.SDL_CalculateGPUTextureFormatSize(info.format, info.width, info.height, info.layer_count_or_depth);
-    twins_.push_back({.source = source, .twin = twin, .info = info, .bytes = bytes, .owned = true});
+        sdl_.SDL_CalculateGPUTextureFormatSize(info.format, made.width, made.height, info.layer_count_or_depth);
+    twins_.push_back({.source = source, .twin = twin, .info = info, .size = wanted, .bytes = bytes, .owned = true});
+    holds_ = true;
     return twin;
 }
 
@@ -87,14 +93,20 @@ void EyeTwins::standIn(const SDL_GPUTexture *source, SDL_GPUTexture *texture) {
     if (again != twins_.end()) {
         drop(static_cast<std::size_t>(again - twins_.begin()));
     }
-    twins_.push_back({.source = source, .twin = texture, .info = textureInfo(source), .bytes = 0, .owned = false});
+    twins_.push_back(
+        {.source = source, .twin = texture, .info = textureInfo(source), .size = {}, .bytes = 0, .owned = false});
+    holds_ = true;
 }
 
 void EyeTwins::forget(const SDL_GPUTexture *texture) {
     std::erase_if(twins_, [texture](const Twin &twin) { return !twin.owned && twin.twin == texture; });
+    holds_ = !twins_.empty();
 }
 
 void EyeTwins::released(const SDL_GPUTexture *texture) {
+    if (!holds_) {
+        return;  // else the list would grow while nothing settles it
+    }
     const std::scoped_lock lock(releasedLock_);
     released_.push_back(texture);
     anyReleased_.store(true, std::memory_order_release);
