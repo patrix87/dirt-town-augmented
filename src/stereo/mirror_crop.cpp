@@ -33,6 +33,20 @@ PictureRect mirrorCrop(std::uint32_t width, std::uint32_t height, std::uint32_t 
             .height = static_cast<std::uint32_t>(std::lround(cropHeight))};
 }
 
+PictureRect wholeInside(std::uint32_t width, std::uint32_t height, const PictureRect &window) {
+    if (width == 0 || height == 0 || window.width == 0 || window.height == 0) {
+        return window;
+    }
+    const double scale =
+        std::min(static_cast<double>(window.width) / width, static_cast<double>(window.height) / height);
+    const auto shownWidth = std::max(static_cast<std::uint32_t>(std::lround(width * scale)), 1U);
+    const auto shownHeight = std::max(static_cast<std::uint32_t>(std::lround(height * scale)), 1U);
+    return {.x = window.x + (window.width - shownWidth) / 2,
+            .y = window.y + (window.height - shownHeight) / 2,
+            .width = shownWidth,
+            .height = shownHeight};
+}
+
 std::array<PictureRect, 2> windowHalves(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) {
     const std::uint32_t left = width / 2;
     return {PictureRect{.x = x, .y = y, .width = left, .height = height},

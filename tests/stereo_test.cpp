@@ -543,6 +543,23 @@ TEST(the_flat_picture_is_the_games_camera_seen_straight_ahead) {
     CHECK_NEAR(ahead.x, 1.0, kTolerance);
 }
 
+// All of an eye on the monitor, for a recording: in its own shape, in the middle, as large as fits.
+TEST(all_of_the_eye_fits_in_the_window_in_its_own_shape) {
+    constexpr dtvr::stereo::PictureRect kWindow{.x = 10, .y = 20, .width = 1920, .height = 1080};
+    const dtvr::stereo::PictureRect tall = dtvr::stereo::wholeInside(2848, 3168, kWindow);
+    CHECK(tall.height == kWindow.height && tall.y == kWindow.y);
+    constexpr std::uint32_t kShown = 971;  // 1080 * 2848 / 3168
+    CHECK(tall.width == kShown && tall.x == kWindow.x + (kWindow.width - kShown) / 2);
+    const dtvr::stereo::PictureRect wide = dtvr::stereo::wholeInside(3000, 1000, kWindow);
+    constexpr std::uint32_t kLow = 640;
+    CHECK(wide.width == kWindow.width && wide.x == kWindow.x && wide.height == kLow);
+    CHECK(wide.y == kWindow.y + (kWindow.height - kLow) / 2);
+    const dtvr::stereo::PictureRect same = dtvr::stereo::wholeInside(3840, 2160, kWindow);
+    CHECK(same.x == kWindow.x && same.y == kWindow.y && same.width == kWindow.width && same.height == kWindow.height);
+    const dtvr::stereo::PictureRect none = dtvr::stereo::wholeInside(0, 0, kWindow);
+    CHECK(none.width == kWindow.width && none.height == kWindow.height);
+}
+
 // Both eyes on the monitor: each in half of the window, side by side, covering all of it.
 TEST(both_eyes_share_the_window_side_by_side) {
     constexpr std::uint32_t kLeft = 10;

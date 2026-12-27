@@ -101,6 +101,7 @@ enum class Text : std::uint16_t {
     monitorView,
     monitorViewTip,
     monitorEye,
+    monitorFull,
     monitorBoth,
     monitorNone,
     frameRateLimit,  // while the headset does not pace the game: the most frames a second
@@ -294,7 +295,7 @@ enum class Text : std::uint16_t {
     perfMeansTurn,
     perfMeansColours,
 };
-constexpr std::size_t kTexts = 278;
+constexpr std::size_t kTexts = 279;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -384,6 +385,7 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "monitor_view",
     "monitor_view_tip",
     "monitor_eye",
+    "monitor_full",
     "monitor_both",
     "monitor_none",
     "frame_rate_limit",

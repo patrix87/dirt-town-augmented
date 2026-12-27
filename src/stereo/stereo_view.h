@@ -213,9 +213,9 @@ class StereoView {
     };
 
     // The game copies its picture into its window, in these terms: with the headset worn, the dominant eye's picture
-    // is cut to the window's shape, instead of stretched to it; or, as the player chose, both eyes side by side (the
-    // other eye copied here first, in commands) or nothing: then the window is cleared to black as its commands go,
-    // over the game's interface too (submitting).
+    // is cut to the window's shape, instead of stretched to it; or, as the player chose, all of it, both eyes side by
+    // side (the other eye copied here first, in commands) or nothing: then the window is cleared to black as its
+    // commands go, over the game's interface too (submitting).
     WindowCopy windowBlit(SDL_GPUCommandBuffer *commands, SDL_GPUBlitInfo &info);
 
     // While measuring: a mark of time in commands the game records, for the graphics card's time of each part of a
@@ -739,14 +739,14 @@ class StereoView {
     std::array<float, 2> outlinePicture_{};  // what outline_fs divides by, pixels across and up, for the log
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
-    Role role_ = Role::driver;    // of the player's figure, while an eye is drawn
-    bool asking_ = false;         // the game's renderer runs only to tell where the seat is
-    bool scenePass_ = false;      // what the game draws now goes into an image of the scene's size
-    bool viewIsFixed_ = false;    // to the seat, in the last frame
-    bool described_ = false;      // the first stereo frame is in the log
-    bool unmarked_ = false;       // the log says that the game's commands cannot be marked, with the debug setting
-    bool windowCropped_ = false;  // the window showed the eye in its shape, and the log says so
-    bool asked_ = false;          // the headset, for its views
+    Role role_ = Role::driver;  // of the player's figure, while an eye is drawn
+    bool asking_ = false;       // the game's renderer runs only to tell where the seat is
+    bool scenePass_ = false;    // what the game draws now goes into an image of the scene's size
+    bool viewIsFixed_ = false;  // to the seat, in the last frame
+    bool described_ = false;    // the first stereo frame is in the log
+    bool unmarked_ = false;     // the log says that the game's commands cannot be marked, with the debug setting
+    std::optional<MonitorView> windowLogged_;  // the choice the log last said the window shows the eye by
+    bool asked_ = false;                       // the headset, for its views
     bool waitedAhead_ = false;    // for this frame's, at the end of the last one, before the game moved its world
     bool aims_ = false;           // the game's aim on foot is hooked, for the player's sight
     bool spots_ = false;          // and the game's spot of the drill, for the other tools

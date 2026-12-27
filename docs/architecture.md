@@ -508,13 +508,16 @@ as each part is built:
   scene, whichever comes first. The window shows the player's dominant eye, drawn last (a setting, the right one by
   default): where the game copies its picture into its window, the mod takes the largest part of the eye with the
   window's shape, around where the eye looks straight ahead (`src/stereo/mirror_crop.cpp`), so it is not stretched
-  (an eye of the Valve Index is taller than wide). The player can choose instead (`monitor_view`, for streamers): both
+  (an eye of the Valve Index is taller than wide). The player can choose instead (`monitor_view`, for streamers): all
+  of that eye, in its own shape and with its whole field of view, as large as the window has room for, the rest of it
+  cleared to black by the same copy (`wholeInside` in `src/stereo/mirror_crop.cpp`; a monitor 1080 pixels high shows a
+  Valve Index's eye at a third of its size, by one filtered copy, so its thinnest lines may shimmer); both
   eyes side by side, the other eye copied into its half of the window first (one copy more, of the picture the headset
   gets, smoothed or not; its hidden corners blackened as the dominant eye's), each half cut to its own shape
   (`windowHalves` in `src/stereo/mirror_crop.cpp`); or nothing: the game's copy is left out and the window cleared to
   black as its commands go (`blackenWindow`), so the game's interface, drawn onto the window after the copy, is not
   shown either (product owner, 2026-12-23: Off still showed the HUD); one clear of the window where the copy was a pass
-  over it. The game's interface goes on top in the other two, and the settings menu, while open, over all three
+  over it. The game's interface goes on top in the other three, and the settings menu, while open, over all four
   (`src/menu/menu.h`). While the headset is off, the
   game draws for its window, at the window's size. When tracking is
   lost, the eyes stay where they were last, and still turn with the head if that is known.
@@ -1476,7 +1479,7 @@ as each part is built:
 | `src/stereo/fsr.h`, `src/stereo/fsr.cpp` | AMD's FSR API: its DLLs loaded from the mod's folder, which FSR runs on the game's graphics device, one FSR context for each eye, and each frame's dispatch in a command list |
 | `src/stereo/upscale_picture.h` | what a vendor's smoothing over frames (DLSS, FSR) is given of one eye: the picture, its depth, the motion of its pixels, the mode, the sizes and the frame's shift |
 | `src/stereo/dlss.h`, `src/stereo/dlss.cpp` | NVIDIA's NGX: started on the game's device, asked whether DLSS can run and which size it draws best from, one DLSS feature for each eye, and their evaluation in a command list |
-| `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape (unit tested) |
+| `src/stereo/mirror_crop.h`, `src/stereo/mirror_crop.cpp` | the part of the dominant eye the game's window shows, in the window's shape, or where all of it goes (unit tested) |
 | `src/stereo/mirror_seat.h` | where a machine's mirrors are placed from: the driver's eyes when upright on the seat and the machine's right, kept while the seat is missed (unit tested) |
 | `src/stereo/mirror_turn.h`, `src/stereo/mirror_turn.cpp` | the machines' mirrors turned and curved: the glass block, which mirror a picture is of and its place, the change of its view-projection with the cut at the turned glass, the keys of each mirror (unit tested) |
 | `src/stereo/mirror_pass.h`, `src/stereo/mirror_pass.cpp` | a mirror's picture changed in every block of shader constants of its pass (unit tested) |

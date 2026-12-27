@@ -1,5 +1,5 @@
 // mirror_crop.h - the part of an eye's picture the game's window shows while the headset is worn, in the window's
-// shape.
+// shape or whole.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -21,6 +21,10 @@ struct PictureRect {
 // shapes are the same, or a size is 0.
 PictureRect mirrorCrop(std::uint32_t width, std::uint32_t height, std::uint32_t windowWidth, std::uint32_t windowHeight,
                        const EyeView &eye);
+
+// Where in the window all of a picture of width x height pixels goes, as large as fits, in its own shape and in the
+// middle: with nothing beside it where the shapes are the same. All of the window when a size is 0.
+PictureRect wholeInside(std::uint32_t width, std::uint32_t height, const PictureRect &window);
 
 // The window's two halves, left and right, for both eyes side by side: the left one a pixel narrower when the width is
 // odd.
