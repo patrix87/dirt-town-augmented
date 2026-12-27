@@ -63,10 +63,11 @@ enum class Smoothing : std::uint8_t {
 
 // What the game's window on the monitor shows while the headset is worn (for streamers).
 enum class MonitorView : std::uint8_t {
-    eye,   // the dominant eye, cut to the window's shape: one copy of the picture
-    full,  // all of the dominant eye, in its own shape, with black bars beside it: the same one copy
-    both,  // both eyes side by side, each in half the window's shape: two copies
-    none,  // nothing, black: a copy of one pixel
+    eye,       // the dominant eye, cut to the window's shape: one copy of the picture
+    full,      // all of the dominant eye, in its own shape, with black bars beside it: the same one copy
+    both,      // both eyes side by side, each in half the window's shape: two copies
+    streamer,  // the game as on a monitor, from its own camera: one more run of its renderer in each frame
+    none,      // nothing, black: a copy of one pixel
 };
 
 // How softly the camera goes after the player's figure or machine, its movement and its turning each on its own,
@@ -514,8 +515,11 @@ constexpr std::string_view smoothingText(Smoothing setting) {
 }
 
 // What the monitor shows, by its name in the file; anything else keeps what it had.
-constexpr std::array<std::pair<std::string_view, MonitorView>, 4> kMonitorViews{
-    {{"eye", MonitorView::eye}, {"full", MonitorView::full}, {"both", MonitorView::both}, {"none", MonitorView::none}}};
+constexpr std::array<std::pair<std::string_view, MonitorView>, 5> kMonitorViews{{{"eye", MonitorView::eye},
+                                                                                 {"full", MonitorView::full},
+                                                                                 {"both", MonitorView::both},
+                                                                                 {"streamer", MonitorView::streamer},
+                                                                                 {"none", MonitorView::none}}};
 
 inline void readMonitorView(std::string_view value, MonitorView &setting) {
     for (const auto &[name, view] : kMonitorViews) {

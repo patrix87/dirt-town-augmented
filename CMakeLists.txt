@@ -516,6 +516,8 @@ if(WIN32)
         "${SRC}/stereo/run_census.cpp"
         "${SRC}/stereo/stereo_connection.cpp"
         "${SRC}/stereo/stereo_pair.cpp"
+        "${SRC}/stereo/stereo_streamer.cpp"
+        "${SRC}/stereo/eye_textures.h"
         "${SRC}/stereo/stereo_turns.cpp"
         "${SRC}/stereo/pass_replay.h"
         "${SRC}/stereo/pass_replay.cpp"
@@ -737,11 +739,14 @@ if(DTVR_BUILD_TESTS)
         # With two mirrors in sight: each eye from its own place, then both from one run of the renderer.
         set(DTVR_RUNTIME_mirrorpair "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_mirrorrun "${DTVR_RUNTIME_vr}")
+        # The pair run with the Streamer View on the monitor, then with both eyes from one run of the renderer.
+        set(DTVR_RUNTIME_streamer "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_streamerrun "${DTVR_RUNTIME_vr}")
         # With the fake headset, and pictures the game makes of its modded machines.
         set(DTVR_RUNTIME_vrpictures "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait
                 vradvice pair samecam onerun flatcap vrcap late lost switch canted cantedrun
-                mirrorpair mirrorrun vrpictures)
+                mirrorpair mirrorrun streamer streamerrun vrpictures)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
@@ -758,7 +763,8 @@ if(DTVR_BUILD_TESTS)
         endforeach()
         # The pair run's pictures are what the other ways of drawing the eyes are compared with.
         set_tests_properties(dtvr_fake_game_pair PROPERTIES FIXTURES_SETUP pair_pictures)
-        set_tests_properties(dtvr_fake_game_samecam dtvr_fake_game_onerun PROPERTIES FIXTURES_REQUIRED pair_pictures)
+        set_tests_properties(dtvr_fake_game_samecam dtvr_fake_game_onerun dtvr_fake_game_streamer
+                             dtvr_fake_game_streamerrun PROPERTIES FIXTURES_REQUIRED pair_pictures)
         set_tests_properties(dtvr_fake_game_canted PROPERTIES FIXTURES_SETUP canted_pictures)
         set_tests_properties(dtvr_fake_game_cantedrun PROPERTIES FIXTURES_REQUIRED canted_pictures)
         set_tests_properties(dtvr_fake_game_mirrorpair PROPERTIES FIXTURES_SETUP mirror_pictures)

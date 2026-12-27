@@ -46,6 +46,8 @@ inline std::string remedyWords(const Suggestion &suggestion, const Texts &texts)
             return choose(Text::smoothEdges, upscalerName(suggestion.smoothing));
         case Remedy::oneRun:
             return choose(Text::eyeDrawing, Text::eyeDrawingOne);
+        case Remedy::spectatorView:
+            return choose(Text::monitorView, Text::monitorEye);
         case Remedy::lensMask:
             return texts.of(Text::adviceTurnOn, {{.name = "setting", .value = texts.of(Text::lensMask)}});
         case Remedy::mirrorsOff:

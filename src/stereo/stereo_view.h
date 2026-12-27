@@ -372,6 +372,10 @@ class StereoView {
     SceneSize flatSceneSize(const SceneSize &wanted);
     PictureSize flatShown() const;
     void renderFlat(RenderFunction original, const RenderCall &call);
+    void drawStreamer(RenderFunction original, const RenderCall &call);
+    bool keepStreamer(SDL_GPUCommandBuffer *commands, const SDL_GPUTexture *drawnInto);
+    bool blitStreamer(SDL_GPUBlitInfo &info);
+    void releaseStreamer();
     void aimFlat(const RenderCall &call, const GameCamera &steady);
     bool drawPicture(RenderFunction original, const RenderCall &call, const EyeCamera &eye, std::size_t index);
     GameCamera steadyCamera(RenderFunction original, const RenderCall &call);
@@ -654,7 +658,7 @@ class StereoView {
     std::optional<PixelShift> shift_;       // of this frame's pictures, when they are smoothed over frames
     SDL_GPUTexture *sceneDepth_ = nullptr;  // the depth image of the scene's size the eye was last drawn with
     std::optional<DepthRange> eyeDepth_;    // how that image tells distance, from the game's view of the eye
-    std::size_t eyeIndex_ = 0;              // 0 left, 1 right
+    std::size_t eyeIndex_ = 0;              // 0 left, 1 right, 2 the Streamer View (kStreamerPicture)
     SDL_GPUTexture *target_ = nullptr;      // the last image a render call drew into
     std::optional<PictureSize> flatShown_;  // the flat picture's size in the window, as the game wants it
     Microsoft::WRL::ComPtr<ID3D12Resource> flatImage_;  // the flat picture, held until it is smoothed
@@ -677,6 +681,20 @@ class StereoView {
 
     std::array<SDL_GPUTexture *, 2> eyeTextures_{};
     SDL_GPUTextureCreateInfo eyeTextureInfo_{};
+
+    // The Streamer View's picture (src/stereo/stereo_streamer.cpp).
+    struct Streamer {
+        SDL_GPUTexture *picture = nullptr;  // the mod's, of the eyes' size
+        SDL_GPUTextureCreateInfo made{};    // as it was made
+        PictureRect band;                   // of it, what the window shows
+        PictureRect scissor;                // and what is drawn
+        double windowShape = 16.0 / 9.0;    // the window's width over its height, by the last copy into it
+        bool drawing = false;               // now, in a frame with the headset's views: flatPicture_ too
+        bool drawn = false;                 // in this frame
+    };
+
+    Streamer streamer_;
+    static constexpr std::size_t kStreamerPicture = 2;  // eyeIndex_ while it is drawn, for the mirrors
 
     double pictureScale_ = 1.0;      // of the eye being drawn
     OutlineWidths outlineWidths_{};  // the last ones, in pixels

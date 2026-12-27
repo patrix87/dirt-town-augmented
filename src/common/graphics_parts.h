@@ -18,6 +18,8 @@ enum class GraphicsMark : std::uint8_t {
     frameBegin,  // on the queue, before the game's first commands of the frame
     beforeSeat,  // the game's renderer is asked where the seat is
     seat,
+    beforeStreamer,
+    streamer,  // the game's renderer has drawn the Streamer View's picture, with its copy where it needs one
     beforeFirstEye,
     firstEye,          // the game's renderer has drawn the eye, with the lens mask's draw into its depth image
     firstEyeBlack,     // never set: only the eye the monitor shows gets black corners
@@ -46,7 +48,7 @@ enum class GraphicsMark : std::uint8_t {
     frameEnd,  // on the queue, once the frame is handed to the headset
 };
 
-inline constexpr std::size_t kGraphicsMarks = 29;
+inline constexpr std::size_t kGraphicsMarks = 31;
 
 // The mark of the eye drawn last that stands for this one of the eye drawn first.
 constexpr GraphicsMark ofLastEye(GraphicsMark ofFirstEye) {
@@ -58,6 +60,7 @@ constexpr GraphicsMark ofLastEye(GraphicsMark ofFirstEye) {
 enum class GraphicsPart : std::uint8_t {
     gameBefore,     // the game's commands before its renderer draws the eyes
     seat,           // the game's renderer asked where the seat is
+    streamer,       // the game's renderer for the Streamer View on the monitor
     firstEye,       // the game's renderer for the eye drawn first
     lastEye,        // and for the dominant eye
     lensBlack,      // the lens mask's black corners in the dominant eye
@@ -76,7 +79,7 @@ enum class GraphicsPart : std::uint8_t {
     headsetEnd,     // what the headset's software puts on the queue when it is given the frame
 };
 
-inline constexpr std::size_t kGraphicsParts = 18;
+inline constexpr std::size_t kGraphicsParts = 19;
 
 struct GraphicsPartName {
     std::string_view column;  // in the table of frames
@@ -86,6 +89,7 @@ struct GraphicsPartName {
 inline constexpr std::array<GraphicsPartName, kGraphicsParts> kGraphicsPartNames{{
     {"gpu_game_before", "the game before the eyes"},
     {"gpu_seat", "asking for the seat"},
+    {"gpu_streamer", "the renderer for the Streamer View"},
     {"gpu_eye_first", "the renderer for the eye drawn first"},
     {"gpu_eye_last", "the renderer for the dominant eye"},
     {"gpu_lens_black", "the lens mask's black corners"},
@@ -107,23 +111,25 @@ inline constexpr std::array<GraphicsPartName, kGraphicsParts> kGraphicsPartNames
 // The part each mark ends, by the mark's number.
 inline constexpr std::array<GraphicsPart, kGraphicsMarks> kPartEnded{
     GraphicsPart::gameBefore,  // frameBegin: ends nothing
-    GraphicsPart::gameBefore, GraphicsPart::seat,          GraphicsPart::gameBefore,    GraphicsPart::firstEye,
-    GraphicsPart::lensBlack,  GraphicsPart::eyeCopy,       GraphicsPart::smaa,          GraphicsPart::depthCopy,
-    GraphicsPart::gameBefore, GraphicsPart::lastEye,       GraphicsPart::lensBlack,     GraphicsPart::eyeCopy,
-    GraphicsPart::smaa,       GraphicsPart::depthCopy,     GraphicsPart::gameRest,      GraphicsPart::monitor,
-    GraphicsPart::gameRest,   GraphicsPart::gameInterface, GraphicsPart::panel,         GraphicsPart::gameRest,
-    GraphicsPart::motion,     GraphicsPart::smoothedLeft,  GraphicsPart::motion,        GraphicsPart::smoothedRight,
-    GraphicsPart::gameRest,   GraphicsPart::headsetEyes,   GraphicsPart::headsetPanels, GraphicsPart::headsetEnd,
+    GraphicsPart::gameBefore,    GraphicsPart::seat,          GraphicsPart::gameBefore, GraphicsPart::streamer,
+    GraphicsPart::gameBefore,    GraphicsPart::firstEye,      GraphicsPart::lensBlack,  GraphicsPart::eyeCopy,
+    GraphicsPart::smaa,          GraphicsPart::depthCopy,     GraphicsPart::gameBefore, GraphicsPart::lastEye,
+    GraphicsPart::lensBlack,     GraphicsPart::eyeCopy,       GraphicsPart::smaa,       GraphicsPart::depthCopy,
+    GraphicsPart::gameRest,      GraphicsPart::monitor,       GraphicsPart::gameRest,   GraphicsPart::gameInterface,
+    GraphicsPart::panel,         GraphicsPart::gameRest,      GraphicsPart::motion,     GraphicsPart::smoothedLeft,
+    GraphicsPart::motion,        GraphicsPart::smoothedRight, GraphicsPart::gameRest,   GraphicsPart::headsetEyes,
+    GraphicsPart::headsetPanels, GraphicsPart::headsetEnd,
 };
 
 // Whether a part of the graphics card's work is the mod's own, for the performance view: the game's renderer, for the
-// eyes and for the seat, its other commands, its interface and its window are the game's; the lens mask's black, the
-// copies, the smoothing and the headset's images are the mod's, and so is what the headset's software puts on the
-// queue, which a game played flat would not have.
+// eyes, the Streamer View and the seat, its other commands, its interface and its window are the game's; the lens
+// mask's black, the copies, the smoothing and the headset's images are the mod's, and so is what the headset's software
+// puts on the queue, which a game played flat would not have.
 constexpr bool isModsPart(GraphicsPart part) {
     switch (part) {
         case GraphicsPart::gameBefore:
         case GraphicsPart::seat:
+        case GraphicsPart::streamer:
         case GraphicsPart::firstEye:
         case GraphicsPart::lastEye:
         case GraphicsPart::monitor:

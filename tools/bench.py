@@ -71,6 +71,7 @@ CHOICES = (
     Choice("wait_at_end", "vr", settings="wait_at_frame_end = on"),
     Choice("same_camera", "vr", settings="eye_drawing = same_camera"),
     Choice("one_run", "vr", settings="eye_drawing = one_run"),
+    Choice("streamer", "vr", settings="monitor_view = streamer"),
 )
 
 
