@@ -817,7 +817,10 @@ void SDLCALL pushFragmentData(SDL_GPUCommandBuffer *commands, Uint32 slot, const
 }
 
 void SDLCALL pushComputeData(SDL_GPUCommandBuffer *commands, Uint32 slot, const void *data, Uint32 length) {
-    const std::span<const std::byte> given = shaderConstants(data, length);
+    std::span given(static_cast<const std::byte *>(data), length);
+    if (stereo::StereoView *const view = data != nullptr ? activeView() : nullptr; view != nullptr) {
+        given = view->computeConstants(given);
+    }
     const SdlTime time(countedPush(stereo::RunCensus::Stage::compute, slot, length));
     state().sdl.SDL_PushGPUComputeUniformData(commands, slot, given.data(), length);
 }

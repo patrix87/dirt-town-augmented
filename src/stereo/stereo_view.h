@@ -52,6 +52,7 @@
 #include "stereo/outline_choices.h"
 #include "stereo/outline_tags.h"
 #include "stereo/pass_replay.h"
+#include "stereo/picture_maker.h"
 #include "stereo/renderer_finder.h"
 #include "stereo/run_census.h"
 #include "stereo/resize_finder.h"
@@ -260,6 +261,10 @@ class StereoView {
     // The game gives shader constants: what to give the shaders instead, valid until the next call.
     // forPixels: they are for a pixel shader.
     std::span<const std::byte> constants(std::span<const std::byte> data, bool forPixels);
+
+    // The same for a compute shader. In One Run the game's own: its compute shaders leave out the clods of dirt that
+    // are not in view, once for both eyes, and only the camera between the eyes sees all that both see.
+    std::span<const std::byte> computeConstants(std::span<const std::byte> data);
 
     // With the debug setting, the census of the renderer's run now (src/stereo/run_census.h), while it counts; else
     // nullptr.
@@ -512,6 +517,7 @@ class StereoView {
     FrameSmoothing frameSmoothing_;
     RendererFinder finder_;
     ResizeFinder resizeFinder_;
+    PictureMaker pictureMaker_;
     std::optional<TrackingOrigin> origin_;
 
     // The settings as the game started with them, as the player wants them now, and as the mod runs with them: the

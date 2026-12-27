@@ -282,11 +282,17 @@ XrResult XRAPI_CALL locateViews(XrSession /*session*/, const XrViewLocateInfo * 
         return XR_SUCCESS;
     }
     state->viewStateFlags = XR_VIEW_STATE_ORIENTATION_VALID_BIT | XR_VIEW_STATE_POSITION_VALID_BIT;
+    // As a real headset's: each eye sees farther outwards than to the nose.
+    static const bool mirrored = GetEnvironmentVariableA("DTVR_FAKE_MIRRORED", nullptr, 0) != 0;
     for (std::size_t i = 0; i < 2; i++) {
         const std::span<XrView, 2> eyes(views, 2);
         eyes[i].pose = {.orientation = {0.0f, 0.0f, 0.0f, 1.0f},
                         .position = {i == 0 ? -kHalfEyeDistance : kHalfEyeDistance, 0.0f, 0.0f}};
         eyes[i].fov = kFov;
+        if (mirrored && i == 1) {
+            eyes[i].fov.angleLeft = -kFov.angleRight;
+            eyes[i].fov.angleRight = -kFov.angleLeft;
+        }
     }
     return XR_SUCCESS;
 }

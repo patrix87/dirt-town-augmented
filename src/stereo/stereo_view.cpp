@@ -1093,6 +1093,10 @@ std::span<const std::byte> StereoView::constants(std::span<const std::byte> data
     return replaceConstants(data, forPixels);
 }
 
+std::span<const std::byte> StereoView::computeConstants(std::span<const std::byte> data) {
+    return pairOther_.eye != nullptr ? data : constants(data, false);
+}
+
 std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byte> data, bool forPixels) {
     const std::span floats(reinterpret_cast<const float *>(data.data()), data.size() / sizeof(float));
     const std::optional<ViewMatrices> view = readViewBlock(floats);
@@ -1419,6 +1423,10 @@ SceneSize StereoView::sceneSize(const void *renderer, const SceneSize &wanted) {
 
 void StereoView::render(RenderFunction original, const RenderCall &call, const void *from) {
     target_ = nullptr;
+    if (pictureMaker_.calls(from)) {
+        original(call.renderer, call.commands, call.world, call.camera, call.time, call.postCommands);
+        return;  // and its renderer is never taken for the scene's, however large its picture
+    }
     const bool scene = call.renderer == sceneRenderer_ && sceneCommands_ == nullptr;
     if (scene) {
         // Also while the headset is off: the game draws its main menu and its maps from different places, and the

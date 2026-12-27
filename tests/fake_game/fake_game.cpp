@@ -6,7 +6,7 @@
 // hide. In the lower part of the picture the yellow has a thin line and two edges in it (fake_scene.hlsl), for the
 // mod's smoothing of edges. Usage:
 // dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock|vrwait|vradvice|
-//                pair|samecam|onerun|flatcap|vrcap <the mod's log>
+//                pair|samecam|onerun|flatcap|vrcap|vrpictures <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -56,6 +56,11 @@
 //           the monitor's refresh; once it is put on, the limit must stop and the window no longer wait for the
 //           monitor, and the log must say each, and that the mod plays in VR from then on, with VR's mirror turns; and
 //           with the game's own cab camera on the desktop, the view must be fixed to the seat only once in VR
+//   vrpictures the vr run, but for some frames the game draws no scene and makes pictures of modded machines, larger
+//           than the eyes, with a renderer of its own: each must be drawn once, by the game's own camera for it, and
+//           the headset be shown the scene again as before
+// The pair, samecam and onerun runs also have a row of clods of dirt, which a compute shader leaves out where its view
+// does not see them, as Dirt Town's does: each eye must have those that only it sees, at its outer edge.
 // The pair runs' renderer draws a shared depth of its own first (as the game's shadows), then the scene into an image
 // of the eye with a pole from a vertex buffer it uploads anew before that pass and again with other places after it (a
 // pass played again later than right after it would draw the pole elsewhere), and last a pass that reads that image
@@ -136,25 +141,31 @@ enum class Mode : std::uint8_t {
     dlaa,
     dlss,
     taa,
-    flatTaa,   // flat, with the mod's TAA on the flat picture
-    fsr,       // with AMD's FSR Native AA
-    menu,      // flat, with the mod's settings menu opened, used and closed by keys
-    vrMenu,    // the same with the fake headset: the menu on a panel of its own
-    perf,      // flat, with the performance view shown, then hidden by its key
-    vrPerf,    // the same with the fake headset: the view on a panel fixed to the head
-    vrClock,   // with the fake headset in real time, and the game's clock in its rhythm
-    vrWait,    // with the fake headset in real time, waited for at the end of each frame
-    vrAdvice,  // with the fake headset in real time: how long the frames worked, kept in a file
-    pair,      // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
-    sameCam,   // the same, both eyes from one camera between them
-    oneRun,    // the same, both eyes from one run of the renderer
-    flatCap,   // flat, with the Frame Rate Limit and V-Sync off
-    vrCap,     // with the fake headset and the Frame Rate Limit, limited while it is off
+    flatTaa,     // flat, with the mod's TAA on the flat picture
+    fsr,         // with AMD's FSR Native AA
+    menu,        // flat, with the mod's settings menu opened, used and closed by keys
+    vrMenu,      // the same with the fake headset: the menu on a panel of its own
+    perf,        // flat, with the performance view shown, then hidden by its key
+    vrPerf,      // the same with the fake headset: the view on a panel fixed to the head
+    vrClock,     // with the fake headset in real time, and the game's clock in its rhythm
+    vrWait,      // with the fake headset in real time, waited for at the end of each frame
+    vrAdvice,    // with the fake headset in real time: how long the frames worked, kept in a file
+    pair,        // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
+    sameCam,     // the same, both eyes from one camera between them
+    oneRun,      // the same, both eyes from one run of the renderer
+    flatCap,     // flat, with the Frame Rate Limit and V-Sync off
+    vrCap,       // with the fake headset and the Frame Rate Limit, limited while it is off
+    vrPictures,  // with the fake headset, and pictures made of modded machines
 };
 
 // Whether a run tells the eyes apart by what they see of the world, the same for every way of drawing them: the
 // picture cleared to grey whatever the camera, a pole 1 m ahead and the wall.
 bool isPairRun(Mode mode) {
+    return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun;
+}
+
+// Whether a pair run has the clods of dirt: the eyes with nothing else beside the wall.
+bool hasClods(Mode mode) {
     return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun;
 }
 
@@ -275,6 +286,13 @@ constexpr GameCamera kCamera{.position = {kCameraX, 2.0, 5.0, 0.0},
                              .farM = 2000.0f,
                              .padding = {}};
 
+// In the vrpictures run, what the renderer was called with for the pictures of the modded machines.
+struct PicturesSeen {
+    int made = 0;
+    int drawn = 0;
+    int asAsked = 0;  // of those drawn, with the camera the game gave
+};
+
 struct Game {
     SDL_GPUDevice *device = nullptr;
     SDL_Window *window = nullptr;
@@ -290,6 +308,13 @@ struct Game {
     SDL_GPUGraphicsPipeline *polePipeline = nullptr;
     SDL_GPUGraphicsPipeline *post = nullptr;
     SDL_GPUSampler *point = nullptr;
+    // In those with clods: the compute shader that leaves out those not in view, its list of the others and the
+    // arguments of their draw, and the pipeline that draws them.
+    SDL_GPUComputePipeline *clodCull = nullptr;
+    SDL_GPUBuffer *clodList = nullptr;
+    SDL_GPUBuffer *clodDraw = nullptr;
+    SDL_GPUGraphicsPipeline *clods = nullptr;
+    PicturesSeen *pictures = nullptr;  // in the renderer of the pictures only
     // In the cap runs: the pictures of the cab's two mirrors are drawn into these, one after the other.
     SDL_GPUTexture *mirrorPicture = nullptr;
     SDL_GPUTexture *mirrorDepth = nullptr;
@@ -364,18 +389,28 @@ int fail(const char *what) {
 }
 
 // The game's view block: a symmetric view of the camera, then much that does not matter here.
-__declspec(noinline) void uploadView(SDL_GPUCommandBuffer *commands, const GameCamera &camera) {
-    constexpr std::size_t kViewFloats = 532;
+using ViewBlock = std::array<float, dtvr::stereo::kViewBlockFloats>;
+
+// aspect: the picture's width over its height.
+ViewBlock viewBlock(const GameCamera &camera, double aspect) {
     constexpr std::size_t kInverseAt = 16;
     constexpr std::size_t kViewAt = 48;
     const dtvr::Matrix4 view = dtvr::rotationMatrix(dtvr::inverse(dtvr::aboutUp(-static_cast<double>(camera.yaw)) *
                                                                   dtvr::aboutRight(static_cast<double>(camera.pitch))));
-    const dtvr::Matrix4 projection{1.0f, 0.0f, 0.0f, 0.0f,  0.0f, 1.0f, 0.0f, 0.0f,
+    const double upright = std::tan(static_cast<double>(camera.fovDegrees) * std::numbers::pi / 360.0);
+    const auto high = static_cast<float>(1.0 / upright);
+    const auto wide = static_cast<float>(1.0 / (upright * aspect));
+    const dtvr::Matrix4 projection{wide, 0.0f, 0.0f, 0.0f,  0.0f, high, 0.0f, 0.0f,
                                    0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.5f, 0.0f};
-    std::array<float, kViewFloats> block{};
+    ViewBlock block{};
     std::ranges::copy(dtvr::multiply(projection, view), block.begin());
     std::ranges::copy(projection, block.begin() + kInverseAt);
     std::ranges::copy(view, block.begin() + kViewAt);
+    return block;
+}
+
+__declspec(noinline) void uploadView(SDL_GPUCommandBuffer *commands, const GameCamera &camera, double aspect) {
+    const ViewBlock block = viewBlock(camera, aspect);
     SDL_PushGPUVertexUniformData(commands, 0, block.data(), sizeof block);
 }
 
@@ -569,6 +604,58 @@ Uint8 blueAt(int frame) {
     return frame == kSwapped ? kSwapBlue : kAllBlue;
 }
 
+// The camera of the pictures of modded machines: beside the scene's, so that no other is taken for it.
+constexpr GameCamera kPictureCamera{.position = {kCameraX - 3.0, 4.0, 9.0, 0.0},
+                                    .yaw = 0.4f,
+                                    .pitch = -0.2f,
+                                    .fovDegrees = 30.0f,
+                                    .roll = 0.0f,
+                                    .nearM = 0.3f,
+                                    .farM = 200.0f,
+                                    .padding = {}};
+
+void notePicture(PicturesSeen &seen, const GameCamera &camera) {
+    seen.drawn++;
+    seen.asAsked += camera.position == kPictureCamera.position && camera.yaw == kPictureCamera.yaw &&
+                            camera.pitch == kPictureCamera.pitch && camera.fovDegrees == kPictureCamera.fovDegrees
+                        ? 1
+                        : 0;
+}
+
+// The row of clods: 4 m under the camera and 3 m ahead of where it stood at first, wider than both eyes see at the end.
+constexpr Uint32 kClods = 65;
+
+// Before the scene, once in each run of the renderer, as the game does.
+void cullClods(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &camera, double aspect) {
+    constexpr double kApart = 0.5;  // metres
+    constexpr double kBelow = 4.0;
+    constexpr double kAhead = 3.0;
+
+    struct Row {
+        std::array<float, 4> first{};
+        Uint32 count = kClods;
+        std::array<Uint32, 3> padding{};
+    };
+
+    const Row row{.first = {static_cast<float>(kCameraX - kApart * (kClods - 1) / 2.0 - camera.position[0]),
+                            static_cast<float>(kCamera.position[1] - kBelow - camera.position[1]),
+                            static_cast<float>(kCamera.position[2] - kAhead - camera.position[2]),
+                            static_cast<float>(kApart)}};
+    const ViewBlock block = viewBlock(camera, aspect);
+    std::array<SDL_GPUStorageBufferReadWriteBinding, 2> written{};
+    written[0].buffer = game.clodList;
+    written[0].cycle = true;
+    written[1].buffer = game.clodDraw;
+    written[1].cycle = true;
+    SDL_GPUComputePass *const pass =
+        SDL_BeginGPUComputePass(commands, nullptr, 0, written.data(), static_cast<Uint32>(written.size()));
+    SDL_BindGPUComputePipeline(pass, game.clodCull);
+    SDL_PushGPUComputeUniformData(commands, 0, block.data(), sizeof block);
+    SDL_PushGPUComputeUniformData(commands, 1, &row, sizeof row);
+    SDL_DispatchGPUCompute(pass, 1, 1, 1);
+    SDL_EndGPUComputePass(pass);
+}
+
 // With the arguments of the game's renderer.
 // NOLINTNEXTLINE(misc-const-correctness): the signature is the game's
 __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*world*/, const GameCamera *camera,
@@ -576,6 +663,13 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     const auto *game = static_cast<const Game *>(renderer);
     auto *commands = static_cast<SDL_GPUCommandBuffer *>(commandBuffer);
     const bool pairRun = isPairRun(game->mode);
+    const double aspect = static_cast<double>(game->width) / game->height;
+    if (game->pictures != nullptr) {
+        notePicture(*game->pictures, *camera);
+    }
+    if (game->clodCull != nullptr) {
+        cullClods(*game, commands, *camera, aspect);
+    }
     if (pairRun) {
         drawShared(*game, commands);
         uploadPole(*game, commands, *camera, false);
@@ -584,7 +678,7 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     if (mirrors) {
         drawMirrors(*game, commands, *camera);
     }
-    uploadView(commands, *camera);
+    uploadView(commands, *camera, aspect);
     uploadDriver(commands, *camera);
     SDL_GPUColorTargetInfo target{};
     target.load_op = SDL_GPU_LOADOP_CLEAR;
@@ -618,11 +712,16 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     if (game->wall != nullptr) {
         constexpr Uint32 kWallCorners = 6;  // of its two triangles
-        uploadView(commands, *camera);
+        uploadView(commands, *camera, aspect);
         uploadWall(commands, *camera, wallAside(*game));
         SDL_BindGPUGraphicsPipeline(pass, game->wall);
         SDL_DrawGPUPrimitives(pass, kWallCorners, 1, 0, 0);
         if (pairRun) {
+            if (game->clods != nullptr) {
+                SDL_BindGPUGraphicsPipeline(pass, game->clods);
+                SDL_BindGPUVertexStorageBuffers(pass, 0, &game->clodList, 1);
+                SDL_DrawGPUPrimitivesIndirect(pass, game->clodDraw, 0, 1);
+            }
             SDL_BindGPUGraphicsPipeline(pass, game->polePipeline);
             const SDL_GPUBufferBinding places{.buffer = game->pole, .offset = 0};
             SDL_BindGPUVertexBuffers(pass, 0, &places, 1);
@@ -721,6 +820,64 @@ SDL_GPUGraphicsPipeline *pairPipeline(SDL_GPUDevice *device, bool pole) {
     SDL_ReleaseGPUShader(device, vertexShader);
     SDL_ReleaseGPUShader(device, pixelShader);
     return pipeline;
+}
+
+// What draws the clods, of the pole's colour, and what leaves out those not in view. Whether it was made.
+bool openClods(Game &game) {
+    SDL_GPUComputePipelineCreateInfo cull{};
+    cull.format = SDL_GPU_SHADERFORMAT_DXIL;
+    cull.code = kFakeClodCullShader.data();
+    cull.code_size = kFakeClodCullShader.size();
+    cull.entrypoint = "clodCullMain";
+    cull.num_readwrite_storage_buffers = 2;
+    cull.num_uniform_buffers = 2;
+    cull.threadcount_x = 1;
+    cull.threadcount_y = 1;
+    cull.threadcount_z = 1;
+    game.clodCull = SDL_CreateGPUComputePipeline(game.device, &cull);
+    const SDL_GPUBufferCreateInfo list{.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE |
+                                                SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ,
+                                       .size = kClods * static_cast<Uint32>(sizeof(std::array<float, 4>)),
+                                       .props = 0};
+    game.clodList = SDL_CreateGPUBuffer(game.device, &list);
+    const SDL_GPUBufferCreateInfo draw{.usage =
+                                           SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE | SDL_GPU_BUFFERUSAGE_INDIRECT,
+                                       .size = sizeof(SDL_GPUIndirectDrawCommand),
+                                       .props = 0};
+    game.clodDraw = SDL_CreateGPUBuffer(game.device, &draw);
+    SDL_GPUShaderCreateInfo code{};
+    code.format = SDL_GPU_SHADERFORMAT_DXIL;
+    code.code = kFakeClodVertexShader.data();
+    code.code_size = kFakeClodVertexShader.size();
+    code.entrypoint = "clodVertexMain";
+    code.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+    code.num_storage_buffers = 1;
+    code.num_uniform_buffers = 1;
+    SDL_GPUShader *const vertexShader = SDL_CreateGPUShader(game.device, &code);
+    code.code = kFakePolePixelShader.data();
+    code.code_size = kFakePolePixelShader.size();
+    code.entrypoint = "polePixelMain";
+    code.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    code.num_storage_buffers = 0;
+    code.num_uniform_buffers = 0;
+    SDL_GPUShader *const pixelShader = SDL_CreateGPUShader(game.device, &code);
+    SDL_GPUColorTargetDescription colour{};
+    colour.format = kPictureFormat;
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertexShader;
+    info.fragment_shader = pixelShader;
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+    info.depth_stencil_state.enable_depth_test = true;
+    info.target_info.depth_stencil_format = kDepthFormat;
+    info.target_info.has_depth_stencil_target = true;
+    info.target_info.color_target_descriptions = &colour;
+    info.target_info.num_color_targets = 1;
+    game.clods =
+        vertexShader != nullptr && pixelShader != nullptr ? SDL_CreateGPUGraphicsPipeline(game.device, &info) : nullptr;
+    SDL_ReleaseGPUShader(game.device, vertexShader);
+    SDL_ReleaseGPUShader(game.device, pixelShader);
+    return game.clodCull != nullptr && game.clodList != nullptr && game.clodDraw != nullptr && game.clods != nullptr;
 }
 
 // What only the pair runs draw with. Whether it was made.
@@ -864,6 +1021,51 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     driver.place[1] -= kSeatBelowHead;
     render(&game, commands, nullptr, &camera, time, nullptr);
     game.frame++;  // last, so the renderer returns here and not to this function's caller
+}
+
+PicturesSeen &picturesSeen() {
+    static PicturesSeen seen;
+    return seen;
+}
+
+// Whether the game makes pictures of modded machines in a frame, and draws no scene.
+bool makesPictures(const Game &game) {
+    constexpr int kFrom = 280;
+    constexpr int kPictures = 5;
+    return game.mode == Mode::vrPictures && game.frame >= kFrom && game.frame < kFrom + kPictures;
+}
+
+// Like the game's function that makes the picture of a modded machine: with a renderer of its own, whose images are
+// larger than the eyes', in a command buffer of its own, and a line for the game's log.
+__declspec(noinline) void makePicture(Game &game, float time) {
+    constexpr Uint32 kWidth = 256;
+    constexpr Uint32 kHeight = 144;
+    Game stage;
+    stage.device = game.device;
+    stage.scene = game.scene;
+    stage.pictures = &picturesSeen();
+    resize(&stage, kWidth, kHeight, 1.0f);
+    SDL_GPUCommandBuffer *const commands = SDL_AcquireGPUCommandBuffer(game.device);
+    render(&stage, commands, nullptr, &kPictureCamera, time, nullptr);
+    SDL_SubmitGPUCommandBuffer(commands);
+    SDL_ReleaseGPUTexture(game.device, stage.picture);
+    SDL_ReleaseGPUTexture(game.device, stage.depth);
+    picturesSeen().made++;
+    std::printf("mod picture: '%s', %u x %u\n", "fake machine", kWidth, kHeight);
+    game.frame++;
+}
+
+// In the vrpictures run, each picture was drawn once, as the game asked; else none was made.
+bool picturesWereRight(const Game &game, const std::string &log) {
+    const PicturesSeen &seen = picturesSeen();
+    const bool said = log.find("stereo: the game makes pictures of its modded machines") != std::string::npos;
+    if (game.mode != Mode::vrPictures) {
+        return !said;
+    }
+    std::printf("fake_game: %d pictures of modded machines, drawn %d times, %d of them as the game asked\n", seen.made,
+                seen.drawn, seen.asAsked);
+    return said && seen.made > 0 && seen.drawn == seen.made && seen.asAsked == seen.made &&
+           log.find("256 x 144 pixels per eye") == std::string::npos;
 }
 
 // The headset's panels while the menu is open: the interface's and the menu's, 1 m wide, nearer, and no cursor.
@@ -1157,7 +1359,11 @@ bool drawFrame(Game &game) {
             game.flatIsRight =
                 windowSized || (game.mode == Mode::dlss && game.width == kDlssFlat && game.height == kDlssFlat);
         }
-        drawMap(game, commands, time);
+        if (makesPictures(game)) {
+            makePicture(game, time);
+        } else {
+            drawMap(game, commands, time);
+        }
     }
     if (window != nullptr) {
         SDL_GPUBlitInfo blit{};
@@ -1194,6 +1400,9 @@ bool open(Game &game) {
     if (isPairRun(game.mode) && !openPairRun(game)) {
         return false;
     }
+    if (hasClods(game.mode) && !openClods(game)) {
+        return false;
+    }
     if ((game.mode == Mode::flatCap || game.mode == Mode::vrCap) && !openMirrors(game)) {
         return false;
     }
@@ -1214,6 +1423,10 @@ void close(const Game &game) {
     SDL_ReleaseGPUBuffer(game.device, game.pole);
     SDL_ReleaseGPUTransferBuffer(game.device, game.poleUpload);
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.polePipeline);
+    SDL_ReleaseGPUComputePipeline(game.device, game.clodCull);
+    SDL_ReleaseGPUBuffer(game.device, game.clodList);
+    SDL_ReleaseGPUBuffer(game.device, game.clodDraw);
+    SDL_ReleaseGPUGraphicsPipeline(game.device, game.clods);
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.post);
     SDL_ReleaseGPUSampler(game.device, game.point);
     SDL_ReleaseGPUTexture(game.device, game.picture);
@@ -1247,7 +1460,8 @@ bool eyesAreRight(Uint8 blue, Mode mode) {
         return false;
     }
     constexpr int kMissable = 3;  // when it is put on, and the last frame
-    if (missed() > kMissable) {
+    // And in the frames without a scene, while the game makes pictures of modded machines.
+    if (missed() > kMissable + picturesSeen().made) {
         std::printf("fake_game: FAILED: the headset missed %d pictures\n", missed());
         return false;
     }
@@ -2087,7 +2301,8 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
     const bool right = shown && logIsRight(log, mode, dlssRuns) && clockWasRight(game, log) && capWasRight(game, log) &&
-                       playedWasRight(mode, logFile, log) && (!headset || waitWasRight(game, log));
+                       picturesWereRight(game, log) && playedWasRight(mode, logFile, log) &&
+                       (!headset || waitWasRight(game, log));
     if (right && overFrames(mode) && !smoothed) {
         // The line of the mod's log that says why.
         const std::size_t why = log.find(vendor.notThere);
@@ -2103,6 +2318,9 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
 
 int play(Mode mode, const char *name, const char *logFile) {
     writeSettings(logFile, mode);
+    if (hasClods(mode)) {
+        SetEnvironmentVariableA("DTVR_FAKE_MIRRORED", "1");  // read by the fake headset, in this process
+    }
     if (mode == Mode::vrPerf) {
         SetEnvironmentVariableA("DTVR_FAKE_DROPS", "1");  // read by the fake headset, in this process
     }
@@ -2159,10 +2377,10 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 20> kModes{"flat", "vr",      "smooth",  "dlaa",    "dlss",
-                                                          "taa",  "flattaa", "fsr",     "menu",    "vrmenu",
-                                                          "perf", "vrperf",  "vrclock", "vrwait",  "vradvice",
-                                                          "pair", "samecam", "onerun",  "flatcap", "vrcap"};  // as Mode
+        constexpr std::array<std::string_view, 21> kModes{
+            "flat",     "vr",   "smooth",  "dlaa",   "dlss",    "taa",     "flattaa",
+            "fsr",      "menu", "vrmenu",  "perf",   "vrperf",  "vrclock", "vrwait",
+            "vradvice", "pair", "samecam", "onerun", "flatcap", "vrcap",   "vrpictures"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

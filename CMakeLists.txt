@@ -528,6 +528,8 @@ if(WIN32)
         "${SRC}/stereo/renderer_finder.cpp"
         "${SRC}/stereo/resize_finder.h"
         "${SRC}/stereo/resize_finder.cpp"
+        "${SRC}/stereo/picture_maker.h"
+        "${SRC}/stereo/picture_maker.cpp"
         "${SRC}/stereo/game_code.h"
         "${SRC}/stereo/game_code.cpp"
         "${SRC}/stereo/call_inspector.h"
@@ -696,8 +698,10 @@ if(DTVR_BUILD_TESTS)
         # Flat, with the Frame Rate Limit and V-Sync off; and with the fake headset, limited while it is off.
         set(DTVR_RUNTIME_flatcap "${DTVR_RUNTIME_flat}")
         set(DTVR_RUNTIME_vrcap "${DTVR_RUNTIME_vr}")
+        # With the fake headset, and pictures the game makes of its modded machines.
+        set(DTVR_RUNTIME_vrpictures "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait
-                vradvice pair samecam onerun flatcap vrcap)
+                vradvice pair samecam onerun flatcap vrcap vrpictures)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"

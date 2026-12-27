@@ -105,7 +105,9 @@ apart by a pole's parallax, drawn each from its own place (`pair`, which keeps b
 camera (`samecam`, Same Camera) and both from one run of the renderer (`onerun`, One Run, with the debug setting: its
 log must say what was played again, and the census of a run), which must show each eye as the pair run did; their
 renderer draws a shared depth pass, its scene into an image of the eye with a pole from a vertex buffer uploaded anew
-before and after that pass, and a last pass that reads that image into the final picture; and with the Frame Rate Limit,
+before and after that pass, a row of clods of dirt that a compute shader leaves out where its view does not see them, as
+the game's does, and a last pass that reads that image into the final picture; and with the fake headset while the game
+makes pictures of its modded machines (`vrpictures`), which the mod must leave alone; and with the Frame Rate Limit,
 flat with V-Sync off (`flatcap`) and with the fake headset while it is off (`vrcap`, V-Sync on), where the game must
 make no more frames a second than the limit, and in `vrcap` the limit stop, the window's mode change and the mod play in
 VR (with VR's mirror turns) once the headset is put on; both have the game's own cab camera on the desktop, with the

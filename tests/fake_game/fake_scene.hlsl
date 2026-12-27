@@ -79,3 +79,41 @@ SamplerState scenePoint : register(s0, space2);
 float4 postPixelMain(float4 position : SV_Position) : SV_Target0 {
     return scenePicture.Load(int3(position.xy, 0));
 }
+
+// For the pair runs, clods of dirt in a row across the view, as the game draws its ground's: a compute shader leaves out
+// those that its view does not see, once in each run of the renderer, and lists the others with how many there are for
+// an indirect draw. SDL binds a compute shader's constants in space 2, the buffers it writes in space 1.
+cbuffer ClodView : register(b0, space2) {
+    float4x4 clodViewProjection;  // the first matrix of the game's view block
+};
+
+cbuffer ClodRow : register(b1, space2) {
+    float4 firstClod;  // from the camera, in the world's axes, metres; the fourth: from one to the next, along x
+    uint clodCount;
+};
+
+static const float kClodHalf = 0.2;  // metres: half as wide and as high
+
+RWByteAddressBuffer clodList : register(u0, space1);
+RWByteAddressBuffer clodDraw : register(u1, space1);
+
+[numthreads(1, 1, 1)] void clodCullMain() {
+    uint seen = 0;
+    for (uint i = 0; i < clodCount; i++) {
+        const float4 place = float4(firstClod.xyz + float3(firstClod.w * i, 0.0, 0.0), 1.0);
+        const float4 clip = mul(clodViewProjection, place);
+        if (abs(clip.x) <= clip.w + kClodHalf * 1.5) {
+            clodList.Store4(16 * seen, asuint(place));
+            seen++;
+        }
+    }
+    clodDraw.Store4(0, uint4(6, seen, 0, 0));
+}
+
+ByteAddressBuffer clodsSeen : register(t0, space0);
+
+float4 clodVertexMain(uint corner : SV_VertexID, uint clod : SV_InstanceID) : SV_Position {
+    static const float2 kCorners[6] = {{-1, -1}, {1, -1}, {-1, 1}, {-1, 1}, {1, -1}, {1, 1}};
+    const float3 place = asfloat(clodsSeen.Load3(16 * clod));
+    return mul(viewProjection, float4(place + float3(kCorners[corner] * kClodHalf, 0.0), 1.0));
+}
