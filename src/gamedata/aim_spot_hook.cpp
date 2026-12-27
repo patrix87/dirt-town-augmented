@@ -50,14 +50,22 @@ Value readAt(const void *world, std::size_t place) {
 }
 
 // The point the game's aim meets, when the mod shows a spot there now: the player's sight is the aim, the tool in the
-// hand is one that is aimed, and the ray meets something within reach. The tool and the aim go into the notes.
+// hand is one that is aimed, and the ray meets something within reach. For the chain what the sight meets, machines and
+// trees too, within the chain's reach (chainAim). The tool and the aim go into the notes.
 std::optional<std::array<double, kPointNumbers>> aimedPoint(const void *world, Shared &state) {
     const AimSpotPlaces &places = state.places;
     const auto tool = readAt<std::int32_t>(world, places.tool);
     const bool aimed = readAt<std::uint8_t>(world, places.aimed) != 0;
     state.notes.tool = tool;
     state.notes.aimed = aimed;
-    if (!aimed || !aimsWithSpot(tool) || !sightIsAim()) {
+    if (!aimsWithSpot(tool) || !sightIsAim()) {
+        return std::nullopt;
+    }
+    if (const std::optional<ChainAim> chain = chainAim(); chain && tool == static_cast<std::int32_t>(HandTool::chain)) {
+        state.notes.aimed = chain->point.has_value();
+        return chain->point;
+    }
+    if (!aimed) {
         return std::nullopt;
     }
     const auto point = readAt<std::array<double, kPointNumbers>>(world, places.point);

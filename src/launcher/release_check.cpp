@@ -3,43 +3,93 @@
 #include <array>
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include "launcher/json.h"
 
 namespace dtvr::launcher {
 namespace {
 
-// The text of a string field of the JSON, without escapes (a tag and a web address have none): "name": "text".
-std::optional<std::string> stringField(std::string_view json, std::string_view name) {
-    const std::string key = "\"" + std::string(name) + "\"";
-    const std::size_t place = json.find(key);
-    if (place == std::string_view::npos) {
+constexpr std::string_view kReleases = "https://github.com/patrix87/dirt-town-augmented/releases";
+constexpr std::uint64_t kLargestInstaller = std::uint64_t{512} << 20U;  // bytes; 1.0.0's has 32 MB
+
+// The digits of "sha256:<64 hexadecimal digits>", in lower case; nothing for anything else.
+std::optional<std::string> sha256Digits(std::string_view digest) {
+    constexpr std::string_view kKind = "sha256:";
+    constexpr std::size_t kDigits = 64;
+    if (!digest.starts_with(kKind) || digest.size() != kKind.size() + kDigits) {
         return std::nullopt;
     }
-    const std::size_t colon = json.find(':', place + key.size());
-    const std::size_t open = colon == std::string_view::npos ? colon : json.find('"', colon);
-    const std::size_t close = open == std::string_view::npos ? open : json.find('"', open + 1);
-    if (close == std::string_view::npos ||
-        json.substr(colon + 1, open - colon - 1).find_first_not_of(" \t\r\n") != std::string_view::npos) {
+    std::string digits(digest.substr(kKind.size()));
+    for (char &digit : digits) {
+        if (digit >= 'A' && digit <= 'F') {
+            digit = static_cast<char>(digit - 'A' + 'a');
+        }
+    }
+    return digits.find_first_not_of("0123456789abcdef") == std::string::npos ? std::optional(std::move(digits))
+                                                                             : std::nullopt;
+}
+
+// What the release's list of files says of its installer.
+std::optional<ExpectedFile> installerOf(const Json &release, std::string_view version) {
+    const Json *const files = release.member("assets");
+    if (files == nullptr || files->kind != Json::Kind::array) {
         return std::nullopt;
     }
-    return std::string(json.substr(open + 1, close - open - 1));
+    const std::string wanted = installerName(version);
+    for (const Json &file : files->items) {
+        const std::string *const name = file.stringMember("name");
+        if (name == nullptr || *name != wanted) {
+            continue;
+        }
+        const std::optional<std::uint64_t> size = file.wholeMember("size");
+        const std::string *const digest = file.stringMember("digest");  // none for files from before mid-2025
+        std::optional<std::string> sha256 = digest != nullptr ? sha256Digits(*digest) : std::nullopt;
+        if (!size || *size == 0 || *size > kLargestInstaller || !sha256) {
+            return std::nullopt;
+        }
+        return ExpectedFile{.size = *size, .sha256 = std::move(*sha256)};
+    }
+    return std::nullopt;
 }
 
 }  // namespace
 
 std::optional<Release> parseLatestRelease(std::string_view json) {
-    const std::optional<std::string> tag = stringField(json, "tag_name");
-    const std::optional<std::string> page = stringField(json, "html_url");
-    if (!tag || !page || !page->starts_with("https://github.com/")) {
+    const std::optional<Json> answer = parseJson(json);
+    if (!answer) {
         return std::nullopt;
     }
-    const std::string version = tag->starts_with('v') ? tag->substr(1) : *tag;
-    if (!versionNumbers(version)) {
+    const std::string *const tag = answer->stringMember("tag_name");
+    if (tag == nullptr || !tag->starts_with('v')) {
         return std::nullopt;
     }
-    return Release{.version = version, .page = *page};
+    const std::optional<std::array<int, 3>> numbers = versionNumbers(std::string_view(*tag).substr(1));
+    if (!numbers) {
+        return std::nullopt;
+    }
+    // Written from the numbers again, as addresses and a file's name are made from it: nothing else can be in it.
+    const std::string version =
+        std::to_string(numbers->at(0)) + "." + std::to_string(numbers->at(1)) + "." + std::to_string(numbers->at(2));
+    const std::string *const notes = answer->stringMember("body");
+    return Release{.version = version,
+                   .notes = notes != nullptr ? *notes : std::string(),
+                   .installer = installerOf(*answer, version)};
+}
+
+std::string releasePage(std::string_view version) {
+    return std::string(kReleases) + "/tag/v" + std::string(version);
+}
+
+std::string installerName(std::string_view version) {
+    return "dirt-town-augmented-setup-v" + std::string(version) + ".exe";
+}
+
+std::string installerUrl(std::string_view version) {
+    return std::string(kReleases) + "/download/v" + std::string(version) + "/" + installerName(version);
 }
 
 std::optional<std::array<int, 3>> versionNumbers(std::string_view version) {

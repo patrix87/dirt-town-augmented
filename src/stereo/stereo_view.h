@@ -22,10 +22,12 @@
 #include "common/live_settings.h"
 #include "common/mod_input.h"
 #include "common/performance_stats.h"
+#include "common/ride_fall.h"
 #include "common/settings.h"
 #include "common/turn_evenness.h"
 #include "gamedata/play_screen.h"
 #include "gamedata/player_machine.h"
+#include "gamedata/view_record.h"
 #include "menu/menu.h"
 #include "menu/performance_view.h"
 #include "mod/frame_limiter.h"
@@ -36,6 +38,7 @@
 #include "mod/sdl_table.h"
 #include "stereo/figure_finder.h"
 #include "stereo/cab_entry.h"
+#include "stereo/chase_view.h"
 #include "stereo/edge_smoothing.h"
 #include "stereo/eye_camera.h"
 #include "stereo/eye_mover.h"
@@ -52,6 +55,7 @@
 #include "stereo/outline_choices.h"
 #include "stereo/outline_tags.h"
 #include "stereo/pass_replay.h"
+#include "stereo/picture_maker.h"
 #include "stereo/renderer_finder.h"
 #include "stereo/run_census.h"
 #include "stereo/resize_finder.h"
@@ -65,6 +69,7 @@
 #include "ui/window_message.h"
 #include "ui/interface_mirror.h"
 #include "xr/headset.h"
+#include "xr/headset_link.h"
 
 namespace dtvr::stereo {
 
@@ -98,13 +103,13 @@ class StereoView {
     explicit StereoView(ui::InterfaceMirror &mirror) : interface_(mirror) {}
 
     // The mod's work on the game's frames, with the headset or flat: with flat (the launcher's "Play on Desktop"), or
-    // when the headset does not start, the game is played flat with the mod's choices. Whether it works: always.
+    // while no headset is connected, the game is played flat with the mod's choices. Whether it works: always.
     bool start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const SdlTable &sdl, const Settings &settings,
                bool flat);
 
-    // Whether the headset started with the game.
-    bool headsetStarted() const {
-        return headsetStarted_;
+    // Whether a headset is connected, though it may be off.
+    bool hasHeadset() const {
+        return headset_.connected();
     }
 
     void stop();
@@ -141,18 +146,6 @@ class StereoView {
 
     // The game asks for its next window image, with the command buffer that will show it.
     void windowRequested(SDL_GPUCommandBuffer *commands);
-
-    // Whether the headset paces the game now: it is worn and shows the game. Then the game's window never waits for
-    // the monitor, and the Frame Rate Limit does nothing (src/common/frame_pace.h). On the render thread: one reading
-    // of the clock.
-    bool headsetPaces() const {
-        return worn();
-    }
-
-    // The player's V-Sync setting, as the mod runs with it. On the render thread.
-    Vsync vsync() const {
-        return settings_.vsync;
-    }
 
     // How long the game waited for that image, milliseconds.
     void windowWaited(double time) {
@@ -261,6 +254,10 @@ class StereoView {
     // forPixels: they are for a pixel shader.
     std::span<const std::byte> constants(std::span<const std::byte> data, bool forPixels);
 
+    // The same for a compute shader. In One Run the game's own: its compute shaders leave out the clods of dirt that
+    // are not in view, once for both eyes, and only the camera between the eyes sees all that both see.
+    std::span<const std::byte> computeConstants(std::span<const std::byte> data);
+
     // With the debug setting, the census of the renderer's run now (src/stereo/run_census.h), while it counts; else
     // nullptr.
     RunCensus *census() {
@@ -325,13 +322,15 @@ class StereoView {
         const ViewReplacement *replacement = nullptr;  // none: the game's view is left
         Picture picture = Picture::camera;
         double pictureScale = 1.0;
-        bool counted = true;  // in the count of matrices replaced and the scan, with the debug setting
+        bool counted = true;                // in the count of matrices replaced and the scan, with the debug setting
+        const EyeCamera *camera = nullptr;  // the eye, for the mirrors' pictures
     };
 
     std::span<const std::byte> eyeBlock(std::span<const std::byte> data, bool forPixels, const EyeBlock &eye);
     bool playsOneRun();
     std::array<bool, 2> drawPair(RenderFunction original, const RenderCall &call, const std::array<EyeCamera, 2> &eyes);
     bool keepPair(const RenderCall &call, const std::array<EyeCamera, 2> &eyes, std::array<bool, 2> &drawn);
+    void describePair();
     bool keepReplayed(SDL_GPUCommandBuffer *commands, std::size_t index, SDL_GPUTexture *picture, SDL_GPUTexture *depth,
                       const EyeCamera &eye);
     std::span<const std::byte> otherConstants(std::span<const std::byte> given, bool forPixels);
@@ -348,6 +347,10 @@ class StereoView {
         ReplayEye &operator=(const ReplayEye &) = delete;
         ReplayEye(ReplayEye &&) = delete;
         ReplayEye &operator=(ReplayEye &&) = delete;
+
+        bool mirrorDiffers() const override {
+            return view_.mirrors_.changes();
+        }
 
         std::span<const std::byte> constants(std::span<const std::byte> given, bool forPixels) override {
             return view_.otherConstants(given, forPixels);
@@ -384,9 +387,18 @@ class StereoView {
     std::optional<Pose> readFigure(const RenderCall &call, Role role);
     std::optional<Pose> askFigure(RenderFunction original, const RenderCall &call, Role role, double now);
     std::optional<Pose> seatForMirrors(RenderFunction original, const RenderCall &call, double now);
+    void findRider(const RenderCall &call, double now);
+    std::optional<Pose> ridingFigure(double seconds);
+    void noteWalk() const;
+    bool isRiding() const;
+    bool onFeet() const;
+    GameCamera steadyBehind(const GameCamera &game, double seconds);
+    std::string_view placeKey() const;
+    std::optional<Pose> followedFigure() const;
     bool watchesFigure() const;
     void checkFigure();
     std::optional<std::array<EyeCamera, 2>> eyeCameras(const GameCamera &camera, const xr::EyeViews &views);
+    bool pairFits(const xr::EyeViews &views, double aspect);
     bool keepImage(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto);
     bool keepEye(SDL_GPUCommandBuffer *commands, std::size_t index, const SDL_GPUTexture *drawnInto,
                  const EyeCamera &eye);
@@ -423,6 +435,13 @@ class StereoView {
     void limitFrameRate();
     int frameRateLimit() const;
     void setMeasuring(bool measuring);
+    void measureHeadset();
+    void startConnection();
+    void followConnection();
+    void headsetConnected();
+    void sayWhatStays() const;
+    void switchVr(double now);
+    void tellConnection(xr::Notice notice);
     void showPerformance(bool shown);
     void nextPerformance();
     void notePerformance();
@@ -464,9 +483,11 @@ class StereoView {
     }
 
     PictureSize shownSize() const;
+    void loadSmoothing(PlayMode mode);
     void prepareEnlarging();
 
-    double playerTilt(float gameYaw, double now);
+    double footSeconds(double now);
+    double playerTilt(float gameYaw, double seconds);
     void timeTurn();
     void leaveTurnTimes();
     void noteTurn(const GameCamera &camera);
@@ -481,8 +502,7 @@ class StereoView {
     void readMirrorTurns();
     void seeGlasses(std::span<const float> block);
     void turnMirrorsByKeys(double now);
-    std::span<const std::byte> inMirror(std::span<const std::byte> data, std::span<const float> floats,
-                                        const std::optional<ViewMatrices> &view, bool forPixels);
+    std::span<const std::byte> inMirror(std::span<const std::byte> data, bool forPixels, const EyeBlock &eye);
     void save();
     void reportHidden(double now);
     void reportNoWalker(double now);
@@ -496,6 +516,8 @@ class StereoView {
     SdlTable sdl_;
     ui::InterfaceMirror &interface_;
     xr::Headset headset_;
+    xr::HeadsetLink link_{headset_};              // connects it, at the start and while the game runs
+    std::optional<xr::Notice> connectionNotice_;  // to be told once the game shows a scene
     ui::KeyMessage message_;
     ui::WindowMessage windowMessage_;          // the same message on the flat game's window
     menu::Menu menu_;                          // the mod's settings in the running game
@@ -512,6 +534,7 @@ class StereoView {
     FrameSmoothing frameSmoothing_;
     RendererFinder finder_;
     ResizeFinder resizeFinder_;
+    PictureMaker pictureMaker_;
     std::optional<TrackingOrigin> origin_;
 
     // The settings as the game started with them, as the player wants them now, and as the mod runs with them: the
@@ -534,6 +557,12 @@ class StereoView {
     FigureMemory walkerMemory_{Role::walker};
     WalkView walkView_;
     CabEntry cabEntry_;
+    std::optional<gamedata::ViewNow> gameView_;  // what the game's camera follows in this frame, outside a cab
+    std::optional<Ride> ride_;                   // what the player rides in this frame
+    std::optional<Pose> rider_;                  // in this frame, in first person on the dirt bike or the snowmobile
+    std::optional<double> riderSoughtAt_;        // since when what is drawn is watched for the rider, seconds
+    RideFall rideFall_;
+    ChaseSteadier chase_;
     KeyPress viewKey_;
     double askAgainAt_ = 0.0;       // the renderer for the walker, seconds
     std::optional<double> footAt_;  // the last frame's time, for the stick's tilt; seconds
@@ -553,14 +582,17 @@ class StereoView {
     gamedata::PlayScreen playScreen_;
     std::optional<gamedata::DrawListPlaces> drawList_;   // where the game's world keeps the list it draws from
     std::optional<gamedata::FigurePlaces> figureTable_;  // and its table of the figures in that list
+    std::optional<gamedata::RidePlaces> rides_;          // and its table of dirt bikes and snowmobiles
     std::string machineKey_;  // the kind of machine the player controls, from its name; the eye offset's key
     // Here, beside the flags, where it adds no padding: this frame's, VR while the headset shows the game
     // (notePlayMode).
     PlayMode playMode_ = PlayMode::desktop;
-    bool wheelOpen_ = false;  // the game's action wheel, in the last frame
-    bool onFoot_ = false;     // by the game's memory
-    bool seated_ = false;     // in a machine, by the game's memory
-    bool hasCab_ = false;     // and that machine has a cab view
+    bool wheelOpen_ = false;    // the game's action wheel, in the last frame
+    bool onFoot_ = false;       // by the game's memory
+    bool seated_ = false;       // in a machine, by the game's memory
+    bool hasCab_ = false;       // and that machine has a cab view
+    bool chaseLogged_ = false;  // the log says that the camera behind the player was steadied
+    bool riderProven_ = false;  // once a figure was drawn exactly where the game's table has the rider
     // The game draws its outlines with the mod's shader. Here, beside other flags, where it adds no padding.
     std::atomic<bool> ownOutlineShader_ = false;
     std::atomic<bool> mirrorKeysTurn_ =
@@ -568,7 +600,9 @@ class StereoView {
     std::atomic<bool> machinesTagged_ = false;  // some pipelines write their normals scaled by the blend constant
     bool otherPicture_ = false;                 // what the game draws now is a camera's of its own, such as a mirror's
     bool otherPictureLogged_ = false;           // the log says where the game draws such a picture
-    bool headsetStarted_ = false;               // with the game; else the game is played flat
+    bool vrAsked_ = false;                      // the player asked for VR, by the launcher or the key
+    bool loadedFlat_ = false;                   // launched flat or without a headset, until one connects
+    bool interfaceStarted_ = false;             // a headset connected once: the interface's panel can be made
     bool flatPicture_ = false;                  // the flat game's picture is drawn now, without the headset's views
     bool flatFrame_ = false;                    // this frame is flat: its picture is smoothed for the window
     bool flatUnreadLogged_ = false;             // the log says the flat picture cannot be smoothed
@@ -581,11 +615,11 @@ class StereoView {
     // The times of each frame are measured: with the debug setting, and while the performance view is shown.
     bool measuring_ = false;
     bool hookClockStarted_ = false;
-    bool rtxCard_ = false;         // the graphics card is an NVIDIA RTX, by its name
-    bool waitsAtEnd_ = false;      // the headset is waited for at the end of each frame, as the log said
-    bool drawsPaired_ = false;     // both eyes are drawn from one camera, as the log said
-    bool pairWideLogged_ = false;  // the log says that one camera cannot see all of the eyes
-    bool oneRunLogged_ = false;    // One Run was chosen: its hooks are in
+    bool rtxCard_ = false;                 // the graphics card is an NVIDIA RTX, by its name
+    bool waitsAtEnd_ = false;              // the headset is waited for at the end of each frame, as the log said
+    bool drawsPaired_ = false;             // both eyes are drawn from one camera, as the log said
+    std::optional<bool> oneCameraCovers_;  // one camera sees all of both eyes of the headset connected (pairFits)
+    bool oneRunLogged_ = false;            // One Run was chosen: its hooks are in
 
     struct DriverEyes {
         std::string kind;
@@ -694,6 +728,7 @@ class StereoView {
     std::uint32_t padButtons_ = 0;          // the buttons of the actions' combos; none: no gamepad is read
     ActionsDown held_;                      // the mod's actions held in this frame
     Hotkey recenterKey_;
+    Hotkey switchVrKey_;
     Hotkey horizonKey_;
     Hotkey firstPersonKey_;
     Hotkey smoothingKey_;
@@ -723,6 +758,7 @@ class StereoView {
     std::array<bool, kMirrorPlaces> mirrorsTurning_{};  // the mirrors the player turns with the keys
     std::optional<bool> firstEyeDrawn_;                 // into the mod's texture, the last time; for the log
     bool pairDescribed_ = false;                        // the log says what One Run plays again
+    bool pairMirrorsDescribed_ = false;                 // and of the mirrors
     bool pairUnplayedLogged_ = false;                   // and that a frame's picture was in no image of the eye
     bool pairTwinsHeld_ = false;                        // One Run has drawn, and its twins are kept
 };

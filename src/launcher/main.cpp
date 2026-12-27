@@ -22,19 +22,24 @@
 #include "common/utf8.h"
 #include "launcher/game_options.h"
 #include "launcher/game_start.h"
+#include "launcher/install_place.h"
 #include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
 #include "settings_ui/key_labels.h"
 #include "launcher/launcher_window.h"
 #include "launcher/release_check.h"
+#include "launcher/release_notes.h"
 #include "launcher/report.h"
 #include "launcher/steam_library.h"
+#include "launcher/update_download.h"
+#include "launcher/update_file.h"
+#include "launcher/update_panel.h"
 #include "launcher/vr_runtime.h"
 #include "launcher/windows_steam.h"
 #include "launcher/windows_system.h"
 #include "launcher/windows_web.h"
 #include "steam/steam_folder.h"
-#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, DTVR_VERSION_TEXT, written by CMake
+#include "dtvr_version.h"  // DTVR_PRODUCT_NAME, DTVR_VERSION_TEXT, DTVR_INSTALLER_ID, written by CMake
 
 namespace {
 
@@ -114,10 +119,11 @@ bool start(LauncherView &view, const std::filesystem::path &modDll, bool flat, s
 }
 
 // Whether a newer release is out, asked at start out of the window's way. Nothing is said when GitHub cannot be
-// reached.
+// reached. Before that, on the same thread, what updates installed earlier left in the temporary folder goes.
 std::future<std::optional<Release>> askLatestRelease() {
     return std::async(std::launch::async, [] {
-        const std::optional<std::string> answer = httpsGet(kLatestReleaseHost, kLatestReleasePath);
+        removeOldUpdates();
+        const std::optional<std::string> answer = httpsText(kLatestReleaseUrl);
         return answer ? parseLatestRelease(*answer) : std::nullopt;
     });
 }
@@ -145,6 +151,7 @@ struct Session {
     std::optional<std::future<std::optional<Release>>> latest;
     std::optional<std::future<dtvr::UpscalerSupport>> upscalers;
     std::optional<GameProcess> game;
+    std::optional<UpdateDownload> download;  // of the newer release's installer, once the player asked for it
     Uint64 checked = 0;
     std::optional<dtvr::PlayRecord> played;  // the last VR session that told enough
     dtvr::SteamVrSettings steamVr;           // now
@@ -174,6 +181,44 @@ struct Session {
                             .fsr = support && !support->fsr});
     }
 
+    // Whether the mod is in use, so that its files cannot be replaced: also by a game another launcher started.
+    bool modInUse() const {
+        return view.gameRunning || isLoaded(modDll);
+    }
+
+    // The panel about the newer release, as things are now.
+    void showUpdate(UpdatePanel &panel) const {
+        panel.installed = isInstalledCopy(installLocation(DTVR_INSTALLER_ID), modDll.parent_path().parent_path());
+        panel.gameRunning = modInUse();
+        panel.problem.clear();
+        panel.open = true;
+    }
+
+    // Once a frame: how far the download of an update is, if there is one, and at its end the installer started. False
+    // once it is: the launcher is to close then, for its files to be replaced.
+    bool followDownload() {
+        if (!download || !view.update) {
+            return true;
+        }
+        UpdatePanel &panel = *view.update;
+        panel.progress = download->progress();
+        if (!download->finished()) {
+            return true;
+        }
+        const DownloadResult result = download->result();
+        panel.gameRunning = modInUse();
+        if (result == DownloadResult::ready && !panel.gameRunning && download->run()) {
+            return false;
+        }
+        download.reset();  // with the file
+        panel.progress.reset();
+        panel.cancelling = false;
+        // The panel says by itself that the game runs, when that is why.
+        panel.problem =
+            result == DownloadResult::ready && panel.gameRunning ? std::string() : view.tabs.texts.of(wordsFor(result));
+        return true;
+    }
+
     // Once a frame: the checklist, the answers about the latest release and the graphics cards, the game's end.
     void update(LauncherWindow &window) {
         if (SDL_GetTicks() - checked >= kStatusEveryMs) {
@@ -183,12 +228,17 @@ struct Session {
             view.status = currentStatus(modDll, view.tabs.settings.vrSoftware);
             checked = SDL_GetTicks();
             readPlayed();
+            if (view.update && view.update->open) {
+                view.update->gameRunning = modInUse();
+            }
         }
         if (latest && latest->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             const std::optional<Release> release = latest->get();
             latest.reset();
             if (release && isNewer(release->version, view.version)) {
-                view.update = release;
+                view.update.emplace();
+                view.update->release = *release;
+                view.update->notes = plainNotes(release->notes);
             }
         }
         if (upscalers && upscalers->wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
@@ -205,12 +255,32 @@ struct Session {
         advise();
     }
 
+    // What the player asked for about the newer release.
+    void actOnUpdate(LauncherAction action, UpdatePanel &panel) {
+        const Release &release = panel.release;
+        if (action == LauncherAction::ShowUpdate) {
+            showUpdate(panel);
+        } else if (action == LauncherAction::OpenReleasePage) {
+            SDL_OpenURL(releasePage(release.version).c_str());
+        } else if (action == LauncherAction::CancelUpdate && download) {
+            download->cancel();
+            panel.cancelling = true;
+        } else if (action == LauncherAction::Update && !download && release.installer) {
+            panel.problem.clear();
+            download.emplace(release.version, *release.installer);
+            panel.progress = 0.0f;
+        }
+    }
+
     // What the player asked for. False once the launcher is done: the game started, and it is not to stay open.
     bool act(LauncherAction action, LauncherWindow &window) {
         switch (action) {
-            case LauncherAction::OpenUpdate:
+            case LauncherAction::ShowUpdate:
+            case LauncherAction::Update:
+            case LauncherAction::CancelUpdate:
+            case LauncherAction::OpenReleasePage:
                 if (view.update) {
-                    SDL_OpenURL(view.update->page.c_str());
+                    actOnUpdate(action, *view.update);
                 }
                 break;
             case LauncherAction::SaveSettings: {
@@ -272,6 +342,7 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
                     .latest = askLatestRelease(),
                     .upscalers = askUpscalers(modDll.parent_path()),
                     .game = {},
+                    .download = {},
                     .checked = SDL_GetTicks(),
                     .played = {},
                     .steamVr = {},
@@ -291,7 +362,7 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
     while (window.frame([&] { action = drawLauncher(session.view); }, pressed)) {
         session.view.tabs.keyPressed.reset();
         session.update(window);
-        if (!session.act(action, window)) {
+        if (!session.act(action, window) || !session.followDownload()) {
             return;
         }
     }

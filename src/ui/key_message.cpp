@@ -11,11 +11,6 @@
 #include "ui/panel_picture.h"
 
 namespace dtvr::ui {
-namespace {
-
-constexpr double kShownFor = 2.0;  // seconds: read at a glance, gone before it is in the way
-
-}  // namespace
 
 void KeyMessage::start(SDL_GPUDevice *device, const SdlTable &sdl) {
     device_ = device;
@@ -31,7 +26,7 @@ void KeyMessage::stop() {
     until_ = 0.0;
 }
 
-void KeyMessage::show(std::string_view text, double now) {
+void KeyMessage::show(std::string_view text, double now, double shownFor) {
     if (device_ == nullptr || failed_) {
         return;
     }
@@ -40,7 +35,7 @@ void KeyMessage::show(std::string_view text, double now) {
         log::info("headset: no messages in the headset ({})", sdl_.SDL_GetError());
         return;
     }
-    until_ = now + kShownFor;
+    until_ = now + shownFor;
     fresh_ = true;
 }
 

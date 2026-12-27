@@ -19,13 +19,18 @@ constexpr const wchar_t *kOpenXrKey = L"SOFTWARE\\Khronos\\OpenXR\\1";
 constexpr const wchar_t *kRuntimesKey = L"SOFTWARE\\Khronos\\OpenXR\\1\\AvailableRuntimes";
 constexpr const wchar_t *kLayersKey = L"SOFTWARE\\Khronos\\OpenXR\\1\\ApiLayers\\Implicit";
 constexpr const wchar_t *kWindowsKey = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+constexpr std::string_view kInstalledApps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
 constexpr std::size_t kLongestPath = 1024;  // characters
 
-std::wstring machineText(const wchar_t *key, const wchar_t *name) {
+std::wstring registryText(HKEY hive, const wchar_t *key, const wchar_t *name) {
     std::array<wchar_t, kLongestPath> text{};
     DWORD bytes = sizeof text;
-    const LSTATUS result = RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ, nullptr, text.data(), &bytes);
+    const LSTATUS result = RegGetValueW(hive, key, name, RRF_RT_REG_SZ, nullptr, text.data(), &bytes);
     return result == ERROR_SUCCESS ? std::wstring(text.data()) : std::wstring();
+}
+
+std::wstring machineText(const wchar_t *key, const wchar_t *name) {
+    return registryText(HKEY_LOCAL_MACHINE, key, name);
 }
 
 std::wstring environmentText(const wchar_t *name) {
@@ -144,6 +149,24 @@ std::filesystem::path gameDataFolder() {
 
 std::filesystem::path personalFolder() {
     return environmentText(L"USERPROFILE");
+}
+
+std::optional<std::filesystem::path> installLocation(std::string_view appId) {
+    const std::string key = std::string(kInstalledApps) + std::string(appId) + "_is1";  // Inno Setup's own ending
+    std::wstring folder = registryText(HKEY_CURRENT_USER, pathFromUtf8(key).c_str(), L"InstallLocation");
+    return folder.empty() ? std::nullopt : std::optional(std::filesystem::path(std::move(folder)));
+}
+
+bool isLoaded(const std::filesystem::path &library) {
+    // Asked for writing, and closed at once: nothing is written.
+    void *const file =
+        CreateFileW(library.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return GetLastError() == ERROR_SHARING_VIOLATION;
+    }
+    CloseHandle(file);
+    return false;
 }
 
 std::string windowsLanguage() {

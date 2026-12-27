@@ -10,10 +10,11 @@
 
 namespace dtvr::stereo {
 
-// Whether this frame draws both eyes from one run: with the setting, but for a while after a run that could not be
-// played again, which would most likely not be the last. Once the setting is changed, the twins are released.
+// Whether this frame draws both eyes from one run: with the setting, for a headset whose eyes one camera can see all of
+// (pairFits), but for a while after a run that could not be played again, which would most likely not be the last. Once
+// the setting is changed, the twins are released.
 bool StereoView::playsOneRun() {
-    if (settings_.eyeDrawing != EyeDrawing::oneRun) {
+    if (settings_.eyeDrawing != EyeDrawing::oneRun || !drawsPaired_) {
         pairPause_ = 0;
         if (std::exchange(pairTwinsHeld_, false)) {
             replay_.releaseTwins();  // some 250 MB in the game: not kept for nothing
@@ -44,8 +45,7 @@ std::array<bool, 2> StereoView::drawPair(RenderFunction original, const RenderCa
         }
     }
     const EyeCamera &eye = eyes.at(last);
-    figures_.started(placeOf(eye.camera), role_, gameCamera_,
-                     role_ == Role::walker ? walkView_.walker() : std::optional<Pose>());
+    figures_.started(placeOf(eye.camera), role_, gameCamera_, followedFigure());
     target_ = nullptr;
     sceneDepth_ = nullptr;
     eyeDepth_.reset();
@@ -73,7 +73,7 @@ std::array<bool, 2> StereoView::drawPair(RenderFunction original, const RenderCa
     }
     const SDL_GPUTexture *const expected = finalImage_.load();
     replay_.runStarts({.width = sceneImage_.width, .height = sceneImage_.height}, expected,
-                      expected != nullptr ? eyeTextures_.at(other) : nullptr);
+                      expected != nullptr ? eyeTextures_.at(other) : nullptr, settings_.improvedMirrors);
     original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
     replay_.runEnds();
     census_.runEnds("both eyes, in one run");
@@ -115,13 +115,25 @@ bool StereoView::keepPair(const RenderCall &call, const std::array<EyeCamera, 2>
     mark(commands, GraphicsMark::beforeLastEye);
     mark(commands, GraphicsMark::lastEye);
     drawn.at(last) = keepEye(commands, last, nullptr, eyes.at(last));
+    describePair();
+    return true;
+}
+
+// What One Run plays again, in the log: once the eye's passes, and once the mirrors', the first time they are.
+void StereoView::describePair() {
+    constexpr double kBytesPerMb = 1024.0 * 1024.0;
     if (!std::exchange(pairDescribed_, true)) {
-        constexpr double kBytesPerMb = 1024.0 * 1024.0;
         log::info("one run: both eyes from one run of the renderer: {} passes of the eye played again for the other, "
                   "into {} copies of the game's images ({:.0f} MB) and the mod's own eye texture",
                   replay_.replayed(), replay_.twins(), static_cast<double>(replay_.twinBytes()) / kBytesPerMb);
     }
-    return true;
+    if (replay_.mirrorsReplayed() != 0 && !std::exchange(pairMirrorsDescribed_, true)) {
+        log::info(
+            "one run: each eye sees the mirrors from its own place: {} passes of the mirrors played again for the "
+            "other, into {} copies of their images ({:.1f} MB)",
+            replay_.mirrorsReplayed(), replay_.mirrorTwins().count(),
+            static_cast<double>(replay_.mirrorTwins().bytes()) / kBytesPerMb);
+    }
 }
 
 // The other eye's picture, played into picture, the twin of the game's final image: the mod's eye texture, or copied
@@ -162,18 +174,21 @@ bool StereoView::keepReplayed(SDL_GPUCommandBuffer *commands, std::size_t index,
     return true;
 }
 
-// A block of constants of a pass played again, for the other eye: its view where the game has its own.
+// A block of constants of a pass played again, for the other eye: its view where the game has its own, and in a
+// mirror's pass the mirror as that eye sees it.
 std::span<const std::byte> StereoView::otherConstants(std::span<const std::byte> given, bool forPixels) {
-    return eyeBlock(given, forPixels,
-                    {.replacement = otherReplacement_ ? &*otherReplacement_ : nullptr,
-                     .picture = Picture::camera,
-                     .pictureScale = pairOther_.pictureScale,
-                     .counted = false});
+    const EyeBlock eye{.replacement = otherReplacement_ ? &*otherReplacement_ : nullptr,
+                       .picture = Picture::camera,
+                       .pictureScale = pairOther_.pictureScale,
+                       .counted = false,
+                       .camera = pairOther_.eye};
+    return otherPicture_ ? inMirror(given, forPixels, eye) : eyeBlock(given, forPixels, eye);
 }
 
 // The other eye's pass begins: what the mod puts into an eye's pass as it begins (passBegun), for that eye.
 void StereoView::otherPassBegun(SDL_GPURenderPass *pass, std::span<const SDL_GPUColorTargetInfo> targets,
                                 const SDL_GPUDepthStencilTargetInfo *depth) {
+    mirrors_.passStarted();  // its view block finds the mirror again, for that eye
     if (depth == nullptr || depth->texture == nullptr) {
         return;
     }

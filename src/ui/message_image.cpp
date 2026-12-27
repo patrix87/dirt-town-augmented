@@ -11,7 +11,9 @@ namespace dtvr::ui {
 namespace {
 
 constexpr int kFontPixels = 64;         // the letters' height, of the picture's 128
-constexpr int kSmallestFont = 32;       // for the longest messages, rather than cutting them
+constexpr int kSmallestOnOneLine = 40;  // below it, a message goes on two lines
+constexpr int kSmallestFont = 26;       // for the longest messages, rather than cutting them
+constexpr int kFontStep = 2;
 constexpr LONG kMarginPixels = 48;      // on each side, inside the plate
 constexpr double kPlateAlpha = 0.70;    // how dark the plate is behind the letters, 0 to 1
 constexpr double kCornerPixels = 28.0;  // the plate's rounded corners
@@ -79,18 +81,52 @@ struct Drawing {
     }
 };
 
+// Chooses letters of this height for the drawing, in the place of the smaller ones it had. Whether Windows has them.
+bool useSmaller(Drawing &drawing, int pixels) {
+    auto *const font = fontOf(pixels);
+    if (font == nullptr) {
+        return false;
+    }
+    SelectObject(drawing.dc, font);
+    if (drawing.smaller != nullptr) {
+        DeleteObject(drawing.smaller);
+    }
+    drawing.smaller = font;
+    return true;
+}
+
+// A sentence on several lines, broken between words, in the largest letters with which it fits the plate.
+void drawLines(Drawing &drawing, const std::wstring &text) {
+    constexpr UINT kLines = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX;
+    constexpr LONG kHeight = static_cast<LONG>(kMessageHeight);
+    RECT box{};
+    for (int pixels = kSmallestOnOneLine; pixels >= kSmallestFont && useSmaller(drawing, pixels); pixels -= kFontStep) {
+        box = {kMarginPixels, 0, static_cast<LONG>(kMessageWidth) - kMarginPixels, 0};
+        DrawTextW(drawing.dc, text.c_str(), static_cast<int>(text.size()), &box, kLines | DT_CALCRECT);
+        if (box.bottom <= kHeight) {
+            break;
+        }
+    }
+    const LONG top = std::max((kHeight - box.bottom) / 2, 0L);
+    box = {kMarginPixels, top, static_cast<LONG>(kMessageWidth) - kMarginPixels, kHeight};
+    DrawTextW(drawing.dc, text.c_str(), static_cast<int>(text.size()), &box, kLines);
+}
+
 // White letters on black, in the middle; a message too long for the picture in smaller letters, as some translations
-// are, instead of cut off.
+// are, or on several lines, instead of cut off.
 void drawLetters(Drawing &drawing, const std::wstring &text) {
     SetBkMode(drawing.dc, TRANSPARENT);
     SetTextColor(drawing.dc, RGB(255, 255, 255));  // NOLINT(readability-magic-numbers): white
     constexpr LONG kRoom = static_cast<LONG>(kMessageWidth) - 2 * kMarginPixels;
     SIZE size{};
     if (GetTextExtentPoint32W(drawing.dc, text.c_str(), static_cast<int>(text.size()), &size) != 0 && size.cx > kRoom) {
-        drawing.smaller = fontOf(std::max(kSmallestFont, static_cast<int>(kFontPixels * kRoom / size.cx)));
-        if (drawing.smaller != nullptr) {
-            SelectObject(drawing.dc, drawing.smaller);
+        const int fitting = static_cast<int>(kFontPixels * kRoom / size.cx);
+        if (fitting < kSmallestOnOneLine) {
+            drawLines(drawing, text);
+            GdiFlush();
+            return;
         }
+        useSmaller(drawing, fitting);
     }
     RECT box{0, 0, static_cast<LONG>(kMessageWidth), static_cast<LONG>(kMessageHeight)};
     DrawTextW(drawing.dc, text.c_str(), static_cast<int>(text.size()), &box,

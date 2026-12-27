@@ -71,6 +71,26 @@ TEST(a_pass_begins_with_the_constants_each_slot_had_before_it) {
     CHECK(recorder.sent(1, 0).empty());
 }
 
+// What the mod left as the game gave it for the eye drawn has nothing of an eye's in it.
+TEST(constants_sent_as_given_are_the_same_for_both_eyes) {
+    using dtvr::stereo::isSameForBoth;
+    PassRecorder recorder;
+    recorder.runStarts();
+    const auto view = bytes<64>(4);
+    const auto viewForEye = bytes<64>(5);
+    const auto material = bytes<32>(6);
+    recorder.pushed(1, 2, material, material);
+    recorder.begin(bytes<4>(0));
+    recorder.pushed(0, 0, view, viewForEye);
+    recorder.pushed(1, 3, material, material);
+    const auto calls = recorder.calls();
+    CHECK(calls.size() == 3);
+    CHECK(isSameForBoth(calls[0].code) && !isSameForBoth(calls[1].code) && isSameForBoth(calls[2].code));
+    CHECK(dtvr::stereo::isPush(calls[2].code) && dtvr::stereo::stageOf(calls[2].code) == 1 &&
+          dtvr::stereo::slotOf(calls[2].code) == 3);
+    CHECK(same(recorder.bytesOf(calls[2]), material) && same(recorder.sent(1, 3), material));
+}
+
 TEST(a_run_starts_with_no_constants_in_any_slot) {
     PassRecorder recorder;
     const auto view = bytes<64>(4);

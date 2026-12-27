@@ -92,6 +92,55 @@ A watch of writes to +0x34a04 while the player pressed C caught none: the key ch
 To find it again: the same `find` on the new exe with the new controls place, or a new watch; the unit tests hold the
 bytes of the load and of the play screen's copy, `0x910da0`.
 
+### The camera behind the player
+
+Read in the exe of build 27535554 on 2026-12-25, code only; the sums are checked by the mod in each frame against the
+camera the game's renderer gets (`isCameraOf` in `src/common/chase_math.h`), and nothing of it was watched in the
+running game yet. The play screen has, in each frame drawn, every entry of the draw list worked out for a moment between
+two ticks of 60 Hz (`0xe85e30`, called at `0x973f38`), then the camera (`0x946bb0`, `0x942d50`), then draws. The record
+of the view (above, found by `findViewRecord`) begins at world +0x35800 in this build. The mod reads its first 0x2d0
+bytes (`ViewRecord` in `src/gamedata/player_places.h`):
+
+| At | What |
+| --- | --- |
+| +0 | int32: the kind of view, 1 the cab |
+| +0x4 | byte: what the camera follows: 1 a machine, 2 the dirt bike or the snowmobile while the player gets on or off or is thrown, 3 the walker; while the player rides it is 1 |
+| +0x8 | int32: which one, in the machine list |
+| +0x18 | float: more tilt upwards, radians |
+| +0x280 | three doubles: the point the camera turns around |
+| +0x2a0 | three doubles: the point it looks at |
+| +0x2c0, +0x2c4 | floats: yaw (0 looks along -z, positive to the right) and elevation, radians |
+| +0x2c8 | float: the distance, metres |
+| +0x2cc | float: the raise, metres |
+
+The camera is at point + distance * (-sin yaw cos elevation, sin elevation, cos yaw cos elevation), raised straight up
+(`0x37390`). The raise (`0x37550`) is the larger of what the ground needs, `chase.floor` above the ground under the
+camera, taken at once, and an eased value (`chase.floor_ease`) that also clears the ground on the line to the player by
+`chase.sight_clear` (`0x37890`). It tests the ground only, no wall, rock, tree or machine. The tilt is worked out at
+`0x37ec0` and `0x380b0`. Behind the walker and the bike the point follows the feet with no easing, which is what shook
+the view. The values of the `chase.*` settings are in the game's encrypted data and were not read. To find the numbers
+again after an update: the sums above fail where one has moved, the log then never says that the camera behind the
+player was steadied, and it stays the game's.
+
+### The rider
+
+Read in the exe of build 27535554 on 2026-12-25, code only; the mod trusts it once it has seen a figure drawn exactly
+where the table says. While the player rides, the controlled place ("The player's machine") may name the walker, so the
+view's record names what is ridden: its machine's index. Its kind is no sign of riding: the function that chooses it
+(`0xe8adb6` to `0xe8b497`) says 2 only while the ride's `+0x104c` is not -1 or one of its two clocks at `+0x1408` and
+`+0x142c` runs, which is getting on (2.07 s), getting off (0.82 s) and being thrown; in between it says 1, a machine
+(seen in the product owner's log of 2026-12-27). So a ride is a machine with a record in the table below. The world has
+a table of the dirt bikes and snowmobiles it draws: a pointer at +0x17048, the count at +0x17050, 0x50 bytes each: the
+first entry in the draw list and the one after its last (int64, +0 and +0x8), the rider's entry (+0x10, -1 without one),
+the machine's index (+0x18), the number of its pose (+0x20) and a pointer to its model (+0x48). The rider is not in the
+figures' table (the loop at `0xea98b0` passes a walker that rides). In each frame drawn, `0xe85e30` writes the rider's
+frame into that entry (at `0xe86a9e`) together with those of the bike's parts, for the same moment.
+
+`findRides` in `src/gamedata/player_places.cpp` finds it where the rider's entry is noted, `0xeac510`: `48 39 C5 48 8B
+96 [draw count] 48 8B 86 [table] 41 8D 4E FF 41 0F 94 C0 4A 89 54 20 10 48 3B 96 [draw room]`, checked against the loop
+over the table, `0xe867f1`: `48 3B 9E [count] 0F 83 ?? ?? ?? ?? 48 89 DA 48 89 F1 4C 8B AE [table] E8`. Each is once in
+the code, and the unit tests hold their bytes.
+
 ### Setting readers
 
 `src/gamedata/named_reader.cpp` finds the functions the game reads its settings with, by the setting names they are
@@ -110,15 +159,16 @@ own width itself.
 `findAimSetter` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_hook.cpp` hooks it, for the aim on
 foot. Read in the exe of build 27535554 on 2026-12-20, code only: not seen at work in the game yet.
 
-**One ray for every tool.** The world keeps the ray the player's tools on foot aim along: a byte at world +0x249d8
-that says there is one, its origin as four doubles at +0x249e0 (x, y, z in the world, metres, and one more) and its
-direction as four floats at +0x24a00, of length 1. One function sets it, `0xd26380`: `void f(world *rcx, const
-double origin[4] (rdx), const float direction[4] (r8))`. It copies the origin, stores whether the direction has a
-length (the byte), and the direction made of length 1; then it works out at once what the ray meets (`0xd258d0`,
-which fills 0xb4 bytes) and copies that to world +0xaa0: the record the F8 dump prints under `[spray]` (`aim_tree`,
-`aim_machine`, `aim_rock`, `aim_wall`, `aim %.3f %.3f`): a byte at +0xaa0 when something is aimed at, the point as
-doubles at +0xac0, a machine's number at +0xb10, a byte for a wall at +0xb14. It ends in `0x11c6940` and `0x1030290`,
-which follow the aim up. So a caller that gives another ray changes all of it, and nothing else has to be written.
+**One ray for every tool.** The world keeps the ray the player's tools on foot aim along: a byte at world +0x249d8 that
+says there is one, its origin as four doubles at +0x249e0 (x, y, z in the world, metres, and one more) and its direction
+as four floats at +0x24a00, of length 1. One function sets it, `0xd26380`: `void f(world *rcx, const double origin[4]
+(rdx), const float direction[4] (r8))`. It copies the origin, stores whether the direction has a length (the byte), and
+the direction made of length 1; then it works out at once what the ray meets (`0xd258d0`, which fills 0xb4 bytes) and
+copies that to world +0xaa0: the record the F8 dump prints under `[spray]` (`aim_tree`, `aim_machine`, `aim_rock`,
+`aim_wall`, `aim %.3f %.3f`): a byte at +0xaa0 when something is aimed at, the point as doubles at +0xac0, a machine's
+number at +0xb10, a byte for a tree at +0xb14 (a wall is steep ground: `0xd2a520`). It ends in `0x11c6940` and
+`0x1030290`, which follow the aim up. So a caller that gives another ray changes all of it, and nothing else has to be
+written.
 
 **The game gives it its camera.** The play screen (`0x969d30`) calls it at `0x9724f5`, in each frame in which the
 player walks (the check `0xd14640`, the one the mod reads the player's places from): the origin is a copy of the
@@ -167,6 +217,55 @@ game's ray then starts 0.000 m from it); and, for a player's eyes only, that no 
 `camera.elevation_deg` (+0x664), `camera.look_up_deg` (+0x668), `camera.look_up_pivot` (+0x66c), `camera.spray_lift`
 (+0x670) and `camera.tool_side` (+0x674). A lead for a camera locked to the character (Quality of life), not used.
 
+### What the ray meets
+
+`findAimWork` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_work.cpp` calls it, for the chain's spot.
+Read in the exe of build 27535554 on 2026-12-25, code only: not seen at work in the game yet.
+
+`Record *f(Record *out (rcx), const world * (rdx))`, `0xd258d0`, called by the ray's setter alone, fills the aim's
+record from the ray in the world and writes nothing else. What it looks for depends on the tool:
+
+- **Every tool:** the ground (`0x4b4d00`) and rocks (`0x4b51a0`), each with a ray of the physics engine, 60 m long. The
+  nearest of the two counts within the reach: the float at world +0x116dc, from the middle of the walker's body (the
+  place plus 0.5 times world +0x13884 upwards; not from the camera, and not from the eyes, which are at 0.9 times).
+- **The spray can (8)** also: the machines' parts in the draw list but not walkers, and the trees (world +0x10960)
+  up to 12 m away, with `0xd20d20`, from 0.3 m before the body's middle on. The nearest of all counts, within a
+  reach of its own, the float at world +0x118b4. Past it, nothing.
+- **The drill (4)** past the reach: the point, with the byte at +1 instead of +0.
+- **The others past the reach** (`0xd25ff4`): the point of the ray at the reach, then straight down from above it to the
+  ground, and the byte at +0 is 1. So a stick or a flag can always be set as far as the arm goes, and the point is then
+  *below* the line of sight, not on it. That is where the game sets them, so the spot shows it there.
+
+So **the chain (3)** went through machines and trees, to the ground behind them or below the end of its reach: its spot
+lay there. The game never uses that point for the chain: its code (`0xe4c9f0`, called by `0xe50d10`, which writes `hook the
+chain onto the {0}`, and its neighbours) takes the hook point, log or tree nearest to the ray, within the angle
+`chain.look_deg` of it (world +0x13da4) and `chain.reach` metres of the walker's place (world +0x13d88). Those follow the
+player's sight already, as they read the same ray.
+
+**What the mod does:** with the chain in the hand it calls the function once more, with 8 for the tool and the chain's
+reach for the spray's in the world during the call, and both put back after it. The record is the mod's own; the game's
+is left alone. The reach is then measured from the body's middle, the game's from its feet: up to some 20 cm apart.
+
+It is found in the setter, by `48 89 DA 48 89 F1 C5 F8 77 E8 [function] C5 FE 6F 06 48 89 D9 C5 FE 7F 83`: `mov rdx, rbx;
+mov rcx, rsi; vzeroupper; call; vmovdqu ymm0, [rsi]; mov rcx, rbx; vmovdqu [rbx + record], ymm0`. It must begin `41 57 41
+56 57 56 53 48 81 EC` and have in its first 0x600 bytes `83 BE [tool] 08 C5 F9 EF C0` (the tool compared with 8) and
+`C5 FA 10 B6 [spray's reach] B8 FF FF FF FF 4C 8D 84 24`. The chain's reach is the place in `C5 FB 51 C0 C5 FB 5A C0 C5
+F8 2F 83 [reach]` (a distance compared with it, four times in the chain's code) that has the chain's angle 0x1c after
+it, from `C5 FA 10 91 [angle] E9 ?? FF FF FF` in `0xe4c9f0`. The search takes 6 ms, once. `tests/aim_test.cpp` holds the
+real bytes. To find it again after an update: `refs` of the setter's calls, and `strings chain.reach`, whose code
+(`0x65fd5c`) has the settings' order.
+
+**The ray is a frame old.** The play screen sets the ray (`0x9724f5`), then handles the Tool key (`0x973645`), then has
+the frame drawn; the mod knows the head's place only when the frame is drawn. The ray is thus the last frame's sight,
+which is right for the key, pressed on what that frame showed; but the spot in the new frame lagged by the head's turn in
+one frame: at 100 degrees a second and 72 Hz 1.4 degrees, 7 cm at 3 m. The mod sets the ray again before the frame is
+drawn, with the game's own setter (`aimNow` in `src/gamedata/aim_hook.cpp`). The setter only fills the record and the
+stick (world +0x1b14) and flag (world +0x1328) looked at; the renderer itself asks for the same rays then, for the
+drill's spot.
+
+What only the game can tell, from the log's `aim:` lines with Verbose Logging on: how far the chain reaches, whether the
+sight meets a machine with it, and how often the ray is set again.
+
 ### The drill's spot
 
 `findAimSpot` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/aim_spot_hook.cpp` hooks it, for the aim
@@ -179,12 +278,10 @@ on foot: the spot the game draws for its drill, for the other tools on foot too.
 place to set it up here`) and with 8 where the aim is worked out (`0xd258d0`), beside the spray can's settings. The
 other numbers are from the list's order alone. (dirttown-vr-mod has the tool at +0xa58 in build 27366926.)
 
-**The aim's record, more of it** (world +0xaa0, "The aim on foot"; filled by `0xd258d0`): the byte at +0 (world
-+0xaa0) is 1 when the ray meets something within the player's reach, the float at world +0x116dc, measured from the
-walker's eyes; the byte at +1 is 1 when it meets something past the reach and the drill is in the hand (the spray
-can then aims at nothing; what the other tools get past the reach, at `0xd26211`, was not decoded); the point is four
-doubles at +0x20 (world +0xac0) and the surface's normal three floats at +0x40 (world +0xae0; the F8 dump prints both
-as `aim_wall %.3f %.3f %.3f normal %.3f %.3f %.3f`).
+**The aim's record, more of it** (world +0xaa0, "The aim on foot"; filled by `0xd258d0`, "What the ray meets"): the byte
+at +0 (world +0xaa0) is 1 when there is a point to use the tool on; the byte at +1 is 1 when the ray meets something
+past the reach and the drill is in the hand; the point is four doubles at +0x20 (world +0xac0) and the surface's normal
+three floats at +0x40 (world +0xae0; the F8 dump prints both as `aim_wall %.3f %.3f %.3f normal %.3f %.3f %.3f`).
 
 **One function says where the spot is**, `0xdc1ce0`: `bool f(world *rcx, double point[4] (rdx), bool *good (r8))`,
 called once, by the renderer (`0xcb3b30`, at `0xcbce82`). It returns whether there is a spot, and writes the point
@@ -212,9 +309,10 @@ own, 0 for yes, in each frame.
 
 **The hook** calls the game's function and, where it gives no spot, gives the aim's point as a good one: when the
 player's sight is the aim ("The aim on foot"), the tool in the hand is one that is aimed (not none, the camera or the
-detonator) and the aim's byte at +0xaa0 is set. For such a run of the renderer it writes `drill_dot` in the world 0.7
-times as big, and puts the game's value back in the next run that draws the drill's spot or none
-(`src/common/aim_spot.h`). The renderer's code is found once, by the call and the radius, the places left out:
+detonator) and the aim's byte at +0xaa0 is set; for the chain the point is the mod's own ("What the ray meets"). For
+such a run of the renderer it writes `drill_dot` in the world 0.7 times as big, and puts the game's value back in the
+next run that draws the drill's spot or none (`src/common/aim_spot.h`). The renderer's code is found once, by the call
+and the radius, the places left out:
 
 ```text
 48 8D 96 80 00 00 00 4C 8D 84 24 ?? ?? ?? ?? 48 89 E9 E8 [function] 84 C0 0F 84 ?? ?? ?? ?? C5 FD 10 8E 80 00 00 00
@@ -512,7 +610,8 @@ that the places the mod reads the seat and the walker at are entries of it. The 
 first, before all of the game's memory: `findDrawList` in `src/gamedata/player_places.cpp` finds it by the F8 dump's
 pair below, `src/stereo/figure_memory.cpp` searches it. With the figures' table below (`findFigures`), the mod reads
 the player's figure from its entry with no search at all, once that entry was the drawn figure in one frame; where it
-never is in the first 30 frames (as may be for a driver, a walker riding), it searches the list.
+never is in the first 30 frames (as may be for a driver), it searches the list. A rider has a table of its own ("The
+rider", above).
 
 The world keeps what it draws in one list: a pointer at world +0x16cb0, the count of its entries at +0x16cb8 (a
 count, not an end) and the room it has at +0x16cc0. The entries lie one after the other, 0x120 bytes each: entry

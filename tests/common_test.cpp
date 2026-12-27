@@ -105,6 +105,18 @@ TEST(keys_have_names_both_ways) {
     CHECK((dtvr::gameUses({.key = 43, .modifiers = dtvr::modifier::kShift}) && !dtvr::gameUses({.key = 43})));  // Tab
 }
 
+TEST(the_key_between_vr_and_the_desktop_is_free_in_the_game_and_the_mod) {
+    const dtvr::ModKeys keys;
+    const dtvr::KeyCombo &combo = keys.of(dtvr::KeyAction::switchVr);
+    CHECK(dtvr::comboText(combo) == "F10" && !dtvr::gameUses(combo));
+    CHECK(std::ranges::count(keys.keys, combo) == 1);
+    CHECK(!keys.padOf(dtvr::KeyAction::switchVr).isSet());
+    // It can be bound on the gamepad, and both are kept.
+    dtvr::Settings chosen;
+    chosen.keys.set(dtvr::KeyAction::switchVr, dtvr::PadCombo{.held = dtvr::pad::kLB, .button = dtvr::pad::kButtonY});
+    CHECK(dtvr::parseSettings(dtvr::formatSettings(chosen)).keys == chosen.keys);
+}
+
 // Every key of a European (ISO) keyboard can be chosen, by where it is, with a name the settings file keeps: the
 // tester's could not choose some (2026-12-23). The launcher took keys from Dear ImGui, which knows some by what they
 // type and has no name for a German keyboard's Ü, Ö, Ä, ß or < keys.

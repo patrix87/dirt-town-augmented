@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace dtvr::gamedata {
 namespace {
@@ -53,6 +54,23 @@ constexpr std::size_t kFigureCountAt = 3;
 constexpr std::size_t kFigureRoomAt = 10;
 constexpr std::size_t kFigureTableAt = 38;
 
+// cmp rbp, rax; mov rdx, [rsi + draw count]; mov rax, [rsi + table]; lea ecx, [r14 - 1]; sete r8b; mov [rax + r12 +
+// 0x10], rdx; cmp rdx, [rsi + draw room] (build 27535554, 0xeac510).
+constexpr std::array<int, 37> kRiderNoted{0x48, 0x39, 0xC5, 0x48, 0x8B, 0x96, kAny, kAny, kAny, kAny, 0x48, 0x8B, 0x86,
+                                          kAny, kAny, kAny, kAny, 0x41, 0x8D, 0x4E, 0xFF, 0x41, 0x0F, 0x94, 0xC0, 0x4A,
+                                          0x89, 0x54, 0x20, 0x10, 0x48, 0x3B, 0x96, kAny, kAny, kAny, kAny};
+constexpr std::size_t kRiderDrawCountAt = 6;
+constexpr std::size_t kRiderTableAt = 13;
+constexpr std::size_t kRiderDrawRoomAt = 33;
+
+// cmp rbx, [rsi + count]; jae ..; mov rdx, rbx; mov rcx, rsi; mov r13, [rsi + table]; call .. (build 27535554,
+// 0xe867f1).
+constexpr std::array<int, 27> kRidesPassed{0x48, 0x3B, 0x9E, kAny, kAny, kAny, kAny, 0x0F, 0x83,
+                                           kAny, kAny, kAny, kAny, 0x48, 0x89, 0xDA, 0x48, 0x89,
+                                           0xF1, 0x4C, 0x8B, 0xAE, kAny, kAny, kAny, kAny, 0xE8};
+constexpr std::size_t kRidesCountAt = 3;
+constexpr std::size_t kRidesTableAt = 22;
+
 // movsxd rdx, dword [rbx + player]; add rdx, [rbx + walkers]; cmp rdx, r8 (build 27535554, 0xe89667 and 47 more).
 constexpr std::array<int, 17> kPlayerWalker{0x48, 0x63, 0x93, kAny, kAny, kAny, kAny, 0x48, 0x03,
                                             0x93, kAny, kAny, kAny, kAny, 0x4C, 0x39, 0xC2};
@@ -71,6 +89,36 @@ constexpr std::array<int, 86> kAimSetter{
     kAny, 0xC5, 0xF8, 0x2F, 0xD8, 0x0F, 0x92, 0xC0, 0x88, 0x81, kAny, kAny, kAny, kAny};
 constexpr std::size_t kAimOriginAt = 69;
 constexpr std::size_t kAimFlagAt = 82;
+
+// Further in that function, where it works out what the ray meets (build 27535554, 0xd263fc): mov rdx, rbx (the world);
+// mov rcx, rsi (the record to fill); vzeroupper; call work; vmovdqu ymm0, [rsi]; mov rcx, rbx; vmovdqu [rbx + record],
+// ymm0.
+constexpr std::array<int, 25> kAimWorked{0x48, 0x89, 0xDA, 0x48, 0x89, 0xF1, 0xC5, 0xF8, 0x77, 0xE8, kAny, kAny, kAny,
+                                         kAny, 0xC5, 0xFE, 0x6F, 0x06, 0x48, 0x89, 0xD9, 0xC5, 0xFE, 0x7F, 0x83};
+constexpr std::size_t kAimWorkCallAt = 10;      // the call's distance, from the 4 bytes' end
+constexpr std::size_t kAimSetterLength = 0xC0;  // bytes of the setter that hold it (0x95 in build 27535554)
+
+// The function called there (build 27535554, 0xd258d0): push r15; push r14; push rdi; push rsi; push rbx; sub rsp, ..
+constexpr std::array<int, 10> kAimWorkBegins{0x41, 0x57, 0x41, 0x56, 0x57, 0x56, 0x53, 0x48, 0x81, 0xEC};
+// In it: cmp dword [rsi + tool], 8 (the spray can); vpxor xmm0, xmm0, xmm0.
+constexpr std::array<int, 11> kAimSpray{0x83, 0xBE, kAny, kAny, kAny, kAny, 0x08, 0xC5, 0xF9, 0xEF, 0xC0};
+constexpr std::size_t kAimSprayToolAt = 2;
+// And where it is the spray can's: vmovss xmm6, [rsi + reach]; mov eax, -1; lea r8, [rsp + ..].
+constexpr std::array<int, 17> kAimSprayReach{0xC5, 0xFA, 0x10, 0xB6, kAny, kAny, kAny, kAny, 0xB8,
+                                             0xFF, 0xFF, 0xFF, 0xFF, 0x4C, 0x8D, 0x84, 0x24};
+constexpr std::size_t kAimSprayReachAt = 4;
+constexpr std::size_t kAimWorkLength = 0x600;  // bytes of the function that hold both (0x4ef in build 27535554)
+
+// Where the chain's code compares a distance with its reach (build 27535554, 0x124a268 and three more): vsqrtsd xmm0,
+// xmm0, xmm0; vcvtsd2ss xmm0, xmm0, xmm0; vcomiss xmm0, [rbx + reach].
+constexpr std::array<int, 16> kChainReached{0xC5, 0xFB, 0x51, 0xC0, 0xC5, 0xFB, 0x5A, 0xC0,
+                                            0xC5, 0xF8, 0x2F, 0x83, kAny, kAny, kAny, kAny};
+constexpr std::size_t kChainReachAt = 12;
+// Where it loads the angle around the ray its targets are looked for in, `chain.look_deg` (build 27535554, 0xe4cab0):
+// vmovss xmm2, [rcx + angle]; jmp back.
+constexpr std::array<int, 13> kChainAngle{0xC5, 0xFA, 0x10, 0x91, kAny, kAny, kAny, kAny, 0xE9, kAny, 0xFF, 0xFF, 0xFF};
+constexpr std::size_t kChainAngleAt = 4;
+constexpr std::size_t kChainAngleAfterReach = 0x1C;  // in the settings' block, as the game reads them one by one
 
 // Where the play screen reads the two walk controls and takes its camera's yaw for them (build 27535554, 0x97ac25):
 // mov edx, ahead; mov rcx, rdi; call reader; mov r9, rbp; mov r8d, r12d; mov edx, right; mov rcx, rdi;
@@ -347,6 +395,33 @@ bool textIsAt(const Program &program, std::size_t place, std::string_view text) 
            bytes.back() == std::byte{0};
 }
 
+// How far the player reaches with the chain, as its place in the world: what a distance is compared with, and the
+// chain's angle loaded from so far after it. Nothing when no two such places are neighbours, or more than one pair.
+std::optional<std::size_t> findChainReach(const Program &program) {
+    std::vector<std::size_t> reaches;
+    std::vector<std::size_t> angles;
+    eachPlace(program, std::byte{kChainReached[0]}, kChainReached.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, kChainReached)) {
+                      reaches.push_back(number(code, place + kChainReachAt));
+                  } else if (matches(code, place, kChainAngle)) {
+                      angles.push_back(number(code, place + kChainAngleAt));
+                  }
+                  return true;
+              });
+    std::optional<std::size_t> found;
+    for (const std::size_t reach : reaches) {
+        if (std::ranges::find(angles, reach + kChainAngleAfterReach) == angles.end()) {
+            continue;
+        }
+        if (found && *found != reach) {
+            return std::nullopt;
+        }
+        found = reach;
+    }
+    return found;
+}
+
 }  // namespace
 
 std::optional<PlayerPlaces> findPlayerPlaces(const Program &program) {
@@ -435,6 +510,61 @@ std::optional<FigurePlaces> findFigures(const Program &program) {
     return FigurePlaces{.table = *table, .player = *player};
 }
 
+std::optional<RidePlaces> findRides(const Program &program, const DrawListPlaces &list) {
+    std::optional<std::size_t> table;
+    int noted = 0;
+    eachPlace(program, std::byte{kRiderNoted[0]}, kRiderNoted.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, kRiderNoted)) {
+                      const bool ofList = number(code, place + kRiderDrawCountAt) == list.count &&
+                                          number(code, place + kRiderDrawRoomAt) == list.count + kPointerBytes;
+                      table = ofList ? std::optional(number(code, place + kRiderTableAt)) : std::nullopt;
+                      ++noted;
+                  }
+                  return true;
+              });
+    if (noted != 1 || !table) {
+        return std::nullopt;
+    }
+    bool agree = false;
+    int passed = 0;
+    eachPlace(program, std::byte{kRidesPassed[0]}, kRidesPassed.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, kRidesPassed)) {
+                      agree = number(code, place + kRidesTableAt) == *table &&
+                              number(code, place + kRidesCountAt) == *table + kPointerBytes;
+                      ++passed;
+                  }
+                  return true;
+              });
+    return passed == 1 && agree ? std::optional(RidePlaces{.table = *table}) : std::nullopt;
+}
+
+namespace {
+
+// The record of that machine in the table; empty when it has none.
+std::span<const std::int64_t> rideRecord(std::span<const std::int64_t> records, std::int32_t machine) {
+    constexpr std::size_t kNumbers = kRideRecordBytes / sizeof(std::int64_t);
+    for (std::size_t start = 0; start + kNumbers <= records.size(); start += kNumbers) {
+        if (records[start + kRideMachineAt / sizeof(std::int64_t)] == machine) {
+            return records.subspan(start, kNumbers);
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
+std::optional<std::int64_t> riderEntryIn(std::span<const std::int64_t> records, std::int32_t machine) {
+    const std::span<const std::int64_t> record = rideRecord(records, machine);
+    const std::int64_t entry = record.empty() ? -1 : record[kRideRiderAt / sizeof(std::int64_t)];
+    return entry >= 0 ? std::optional(entry) : std::nullopt;
+}
+
+bool isRideIn(std::span<const std::int64_t> records, std::int32_t machine) {
+    return !rideRecord(records, machine).empty();
+}
+
 std::optional<std::size_t> findAimSetter(const Program &program) {
     std::optional<std::size_t> found;
     int count = 0;
@@ -449,6 +579,33 @@ std::optional<std::size_t> findAimSetter(const Program &program) {
                   return true;
               });
     return count == 1 ? found : std::nullopt;
+}
+
+std::optional<AimWorkPlaces> findAimWork(const Program &program, std::size_t setter) {
+    if (!isCode(program, setter, kAimSetterLength)) {
+        return std::nullopt;
+    }
+    const std::optional<std::size_t> call = firstMatch(program.bytes, setter, setter + kAimSetterLength, kAimWorked);
+    if (!call) {
+        return std::nullopt;
+    }
+    // A call's distance is from its end, and counts both ways: the 32 bits wrap.
+    const auto callEnd = static_cast<std::uint32_t>(*call + kAimWorkCallAt + sizeof(std::uint32_t));
+    const std::uint32_t function = callEnd + number(program.bytes, *call + kAimWorkCallAt);
+    if (!isCode(program, function, kAimWorkLength) || !matches(program.bytes, function, kAimWorkBegins)) {
+        return std::nullopt;
+    }
+    const std::size_t end = function + kAimWorkLength;
+    const std::optional<std::size_t> spray = firstMatch(program.bytes, function, end, kAimSpray);
+    const std::optional<std::size_t> sprayReach = firstMatch(program.bytes, function, end, kAimSprayReach);
+    const std::optional<std::size_t> chainReach = findChainReach(program);
+    if (!spray || !sprayReach || !chainReach) {
+        return std::nullopt;
+    }
+    return AimWorkPlaces{.function = function,
+                         .tool = number(program.bytes, *spray + kAimSprayToolAt),
+                         .sprayReach = number(program.bytes, *sprayReach + kAimSprayReachAt),
+                         .chainReach = *chainReach};
 }
 
 std::optional<WalkControls> findWalkControls(const Program &program) {

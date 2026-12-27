@@ -1,13 +1,15 @@
-// pass_replay.cpp - the game's calls in a pass of the eye kept as bytes, and played again for the other eye.
+// pass_replay.cpp - the game's calls in a pass of the eye or of a mirror kept as bytes, and played again for the other
+// eye.
 #include "stereo/pass_replay.h"
 #include <algorithm>
 #include <cstring>
+#include <utility>
 #include "mod/game_gpu.h"
 #include "mod/log.h"
 
 namespace dtvr::stereo {
 
-// Why a run could not be played again, each logged once.
+// Why a run, or its mirrors, could not be played again, each logged once.
 enum class PassReplay::Why : std::uint8_t {
     overflow,
     noTwin,
@@ -24,16 +26,16 @@ enum class PassReplay::Why : std::uint8_t {
 namespace {
 
 constexpr std::array<std::string_view, 10> kWhy{
-    "a pass of the eye too large to keep",
-    "no copy of an image of the eye could be made for the other eye",
+    "a pass too large to keep",
+    "no copy of an image could be made for the other eye",
     "SDL did not begin the other eye's pass",
     "a pass binds more than SDL takes at once",
-    "a copy from or into an image of the eye",
-    "an upload into an image of the eye",
-    "a blit from or into an image of the eye",
-    "mipmaps of an image of the eye",
-    "a compute pass that writes or reads an image of the eye",
-    "a pass shared by both eyes that reads an image of the eye",
+    "a copy from or into an image each eye has its own of",
+    "an upload into an image each eye has its own of",
+    "a blit from or into an image each eye has its own of",
+    "mipmaps of an image each eye has its own of",
+    "a compute pass that writes an image each eye has its own of",
+    "a pass shared by both eyes that reads an image each eye has its own of",
 };
 
 // The codes of the calls kept, besides the constants (pushCode).
@@ -122,20 +124,26 @@ void PassReplay::start(SDL_GPUDevice *device, const SdlTable &sdl) {
     device_ = device;
     sdl_ = sdl;
     twins_.start(device, sdl);
+    mirrors_.start(device, sdl);
 }
 
 void PassReplay::stop() {
     twins_.stop();
+    mirrors_.stop();
     running_ = false;
 }
 
-void PassReplay::runStarts(ImageSize scene, const SDL_GPUTexture *finalImage, SDL_GPUTexture *finalTwin) {
+void PassReplay::runStarts(ImageSize scene, const SDL_GPUTexture *finalImage, SDL_GPUTexture *finalTwin, bool mirrors) {
     running_ = true;
     why_ = {};
     replayed_ = 0;
+    mirrorsReplayed_ = 0;
+    mirrorSize_ = {};
+    playsMirrors_ = mirrors && !mirrorsGivenUp_;
     scene_ = scene;
     recorder_.runStarts();
     twins_.settle();
+    mirrors_.runStarts();
     twins_.standIn(finalImage, finalTwin);
 }
 
@@ -157,15 +165,50 @@ void PassReplay::breakRun(Why why) {
     }
 }
 
+// Both eyes see the game's one picture of the mirrors, from here on: also what was played again of them in this run is
+// left.
+void PassReplay::shareMirrors(Why why) {
+    mirrors_.allShared();
+    playsMirrors_ = false;
+    if (!std::exchange(mirrorsGivenUp_, true)) {
+        log::info("one run: both eyes see one picture of the mirrors, without depth: {}",
+                  kWhy.at(static_cast<std::size_t>(why)));
+    }
+}
+
+// The pass recorded cannot be played again.
+void PassReplay::cannotPlay(Why why) {
+    if (recorded_ == Recorded::eye) {
+        breakRun(why);
+    } else {
+        shareMirrors(why);
+    }
+}
+
 // Drawn by a pass of the eye, now or in an earlier frame, or of the eye's size.
 bool PassReplay::isEyeImage(const SDL_GPUTexture *texture) const {
     return texture != nullptr && (twins_.existing(texture) != nullptr || isEyeSized(sizeOf(texture), scene_));
 }
 
-// A texture read by what is not played again: the other eye would get the eye drawn's.
-void PassReplay::readOutside(const SDL_GPUTexture *texture) {
-    if (texture != nullptr && twins_.existing(texture) != nullptr) {
+// A texture read by what is not a pass of the eye. An image of the eye there breaks the run: the other eye would get
+// the eye drawn's. A mirror's is read by the passes of the mirrors, which are played again.
+void PassReplay::noteRead(const SDL_GPUTexture *texture) {
+    if (texture == nullptr) {
+        return;
+    }
+    if (twins_.existing(texture) != nullptr) {
         breakRun(Why::sharedRead);
+    } else if (recorder_.recording()) {
+        readsMirror_ = readsMirror_ || mirrors_.existing(texture) != nullptr;
+    } else {
+        mirrorTouched(texture, Why::sharedRead);
+    }
+}
+
+// The game does something with a texture that is not made again: not with a mirror's image the eyes differ in.
+void PassReplay::mirrorTouched(const SDL_GPUTexture *texture, Why why) {
+    if (mirrors_.existing(texture) != nullptr) {
+        shareMirrors(why);
     }
 }
 
@@ -192,14 +235,62 @@ void PassReplay::passBegun(SDL_GPUCommandBuffer *commands, std::span<const SDL_G
     const PassKind kind = passKind(std::span(sizes).first(header.count),
                                    header.hasDepth ? std::optional(sizeOf(depth->texture)) : std::nullopt, scene_);
     if (kind == PassKind::eye) {
+        recorded_ = Recorded::eye;
         recorder_.begin(bytesOf(header));
+    } else if (playsMirrors_) {
+        mirrorPassBegun(bytesOf(header), targets, kind == PassKind::mirror);
     }
+}
+
+// A pass that is not of the eye, while the mirrors are played again: recorded when it draws a camera of the game's own
+// (picture), which its constants then tell to be a mirror's or not, and when it goes over the last such picture, of the
+// same size and without depth.
+void PassReplay::mirrorPassBegun(std::span<const std::byte> header, std::span<const SDL_GPUColorTargetInfo> targets,
+                                 bool picture) {
+    const ImageSize size = targets.empty() ? ImageSize{} : sizeOf(targets.front().texture);
+    if (picture) {
+        mirrorSize_ = size;
+    }
+    if (size.width != 0 && size.width == mirrorSize_.width && size.height == mirrorSize_.height) {
+        recorded_ = picture ? Recorded::mirror : Recorded::mirrorFinished;
+        readsMirror_ = false;
+        recorder_.begin(header);
+        return;
+    }
+    for (const SDL_GPUColorTargetInfo &target : targets) {
+        mirrors_.shared(target.texture);
+    }
+}
+
+// Whether the mirror's pass recorded is to be played again: when the eyes differ in it, and in what it draws over.
+bool PassReplay::mirrorPlayable(const OtherEye &eye) const {
+    if (!playsMirrors_ || !(recorded_ == Recorded::mirror ? eye.mirrorDiffers() : readsMirror_)) {
+        return false;
+    }
+    const auto targets = valueOf<Targets>(recorder_.header());
+    const auto kept = [this](SDL_GPULoadOp load, const SDL_GPUTexture *texture) {
+        return load != SDL_GPU_LOADOP_LOAD || mirrors_.existing(texture) != nullptr;
+    };
+    return std::ranges::all_of(
+               std::span(targets.colours).first(targets.count),
+               [&](const SDL_GPUColorTargetInfo &colour) { return kept(colour.load_op, colour.texture); }) &&
+           (!targets.hasDepth || kept(targets.depth.load_op, targets.depth.texture));
+}
+
+// The mirror's pass recorded is not played again: both eyes see what the game drew.
+void PassReplay::sharePass() {
+    const auto targets = valueOf<Targets>(recorder_.header());
+    for (const SDL_GPUColorTargetInfo &colour : std::span(targets.colours).first(targets.count)) {
+        mirrors_.shared(colour.texture);
+        mirrors_.shared(colour.resolve_texture);
+    }
+    mirrors_.shared(targets.depth.texture);
 }
 
 template <class Item>
 void PassReplay::recordList(std::uint16_t code, Uint32 first, std::span<const Item> items) {
     if (items.size() > kMostList) {
-        breakRun(Why::tooMany);
+        cannotPlay(Why::tooMany);
         return;
     }
     std::array<std::byte, sizeof(ListHead) + kMostList * sizeof(Item)> staged{};
@@ -243,27 +334,29 @@ void PassReplay::samplers(Stage stage, Uint32 first, std::span<const SDL_GPUText
     if (!running_) {
         return;
     }
-    if (stage == Stage::compute || !recorder_.recording()) {
+    if (!recorder_.recording() || recorded_ != Recorded::eye) {
         for (const SDL_GPUTextureSamplerBinding &binding : bindings) {
-            readOutside(binding.texture);
+            noteRead(binding.texture);
         }
-        return;
     }
-    recordList(codeOf(stage == Stage::vertex ? Call::vertexSamplers : Call::fragmentSamplers), first, bindings);
+    if (recorder_.recording()) {
+        recordList(codeOf(stage == Stage::vertex ? Call::vertexSamplers : Call::fragmentSamplers), first, bindings);
+    }
 }
 
 void PassReplay::storageTextures(Stage stage, Uint32 first, std::span<SDL_GPUTexture *const> textures) {
     if (!running_) {
         return;
     }
-    if (stage == Stage::compute || !recorder_.recording()) {
+    if (!recorder_.recording() || recorded_ != Recorded::eye) {
         for (const SDL_GPUTexture *texture : textures) {
-            readOutside(texture);
+            noteRead(texture);
         }
-        return;
     }
-    recordList(codeOf(stage == Stage::vertex ? Call::vertexStorageTextures : Call::fragmentStorageTextures), first,
-               textures);
+    if (recorder_.recording()) {
+        recordList(codeOf(stage == Stage::vertex ? Call::vertexStorageTextures : Call::fragmentStorageTextures), first,
+                   textures);
+    }
 }
 
 void PassReplay::storageBuffers(Stage stage, Uint32 first, std::span<SDL_GPUBuffer *const> buffers) {
@@ -302,31 +395,50 @@ void PassReplay::pushed(Stage stage, Uint32 slot, std::span<const std::byte> giv
 }
 
 void PassReplay::computeBegun(std::span<const SDL_GPUStorageTextureReadWriteBinding> written) {
-    if (running_ && std::ranges::any_of(written, [this](const SDL_GPUStorageTextureReadWriteBinding &binding) {
-            return isEyeImage(binding.texture);
-        })) {
-        breakRun(Why::compute);
+    if (!running_) {
+        return;
+    }
+    for (const SDL_GPUStorageTextureReadWriteBinding &binding : written) {
+        touched(binding.texture, Why::compute);
     }
 }
 
-void PassReplay::copied(const SDL_GPUTexture *from, const SDL_GPUTexture *into) {
-    if (!running_ || into == nullptr) {
-        return;  // a download goes out of the graphics card: the eye drawn's is what the game reads there too
+// The game does something with a texture that is not made again.
+void PassReplay::touched(const SDL_GPUTexture *texture, Why why) {
+    if (isEyeImage(texture)) {
+        breakRun(why);
+    } else {
+        mirrorTouched(texture, why);
     }
-    if (from == nullptr ? isEyeImage(into) : isEyeImage(from) || isEyeImage(into)) {
-        breakRun(from == nullptr ? Why::upload : Why::copy);
+}
+
+void PassReplay::copied(SDL_GPUCopyPass *pass, const TextureCopy &copy) {
+    if (!running_ || broken()) {
+        return;
+    }
+    if (isEyeImage(copy.from.texture) || isEyeImage(copy.into.texture)) {
+        breakRun(Why::copy);
+    } else if (!mirrors_.copied(pass, copy)) {
+        shareMirrors(Why::copy);
+    }
+}
+
+void PassReplay::uploaded(const SDL_GPUTexture *into) {
+    if (running_) {
+        touched(into, Why::upload);
     }
 }
 
 void PassReplay::blitted(const SDL_GPUTexture *from, const SDL_GPUTexture *into) {
-    if (running_ && (isEyeImage(from) || isEyeImage(into))) {
-        breakRun(Why::blit);
+    if (running_) {
+        touched(from, Why::blit);
+        touched(into, Why::blit);
     }
 }
 
 void PassReplay::mipmapped(const SDL_GPUTexture *texture) {
-    if (running_ && isEyeImage(texture)) {
-        breakRun(Why::mipmaps);
+    if (running_) {
+        touched(texture, Why::mipmaps);
     }
 }
 
@@ -336,7 +448,11 @@ void PassReplay::passEnded(OtherEye &eye) {
     }
     recorder_.end();
     if (recorder_.overflowed()) {
-        breakRun(Why::overflow);
+        cannotPlay(Why::overflow);
+    }
+    if (recorded_ != Recorded::eye && !mirrorPlayable(eye)) {
+        sharePass();
+        return;
     }
     if (broken() || !beginTwinPass(eye)) {
         return;
@@ -347,7 +463,7 @@ void PassReplay::passEnded(OtherEye &eye) {
     sdl_.SDL_EndGPURenderPass(pass_);
     pass_ = nullptr;
     restore();
-    replayed_++;
+    (recorded_ == Recorded::eye ? replayed_ : mirrorsReplayed_)++;
 }
 
 // The other eye's pass, into the twins of what the eye's drew into, as it began: cleared or loaded alike. A twin is
@@ -355,26 +471,28 @@ void PassReplay::passEnded(OtherEye &eye) {
 bool PassReplay::beginTwinPass(OtherEye &eye) {
     Targets targets = valueOf<Targets>(recorder_.header());
     const auto twin = [this](SDL_GPUTexture *&texture) {
-        texture = texture != nullptr ? twins_.twinOf(texture) : nullptr;
+        if (texture != nullptr) {
+            texture = recorded_ == Recorded::eye ? twins_.twinOf(texture) : mirrors_.drawnInto(texture);
+        }
         return texture != nullptr;
     };
     for (SDL_GPUColorTargetInfo &colour : std::span(targets.colours).first(targets.count)) {
         if (!twin(colour.texture) || (colour.resolve_texture != nullptr && !twin(colour.resolve_texture))) {
-            breakRun(Why::noTwin);
+            cannotPlay(Why::noTwin);
             return false;
         }
         colour.cycle = false;
         colour.cycle_resolve_texture = false;
     }
     if (targets.hasDepth && !twin(targets.depth.texture)) {
-        breakRun(Why::noTwin);
+        cannotPlay(Why::noTwin);
         return false;
     }
     targets.depth.cycle = false;
     pass_ = sdl_.SDL_BeginGPURenderPass(commands_, targets.colours.data(), targets.count,
                                         targets.hasDepth ? &targets.depth : nullptr);
     if (pass_ == nullptr) {
-        breakRun(Why::noPass);
+        cannotPlay(Why::noPass);
         return false;
     }
     eye.passBegun(pass_, std::span(targets.colours).first(targets.count), targets.hasDepth ? &targets.depth : nullptr);
@@ -386,7 +504,8 @@ void PassReplay::play(const RecordedCall &call, OtherEye &eye) {
     if (isPush(call.code)) {
         const std::size_t stage = stageOf(call.code);
         const auto slot = static_cast<Uint32>(slotOf(call.code));
-        const std::span<const std::byte> constants = eye.constants(bytes, stage == 1);
+        const std::span<const std::byte> constants =
+            isSameForBoth(call.code) ? bytes : eye.constants(bytes, stage == 1);
         const auto size = static_cast<Uint32>(constants.size());
         if (stage == 0) {
             sdl_.SDL_PushGPUVertexUniformData(commands_, slot, constants.data(), size);
@@ -444,7 +563,7 @@ void PassReplay::play(const RecordedCall &call, OtherEye &eye) {
     }
 }
 
-// The binds of lists: each texture that has a twin is given the twin, the other eye's image.
+// The binds of lists: each texture the eyes differ in is given its twin, the other eye's image.
 void PassReplay::playList(std::uint16_t code, std::span<const std::byte> bytes) {
     const auto head = valueOf<ListHead>(bytes);
     const std::span<const std::byte> items = bytes.subspan(std::min(sizeof head, bytes.size()));
@@ -454,7 +573,8 @@ void PassReplay::playList(std::uint16_t code, std::span<const std::byte> bytes) 
         return std::span(into).first(count);
     };
     const auto twinned = [this](auto *texture) {
-        SDL_GPUTexture *const twin = twins_.existing(texture);
+        SDL_GPUTexture *const ofEye = twins_.existing(texture);
+        SDL_GPUTexture *const twin = ofEye != nullptr ? ofEye : mirrors_.existing(texture);
         return twin != nullptr ? twin : texture;
     };
     switch (static_cast<Call>(code)) {

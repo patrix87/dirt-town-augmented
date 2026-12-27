@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "common/upscalers.h"
 
@@ -35,5 +36,13 @@ std::string windowsLanguage();
 
 // The player's own folder, such as C:\Users\<name>; empty when Windows does not say.
 std::filesystem::path personalFolder();
+
+// Where a program installed by Inno Setup for this user is, from its entry in Installed apps, by its AppId such as
+// "{C72B...}"; nothing without one.
+std::optional<std::filesystem::path> installLocation(std::string_view appId);
+
+// Whether a program has this library loaded: a game with the mod, however it was started. Windows then lets nobody
+// write to it, and an installer could not replace it.
+bool isLoaded(const std::filesystem::path &library);
 
 }  // namespace dtvr::launcher

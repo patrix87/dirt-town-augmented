@@ -175,7 +175,7 @@ void SDLCALL copyTexture(SDL_GPUCopyPass *pass, const SDL_GPUTextureLocation *fr
         counted->copied(from->texture, into->texture);
     }
     if (stereo::PassReplay *const played = replay(); played != nullptr && from != nullptr && into != nullptr) {
-        played->copied(from->texture, into->texture);
+        played->copied(pass, {.from = *from, .into = *into, .width = width, .height = height, .depth = depth});
     }
     state().next.SDL_CopyGPUTextureToTexture(pass, from, into, width, height, depth, cycle);
 }
@@ -186,7 +186,7 @@ void SDLCALL upload(SDL_GPUCopyPass *pass, const SDL_GPUTextureTransferInfo *fro
         counted->copied(nullptr, into->texture);
     }
     if (stereo::PassReplay *const played = replay(); played != nullptr && into != nullptr) {
-        played->copied(nullptr, into->texture);
+        played->uploaded(into->texture);
     }
     state().next.SDL_UploadToGPUTexture(pass, from, into, cycle);
 }

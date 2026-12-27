@@ -13,6 +13,12 @@ const std::byte *gameImage() {
     return reinterpret_cast<const std::byte *>(GetModuleHandleW(nullptr));
 }
 
+// The size of the game's executable in memory, all of it readable, from its headers.
+std::size_t gameImageBytes() {
+    const auto *const start = reinterpret_cast<const IMAGE_DOS_HEADER *>(gameImage());
+    return reinterpret_cast<const IMAGE_NT_HEADERS *>(gameImage() + start->e_lfanew)->OptionalHeader.SizeOfImage;
+}
+
 // A compiler may split a function into pieces with an entry each. The unwind data of the later ones then ends with the
 // entry of the one before (Microsoft's "x64 exception handling": chained unwind info).
 const RUNTIME_FUNCTION *pieceBefore(const RUNTIME_FUNCTION &piece) {
@@ -83,6 +89,35 @@ std::vector<void *> callsBefore(const void *address) {
         }
     }
     return called;
+}
+
+bool usesText(const void *address, std::string_view beginning) {
+    constexpr std::byte kLoadAddress{0x8D};  // lea, after a byte of prefix: then which register, and the distance
+    constexpr std::byte kFromHere{0x05};     // to the text from the next instruction, whatever the register
+    constexpr std::byte kAnyRegister{0xC7};
+    constexpr std::size_t kBytes = 6;
+    const auto *start = static_cast<const std::byte *>(gameFunctionAt(address));
+    DWORD64 image = 0;
+    const RUNTIME_FUNCTION *piece = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(address), &image, nullptr);
+    if (start == nullptr || piece == nullptr || start > address) {
+        return false;
+    }
+    const std::span program(gameImage(), gameImageBytes());
+    const std::span code(start, gameImage() + piece->EndAddress);
+    for (std::size_t place = 0; place + kBytes <= code.size(); place++) {
+        if (code[place] != kLoadAddress || (code[place + 1] & kAnyRegister) != kFromHere) {
+            continue;
+        }
+        std::int32_t distance = 0;
+        std::memcpy(&distance, &code[place + 2], sizeof distance);
+        const std::ptrdiff_t text = code.data() + place + kBytes + distance - program.data();
+        // The bytes can also be part of another instruction: only what lies in the program is read.
+        if (text >= 0 && text + std::ssize(beginning) <= std::ssize(program) &&
+            std::memcmp(program.data() + text, beginning.data(), beginning.size()) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 }  // namespace dtvr::stereo

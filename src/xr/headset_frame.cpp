@@ -3,11 +3,14 @@
 #include <cmath>
 #include <utility>
 #include <windows.h>
+#include "common/eye_angles.h"
 #include "mod/log.h"
 #include "xr/headset.h"
 
 namespace dtvr::xr {
 namespace {
+
+constexpr double kMmPerM = 1000.0;
 
 EyeView eyeView(const XrView &view) {
     const XrVector3f &position = view.pose.position;
@@ -56,7 +59,7 @@ const EyeViews *Headset::beginFrame() {
             return nullptr;
         }
         if (!waitFrame()) {
-            stopAfterError();
+            endAfterError();
             return nullptr;
         }
     }
@@ -74,7 +77,7 @@ void Headset::waitAhead() {
         return;
     }
     if (!waitFrame()) {
-        stopAfterError();
+        endAfterError();
         return;
     }
     waitedAhead_ = true;
@@ -89,7 +92,11 @@ bool Headset::waitFrame() {
     inFrame_ = true;
     displayTime_ = timing.predictedDisplayTime;
     constexpr double kMsPerNs = 1e-6;
+    const double before = periodMs_;
     periodMs_ = static_cast<double>(timing.predictedDisplayPeriod) * kMsPerNs;
+    if (before == 0.0) {
+        log::info("headset: it wants a frame every {:.2f} ms", periodMs_);  // once for each connection
+    }
     if (timing.shouldRender == XR_FALSE) {
         endFrame(nullptr, {});  // the headset is not worn or shows something else
     } else {
@@ -124,9 +131,11 @@ bool Headset::locateEyes() {
             }
         }
         located_ = now;
-        everLocated_ = true;
     }
     views_ = {eyeView(located_[0]), eyeView(located_[1])};
+    if (turnKnown && placeKnown && !std::exchange(everLocated_, true)) {
+        describeEyes();
+    }
     return everLocated_;
 }
 
@@ -148,8 +157,10 @@ void Headset::endFrame(const EyeImages *images, std::span<const PanelImage> pane
     // After it: what the runtime puts on the game's queue for the frame is in the frame's time.
     marks_.endFrame();
     if (!copied || !ended) {
-        stopAfterError();
+        endAfterError();
+        return;
     }
+    ran_ = true;
 }
 
 bool Headset::endWithLayers(bool eyes, std::span<const PanelImage> panels) {
@@ -197,8 +208,11 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     const auto acquire = [&](Swapchain &swapchain, ID3D12Resource *image, bool unchanged) {
         ImageCopy &copy = copies.at(count);
         copy.from = image;
-        if (!check(swapchain.fit(session_.get(), image->GetDesc()), "creating images for the headset")) {
-            return false;
+        if (const D3D12_RESOURCE_DESC wanted = image->GetDesc(); !swapchain.fits(wanted)) {
+            copier_.wait();  // the images it had may still be copied into
+            if (!check(swapchain.create(session_.get(), wanted, formats_), "creating images for the headset")) {
+                return false;
+            }
         }
         if (unchanged && swapchain.holdsPicture()) {
             return true;
@@ -231,6 +245,7 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     const HRESULT copied = copier_.copy(std::span(copies).first(count), marks_);
     if (FAILED(copied)) {
         log::info("headset: copying the pictures failed (0x{:08x})", static_cast<unsigned int>(copied));
+        lastError_ = XR_ERROR_RUNTIME_FAILURE;  // no OpenXR call failed: as another error
     }
     bool released = true;
     for (Swapchain *swapchain : std::span(swapchains).first(count)) {
@@ -239,9 +254,21 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     return SUCCEEDED(copied) && released;
 }
 
-void Headset::stopAfterError() {
-    log::write("headset: stopped after an error; the game goes on, flat");
-    stop();
+// Once for each connection, for a player's report: how the displays are turned and how far each eye sees. Angled ones
+// (Pimax, Valve Index) are where a fault of the picture shows first.
+void Headset::describeEyes() const {
+    const Rotation head = middleOf(views_[0].orientation, views_[1].orientation);
+    log::info(
+        "headset: the eyes face {:.1f} degrees apart, {:.1f} mm between them", angleBetweenEyes(views_[0], views_[1]),
+        std::sqrt(dot(views_[1].position - views_[0].position, views_[1].position - views_[0].position)) * kMmPerM);
+    for (std::size_t i = 0; i < views_.size(); i++) {
+        const EyeAngles angles = eyeAngles(views_.at(i), head);
+        log::info(
+            "headset: the {} eye is turned {:+.1f} degrees across and {:+.1f} upright, and sees from {:.1f} to {:.1f} "
+            "across and from {:.1f} to {:.1f} upright (positive: right, up)",
+            i == 0 ? "left" : "right", angles.turnRight, angles.turnUp, angles.left, angles.right, angles.down,
+            angles.up);
+    }
 }
 
 }  // namespace dtvr::xr

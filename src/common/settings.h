@@ -68,14 +68,20 @@ enum class MonitorView : std::uint8_t {
     none,  // nothing, black: a copy of one pixel
 };
 
-// Whether the game's window waits for the monitor's refresh while the headset does not pace the game: on the desktop,
-// and in VR with the headset off (the V-Sync setting). With the headset worn the window never waits for the monitor,
-// which would hold up the headset's pictures (src/common/frame_pace.h, windowPace).
-enum class Vsync : std::uint8_t {
-    game,  // as the game asks: it asks for the monitor's refresh (SDL's VSYNC, its log)
-    on,    // the monitor's refresh
-    off,   // no wait: mailbox where the graphics card has it, else immediate, which may tear
-};
+// How softly the camera goes after the player's figure or machine, its movement and its turning each on its own,
+// percent (product owner, 2026-12-27). On foot, on the dirt bike and in third person; the view of a cab is fixed to its
+// seat.
+constexpr int kLeastCameraSmoothing = 0;  // the game's own
+constexpr int kMostCameraSmoothing = 100;
+
+// What the times of the smoothing are multiplied with: finer steps at the low end, where they are felt most. 35 % is
+// about 1; 50 % is 2, the most there was in the first test in a headset, where it was not enough; 100 % is 8.
+constexpr double strengthOf(int percent) {
+    constexpr double kMostStrength = 8.0;
+    const double share = static_cast<double>(std::clamp(percent, kLeastCameraSmoothing, kMostCameraSmoothing)) /
+                         static_cast<double>(kMostCameraSmoothing);
+    return kMostStrength * share * share;
+}
 
 // How the game's renderer draws both eyes (the Eye Drawing setting, VR only).
 enum class EyeDrawing : std::uint8_t {
@@ -180,6 +186,18 @@ constexpr double kFarthestMirrors = 60.0;    // degrees, in the settings file
 // (src/settings_ui/settings_tabs.cpp).
 constexpr int kLeastFrameRateLimit = 20;
 constexpr int kMostFrameRateLimit = 1000;
+// Its first choice, and the default: the refresh rate of the monitor the game's window is on
+// (src/mod/monitor_rate.h). Not a number of frames, as 0 is no limit.
+constexpr int kMonitorFrameRate = -1;
+
+// The most frames a second for the player's choice, 0 for no limit. monitorHz: the refresh rate of the window's
+// monitor, 0 when it is not known; none is made up then, nor from the 1 Hz some drivers say in its place.
+constexpr int mostFrames(int frameRateLimit, int monitorHz) {
+    if (frameRateLimit == kMonitorFrameRate) {
+        return monitorHz >= kLeastFrameRateLimit ? monitorHz : 0;
+    }
+    return std::max(frameRateLimit, 0);
+}
 
 // The game draws each mirror this many times as wide as the player's choice, so that what a turned mirror shows has
 // been drawn: the game leaves out what its mirror's camera does not see (product owner, 2026-12-22: grey zones and no
@@ -231,6 +249,10 @@ struct ModeSettings {
     // driver sits on the part that bounces. Still in VR; the game's own way on the desktop. The game
     // reads it as it loads its machines, so the mode the game started in counts until it closes (mayHoldSeat).
     bool seatTravel = false;
+    // The camera over rough ground and with the walker's steps, and the player's turning of it. In third person in VR
+    // only: on the desktop that camera stays the game's, as its interface marks places in the world by it.
+    int smoothMovement = 50;               // percent: strengthOf()
+    int smoothTurning = 25;                // none on the desktop: the mouse stays direct
     Smoothing smoothing = Smoothing::off;  // heavy for the graphics card, so the player's choice
     int mirrorView = kDefaultMirrorView;   // percent of the game's widening of its mirrors
     // The widths of the types of the game's outlines: the black ink, the dark lines along the edges of things, for
@@ -249,6 +271,8 @@ struct ModeSettings {
 constexpr ModeSettings kDesktopDefaults{.mouseLook = true,
                                         .seatCamera = false,
                                         .seatTravel = true,
+                                        .smoothMovement = 35,
+                                        .smoothTurning = kLeastCameraSmoothing,
                                         .outlineInk = kMostOutline,
                                         .outlineSticks = kMostOutline,
                                         .outlineMachines = kMostOutline,
@@ -268,6 +292,9 @@ struct Settings {
     // always do, as there is no head to do it.
     bool lookUpOnFoot = false;
     bool launcherStaysOpen = true;  // the launcher waits while the game runs, and comes back when it closes
+    // The Advanced part of the Comfort and Graphics tabs is open, in the launcher and in the game's menu
+    // (src/common/advanced_settings.h). Closed at first, so that a player sees only what they may want to change.
+    bool showAdvanced = false;
     // The player's dominant eye: the game's window shows it, and aiming on foot comes from it. OpenXR cannot tell
     // it; most players' is the right one.
     bool rightEyeDominant = true;
@@ -298,11 +325,11 @@ struct Settings {
     // (src/stereo/eye_camera.h, pairCamera).
     EyeDrawing eyeDrawing = EyeDrawing::oneRun;
     // The desktop only: while the headset does not pace the game (on the desktop, or in VR with the headset off), the
-    // most frames a second the game makes, 0 for no limit (src/mod/frame_limiter.h), and whether its window waits for
-    // the monitor. The game misbehaves at very high frame rates: its picture glitches in its main menu at 355 frames a
-    // second (product owner, 2026-12-24). No limit by default: an optional feature that is off costs nothing.
-    int frameRateLimit = 0;
-    Vsync vsync = Vsync::off;
+    // most frames a second the game makes: kMonitorFrameRate, a number, or 0 for no limit (src/mod/frame_limiter.h).
+    // The monitor's rate by default: the window never waits for the monitor (src/mod/sdl_hooks.cpp, presentMode), so
+    // without a limit the game makes hundreds of frames a second that nobody sees, at the graphics card's full load,
+    // and its picture glitches in its main menu at 355 of them (product owner, 2026-12-24).
+    int frameRateLimit = kMonitorFrameRate;
     std::string language{};  // the launcher's, by its file in lang such as "fr"; empty: Windows' own language
     // The launcher's: the VR software that shows the game, by its OpenXR manifest's path; empty: Windows' default. The
     // launcher tells the game (planStart), the mod does not read it.
@@ -343,6 +370,8 @@ namespace settings_text {
 
 constexpr std::string_view kLevelHorizon = "level_horizon";
 constexpr std::string_view kSeatTravel = "seat_travel";
+constexpr std::string_view kSmoothMovement = "smooth_camera_movement";
+constexpr std::string_view kSmoothTurning = "smooth_camera_turning";
 constexpr std::string_view kMouseLook = "mouse_look";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kCabCamera = "cab_camera";  // "seat", the mod's, or "game"
@@ -373,7 +402,8 @@ constexpr std::string_view kSteadyClock = "steady_game_clock";
 constexpr std::string_view kWaitAtFrameEnd = "wait_at_frame_end";
 constexpr std::string_view kEyeDrawing = "eye_drawing";
 constexpr std::string_view kFrameRateLimit = "frame_rate_limit";
-constexpr std::string_view kVsync = "vsync";
+constexpr std::string_view kMonitorRate = "monitor";  // the limit is the monitor's refresh rate
+constexpr std::string_view kNoLimit = "0";            // as "off", which is the one written: 1.0.0 reads 0 as 20
 constexpr std::string_view kSmoothing = "smoothing";
 constexpr std::string_view kSmaa = "smaa";
 // Before 1.0.0 also the view of the edges SMAA found, with the debug setting; now read as SMAA.
@@ -394,6 +424,7 @@ constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
+constexpr std::string_view kShowAdvanced = "show_advanced";
 constexpr std::string_view kDominantEye = "dominant_eye";
 constexpr std::string_view kRight = "right";
 constexpr std::string_view kLeft = "left";
@@ -523,27 +554,6 @@ constexpr std::string_view eyeDrawingText(EyeDrawing setting) {
     return kEyeDrawings.front().first;
 }
 
-// Whether the window waits for the monitor, by its name in the file; anything else keeps what it had.
-constexpr std::array<std::pair<std::string_view, Vsync>, 3> kVsyncs{
-    {{"game", Vsync::game}, {"on", Vsync::on}, {"off", Vsync::off}}};
-
-inline void readVsync(std::string_view value, Vsync &setting) {
-    for (const auto &[name, choice] : kVsyncs) {
-        if (value == name) {
-            setting = choice;
-        }
-    }
-}
-
-constexpr std::string_view vsyncText(Vsync setting) {
-    for (const auto &[name, choice] : kVsyncs) {
-        if (setting == choice) {
-            return name;
-        }
-    }
-    return kVsyncs.front().first;
-}
-
 // A language file's name, such as "fr" or "pt-BR"; "auto" for Windows' own language.
 inline void readLanguage(std::string_view value, std::string &setting) {
     constexpr std::size_t kLongest = 16;  // longer than any language's code
@@ -589,9 +599,12 @@ inline void readNumber(std::string_view value, int least, int most, int &setting
     }
 }
 
-// The Frame Rate Limit: "off" (0), or frames a second within its bounds; anything else keeps what it had.
+// The Frame Rate Limit: "monitor", "off" or 0 for none, or frames a second within its bounds; anything else keeps what
+// it had.
 inline void readFrameRateLimit(std::string_view value, int &setting) {
-    if (value == kOff) {
+    if (value == kMonitorRate) {
+        setting = kMonitorFrameRate;
+    } else if (value == kOff || value == kNoLimit) {
         setting = 0;
     } else {
         readNumber(value, kLeastFrameRateLimit, kMostFrameRateLimit, setting);
@@ -599,6 +612,9 @@ inline void readFrameRateLimit(std::string_view value, int &setting) {
 }
 
 inline std::string frameRateLimitText(int setting) {
+    if (setting == kMonitorFrameRate) {
+        return std::string(kMonitorRate);
+    }
     return setting > 0 ? std::to_string(setting) : std::string(kOff);
 }
 
@@ -689,8 +705,6 @@ inline bool readPicture(std::string_view name, std::string_view value, Settings 
         readEyeDrawing(value, settings.eyeDrawing);
     } else if (name == kFrameRateLimit) {
         readFrameRateLimit(value, settings.frameRateLimit);
-    } else if (name == kVsync) {
-        readVsync(value, settings.vsync);
     } else {
         return false;
     }
@@ -711,6 +725,10 @@ inline bool readModeSetting(std::string_view name, std::string_view value, ModeS
         mode.seatCamera = value == kSeat || (value != kGame && mode.seatCamera);
     } else if (name == kSeatTravel) {
         readSwitch(value, mode.seatTravel);
+    } else if (name == kSmoothMovement) {
+        readNumber(value, kLeastCameraSmoothing, kMostCameraSmoothing, mode.smoothMovement);
+    } else if (name == kSmoothTurning) {
+        readNumber(value, kLeastCameraSmoothing, kMostCameraSmoothing, mode.smoothTurning);
     } else if (name == kSmoothing) {
         readSmoothing(value, mode.smoothing);
     } else if (name == kMirrorView) {
@@ -756,6 +774,8 @@ inline std::string modeText(const ModeSettings &mode, std::string_view end) {
     return line(kFirstPerson, onOff(mode.firstPerson)) + line(kLevelHorizon, onOff(mode.levelHorizon)) +
            line(kMouseLook, onOff(mode.mouseLook)) + line(kHideDriver, onOff(mode.hideDriver)) +
            line(kCabCamera, std::string(mode.seatCamera ? kSeat : kGame)) + line(kSeatTravel, onOff(mode.seatTravel)) +
+           line(kSmoothMovement, std::to_string(mode.smoothMovement)) +
+           line(kSmoothTurning, std::to_string(mode.smoothTurning)) +
            line(kSmoothing, std::string(smoothingText(mode.smoothing))) +
            line(kMirrorView, std::to_string(mode.mirrorView)) + line(kOutlineInk, std::to_string(mode.outlineInk)) +
            line(kOutlineSticks, std::to_string(mode.outlineSticks)) +
@@ -827,6 +847,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readSwitch(value, settings.debug);
         } else if (name == settings_text::kLauncherStaysOpen) {
             settings_text::readSwitch(value, settings.launcherStaysOpen);
+        } else if (name == settings_text::kShowAdvanced) {
+            settings_text::readSwitch(value, settings.showAdvanced);
         } else if (name == settings_text::kDominantEye &&
                    (value == settings_text::kRight || value == settings_text::kLeft)) {
             settings.rightEyeDominant = value == settings_text::kRight;
@@ -858,6 +880,7 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
+           line(settings_text::kShowAdvanced, settings.showAdvanced) +
            line(settings_text::kLensMask, settings.lensMask) + line(settings_text::kAnisotropic, settings.anisotropic) +
            line(settings_text::kImprovedMirrors, settings.improvedMirrors) +
            text(settings_text::kMonitorView, std::string(settings_text::monitorViewText(settings.monitorView))) +
@@ -866,7 +889,6 @@ inline std::string formatSettings(const Settings &settings) {
            line(settings_text::kWaitAtFrameEnd, settings.waitAtFrameEnd) +
            text(settings_text::kEyeDrawing, std::string(settings_text::eyeDrawingText(settings.eyeDrawing))) +
            text(settings_text::kFrameRateLimit, settings_text::frameRateLimitText(settings.frameRateLimit)) +
-           text(settings_text::kVsync, std::string(settings_text::vsyncText(settings.vsync))) +
            text(settings_text::kDominantEye,
                 std::string(settings.rightEyeDominant ? settings_text::kRight : settings_text::kLeft)) +
            text(settings_text::kLanguage,

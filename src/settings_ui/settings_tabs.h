@@ -1,6 +1,7 @@
 // settings_tabs.h - the mod's settings in three tabs, Comfort, Graphics and Controls: what the launcher's window shows
 // between its checklist and its buttons. In the first two, each setting in a row with a column for VR and one for the
-// desktop. Needs a current Dear ImGui context; knows nothing of what it is drawn in.
+// desktop, and at the end, closed at first, Advanced: what few players need to change. Needs a current Dear ImGui
+// context; knows nothing of what it is drawn in.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -65,6 +66,7 @@ struct SettingsView {
     std::optional<Settings> started;
     std::optional<CurrentPlace> place;  // in the mod's menu, in play: the Comfort tab shows it
     std::optional<PlayMode> playing;    // in the mod's menu: the mode played now, whose column is marked
+    int monitorHz = 0;                  // in the mod's menu: the refresh rate of the window's monitor; 0: not known
     Advice advice;                      // the recommendations, under the Comfort tab's settings
 };
 

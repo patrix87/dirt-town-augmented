@@ -1,24 +1,31 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
 // that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
 // tab, with the game running: read-only), launcher_desktop.png (no VR software installed) and launcher_not_ready.png
-// into the current folder, and given the folder of the language files, each tab in each translation
+// into the current folder, the first two tabs with Advanced open too (launcher_comfort_advanced.png,
+// launcher_graphics_advanced.png), and given the folder of the language files, each tab in each translation
 // (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it
-// fits; and the mod's in-game menu, each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png,
-// menu_keys.png, and menu_comfort_fr.png...), and the performance view without and with its legend (performance.png,
+// fits; and over it the panel about a newer version (launcher_update.png, launcher_update_fr.png..., and
+// launcher_update_zip.png for a copy the player unzipped); and the mod's in-game menu, each of its tabs at its layout's
+// size (menu_comfort.png, menu_graphics.png, menu_keys.png, menu_comfort_advanced.png, menu_graphics_advanced.png, and
+// menu_comfort_fr.png...), and the performance view without and with its legend (performance.png,
 // performance_legend.png, performance_fr.png...).
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui.h>
 #include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
+#include "launcher/release_notes.h"
+#include "launcher/update_panel.h"
 #include "menu/performance_window.h"
 #include "settings_ui/settings_tabs.h"
 #include "settings_ui/style.h"
@@ -95,7 +102,8 @@ bool saveDrawing(int layoutWidth, int layoutHeight, const char *file, bool overG
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui::DestroyContext();
     if (!fits) {
-        return SDL_SetError("a tab does not fit in the window and scrolls (%s)", file != nullptr ? file : "not ready");
+        return SDL_SetError("a tab or a panel does not fit in the window, or fits where it is to scroll (%s)",
+                            file != nullptr ? file : "not ready");
     }
     return file == nullptr || SDL_SavePNG(surface.get(), file);
 }
@@ -108,14 +116,88 @@ bool savePreview(LauncherView view, const char *file) {
     });
 }
 
-// The view on a monitor 1080 pixels high at a display scale of 125 %, where the window is made less tall
-// (LauncherWindow::fitToMonitor): the tab scrolls, with the buttons to play under it.
+// Of the window on a monitor 1080 pixels high at a display scale of 125 %, where it is made less tall
+// (LauncherWindow::fitToMonitor), pixels at 100 %.
+constexpr int kShortHeight = 777;
+
+// The view in that window: the tab scrolls, with the buttons to play under it.
 bool saveShort(LauncherView view, const char *file) {
-    constexpr int kShortHeight = 777;  // pixels at 100 %
     return saveDrawing(dtvr::launcher::kViewWidth, kShortHeight, file, false, [&view] {
         dtvr::launcher::drawLauncher(view);
         return view.tabs.tabScrolls;
     });
+}
+
+// The panel about a newer version, over the Comfort tab, its notes long enough to scroll. installed: by the installer,
+// or unzipped by the player.
+dtvr::launcher::UpdatePanel usualUpdate(bool installed) {
+    constexpr std::uint64_t kInstallerBytes = 32254401;  // 1.0.0's
+    constexpr std::string_view kNotes = R"(## Dirt Town Augmented 1.3.0
+
+**Mirrors** are faster now, and the launcher can install a new version by itself.
+
+## New
+
+- **Update button:** the launcher shows what is new, and installs it when you say so. Your settings are kept.
+- **Mirrors:** each of them can be turned with its own keys, [as before](https://github.com/), and their picture is sharper:
+  - on the left and the right
+  - in the middle
+- `F2` shows the performance view, with a legend.
+
+## Fixed
+
+- The seat bounced twice when the game was started from the desktop and the headset was put on in the middle of it.
+- The horizon stayed tilted after a restart.
+- Outlines were missing on the bucket at some distances.
+- A key pressed in the menu was sometimes seen by the game too.
+
+## Known issues
+
+- A mirror turned very far may miss some ground at its edge.
+- The chain's pointer points at the ground.
+
+Something wrong? Press **Save Bug Report** and open an [issue](https://github.com/).
+)";
+    return {.release = {.version = "1.3.0",
+                        .notes = {},
+                        .installer = dtvr::launcher::ExpectedFile{.size = kInstallerBytes, .sha256 = {}}},
+            .notes = dtvr::launcher::plainNotes(kNotes),
+            .open = true,
+            .installed = installed,
+            .gameRunning = false,
+            .progress = {},
+            .cancelling = false,
+            .problem = {},
+            .fits = true};
+}
+
+// Not when something of the panel but its notes does not fit in it.
+bool savePanel(LauncherView view, const dtvr::launcher::UpdatePanel &panel, int height, const char *file) {
+    view.update = panel;
+    return saveDrawing(dtvr::launcher::kViewWidth, height, file, false, [&view] {
+        dtvr::launcher::drawLauncher(view);
+        return view.update->fits;
+    });
+}
+
+// The panel in the view's language into the file, and drawn in each of its other states: unzipped by the player, during
+// a download, and with the longest of what it may say, also in the least tall window.
+bool saveUpdate(const LauncherView &view, const std::string &file) {
+    constexpr int kHeight = dtvr::launcher::kViewHeight;
+    const dtvr::Texts &texts = view.tabs.texts;
+    dtvr::launcher::UpdatePanel byHand = usualUpdate(true);
+    byHand.release.installer.reset();
+    dtvr::launcher::UpdatePanel downloading = usualUpdate(true);
+    downloading.progress = 0.5f;
+    dtvr::launcher::UpdatePanel failed = usualUpdate(true);
+    failed.problem = texts.of(dtvr::Text::updateNoDownload);
+    dtvr::launcher::UpdatePanel inGame = usualUpdate(true);
+    inGame.gameRunning = true;
+    inGame.problem = texts.of(dtvr::Text::updateNotStarted);
+    return savePanel(view, usualUpdate(true), kHeight, file.c_str()) &&
+           savePanel(view, usualUpdate(false), kHeight, nullptr) && savePanel(view, byHand, kHeight, nullptr) &&
+           savePanel(view, downloading, kHeight, nullptr) && savePanel(view, failed, kShortHeight, nullptr) &&
+           savePanel(view, inGame, kHeight, nullptr);
 }
 
 // The recommendations after a session at 144 Hz that only 90 Hz fits.
@@ -147,11 +229,38 @@ dtvr::Advice longestAdvice() {
     return advice;
 }
 
+// With Advanced open, and settings in it other than the defaults, which the button under them puts back; the outlines'
+// widths differ, which the Outline Width in sight says.
+dtvr::Settings withAdvanced(dtvr::Settings settings) {
+    dtvr::ModeSettings &inVr = settings.modes[dtvr::PlayMode::vr];
+    settings.showAdvanced = true;
+    settings.lookUpOnFoot = true;
+    settings.improvedMirrors = true;
+    inVr.outlineMachines = dtvr::kLeastOutline;
+    inVr.outlineWhite = dtvr::kMostOutline;
+    return settings;
+}
+
 // The mod's in-game menu on these tabs, in a game started with the same settings, each tab into a file named after it
-// and the language's code (none for English). Not when a tab does not fit in the menu.
+// and the language's code (none for English), Comfort and Graphics with Advanced open too. Not when a tab does not fit
+// in the menu; Graphics with Advanced open may scroll, as it does with a line in it about a smoothing that cannot run.
 bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
-    constexpr std::array<std::pair<SettingsTab, const char *>, 3> kTabs{
-        {{SettingsTab::comfort, "comfort"}, {SettingsTab::graphics, "graphics"}, {SettingsTab::keybinds, "keys"}}};
+    struct Picture {
+        SettingsTab tab;
+        const char *name;
+        bool advanced;
+        bool mayScroll;
+    };
+
+    constexpr std::array<Picture, 5> kPictures{
+        {{.tab = SettingsTab::comfort, .name = "comfort", .advanced = false, .mayScroll = false},
+         {.tab = SettingsTab::graphics, .name = "graphics", .advanced = false, .mayScroll = false},
+         {.tab = SettingsTab::keybinds, .name = "keys", .advanced = false, .mayScroll = false},
+         {.tab = SettingsTab::comfort, .name = "comfort_advanced", .advanced = true, .mayScroll = false},
+         {.tab = SettingsTab::graphics, .name = "graphics_advanced", .advanced = true, .mayScroll = true}}};
+    const dtvr::Settings closed = tabs.settings;
+    constexpr int kMonitorHz = 144;
+    tabs.monitorHz = kMonitorHz;
     tabs.started = tabs.settings;
     tabs.choosingKey.reset();
     tabs.playing = dtvr::PlayMode::vr;  // its column marked
@@ -166,18 +275,20 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
                                                  .resetOffset = false,
                                                  .resetMirrors = false};
     const std::string hint = tabs.texts.of(dtvr::Text::menuHint, {{.name = "key", .value = "F3"}});
-    for (const auto &[tab, name] : kTabs) {
-        tabs.tab = tab;
-        const std::string file = std::string("menu_") + name + (code.empty() ? "" : "_" + code) + ".png";
+    for (const Picture &picture : kPictures) {
+        tabs.tab = picture.tab;
+        tabs.settings = picture.advanced ? withAdvanced(closed) : closed;
+        const std::string file = std::string("menu_") + picture.name + (code.empty() ? "" : "_" + code) + ".png";
         const bool saved = saveDrawing(dtvr::settings_ui::kMenuWidth, dtvr::settings_ui::kMenuHeight, file.c_str(),
-                                       true, [&tabs, &hint] {
+                                       true, [&tabs, &hint, &picture] {
                                            dtvr::settings_ui::drawMenuWindow(tabs, hint);
-                                           return !tabs.tabScrolls;
+                                           return !tabs.tabScrolls || picture.mayScroll;
                                        });
         if (!saved) {
             return false;
         }
     }
+    tabs.settings = closed;
     tabs.tab = SettingsTab::comfort;
     tabs.advice = longestAdvice();
     return saveDrawing(dtvr::settings_ui::kMenuWidth, dtvr::settings_ui::kMenuHeight, nullptr, true, [&tabs, &hint] {
@@ -268,8 +379,8 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
     LauncherView choosing = clash;
     choosing.tabs.choosingKey = dtvr::KeyAction::eyesDown;
     choosing.tabs.choosingPad = true;
-    return saveMenus(graphics.tabs, code) && savePerformance(ready.tabs.texts, code) &&
-           savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
+    return saveUpdate(ready, "launcher_update_" + code + ".png") && saveMenus(graphics.tabs, code) &&
+           savePerformance(ready.tabs.texts, code) && savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
            savePreview(desktop, ("launcher_desktop_" + code + ".png").c_str()) &&
            savePreview(graphics, ("launcher_graphics_" + code + ".png").c_str()) &&
            savePreview(clash, ("launcher_keys_" + code + ".png").c_str()) &&
@@ -295,6 +406,7 @@ dtvr::settings_ui::SettingsView comfortTab() {
             .started = {},
             .place = {},
             .playing = {},
+            .monitorHz = 0,
             .advice = usualAdvice()};
 }
 
@@ -335,21 +447,25 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                 dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
     keys.status.vr.chosen = 1;  // another than Windows' default
     keys.gameRunning = true;
-    keys.update = dtvr::launcher::Release{.version = "1.3.0", .page = "https://github.com/"};
+    keys.update = usualUpdate(true);
+    keys.update->open = false;
     LauncherView graphics = keys;
     graphics.tabs.tab = SettingsTab::graphics;
-    dtvr::ModeSettings &inVr = graphics.tabs.settings.modes[dtvr::PlayMode::vr];
-    inVr.outlineWhite = dtvr::kMostOutline;  // something of each, to see that it fits
-    inVr.outlineColour = 0;
-    inVr.outlineSticks = 0;
-    inVr.outlineMachines = dtvr::kLeastOutline;
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
     graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
+    LauncherView comfortOpen = ready;
+    comfortOpen.tabs.settings = withAdvanced(ready.tabs.settings);
+    LauncherView graphicsOpen = graphics;
+    graphicsOpen.tabs.settings = withAdvanced(graphics.tabs.settings);
+    graphicsOpen.gameRunning = false;  // the player's to change
     LauncherView desktop = ready;
     desktop.status.vr = {};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(desktop, "launcher_desktop.png") ||
         !savePreview(notReady, "launcher_not_ready.png") || !savePreview(graphics, "launcher_graphics.png") ||
-        !savePreview(keys, "launcher_keys.png") || !saveShort(graphics, "launcher_short.png") ||
+        !savePreview(keys, "launcher_keys.png") || !savePreview(comfortOpen, "launcher_comfort_advanced.png") ||
+        !savePreview(graphicsOpen, "launcher_graphics_advanced.png") ||
+        !saveShort(graphicsOpen, "launcher_short.png") || !saveUpdate(ready, "launcher_update.png") ||
+        !savePanel(ready, usualUpdate(false), dtvr::launcher::kViewHeight, "launcher_update_zip.png") ||
         !saveMenus(graphics.tabs, "") || !savePerformance(graphics.tabs.texts, "") ||
         !tallestFit(notReady, graphics, keys, graphics.tabs.texts)) {
         return false;

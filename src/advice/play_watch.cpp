@@ -30,10 +30,21 @@ double leastPlayMs() {
 
 }  // namespace
 
-void PlayWatch::start(std::filesystem::path file, bool steamVr) {
+void PlayWatch::start(std::filesystem::path file) {
     file_ = std::move(file);
     leastPlayMs_ = leastPlayMs();
     last_ = loadPlayRecord(file_);
+    log::write(last_ ? "advice: the last VR session's measurements are read"
+                     : "advice: no measurements of an earlier VR session");
+}
+
+void PlayWatch::headsetConnected(bool steamVr) {
+    if (steamVr != now_.steamVr) {
+        save();  // what the other one told, if enough
+        history_.restart();
+        writtenMs_ = 0.0;
+    }
+    steamVr_ = {};
     if (steamVr) {
         steamVr_ = readSteamVrSettings();
         rate_.isSetTo(steamVr_.refreshHz);
@@ -42,8 +53,6 @@ void PlayWatch::start(std::filesystem::path file, bool steamVr) {
     }
     now_.steamVr = steamVr;
     now_.valveIndex = steamVr_.valveIndex;
-    log::write(last_ ? "advice: the last VR session's measurements are read"
-                     : "advice: no measurements of an earlier VR session");
 }
 
 void PlayWatch::stop() {

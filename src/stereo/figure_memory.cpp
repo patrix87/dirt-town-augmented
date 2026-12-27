@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <windows.h>
@@ -107,6 +108,33 @@ std::optional<std::uint64_t> listedFigure(const void *world, const gamedata::Dra
                                                      : std::nullopt;
     }
     return std::nullopt;
+}
+
+std::optional<Ride> rideOn(const void *world, const gamedata::DrawListPlaces &list, const gamedata::RidePlaces &rides,
+                           std::int32_t machine) {
+    constexpr std::size_t kMostRides = 64;  // far more than a site has
+    constexpr std::size_t kNumbers = gamedata::kRideRecordBytes / sizeof(std::int64_t);
+    const auto from = reinterpret_cast<std::uint64_t>(world);
+    const std::optional<MemoryRange> entries = drawListIn(world, list);
+    std::array<std::uint64_t, 2> table{};  // the pointer, then the count
+    if (!entries || readMemory(from + rides.table, table.data(), sizeof table) != sizeof table || table[0] == 0 ||
+        table[1] == 0 || table[1] > kMostRides) {
+        return std::nullopt;
+    }
+    std::array<std::int64_t, kMostRides * kNumbers> records{};
+    const std::size_t count = static_cast<std::size_t>(table[1]);
+    const std::size_t bytes = count * gamedata::kRideRecordBytes;
+    if (readMemory(table[0], records.data(), bytes) != bytes) {
+        return std::nullopt;
+    }
+    const std::span<const std::int64_t> read = std::span(records).first(count * kNumbers);
+    if (!gamedata::isRideIn(read, machine)) {
+        return std::nullopt;
+    }
+    const std::optional<std::int64_t> entry = gamedata::riderEntryIn(read, machine);
+    const std::size_t offset = static_cast<std::size_t>(entry.value_or(0)) * gamedata::kDrawEntryBytes;
+    const bool listed = entry && offset < entries->bytes;
+    return Ride{.rider = listed ? figureAt(entries->from + offset + gamedata::kDrawPlaceAt) : std::nullopt};
 }
 
 std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::optional<Pose> &last) {

@@ -1,12 +1,10 @@
 // frame_pace.h - the pace of the game's frames while the headset does not set it: on the desktop, and in VR with the
-// headset off. The deadlines of the Frame Rate Limit setting (src/mod/frame_limiter.h waits for them), how the game's
-// window waits for the monitor (the V-Sync setting, src/mod/sdl_hooks.cpp sets it), and the performance view's budget
-// of a frame then. Pure code, for the mod and the tests.
+// headset off. The deadlines of the Frame Rate Limit setting (src/mod/frame_limiter.h waits for them), and the
+// performance view's budget of a frame then. Pure code, for the mod and the tests.
 #pragma once
 #include <algorithm>
 #include <cstdint>
 #include <optional>
-#include "common/settings.h"
 
 namespace dtvr {
 
@@ -40,22 +38,6 @@ class FramePace {
   private:
     std::optional<std::int64_t> last_;  // the last frame's deadline; none without a limit
 };
-
-// How the game's window shows its pictures, before the graphics card is asked what it has (src/mod/sdl_hooks.cpp).
-enum class WindowPace : std::uint8_t {
-    asked,    // as the game asks
-    monitor,  // at the monitor's refresh (SDL's VSYNC)
-    noWait,   // without waiting for the monitor: mailbox, or immediate where the card has no mailbox
-};
-
-// With the headset pacing the game (worn, showing it), the window never waits for the monitor, which would hold up
-// the graphics card and the headset's pictures with it; else as the player's V-Sync setting says.
-constexpr WindowPace windowPace(bool headsetPaces, Vsync vsync) {
-    if (headsetPaces || vsync == Vsync::off) {
-        return WindowPace::noWait;
-    }
-    return vsync == Vsync::on ? WindowPace::monitor : WindowPace::asked;
-}
 
 // The budget of a frame on the desktop, for the performance view, milliseconds: a refresh of the monitor, or a frame
 // at the Frame Rate Limit when that is longer (frameRateLimit 0: none). A frame shown sooner than either is not shown

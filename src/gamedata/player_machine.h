@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include "gamedata/player_places.h"
+#include "gamedata/view_record.h"
 
 namespace dtvr::gamedata {
 
@@ -30,6 +31,10 @@ class PlayerMachine {
     std::optional<bool> cabView() const {
         return cabView_;
     }
+
+    // On the render thread, with the same world: what the game's record of its view says. Nothing when it was not
+    // found, cannot be read or follows nothing. One copy of 720 bytes, a microsecond.
+    std::optional<ViewNow> viewNow(const void *world) const;
 
     // After read, in a machine: asks the game for its cab view as its key does, by setting its record of the view. The
     // same world as read's. False when that cannot be done here; then the key has to be pressed.

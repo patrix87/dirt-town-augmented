@@ -4,6 +4,7 @@
 // back into the world from where the camera is when the game aims.
 #pragma once
 #include <cmath>
+#include <numbers>
 #include <optional>
 #include "common/geometry.h"
 
@@ -54,6 +55,16 @@ inline std::optional<AimRay> sightNow(const AimRay &game, const AimRay &seen) {
         return std::nullopt;
     }
     return inWorld(game.origin, *heading, seen);
+}
+
+// Whether two rays aim so far apart that the player could see it: their origins more than 2 mm, or their directions,
+// of length 1, more than 0.05 degrees, 2.6 mm at 3 m. A tenth of the spot that shows the aim, whose radius is 21 mm.
+inline bool apart(const AimRay &one, const AimRay &other) {
+    constexpr double kApartM = 0.002;
+    constexpr double kApartRadians = 0.05 * std::numbers::pi / 180.0;
+    const Vector3 between = one.origin - other.origin;
+    const Vector3 turned = one.direction - other.direction;  // as long as the angle, for one this small
+    return dot(between, between) > kApartM * kApartM || dot(turned, turned) > kApartRadians * kApartRadians;
 }
 
 }  // namespace dtvr

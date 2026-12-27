@@ -161,3 +161,42 @@ TEST(a_view_past_the_widest_the_game_can_draw_is_said_not_to_cover) {
     constexpr double kWidest = 170.0;
     CHECK_NEAR(pair.camera.fovDegrees, kWidest, 1e-3);
 }
+
+namespace {
+
+// An angled wide display's eyes, as Pimax's: each turned outwards, its outer edge far wider than its inner one, held
+// by a head that looks up and leans. Degrees.
+std::array<EyeView, 2> wideEyes(double cant, double outer) {
+    constexpr double kRadians = std::numbers::pi / 180.0;
+    constexpr double kNose = 45.0;
+    constexpr double kUp = 51.0;
+    const dtvr::Rotation head = dtvr::aboutUp(-0.4) * dtvr::aboutRight(1.2) * dtvr::aboutBack(0.3);
+    const EyeView left{.position = dtvr::rotate(head, {-kHalfApart, 0.0, 0.0}),
+                       .orientation = head * dtvr::aboutUp(cant * kRadians),
+                       .left = -std::tan(outer * kRadians),
+                       .right = std::tan(kNose * kRadians),
+                       .up = std::tan(kUp * kRadians),
+                       .down = -std::tan(kUp * kRadians)};
+    EyeView right = left;
+    right.position = dtvr::rotate(head, {kHalfApart, 0.0, 0.0});
+    right.orientation = head * dtvr::aboutUp(-cant * kRadians);
+    right.left = -left.right;
+    right.right = -left.left;
+    return {left, right};
+}
+
+}  // namespace
+
+TEST(one_camera_covers_angled_displays_until_an_eye_sees_nearly_sideways) {
+    const std::array<EyeView, 2> index = indexEyes(dtvr::aboutRight(1.5));
+    CHECK(dtvr::stereo::oneCameraCovers(index[0], index[1], kAspect));
+    constexpr double kWideAspect = 1.2;
+    // Pimax's widest: 10 degrees each, the outer edge 70 from where the eye faces, 80 from ahead.
+    const std::array<EyeView, 2> wide = wideEyes(10.0, 70.0);
+    CHECK(dtvr::stereo::oneCameraCovers(wide[0], wide[1], kWideAspect));
+    // 88 from ahead, and past the side: no camera of the game's sees that.
+    for (const double cant : {18.0, 25.0}) {
+        const std::array<EyeView, 2> tooWide = wideEyes(cant, 70.0);
+        CHECK(!dtvr::stereo::oneCameraCovers(tooWide[0], tooWide[1], kWideAspect));
+    }
+}

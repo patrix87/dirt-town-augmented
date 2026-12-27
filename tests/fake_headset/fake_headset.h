@@ -34,6 +34,36 @@ inline FakeEyeSize fakeEyeSize() {
     return sizeByHand("DTVR_FAKE_EYE", {});
 }
 
+// What else the environment makes of it: DTVR_FAKE_AWAY=1, it is not there until fakeHeadsetPlug(true);
+// DTVR_FAKE_PUT_ON=5, it is put on after so many frames in the place of 200; DTVR_FAKE_CANT=10, each eye is turned
+// outwards by so many degrees, as an angled display's; DTVR_FAKE_PLAIN=1, a runtime of another name that does not tell
+// the lenses' hidden area and takes pictures with red first only, as sRGB.
+
+// The headset is there from now on, or not: a runtime without one says so, and its sessions are not ended by that.
+extern "C" __declspec(dllexport) void fakeHeadsetPlug(bool there);
+
+// What ends a session.
+enum class FakeEnd : std::uint8_t {
+    lost,           // the headset drops out (XR_SESSION_STATE_LOSS_PENDING)
+    failingCall,    // the next xrEndFrame fails
+    runtimeCloses,  // XrEventDataInstanceLossPending
+};
+extern "C" __declspec(dllexport) void fakeHeadsetEnd(FakeEnd how);
+
+// Whether it ends a session as the game asks for it (xrRequestExitSession), as it does at first; or never answers.
+extern "C" __declspec(dllexport) void fakeHeadsetAnswersExit(bool answers);
+
+// What was asked of the runtime since the game began.
+struct FakeCalls {
+    int instances = 0;  // created
+    int sessions = 0;   // created
+    int found = 0;      // times it told that the headset is there
+    int together = 0;   // calls on the instance that ran beside another, on two threads
+    bool open = false;  // a session is open now
+};
+
+extern "C" __declspec(dllexport) void fakeHeadsetCalls(FakeCalls *calls);
+
 // How many frames had a picture for both eyes.
 extern "C" __declspec(dllexport) int fakeHeadsetPictures();
 

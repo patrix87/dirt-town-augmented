@@ -30,14 +30,17 @@ class PlayWatch {
     PlayWatch(PlayWatch &&) = delete;
     PlayWatch &operator=(PlayWatch &&) = delete;
 
-    // Once, before the first frame: reads the last session's file and SteamVR's settings. steamVr: SteamVR runs the
-    // headset, so that its settings count.
-    void start(std::filesystem::path file, bool steamVr);
+    // Once, before the first frame: reads the last session's file.
+    void start(std::filesystem::path file);
+
+    // A headset has connected, as the game started or later: steamVr, SteamVR runs it, so that its settings count, and
+    // are read. With another VR software than before, the counting starts afresh.
+    void headsetConnected(bool steamVr);
 
     // The game ends: what was measured since the last writing goes to the file, before this returns.
     void stop();
 
-    // SteamVR's render resolution as the game started, percent; 0: not known.
+    // SteamVR's render resolution as the headset connected, percent; 0: not known.
     int steamVrScale() const {
         return steamVr_.renderScale;
     }

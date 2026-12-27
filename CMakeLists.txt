@@ -27,10 +27,17 @@ if(DTVR_VERSION STREQUAL "0.0.0")
         endif()
     endif()
 endif()
+# Who the program is to Windows, by the installer's script, where it never changes: the launcher finds by it whether it
+# was installed, or unzipped by the player.
+file(STRINGS "${CMAKE_SOURCE_DIR}/installer/setup.iss" DTVR_INSTALLER_ID REGEX "^AppId=")
+if(NOT DTVR_INSTALLER_ID MATCHES "^AppId={({[0-9A-F-]+})$")
+    message(FATAL_ERROR "No AppId in installer/setup.iss")
+endif()
+set(DTVR_INSTALLER_ID "${CMAKE_MATCH_1}")
 # In a header, not a compiler definition: the assembler is given the definitions too, and its command line cannot take
 # spaces in one.
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
-     CONTENT "// dtvr_version.h - the product's name, and the version the launcher and the log show, written by CMake.\n#pragma once\n#define DTVR_PRODUCT_NAME \"${DTVR_PRODUCT_NAME}\"\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n")
+     CONTENT "// dtvr_version.h - the product's name, the version the launcher and the log show, and the installer's AppId, written by CMake.\n#pragma once\n#define DTVR_PRODUCT_NAME \"${DTVR_PRODUCT_NAME}\"\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n#define DTVR_INSTALLER_ID \"${DTVR_INSTALLER_ID}\"\n")
 
 # The same for the Windows installer (installer/setup.iss, built by tools/build_installer.py), with the version, who
 # publishes it and where it lives.
@@ -40,9 +47,10 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_product.iss"
      CONTENT "; dtvr_product.iss - the product as the installer names it, written by CMake.\n#define ProductName \"${DTVR_PRODUCT_NAME}\"\n#define ProductVersion \"${PROJECT_VERSION}\"\n#define Publisher \"${DTVR_PUBLISHER}\"\n#define ProductUrl \"${DTVR_HOMEPAGE}\"\n")
 
 # The launcher's English, lang/en.txt, built in so that every text has words even without the file. Read again when
-# it changes. One raw string: MSVC takes up to 16 KB in one.
+# it changes. MSVC takes up to 16 KB in one raw string: one for each group of lines, which the compiler joins.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/lang/en.txt")
 file(READ "${CMAKE_SOURCE_DIR}/lang/en.txt" DTVR_ENGLISH)
+string(REPLACE "\n\n" "\n\n)dtvr_text\"\nR\"dtvr_text(" DTVR_ENGLISH "${DTVR_ENGLISH}")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_english.h"
      CONTENT "// dtvr_english.h - lang/en.txt, written by CMake.\n#pragma once\n#include <string_view>\nconstexpr std::string_view kEnglishTexts = R\"dtvr_text(@DTVR_ENGLISH@)dtvr_text\";\n"
      @ONLY)
@@ -68,10 +76,14 @@ endfunction()
 
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
+    "${SRC}/common/advanced_settings.h"
     "${SRC}/common/advice_words.h"
     "${SRC}/common/aim_ray.h"
     "${SRC}/common/aim_spot.h"
+    "${SRC}/common/chase_math.h"
     "${SRC}/common/even_turn.h"
+    "${SRC}/common/direction_words.h"
+    "${SRC}/common/eye_angles.h"
     "${SRC}/common/eye_view.h"
     "${SRC}/common/machine_values.h"
     "${SRC}/common/menu_input.h"
@@ -90,6 +102,9 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/performance_stats.h"
     "${SRC}/common/play_record.h"
     "${SRC}/common/steady_clock.h"
+    "${SRC}/common/steady_feet.h"
+    "${SRC}/common/soft_turn.h"
+    "${SRC}/common/ride_fall.h"
     "${SRC}/common/steamvr_settings.h"
     "${SRC}/common/sdl_version.h"
     "${SRC}/common/settings.h"
@@ -118,6 +133,8 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/steady_camera.cpp"
     "${SRC}/stereo/walk_view.h"
     "${SRC}/stereo/walk_view.cpp"
+    "${SRC}/stereo/chase_view.h"
+    "${SRC}/stereo/chase_view.cpp"
     "${SRC}/stereo/cab_entry.h"
     "${SRC}/stereo/cab_entry.cpp"
     "${SRC}/stereo/figure_finder.h"
@@ -164,12 +181,16 @@ target_link_libraries(dtvr_ui_layout PUBLIC dtvr_common)
 dtvr_defaults(dtvr_ui_layout)
 
 # Finding the functions the game reads its settings with, and where its world keeps the player (src/gamedata): the
-# search is portable, the hooks and reading are not.
+# search is portable, the hooks and reading are not. So is the asking of the game's function for the chain (aim_work.h).
 add_library(dtvr_gamedata_search STATIC
+    "${SRC}/gamedata/aim_work.h"
+    "${SRC}/gamedata/aim_work.cpp"
     "${SRC}/gamedata/named_reader.h"
     "${SRC}/gamedata/named_reader.cpp"
     "${SRC}/gamedata/player_places.h"
-    "${SRC}/gamedata/player_places.cpp")
+    "${SRC}/gamedata/player_places.cpp"
+    "${SRC}/gamedata/view_record.h"
+    "${SRC}/gamedata/view_record.cpp")
 target_link_libraries(dtvr_gamedata_search PUBLIC dtvr_common)
 dtvr_defaults(dtvr_gamedata_search)
 
@@ -201,6 +222,13 @@ add_library(dtvr_launcher_core STATIC
     "${SRC}/launcher/game_options.cpp"
     "${SRC}/launcher/release_check.h"
     "${SRC}/launcher/release_check.cpp"
+    "${SRC}/launcher/release_notes.h"
+    "${SRC}/launcher/release_notes.cpp"
+    "${SRC}/launcher/json.h"
+    "${SRC}/launcher/json.cpp"
+    "${SRC}/launcher/web_address.h"
+    "${SRC}/launcher/web_address.cpp"
+    "${SRC}/launcher/install_place.h"
     "${SRC}/launcher/language_files.h"
     "${SRC}/launcher/language_files.cpp")
 if(WIN32)
@@ -210,8 +238,12 @@ if(WIN32)
         "${SRC}/launcher/windows_system.h"
         "${SRC}/launcher/windows_system.cpp"
         "${SRC}/launcher/windows_web.h"
-        "${SRC}/launcher/windows_web.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 winhttp dxgi)
+        "${SRC}/launcher/windows_web.cpp"
+        "${SRC}/launcher/update_file.h"
+        "${SRC}/launcher/update_file.cpp"
+        "${SRC}/launcher/update_download.h"
+        "${SRC}/launcher/update_download.cpp")
+    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 winhttp bcrypt dxgi)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 target_include_directories(dtvr_launcher_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
@@ -397,6 +429,8 @@ if(WIN32)
         "${SRC}/mod/game_clock.cpp"
         "${SRC}/mod/frame_limiter.h"
         "${SRC}/mod/frame_limiter.cpp"
+        "${SRC}/mod/monitor_rate.h"
+        "${SRC}/mod/monitor_rate.cpp"
         "${SRC}/mod/input_hiding.h"
         "${SRC}/mod/input_hiding.cpp"
         "${SRC}/mod/mod_texts.h"
@@ -428,6 +462,14 @@ if(WIN32)
         "${SRC}/stereo/figure_memory.cpp"
         "${SRC}/gamedata/driver_seat.cpp"
         "${SRC}/xr/openxr_d3d12.h"
+        "${SRC}/xr/openxr_check.h"
+        "${SRC}/xr/openxr_check.cpp"
+        "${SRC}/xr/connection_state.h"
+        "${SRC}/xr/connection_words.h"
+        "${SRC}/xr/headset_finder.h"
+        "${SRC}/xr/headset_finder.cpp"
+        "${SRC}/xr/headset_link.h"
+        "${SRC}/xr/headset_link.cpp"
         "${SRC}/xr/headset.h"
         "${SRC}/xr/headset.cpp"
         "${SRC}/xr/headset_frame.cpp"
@@ -472,12 +514,15 @@ if(WIN32)
         "${SRC}/stereo/stereo_view.cpp"
         "${SRC}/stereo/run_census.h"
         "${SRC}/stereo/run_census.cpp"
+        "${SRC}/stereo/stereo_connection.cpp"
         "${SRC}/stereo/stereo_pair.cpp"
         "${SRC}/stereo/stereo_turns.cpp"
         "${SRC}/stereo/pass_replay.h"
         "${SRC}/stereo/pass_replay.cpp"
         "${SRC}/stereo/eye_twins.h"
         "${SRC}/stereo/eye_twins.cpp"
+        "${SRC}/stereo/mirror_twins.h"
+        "${SRC}/stereo/mirror_twins.cpp"
         "${SRC}/stereo/image_redirect.h"
         "${SRC}/stereo/image_redirect.cpp"
         "${SRC}/stereo/hidden_area.h"
@@ -509,6 +554,8 @@ if(WIN32)
         "${SRC}/stereo/renderer_finder.cpp"
         "${SRC}/stereo/resize_finder.h"
         "${SRC}/stereo/resize_finder.cpp"
+        "${SRC}/stereo/picture_maker.h"
+        "${SRC}/stereo/picture_maker.cpp"
         "${SRC}/stereo/game_code.h"
         "${SRC}/stereo/game_code.cpp"
         "${SRC}/stereo/call_inspector.h"
@@ -530,7 +577,9 @@ if(WIN32)
     # What the launcher's window shows, apart from the window, so the preview can draw it too.
     add_library(dtvr_launcher_view STATIC
         "${SRC}/launcher/launcher_view.h"
-        "${SRC}/launcher/launcher_view.cpp")
+        "${SRC}/launcher/launcher_view.cpp"
+        "${SRC}/launcher/update_panel.h"
+        "${SRC}/launcher/update_panel.cpp")
     target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core dtvr_settings_ui imgui)
     target_include_directories(dtvr_launcher_view PRIVATE "${CMAKE_BINARY_DIR}/generated")
     dtvr_defaults(dtvr_launcher_view)
@@ -586,6 +635,7 @@ if(DTVR_BUILD_TESTS)
         target_sources(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests/windows/hook_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/caller_frame_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/adapters_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/update_file_test.cpp"
                        "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp")
         target_link_libraries(dtvr_tests PRIVATE minhook)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -614,8 +664,10 @@ if(DTVR_BUILD_TESTS)
         # mod's settings menu opened, used and closed (menu), once the same with the fake headset (vrmenu), and with
         # the performance view, flat (perf) and with the fake headset (vrperf), and with the fake headset in real time
         # and the Steady Game Clock (vrclock) or the headset waited for at the end of each frame (vrwait), and with the
-        # Frame Rate Limit, flat (flatcap) and with the fake headset while it is off (vrcap). None needs a headset nor
-        # starts SteamVR.
+        # Frame Rate Limit, flat (flatcap) and with the fake headset while it is off (vrcap), and with a headset that
+        # comes while the game runs (late), that drops out and comes back (lost), launched flat and switched to VR and
+        # back (switch), and whose eyes are turned outwards (canted, cantedrun), and with mirrors to look into
+        # (mirrorpair, mirrorrun). None needs a headset nor starts SteamVR.
         add_library(dtvr_fake_headset SHARED "${CMAKE_SOURCE_DIR}/tests/fake_headset/fake_headset.cpp")
         set_target_properties(dtvr_fake_headset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_headset PRIVATE "${CMAKE_SOURCE_DIR}/tests")
@@ -671,11 +723,25 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_pair "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_samecam "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_onerun "${DTVR_RUNTIME_vr}")
-        # Flat, with the Frame Rate Limit and V-Sync off; and with the fake headset, limited while it is off.
+        # Flat, with the Frame Rate Limit; and with the fake headset, limited while it is off.
         set(DTVR_RUNTIME_flatcap "${DTVR_RUNTIME_flat}")
         set(DTVR_RUNTIME_vrcap "${DTVR_RUNTIME_vr}")
+        # With a headset that is not there at the start, of a plain runtime; with one that drops out, and a runtime that
+        # closes; launched flat, to VR and back by the key; and with eyes turned outwards, each from its own place, then
+        # both from one run of the renderer.
+        set(DTVR_RUNTIME_late "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_lost "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_switch "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_canted "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_cantedrun "${DTVR_RUNTIME_vr}")
+        # With two mirrors in sight: each eye from its own place, then both from one run of the renderer.
+        set(DTVR_RUNTIME_mirrorpair "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_mirrorrun "${DTVR_RUNTIME_vr}")
+        # With the fake headset, and pictures the game makes of its modded machines.
+        set(DTVR_RUNTIME_vrpictures "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait
-                vradvice pair samecam onerun flatcap vrcap)
+                vradvice pair samecam onerun flatcap vrcap late lost switch canted cantedrun
+                mirrorpair mirrorrun vrpictures)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
@@ -693,5 +759,9 @@ if(DTVR_BUILD_TESTS)
         # The pair run's pictures are what the other ways of drawing the eyes are compared with.
         set_tests_properties(dtvr_fake_game_pair PROPERTIES FIXTURES_SETUP pair_pictures)
         set_tests_properties(dtvr_fake_game_samecam dtvr_fake_game_onerun PROPERTIES FIXTURES_REQUIRED pair_pictures)
+        set_tests_properties(dtvr_fake_game_canted PROPERTIES FIXTURES_SETUP canted_pictures)
+        set_tests_properties(dtvr_fake_game_cantedrun PROPERTIES FIXTURES_REQUIRED canted_pictures)
+        set_tests_properties(dtvr_fake_game_mirrorpair PROPERTIES FIXTURES_SETUP mirror_pictures)
+        set_tests_properties(dtvr_fake_game_mirrorrun PROPERTIES FIXTURES_REQUIRED mirror_pictures)
     endif()
 endif()

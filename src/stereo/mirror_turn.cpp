@@ -222,8 +222,8 @@ std::optional<std::size_t> mirrorOf(const Matrix4 &viewProjection, const MirrorG
     return best;
 }
 
-MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right, const Vector3 &eyeFromSeat) {
-    const double aside = dot(glass.centre + eyeFromSeat, right);
+MirrorPlace placeOf(const MirrorGlass &glass, const Vector3 &right, const Vector3 &cameraFromSeat) {
+    const double aside = dot(glass.centre + cameraFromSeat, right);
     if (aside < -kCentreWidth) {
         return MirrorPlace::left;
     }
@@ -257,30 +257,33 @@ double shownWidth(double drawnWidth, double widening) {
 }
 
 std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const MirrorGlass &glass,
-                                         const MirrorTurn &turn, const Vector3 &right, double widening) {
-    constexpr double kLeastDistance = 1e-3;  // metres from the eye to the glass's plane
+                                         const MirrorTurn &turn, const MirrorTurns &turns) {
+    constexpr double kLeastDistance = 1e-3;  // metres from the camera or the eye to the glass's plane
     constexpr double kNarrowest = 0.005;     // k: two hundred times as wide as flat
     constexpr double kFlat = 0.999;
     constexpr double kSeenFrom = 1.0;  // metres: the convex mirror shows far things as small as the game's from here
     // The game's camera is at c - k (c - E'): the last row of the view-projection is (n, -(1 + k) c.n).
     const double plane = dot(glass.centre, glass.normal);
-    if (plane > -kLeastDistance) {
-        return std::nullopt;  // the eye is behind the glass
+    const Vector3 &eye = turns.eyeFromCamera;
+    const double planeFromEye = dot(glass.centre - eye, glass.normal);
+    if (plane > -kLeastDistance || planeFromEye > -kLeastDistance) {
+        return std::nullopt;  // the camera or the eye is behind the glass
     }
     const double drawn = -static_cast<double>(viewProjection.at(kMatrixFloats - 1)) / plane - 1.0;
     if (!(drawn > kNarrowest && drawn < 1.0 + kNarrowest)) {
         return std::nullopt;  // not this glass's picture
     }
     // The game draws it kMirrorDrawnWider times as wide as it was shown at the start: k of the width shown now.
-    const double shown = 1.0 / shownWidth(1.0 / drawn, widening);
+    const double shown = 1.0 / shownWidth(1.0 / drawn, turns.widening);
     const bool turned = turn.right != 0.0 || turn.up != 0.0;
-    if (drawn >= kFlat && !turned) {
+    const bool aside = dot(eye, eye) != 0.0;  // the eye is not the camera the game draws from
+    if (drawn >= kFlat && !turned && !aside) {
         return std::nullopt;
     }
-    const Vector3 eyeReflection = glass.normal * (2.0 * plane);  // E' = 2 (c.n) n
+    const Vector3 eyeReflection = eye + glass.normal * (2.0 * planeFromEye);  // E' = e + 2 ((c - e).n) n
     // From the world to the flat mirror's picture: turned, as the reflections in the turned glass and back in the glass
     // do, then curved.
-    const Vector3 turnedGlass = turnedNormal(glass, turn, right);
+    const Vector3 turnedGlass = turnedNormal(glass, turn, turns.right);
     Matrix4d forward = product(reflection(glass.centre, glass.normal), reflection(glass.centre, turnedGlass));
     Matrix4d backward = product(reflection(glass.centre, turnedGlass), reflection(glass.centre, glass.normal));
     if (shown < kFlat) {
@@ -298,23 +301,25 @@ std::optional<MirrorChange> mirrorChange(const Matrix4 &viewProjection, const Mi
     if (std::fabs(cutAtEye) > kLeastDistance) {
         Matrix4d onto = identity();
         Matrix4d back = identity();
-        const std::array<double, kSize> eye{eyeReflection.x, eyeReflection.y, eyeReflection.z, 1.0};
+        const std::array<double, kSize> seenFrom{eyeReflection.x, eyeReflection.y, eyeReflection.z, 1.0};
         for (std::size_t row = 0; row < kSize; row++) {
             for (std::size_t column = 0; column < kSize; column++) {
                 const double shift = cut.at(column) / cutAtEye - flatGlass.at(column) / glassAtEye;
-                at(onto, row, column) += eye.at(row) * shift;
-                at(back, row, column) -= eye.at(row) * shift;
+                at(onto, row, column) += seenFrom.at(row) * shift;
+                at(back, row, column) -= seenFrom.at(row) * shift;
             }
         }
         forward = product(onto, forward);
         backward = product(backward, back);
     }
-    if (drawn < kFlat) {
-        // The strain that takes the game's camera to E', and back.
-        const Vector3 along = eyeReflection - glass.centre;
-        const double spread = (1.0 - drawn) / (drawn * dot(along, glass.normal));
-        forward = product(strain(glass, along, -spread * drawn), forward);
-        backward = product(backward, strain(glass, along, spread));
+    if (drawn < kFlat || aside) {
+        // The strain that takes E' to the game's camera, at c - k (c - its own reflection), and back: seen from there,
+        // the picture is then the one seen from E'.
+        const Vector3 cameraReflection = glass.normal * (2.0 * plane);
+        const Vector3 drawnFrom = glass.centre + (cameraReflection - glass.centre) * drawn;
+        const Vector3 along = drawnFrom - eyeReflection;
+        forward = product(strain(glass, along, 1.0 / planeFromEye), forward);
+        backward = product(backward, strain(glass, along, -1.0 / (drawn * plane)));
     }
     return MirrorChange{.transform = narrow(forward), .inverse = narrow(backward)};
 }

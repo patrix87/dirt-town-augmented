@@ -31,6 +31,7 @@ constexpr int kF4 = 61;
 constexpr int kF5 = 62;
 constexpr int kF6 = 63;
 constexpr int kF7 = 64;
+constexpr int kF10 = 67;
 constexpr int kInsert = 73;
 constexpr int kHome = 74;
 constexpr int kPageUp = 75;
@@ -104,6 +105,7 @@ enum class KeyAction : std::uint8_t {
     smoothing,    // the mod's smoothing of edges on or off, to see what it does
     menu,         // the mod's settings menu in the game, open or closed
     performance,  // the performance view shown or hidden
+    switchVr,     // from the desktop to VR, also to try again without a headset; from VR to the desktop
     eyesAhead,    // the six that move the eyes in a cab, or on foot
     eyesBack,
     eyesLeft,
@@ -125,8 +127,8 @@ enum class KeyAction : std::uint8_t {
     rightMirrorUp,
     rightMirrorDown,
 };
-constexpr std::size_t kKeyActions = 24;
-constexpr std::size_t kFirstMirrorAction = 12;  // the mirrors' twelve, the last ones, by mirror then way
+constexpr std::size_t kKeyActions = 25;
+constexpr std::size_t kFirstMirrorAction = 13;  // the mirrors' twelve, the last ones, by mirror then way
 constexpr std::size_t kMirrorWays = 4;          // left, right, up, down
 
 struct KeyActionInfo {
@@ -162,6 +164,8 @@ constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
      .padSetting = "pad_performance",
      .title = Text::keyPerformance,
      .defaultKey = key::kF2},
+    // F10: the first one free after the mod's F7, as the game has F8 and F9 (gameUses).
+    {.setting = "key_switch_vr", .padSetting = "pad_switch_vr", .title = Text::keySwitchVr, .defaultKey = key::kF10},
     {.setting = "key_eyes_ahead",
      .padSetting = "pad_eyes_ahead",
      .title = Text::keyEyesAhead,

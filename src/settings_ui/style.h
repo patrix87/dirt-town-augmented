@@ -92,4 +92,9 @@ void drawItemTooltip(const std::string &text);
 // A heading over a group of options, in the machines' yellow.
 void drawHeading(const std::string &text);
 
+// A bar as wide as the row, with an arrow and a title, that opens and closes what is drawn under it while open: pressed
+// anywhere on it, or with the keyboard and the gamepad as a button. name: its own to Dear ImGui, as the title may
+// change. Whether it was pressed.
+bool drawFold(const std::string &title, const char *name, bool &open);
+
 }  // namespace dtvr::settings_ui

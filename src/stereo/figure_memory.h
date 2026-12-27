@@ -28,6 +28,16 @@ std::optional<MemoryRange> drawListIn(const void *world, const gamedata::DrawLis
 std::optional<std::uint64_t> listedFigure(const void *world, const gamedata::DrawListPlaces &list,
                                           const gamedata::FigurePlaces &figures);
 
+// A dirt bike or a snowmobile, as the game draws it in a frame.
+struct Ride {
+    std::optional<Pose> rider;  // where the game draws the rider, in step with the bike's parts; none without one
+};
+
+// That machine of the game's machine list, by the game's table of dirt bikes and snowmobiles in this frame; nothing
+// when it is neither. A few copies of memory, some microseconds.
+std::optional<Ride> rideOn(const void *world, const gamedata::DrawListPlaces &list, const gamedata::RidePlaces &rides,
+                           std::int32_t machine);
+
 class FigureMemory {
   public:
     explicit FigureMemory(Role role) : role_(role) {}

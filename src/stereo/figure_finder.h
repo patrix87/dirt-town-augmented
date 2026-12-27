@@ -1,8 +1,8 @@
 // figure_finder.h - where the player's own figure is, from what the game draws: the driver of the cab the player looks
-// out of, or the walker the game's camera follows on foot. The game draws a figure with one matrix for the whole of it
-// and with its joints apart. The head, the neck and the breathing only move joints, so the matrix is the place on the
-// seat: it stayed within 0.0 mm in parked machines while the mouse turned the head (recorded 2026-12-16). Nothing here
-// depends on the machine, so mods' machines work too.
+// out of, the walker the game's camera follows on foot, or the rider. The game draws a figure with one matrix for the
+// whole of it and with its joints apart. The head, the neck and the breathing only move joints, so the matrix is the
+// place on the seat: it stayed within 0.0 mm in parked machines while the mouse turned the head (recorded 2026-12-16).
+// Nothing here depends on the machine, so mods' machines work too.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -22,10 +22,11 @@ bool isSame(const Pose &lhs, const Pose &rhs);
 enum class Role : std::uint8_t {
     driver,  // has the head at the game's camera
     walker,  // stands upright ahead of the game's camera, then where it was
+    rider,   // of the dirt bike or the snowmobile: exactly where the game's table has it
 };
 
 // How far a figure is from where the one in this role should be, metres; nothing when it cannot be that one. camera:
-// the game's. last: the walker in the frame before, which it follows.
+// the game's. last: the walker in the frame before, which it follows, or the rider in this one, read from the table.
 std::optional<double> offRole(Role role, const Pose &figure, const Pose &camera,
                               const std::optional<Pose> &last = std::nullopt);
 
@@ -52,7 +53,7 @@ struct FigureSearch {
 class FigureFinder {
   public:
     // The game begins to draw from this place in the world, metres. Whose figure to look for, with the game's own
-    // camera, and the walker of the frame before.
+    // camera, and the walker of the frame before or the rider of this one.
     void started(const Vector3 &from, Role role, const Pose &gameCamera,
                  const std::optional<Pose> &last = std::nullopt);
 
