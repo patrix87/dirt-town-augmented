@@ -35,7 +35,8 @@ struct PlaySetup {
     EyeDrawing eyeDrawing = EyeDrawing::twoRuns;
     bool lensMask = false;
     bool improvedMirrors = false;
-    int mirrorPercent = 0;  // how wide the game draws them (mirrorDrawnPercent); 0 without the enhanced mirrors
+    int mirrorPercent = 0;      // how wide the game draws them (mirrorDrawnPercent); 0 without the enhanced mirrors
+    bool streamerView = false;  // the game drawn once more for the monitor
 
     bool operator==(const PlaySetup &) const = default;
 };
@@ -50,7 +51,8 @@ inline PlaySetup setupOf(const Settings &settings, int mirrorStart, int steamVrS
             .eyeDrawing = settings.eyeDrawing,
             .lensMask = settings.lensMask,
             .improvedMirrors = settings.improvedMirrors,
-            .mirrorPercent = settings.improvedMirrors ? mirrorDrawnPercent(mirrorStart) : 0};
+            .mirrorPercent = settings.improvedMirrors ? mirrorDrawnPercent(mirrorStart) : 0,
+            .streamerView = settings.monitorView == MonitorView::streamer};
 }
 
 // Whether frames cost the same with both, as far as both are known.
@@ -140,6 +142,7 @@ inline std::optional<PlaySetup> setup(const Lines &lines) {
     const auto lensMask = number(lines, "lens_mask", 0, 1);
     const auto mirrors = number(lines, "improved_mirrors", 0, 1);
     const auto mirrorPercent = number(lines, "mirror_percent", 0, kMostMirrorView);
+    const auto streamer = number(lines, "streamer_view", 0, 1);  // not in the files of 1.2.0 and before
     const auto smoothing = lines.find("smoothing");
     const auto eyes = lines.find("eye_drawing");
     if (!width || !height || !scale || !resolution || !lensMask || !mirrors || !mirrorPercent ||
@@ -152,7 +155,8 @@ inline std::optional<PlaySetup> setup(const Lines &lines) {
                     .resolution = *resolution,
                     .lensMask = *lensMask != 0,
                     .improvedMirrors = *mirrors != 0,
-                    .mirrorPercent = *mirrorPercent};
+                    .mirrorPercent = *mirrorPercent,
+                    .streamerView = streamer.value_or(0) != 0};
     settings_text::readSmoothing(smoothing->second, setup.smoothing);
     settings_text::readEyeDrawing(eyes->second, setup.eyeDrawing);
     const bool known = settings_text::smoothingText(setup.smoothing) == smoothing->second &&
@@ -180,6 +184,7 @@ inline std::string formatPlayRecord(const PlayRecord &record) {
     line("lens_mask", setup.lensMask ? 1 : 0);
     line("improved_mirrors", setup.improvedMirrors ? 1 : 0);
     line("mirror_percent", setup.mirrorPercent);
+    line("streamer_view", setup.streamerView ? 1 : 0);
     line("headset_hz", record.headsetHz);
     line("steamvr", record.steamVr ? 1 : 0);
     line("valve_index", record.valveIndex ? 1 : 0);

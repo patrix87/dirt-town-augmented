@@ -2,6 +2,7 @@
 #include "stereo/mirror_crop.h"
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace dtvr::stereo {
 namespace {
@@ -51,6 +52,36 @@ std::array<PictureRect, 2> windowHalves(std::uint32_t x, std::uint32_t y, std::u
     const std::uint32_t left = width / 2;
     return {PictureRect{.x = x, .y = y, .width = left, .height = height},
             PictureRect{.x = x + left, .y = y, .width = width - left, .height = height}};
+}
+
+StreamerBand streamerBand(std::uint32_t width, std::uint32_t height, double windowShape, double fovDegrees) {
+    const PictureRect whole{.x = 0, .y = 0, .width = width, .height = height};
+    if (width == 0 || height == 0 || windowShape <= 0.0) {
+        return {.fovDegrees = fovDegrees, .shown = whole};
+    }
+    constexpr double kHalfDegrees = 360.0 / std::numbers::pi;  // of a whole angle, per radian of its half
+    constexpr double kWidestDegrees = 170.0;
+    const double shape = static_cast<double>(width) / height;
+    const double taller = std::max(windowShape / shape, 1.0);  // the image than the band
+    const double upright = std::tan(fovDegrees / kHalfDegrees) * taller;
+    const auto side = [](double pixels, std::uint32_t most) {
+        return std::clamp(static_cast<std::uint32_t>(std::lround(pixels)), 1U, most);
+    };
+    const std::uint32_t across = side(height / taller * windowShape, width);
+    const std::uint32_t tall = side(height / taller, height);
+    return {.fovDegrees = std::min(std::atan(upright) * kHalfDegrees, kWidestDegrees),
+            .shown = {.x = (width - across) / 2, .y = (height - tall) / 2, .width = across, .height = tall}};
+}
+
+PictureRect withMargin(const PictureRect &part, std::uint32_t width, std::uint32_t height) {
+    constexpr std::uint32_t kShare = 32;
+    const std::uint32_t margin = std::min(width, height) / kShare;
+    const std::uint32_t x = part.x - std::min(margin, part.x);
+    const std::uint32_t y = part.y - std::min(margin, part.y);
+    return {.x = x,
+            .y = y,
+            .width = std::min(part.x + part.width + margin, width) - x,
+            .height = std::min(part.y + part.height + margin, height) - y};
 }
 
 }  // namespace dtvr::stereo

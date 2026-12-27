@@ -35,6 +35,7 @@ will be nearer to it. "Bench" is the median of the bench below, for both eyes to
 
 | Part | Column | Where, how often | The work | Expected | Bench |
 | --- | --- | --- | --- | --- | --- |
+| The Streamer View | `gpu_streamer` | the game's commands; one more run of its renderer, with Spectator View on Streamer View only | all the game draws for an eye, in 56 % of its pixels for a window of 16:9 (a scissor), its shadow maps and shapes whole | about half to three quarters of `gpu_eye_first`; nothing with another choice | 0.024 beside 0.031 for an eye |
 | Lens mask, into depth | in `gpu_eye_first`, `gpu_eye_last` | the game's commands; one draw in each pass of an eye that clears a depth image of the scene's size | a few hundred corners; depth written where the lenses hide the picture; it saves the game's shading there | 0.005 ms a pass if a seventh of the picture were hidden (5 MB), and a saving | not apart |
 | Lens mask, black corners | `gpu_lens_black` | the game's commands; one pass, the dominant eye | the same corners, colour written | 0.005 ms, likewise | 0.001 |
 | Copy of the eye drawn first | `gpu_eye_copy` | the game's commands; only in a frame in which the game's final image is not the expected one | 36 MB read, 36 MB written | 0.07 ms, then | 0.000 |
@@ -87,6 +88,7 @@ takes a few tenths of a microsecond, a pass begun one to two, a command list sen
 
 | Part | Column | How often | The work | Bench |
 | --- | --- | --- | --- | --- |
+| The Streamer View | not apart, in `drawing_ms` | once a frame, with Spectator View on Streamer View only | the game's renderer run once more, with all it does for an eye: its culling, its shadow maps, its draws, and the hooks above; with another choice one comparison | 0.007 more of `drawing_ms` (0.038 against 0.031, one pass of one draw); in the game a third run beside Two Runs' two, or a second beside One Run's one: not measured |
 | Shader constants | `uniforms_ms` | each block of constants the game gives a shader while its renderer runs | a few numbers compared to tell a view block; in an eye, the block looked through in steps of 4 floats for the view's matrices, and copied where one is replaced. In the game some 550 blocks and 50 000 floats a frame: tens of microseconds expected | 0.003, 0.005 with DLSS (10 blocks a frame) |
 | Draws | `draws_ms` | each of the game's draws in the renderer | two flags read; the player's figure compared while the view is on it | 0.000 (a few draws) |
 | Passes | `passes_ms` | each pass the game begins in the renderer | two sizes compared; in a pass that clears the scene's depth, the lens mask: three SDL calls | 0.005 |
@@ -147,8 +149,11 @@ wider camera costs nothing here, where in the game each eye draws what the other
 one run of the renderer, each pass of the eye played again for the other (2026-12-24: the processor the same, the fake
 game's renderer being one pass of one draw, with nothing of the game's own work to save, `drawing_ms` 0.041 against
 0.040 and the hooks on its constants 0.003 against 0.005; the graphics card 0.006 ms more of 0.324, the eyes' parts
-0.068 against 0.065, `gpu_eye_first_ms` now holding both eyes and `gpu_eye_last_ms` none). What either does to a turn's
-steps and to late frames is for the headset to tell (the performance view's Turn Steps).
+0.068 against 0.065, `gpu_eye_first_ms` now holding both eyes and `gpu_eye_last_ms` none). `streamer` the game drawn
+once more for the monitor (Spectator View: Streamer View; 2026-12-27: `gpu_streamer_ms` 0.024 beside 0.031 for an eye,
+the window of 3840 x 2160 showing half of an eye's pixels, `drawing_ms` 0.038 against 0.031, the graphics card's sum
+0.319 against 0.296). What either does to a turn's steps and to late frames is for the headset to tell (the performance
+view's Turn Steps).
 
 The fake game's scene costs next to nothing (0.03 ms an eye), so the bench tells the mod's parts, not the game's
 drawing. Its interface is one sheet over the whole window.

@@ -560,6 +560,35 @@ TEST(all_of_the_eye_fits_in_the_window_in_its_own_shape) {
     CHECK(none.width == kWindow.width && none.height == kWindow.height);
 }
 
+// The Streamer View: the game's own view, upright and to the sides, in a band of the window's shape across an image of
+// an eye's.
+TEST(the_streamer_view_has_the_games_view_in_the_windows_shape) {
+    using dtvr::stereo::PictureRect;
+    constexpr std::uint32_t kWidth = 2848;
+    constexpr std::uint32_t kHeight = 3168;
+    constexpr double kFov = 60.0;
+    constexpr double kWide = 16.0 / 9.0;
+    constexpr double kRadians = std::numbers::pi / 360.0;  // of half an angle, per degree
+    const dtvr::stereo::StreamerBand band = dtvr::stereo::streamerBand(kWidth, kHeight, kWide, kFov);
+    constexpr PictureRect kBand{.x = 0, .y = 783, .width = kWidth, .height = 1602};
+    CHECK(band.shown == kBand);
+    // The band's share of the image's view upright is the game's own.
+    CHECK_NEAR(std::tan(band.fovDegrees * kRadians) * kBand.height / kHeight, std::tan(kFov * kRadians), kTolerance);
+    // A window narrower than the image: all of its height.
+    const dtvr::stereo::StreamerBand narrow = dtvr::stereo::streamerBand(kWidth, kHeight, 0.5, kFov);
+    constexpr PictureRect kNarrow{.x = 632, .y = 0, .width = 1584, .height = kHeight};
+    CHECK(narrow.shown == kNarrow);
+    CHECK_NEAR(narrow.fovDegrees, kFov, kTolerance);
+    // No wider than the game can draw, and nothing without a size.
+    constexpr double kWidest = 170.0;
+    constexpr double kVeryWide = 100.0;
+    CHECK_NEAR(dtvr::stereo::streamerBand(kWidth, kHeight, kVeryWide, kFov).fovDegrees, kWidest, kTolerance);
+    CHECK(dtvr::stereo::streamerBand(0, 0, kWide, kFov).shown == PictureRect{});
+    constexpr PictureRect kWithMargin{.x = 0, .y = 694, .width = kWidth, .height = 1780};
+    CHECK(dtvr::stereo::withMargin(kBand, kWidth, kHeight) == kWithMargin);
+    CHECK(dtvr::stereo::withMargin(kNarrow, kWidth, kHeight).height == kHeight);
+}
+
 // Both eyes on the monitor: each in half of the window, side by side, covering all of it.
 TEST(both_eyes_share_the_window_side_by_side) {
     constexpr std::uint32_t kLeft = 10;

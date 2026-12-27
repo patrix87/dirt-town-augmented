@@ -80,6 +80,11 @@
 //           mirror's image of it is from that eye, which the mod's code has no part in working out
 //   mirrorrun the same with both eyes from one run (One Run): each eye must be the mirrorpair run's, and the log must
 //           say that the mirrors' passes were played again
+//   streamer the pair run with Spectator View's Streamer View: the window must be filled by what a ray cast from the
+//           game's own camera meets, which looks 14 degrees aside, at its own field of view and in the window's shape;
+//           the eyes must be the pair run's; and the renderer must run once more in each frame, which it must not do
+//           in the pair and onerun runs
+//   streamerrun the same with both eyes from one run (One Run)
 //   vrpictures the vr run, but for some frames the game draws no scene and makes pictures of modded machines, larger
 //           than the eyes, with a renderer of its own: each must be drawn once, by the game's own camera for it, and
 //           the headset be shown the scene again as before
@@ -119,6 +124,7 @@
 #include <iterator>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -168,28 +174,30 @@ enum class Mode : std::uint8_t {
     dlaa,
     dlss,
     taa,
-    flatTaa,     // flat, with the mod's TAA on the flat picture
-    fsr,         // with AMD's FSR Native AA
-    menu,        // flat, with the mod's settings menu opened, used and closed by keys
-    vrMenu,      // the same with the fake headset: the menu on a panel of its own
-    perf,        // flat, with the performance view shown, then hidden by its key
-    vrPerf,      // the same with the fake headset: the view on a panel fixed to the head
-    vrClock,     // with the fake headset in real time, and the game's clock in its rhythm
-    vrWait,      // with the fake headset in real time, waited for at the end of each frame
-    vrAdvice,    // with the fake headset in real time: how long the frames worked, kept in a file
-    pair,        // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
-    sameCam,     // the same, both eyes from one camera between them
-    oneRun,      // the same, both eyes from one run of the renderer
-    flatCap,     // flat, with the Frame Rate Limit
-    vrCap,       // with the fake headset and the Frame Rate Limit, limited while it is off
-    late,        // with a headset that comes while the game runs, of a plain runtime
-    lost,        // with a headset that drops out and comes back, and a runtime that closes
-    switched,    // launched flat, to VR and back by the key
-    canted,      // the pair run with eyes turned outwards
-    cantedRun,   // the same, both eyes from one run of the renderer
-    mirrorPair,  // the pair run with mirrors to look into
-    mirrorRun,   // the same, both eyes from one run of the renderer
-    vrPictures,  // with the fake headset, and pictures made of modded machines
+    flatTaa,      // flat, with the mod's TAA on the flat picture
+    fsr,          // with AMD's FSR Native AA
+    menu,         // flat, with the mod's settings menu opened, used and closed by keys
+    vrMenu,       // the same with the fake headset: the menu on a panel of its own
+    perf,         // flat, with the performance view shown, then hidden by its key
+    vrPerf,       // the same with the fake headset: the view on a panel fixed to the head
+    vrClock,      // with the fake headset in real time, and the game's clock in its rhythm
+    vrWait,       // with the fake headset in real time, waited for at the end of each frame
+    vrAdvice,     // with the fake headset in real time: how long the frames worked, kept in a file
+    pair,         // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
+    sameCam,      // the same, both eyes from one camera between them
+    oneRun,       // the same, both eyes from one run of the renderer
+    flatCap,      // flat, with the Frame Rate Limit
+    vrCap,        // with the fake headset and the Frame Rate Limit, limited while it is off
+    late,         // with a headset that comes while the game runs, of a plain runtime
+    lost,         // with a headset that drops out and comes back, and a runtime that closes
+    switched,     // launched flat, to VR and back by the key
+    canted,       // the pair run with eyes turned outwards
+    cantedRun,    // the same, both eyes from one run of the renderer
+    mirrorPair,   // the pair run with mirrors to look into
+    mirrorRun,    // the same, both eyes from one run of the renderer
+    streamer,     // the pair run with the Streamer View on the monitor
+    streamerRun,  // the same, both eyes from one run of the renderer
+    vrPictures,   // with the fake headset, and pictures made of modded machines
 };
 
 // Whether the fake headset's eyes are turned outwards, and by how much.
@@ -204,21 +212,26 @@ bool looksInMirrors(Mode mode) {
     return mode == Mode::mirrorPair || mode == Mode::mirrorRun;
 }
 
+// Whether the monitor has the Streamer View.
+bool isStreamer(Mode mode) {
+    return mode == Mode::streamer || mode == Mode::streamerRun;
+}
+
 // Whether both eyes are drawn from one run of the renderer (Eye Drawing: One Run).
 bool isOneRun(Mode mode) {
-    return mode == Mode::oneRun || mode == Mode::cantedRun || mode == Mode::mirrorRun;
+    return mode == Mode::streamerRun || mode == Mode::oneRun || mode == Mode::cantedRun || mode == Mode::mirrorRun;
 }
 
 // Whether a run tells the eyes apart by what they see of the world, the same for every way of drawing them: the
 // picture cleared to grey whatever the camera, a pole 1 m ahead and the wall.
 bool isPairRun(Mode mode) {
     return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun || isCanted(mode) ||
-           looksInMirrors(mode);
+           looksInMirrors(mode) || isStreamer(mode);
 }
 
 // Whether a pair run has the clods of dirt: the eyes with nothing else beside the wall.
 bool hasClods(Mode mode) {
-    return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun;
+    return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun || isStreamer(mode);
 }
 
 // Whether a run shows the performance view.
@@ -417,7 +430,8 @@ struct Game {
     // In the late, lost and switch runs: what the fake headset was asked for at each step was as it should be.
     bool connectionWasRight = true;
     int picturesBefore = 0;              // shown to it as it went
-    std::vector<std::uint32_t> monitor;  // in the smooth run: what a window of another shape gets, late in the run
+    std::vector<std::uint32_t> monitor;  // in the smooth and the streamer runs: what a window of another shape gets
+    int rendered = 0;                    // runs of the renderer in the last frame
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -657,6 +671,8 @@ void uploadGlasses(const Game &game, SDL_GPUCommandBuffer *commands, const GameC
     SDL_PushGPUVertexUniformData(commands, kFreeSlot, block.data(), sizeof block);
 }
 
+constexpr float kStreamerYaw = 0.25f;  // radians to the right: the game's camera in the streamer runs
+
 // A pole of the pair runs, upright and facing the camera: its middle from where the camera stands at first, metres.
 struct Pole {
     double right = 0.0;
@@ -867,6 +883,12 @@ void drawWall(const Game &game, SDL_GPUCommandBuffer *commands, SDL_GPURenderPas
     }
 }
 
+// How many times the renderer ran, for the scene.
+int &rendererRuns() {
+    static int runs = 0;
+    return runs;
+}
+
 // With the arguments of the game's renderer.
 // NOLINTNEXTLINE(misc-const-correctness): the signature is the game's
 __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*world*/, const GameCamera *camera,
@@ -878,6 +900,7 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     if (game->pictures != nullptr) {
         notePicture(*game->pictures, *camera);
     }
+    rendererRuns()++;
     if (game->clodCull != nullptr) {
         cullClods(*game, commands, *camera, aspect);
     }
@@ -1237,7 +1260,7 @@ void drawInterface(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *window) {
 __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, float time) {
     GameCamera camera = kCamera;
     camera.nearM = kCabNear;
-    camera.yaw = 1.0f;
+    camera.yaw = isStreamer(game.mode) ? kStreamerYaw : 1.0f;  // less, for the wall to be in its picture
     constexpr double kMetresPerFrame = 0.05;
     constexpr int kParkedUntil = 260;  // frames, well after the fake headset is put on
     int framesAway = std::max(game.frame - kParkedUntil, 0);
@@ -1762,8 +1785,9 @@ void noteCap(Game &game) {
 }
 
 // The picture copied as into the window, but into an image that can be read, of another shape than the eye's: a
-// window's own cannot. begin records it with the frame's commands, once late in the smooth run; end reads it after they
-// went.
+// window's own cannot. begin records it with the frame's commands, once late in the smooth run, and in the streamer
+// runs twice while the camera stands, as the mod draws that picture for the window of the frame before; end reads it
+// after they went.
 struct MonitorCopy {
     SDL_GPUTexture *image = nullptr;
     SDL_GPUTransferBuffer *read = nullptr;
@@ -1771,7 +1795,8 @@ struct MonitorCopy {
 
 MonitorCopy beginMonitorCopy(const Game &game, SDL_GPUCommandBuffer *commands) {
     constexpr int kFrame = 390;
-    if (game.mode != Mode::smooth || game.frame != kFrame) {
+    const bool parked = game.frame == kParkedLook - 1 || game.frame == kParkedLook;
+    if (!(game.mode == Mode::smooth && game.frame == kFrame) && !(isStreamer(game.mode) && parked)) {
         return {};
     }
     Game sized;
@@ -1835,6 +1860,7 @@ bool drawFrame(Game &game) {
     } else if (game.mode == Mode::switched) {
         playSwitch(game);
     }
+    const int runsBefore = rendererRuns();
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(game.device);
     SDL_GPUTexture *window = nullptr;
     if (commands == nullptr ||
@@ -1872,6 +1898,7 @@ bool drawFrame(Game &game) {
         blit.destination.h = windowSize().height;
         SDL_BlitGPUTexture(commands, &blit);
     }
+    game.rendered = rendererRuns() - runsBefore;
     const MonitorCopy monitor = beginMonitorCopy(game, commands);
     if (window != nullptr) {
         drawInterface(commands, window);
@@ -2376,7 +2403,11 @@ void writeSettings(const char *logFile, Mode mode) {
     std::error_code ignored;
     std::filesystem::remove(file, ignored);
     std::string settings;
-    if (mode == Mode::smooth || mode == Mode::dlaa) {
+    if (mode == Mode::streamer) {
+        settings = "monitor_view = streamer\n";
+    } else if (mode == Mode::streamerRun) {
+        settings = "monitor_view = streamer\neye_drawing = one_run\ndebug = on\n";
+    } else if (mode == Mode::smooth || mode == Mode::dlaa) {
         // The smooth run also has the game's own mirrors (mirrorsAreRight), and all of the eye on the monitor
         // (monitorIsRight).
         settings = mode == Mode::smooth ? "smoothing = smaa\nimproved_mirrors = off\nmonitor_view = full\n"
@@ -2859,14 +2890,35 @@ std::size_t pixelsApart(const std::vector<std::uint32_t> &one, const std::vector
     return apart;
 }
 
-// What a canted eye must see in a pixel, by a ray cast from the place, the turn and the edges the fake headset gives
-// that eye: none of the mod's work on cameras and matrices is in it.
+// What a ray from a camera meets: none of the mod's work on cameras and matrices is in it.
 enum class Seen : std::uint8_t {
     pole,
     wall,
     other
 };
 
+// From a place so far to the right of where the camera stands at first, metres. way: right, up and ahead.
+Seen seenAlong(double fromRight, const dtvr::Vector3 &way, std::span<const Pole> poles) {
+    const auto isOn = [&](double distance, double turn, double middle, double halfWidth, double halfHeight) {
+        const double x = fromRight + way.x / way.z * distance - middle;
+        const double y = way.y / way.z * distance;
+        return way.z > 0.0 && std::abs(x * std::cos(turn) + y * std::sin(turn)) <= halfWidth &&
+               std::abs(y * std::cos(turn) - x * std::sin(turn)) <= halfHeight;
+    };
+    for (const Pole &pole : poles) {
+        if (isOn(pole.ahead, 0.0, pole.right, kPoleHalfWidth, pole.halfHeight)) {
+            return Seen::pole;
+        }
+    }
+    // As uploadWall has it.
+    constexpr double kWallAhead = 6.0;
+    constexpr double kWallHalf = 2.5;
+    constexpr double kWallTurn = 0.2;
+    return isOn(kWallAhead, kWallTurn, 0.0, kWallHalf, kWallHalf) ? Seen::wall : Seen::other;
+}
+
+// What a canted eye must see in a pixel, by a ray cast from the place, the turn and the edges the fake headset gives
+// that eye.
 Seen seenAt(std::size_t eye, int column, int row) {
     // As fake_headset.cpp has them: radians, metres.
     constexpr double kLeft = -0.9;
@@ -2880,23 +2932,71 @@ Seen seenAt(std::size_t eye, int column, int row) {
     const double upwards = std::tan(kUp) * (1.0 - 2.0 * fromTop);
     const double right = across * std::cos(outward) - std::sin(outward);
     const double ahead = across * std::sin(outward) + std::cos(outward);
-    const double eyeRight = eye == 0 ? -kHalfEyeDistance : kHalfEyeDistance;
-    const auto isOn = [&](double distance, double turn, double middle, double halfWidth, double halfHeight) {
-        const double x = eyeRight + right / ahead * distance - middle;
-        const double y = upwards / ahead * distance;
-        return ahead > 0.0 && std::abs(x * std::cos(turn) + y * std::sin(turn)) <= halfWidth &&
-               std::abs(y * std::cos(turn) - x * std::sin(turn)) <= halfHeight;
-    };
-    for (const Pole &pole : kPoles) {
-        if (isOn(pole.ahead, 0.0, pole.right, kPoleHalfWidth, pole.halfHeight)) {
-            return Seen::pole;
-        }
+    return seenAlong(eye == 0 ? -kHalfEyeDistance : kHalfEyeDistance, {right, upwards, ahead}, kPoles);
+}
+
+// In the streamer runs, at a pixel of the wider window's: by a ray from the game's own camera, which stands, looks to
+// the right by its yaw and has its field of view upright, whatever the window's shape.
+Seen seenByGame(int column, int row) {
+    const double upright = std::tan(static_cast<double>(kCamera.fovDegrees) * std::numbers::pi / 360.0);
+    const double across = upright * kMonitorWidth / kMonitorHeight * (2.0 * (column + 0.5) / kMonitorWidth - 1.0);
+    const double upwards = upright * (1.0 - 2.0 * (row + 0.5) / kMonitorHeight);
+    const double yaw = kStreamerYaw;
+    return seenAlong(0.0, {across * std::cos(yaw) + std::sin(yaw), upwards, std::cos(yaw) - across * std::sin(yaw)},
+                     std::span(kPoles).first(polesDrawn(Mode::streamer)));
+}
+
+// In the streamer runs: each pixel of the window as seenByGame has it, but for those beside an edge, as the picture is
+// enlarged; none of it black; and the renderer run once more in a frame than for the eyes, in which the other pair runs
+// have none.
+bool streamerIsRight(const Game &game) {
+    if (!isPairRun(game.mode) || isCanted(game.mode)) {
+        return true;
     }
-    // As uploadWall has it.
-    constexpr double kWallAhead = 6.0;
-    constexpr double kWallHalf = 2.5;
-    constexpr double kWallTurn = 0.2;
-    return isOn(kWallAhead, kWallTurn, 0.0, kWallHalf, kWallHalf) ? Seen::wall : Seen::other;
+    const int runs = (isOneRun(game.mode) ? 1 : 2) + (isStreamer(game.mode) ? 1 : 0);
+    if (game.rendered != runs) {
+        std::printf("fake_game: FAILED: the renderer ran %d times in the last frame, not %d\n", game.rendered, runs);
+        return false;
+    }
+    if (!isStreamer(game.mode)) {
+        return true;
+    }
+    if (game.monitor.empty()) {
+        std::puts("fake_game: FAILED: the monitor's picture could not be read");
+        return false;
+    }
+    savePixels(game.mode == Mode::streamer ? "streamer_monitor" : "streamerrun_monitor", game.monitor,
+               {.width = kMonitorWidth, .height = kMonitorHeight});
+    constexpr std::uint32_t kMagenta = 0xFFFF00FF;
+    constexpr std::uint32_t kBlack = 0xFF000000;
+    constexpr int kColumns = kMonitorWidth;
+    constexpr int kRows = kMonitorHeight;
+    constexpr int kBeside = 2;  // pixels: the reach of the enlarging
+    std::array<int, 3> matched{};
+    int wrong = 0;
+    for (int place = 0; place < kColumns * kRows; place++) {
+        const int column = place % kColumns;
+        const int row = place / kColumns;
+        const Seen expected = seenByGame(column, row);
+        const bool atEdge =
+            seenByGame(column - kBeside, row) != expected || seenByGame(column + kBeside, row) != expected ||
+            seenByGame(column, row - kBeside) != expected || seenByGame(column, row + kBeside) != expected;
+        if (atEdge) {
+            continue;
+        }
+        const std::uint32_t pixel = game.monitor.at(static_cast<std::size_t>(place));
+        const bool wall = part(pixel, 2) >= 0x40 && pixel != kMagenta;
+        const Seen shown = pixel == kMagenta ? Seen::pole : (wall ? Seen::wall : Seen::other);
+        const bool right = shown == expected && pixel != kBlack;
+        wrong += right ? 0 : 1;
+        matched.at(static_cast<std::size_t>(expected)) += right ? 1 : 0;
+    }
+    std::printf("fake_game: in the streamer view %d pixels are not what a ray from the game's camera meets; %d of the "
+                "pole, %d of the wall and %d of the rest are\n",
+                wrong, matched[0], matched[1], matched[2]);
+    constexpr int kLeastOfPole = 30;
+    constexpr int kLeastOfWall = 500;
+    return wrong == 0 && matched[0] >= kLeastOfPole && matched[1] >= kLeastOfWall && matched[2] >= kLeastOfWall;
 }
 
 // In the canted runs: whether an eye was shown the poles and the wall where it must see them, but for a few pixels at
@@ -3054,8 +3154,8 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     const bool readInTime = game.readWhileParked || dlssRuns || mode == Mode::vrCap;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsRight(mode) &&
                        bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight && monitorIsRight(game) &&
-                       menuWasRight(game, logFile) && performanceWasRight(game, logFile) && headsetOutOfOrder() == 0 &&
-                       game.connectionWasRight && headsetCalls().together == 0;
+                       streamerIsRight(game) && menuWasRight(game, logFile) && performanceWasRight(game, logFile) &&
+                       headsetOutOfOrder() == 0 && game.connectionWasRight && headsetCalls().together == 0;
     sayWhatWasWrong(game);
     close(game);
     const std::string log = logText(logFile);
@@ -3154,11 +3254,11 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 28> kModes{
-            "flat",     "vr",     "smooth",  "dlaa",      "dlss",       "taa",       "flattaa",
-            "fsr",      "menu",   "vrmenu",  "perf",      "vrperf",     "vrclock",   "vrwait",
-            "vradvice", "pair",   "samecam", "onerun",    "flatcap",    "vrcap",     "late",
-            "lost",     "switch", "canted",  "cantedrun", "mirrorpair", "mirrorrun", "vrpictures"};  // as Mode
+        constexpr std::array<std::string_view, 30> kModes{
+            "flat",      "vr",         "smooth",    "dlaa",     "dlss",        "taa",       "flattaa",  "fsr",
+            "menu",      "vrmenu",     "perf",      "vrperf",   "vrclock",     "vrwait",    "vradvice", "pair",
+            "samecam",   "onerun",     "flatcap",   "vrcap",    "late",        "lost",      "switch",   "canted",
+            "cantedrun", "mirrorpair", "mirrorrun", "streamer", "streamerrun", "vrpictures"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

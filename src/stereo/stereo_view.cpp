@@ -25,6 +25,7 @@
 #include "gamedata/reader_hook.h"
 #include "mod/mod_texts.h"
 #include "mod/module_paths.h"
+#include "stereo/eye_textures.h"
 #include "stereo/image_redirect.h"
 #include "stereo/mirror_crop.h"
 #include "stereo/outline_tags.h"
@@ -36,38 +37,6 @@ namespace {
 
 Uint64 area(const SDL_GPUTextureCreateInfo &info) {
     return static_cast<Uint64>(info.width) * info.height;
-}
-
-// Whether a texture of the mod can be given to SDL in the place of this image of the game: one flat picture.
-bool canStandIn(const SDL_GPUTextureCreateInfo &image) {
-    return image.type == SDL_GPU_TEXTURETYPE_2D && image.layer_count_or_depth == 1 &&
-           image.sample_count == SDL_GPU_SAMPLECOUNT_1;
-}
-
-// How the mod's texture for an eye is made, for a picture in this image of the game.
-SDL_GPUTextureCreateInfo eyeTextureLike(const SDL_GPUTextureCreateInfo &image) {
-    SDL_GPUTextureCreateInfo info{};
-    info.type = SDL_GPU_TEXTURETYPE_2D;
-    info.format = image.format;
-    info.width = image.width;
-    info.height = image.height;
-    info.layer_count_or_depth = 1;
-    info.num_levels = 1;
-    if (canStandIn(image)) {
-        // Whatever the game does with its image, it can do with this one.
-        info.usage = image.usage;
-        info.num_levels = image.num_levels;
-    }
-    // To be sampled: SDL then leaves it in the ALL_SHADER_RESOURCE state the headset expects, after each use.
-    info.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    return info;
-}
-
-bool isSameTexture(const SDL_GPUTextureCreateInfo &one, const SDL_GPUTextureCreateInfo &other) {
-    return one.type == other.type && one.format == other.format && one.usage == other.usage &&
-           one.width == other.width && one.height == other.height &&
-           one.layer_count_or_depth == other.layer_count_or_depth && one.num_levels == other.num_levels &&
-           one.sample_count == other.sample_count;
 }
 
 // What is nearer than this in a frame whose view is fixed to a cab's seat moves with the seat: the cab's inside. A
@@ -219,6 +188,7 @@ void StereoView::stop() {
     link_.stop();       // with the thread that looks for a headset, and its session
     interface_.stop();  // nothing without a headset
     releaseEyeTextures();
+    releaseStreamer();
     replay_.stop();
     if (frameTable_.is_open()) {
         frameTable_ << times_.takeRows();  // the frames since the last timing line
@@ -1023,10 +993,10 @@ void StereoView::startFrameTable() {
     log::info("stereo: each frame's times go to {}", file.string());
 }
 
-// Whether the game draws the player's own figure now, for an eye, and the view is from its head. Only in images of the
-// scene's size: the figure keeps a shadow, and is in the mirrors.
+// Whether the game draws the player's own figure now, for an eye, and the view is from its head (Streamer View's is
+// not). Only in images of the scene's size: the figure keeps a shadow, and is in the mirrors.
 bool StereoView::drawsPlayer() const {
-    if (eye_ == nullptr || !figures_.figure()) {
+    if (eye_ == nullptr || streamer_.drawing || !figures_.figure()) {
         return false;
     }
     const auto isNow = [this](const std::optional<Pose> &player) {
@@ -1088,10 +1058,22 @@ void StereoView::countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets)
 
 // In the passes that draw an eye's scene with a depth image of the scene's size, the lenses' hidden area goes into
 // that image first. The game's passes over the whole picture after the scene have no depth image, and stay as they are.
+// In the run for the Streamer View, each pass into an image of the scene's size draws only the band the monitor shows.
 void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
                            const SDL_GPUDepthStencilTargetInfo *depth) {
     const HookTime time(hookClock(), inRenderer() ? Hook::passes : Hook::outside);
-    if (eye_ == nullptr || pass == nullptr || depth == nullptr || depth->texture == nullptr) {
+    if (eye_ == nullptr || pass == nullptr) {
+        return;
+    }
+    if (streamer_.drawing && scenePass_) {
+        const PictureRect &part = streamer_.scissor;  // for the whole pass, as SDL sets it anew as each begins
+        const SDL_Rect scissor{.x = static_cast<int>(part.x),
+                               .y = static_cast<int>(part.y),
+                               .w = static_cast<int>(part.width),
+                               .h = static_cast<int>(part.height)};
+        sdl_.SDL_SetGPUScissor(pass, &scissor);
+    }
+    if (depth == nullptr || depth->texture == nullptr) {
         return;
     }
     const SDL_GPUTextureCreateInfo &info = textureInfo(depth->texture);
@@ -1135,7 +1117,7 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     // In the eyes, the figures are only needed to hide the player's own and check its place: in first person, at the
     // seat and, with the improved mirrors, in any cab. Behind a machine, in third person and in the menus, the game's
     // thousands of blocks are left alone.
-    if (asking_ || (eye_ != nullptr && watchesFigure())) {
+    if (asking_ || (eye_ != nullptr && !streamer_.drawing && watchesFigure())) {
         figures_.constants(floats);
     }
     if (eye_ == nullptr) {
@@ -1159,11 +1141,11 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
 // the view block, and with the mod's smoothing, the game's own FXAA left out: SMAA is made for a picture as it was
 // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all), and DLAA
 // for one whose edges are still hard. The game's pass still runs, and gives the picture as it is. A flat picture the
-// smoothing cannot read keeps the game's FXAA. Valid until the next call.
+// smoothing cannot read keeps the game's FXAA, and so does the Streamer View. Valid until the next call.
 std::span<const std::byte> StereoView::eyeBlock(std::span<const std::byte> data, bool forPixels, const EyeBlock &eye) {
     const std::span floats(reinterpret_cast<const float *>(data.data()), data.size() / sizeof(float));
     const bool view = floats.size() == kViewBlockFloats && readViewBlock(floats).has_value();
-    const bool unread = flatPicture_ && flatUnreadLogged_;
+    const bool unread = streamer_.drawing || (flatPicture_ && flatUnreadLogged_);
     const bool smoothed = forPixels && view && (smooths() || shift_.has_value()) && !unread;
     if (eye.replacement == nullptr || floats.size_bytes() != data.size() || floats.size() > replaced_.size()) {
         return smoothed && withoutFxaa(floats, replaced_, false) ? std::as_bytes(std::span(replaced_)) : data;
@@ -1374,7 +1356,7 @@ void StereoView::countBlock(std::span<const float> block, std::span<const float>
 // With the debug setting, while an eye is drawn: the game's constants that have to do with its shadows. view: the
 // block's, when it is a view block.
 void StereoView::watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view) {
-    if (!settings_.debug) {
+    if (!settings_.debug || streamer_.drawing) {
         return;
     }
     ShadowWatch &watch = shadowWatch_.at(eyeIndex_);
@@ -1495,6 +1477,9 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
     const std::optional<std::array<EyeCamera, 2>> eyes = eyeCameras(camera, *views);
+    if (eyes) {
+        drawStreamer(original, call);
+    }
     std::array<bool, 2> drawn{};
     if (eyes && playsOneRun()) {
         drawn = drawPair(original, steady, *eyes);
@@ -1709,6 +1694,9 @@ StereoView::WindowCopy StereoView::windowBlit(SDL_GPUCommandBuffer *commands, SD
         // Nothing of the eyes is copied; the window is cleared as its commands go, the game's interface with it.
         blackWindow_ = true;
         return WindowCopy::none;
+    }
+    if (settings_.monitorView == MonitorView::streamer && blitStreamer(info)) {
+        return WindowCopy::eye;
     }
     // Both eyes: the other one into its half here, the dominant one into the other half by the game's copy.
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;

@@ -402,6 +402,25 @@ TEST(a_slow_processor_is_never_told_to_lower_the_resolution) {
     CHECK(wordsOf(advice).at(1) == "Bottleneck: CPU." && wordsOf(advice).size() == 3);
 }
 
+// It costs the most, and the headset's own picture loses nothing without it.
+TEST(the_streamer_view_is_the_first_thing_to_turn_off) {
+    PlayRecord record = sessionOf({kFor90});
+    record.setup.streamerView = true;
+    const Advice advice = adviceFor(record);
+    CHECK(remedyOf(advice, 0) == Remedy::spectatorView && remedyOf(advice, 1) == Remedy::steamVrScale);
+    const auto says = [](const std::string &line) {
+        return line.find("set Spectator View to Dominant Eye") != std::string::npos;
+    };
+    CHECK(std::ranges::any_of(wordsOf(advice), says));
+    CHECK(dtvr::parsePlayRecord(dtvr::formatPlayRecord(record)) == record);
+    // A file written before there was one.
+    std::string old = dtvr::formatPlayRecord(sessionOf({kFor90}));
+    constexpr std::string_view kLine = "streamer_view = 0\n";
+    const std::size_t line = old.find(kLine);
+    CHECK(line != std::string::npos);
+    CHECK(dtvr::parsePlayRecord(old.erase(std::min(line, old.size()), kLine.size())) == sessionOf({kFor90}));
+}
+
 TEST(when_both_limit_each_gets_one_suggestion) {
     const Advice advice = adviceFor(sessionOf({{.percent = 50, .processorMs = 10.0, .graphicsMs = 5.0},
                                                {.percent = 50, .processorMs = 10.0, .graphicsMs = 10.0}}));

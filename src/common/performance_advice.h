@@ -32,12 +32,13 @@ constexpr double kMarginToRaise = 0.10;
 
 // A setting that may help, by what the player does with it.
 enum class Remedy : std::uint8_t {
-    steamVrScale,  // SteamVR's render resolution down to 100 %
-    renderScale,   // the mod's Render Scale down to 100 %
-    upscaler,      // this choice of Anti-Aliasing & Upscaling
-    lensMask,      // on
-    oneRun,        // Eye Drawing: One Run
-    mirrorsOff,    // Enhanced Mirrors off
+    steamVrScale,   // SteamVR's render resolution down to 100 %
+    renderScale,    // the mod's Render Scale down to 100 %
+    upscaler,       // this choice of Anti-Aliasing & Upscaling
+    lensMask,       // on
+    oneRun,         // Eye Drawing: One Run
+    mirrorsOff,     // Enhanced Mirrors off
+    spectatorView,  // the dominant eye on the monitor in the place of the Streamer View
 };
 
 struct Suggestion {
@@ -177,6 +178,9 @@ inline std::vector<Suggestion> forGraphics(const AdviceContext &now) {
     constexpr int kWhole = 100;  // percent
     const PlaySetup &setup = now.setup;
     std::vector<Suggestion> all;
+    if (setup.streamerView) {
+        all.push_back({.remedy = Remedy::spectatorView});  // the only one the headset's picture loses nothing by
+    }
     if (setup.steamVrScale > kWhole) {
         all.push_back({.remedy = Remedy::steamVrScale, .from = setup.steamVrScale});
     }
@@ -200,6 +204,9 @@ inline std::vector<Suggestion> forProcessor(const AdviceContext &now) {
     std::vector<Suggestion> all;
     if (now.setup.eyeDrawing != EyeDrawing::oneRun) {
         all.push_back({.remedy = Remedy::oneRun});
+    }
+    if (now.setup.streamerView) {
+        all.push_back({.remedy = Remedy::spectatorView});
     }
     if (now.setup.improvedMirrors) {
         all.push_back({.remedy = Remedy::mirrorsOff});

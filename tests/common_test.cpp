@@ -374,6 +374,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(read.monitorView == dtvr::MonitorView::both);
     CHECK(dtvr::parseSettings("").monitorView == dtvr::MonitorView::eye);
     CHECK(dtvr::parseSettings("monitor_view = full").monitorView == dtvr::MonitorView::full);
+    CHECK(dtvr::parseSettings("monitor_view = streamer").monitorView == dtvr::MonitorView::streamer);
     CHECK(dtvr::parseSettings("monitor_view = none").monitorView == dtvr::MonitorView::none);
     CHECK(dtvr::parseSettings("monitor_view = sideways").monitorView == dtvr::MonitorView::eye);
     CHECK(!dtvr::parseSettings("").improvedMirrors);  // heavy, so the player's to turn on
@@ -579,9 +580,9 @@ TEST(frame_times_keep_each_frame_as_a_row) {
     }
     const std::string rows = times.takeRows();
     // The day, the frame, the processor's share, 16 parts of the processor, the graphics card's whole time and its
-    // wait, and its 18 parts, the headset's rate, and no display time nor headings.
+    // wait, and its 19 parts, the headset's rate, and no display time nor headings.
     const std::string zeros =
-        ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000") +
+        ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000,0.000") +
         ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,100.0,nan,nan,nan,nan\n";
     const std::string parts =
         ",3.000,0.000,1.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
