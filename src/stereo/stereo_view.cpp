@@ -1726,7 +1726,23 @@ StereoView::WindowCopy StereoView::windowBlit(SDL_GPUCommandBuffer *commands, SD
     // The same picture with its edges smoothed, as the headset shows it, where there is one: with DLSS it is larger
     // than the game's, so the part to show is worked out in the pixels of the picture that is shown.
     const SDL_GPUTextureCreateInfo &shown = smoothedWindow_ != nullptr ? textureInfo(smoothedWindow_) : picture;
-    const PictureRect crop = mirrorCrop(shown.width, shown.height, info.destination.w, info.destination.h, dominant);
+    const bool full = settings_.monitorView == MonitorView::full;
+    if (full) {
+        const PictureRect place = wholeInside(shown.width, shown.height,
+                                              {.x = info.destination.x,
+                                               .y = info.destination.y,
+                                               .width = info.destination.w,
+                                               .height = info.destination.h});
+        info.destination.x = place.x;
+        info.destination.y = place.y;
+        info.destination.w = place.width;
+        info.destination.h = place.height;
+        info.load_op = SDL_GPU_LOADOP_CLEAR;  // the bars beside it
+        info.clear_color = SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f};
+    }
+    const PictureRect crop =
+        full ? PictureRect{.x = 0, .y = 0, .width = shown.width, .height = shown.height}
+             : mirrorCrop(shown.width, shown.height, info.destination.w, info.destination.h, dominant);
     info.source.x = crop.x;
     info.source.y = crop.y;
     info.source.w = crop.width;
@@ -1734,9 +1750,9 @@ StereoView::WindowCopy StereoView::windowBlit(SDL_GPUCommandBuffer *commands, SD
     if (smoothedWindow_ != nullptr) {
         info.source.texture = smoothedWindow_;
     }
-    if (!std::exchange(windowCropped_, true)) {
-        log::info("window: the eye's {} x {} pixels shown from {} x {}, in the window's shape", shown.width,
-                  shown.height, crop.width, crop.height);
+    if (std::exchange(windowLogged_, settings_.monitorView) != settings_.monitorView) {
+        log::info("window: the eye's {} x {} pixels shown from {} x {}, {}", shown.width, shown.height, crop.width,
+                  crop.height, full ? "all of it, in its own shape" : "in the window's shape");
     }
     return WindowCopy::eye;
 }

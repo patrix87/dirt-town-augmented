@@ -26,7 +26,8 @@ and first person on your monitor.
   again by itself.
 - **Recommendations** after three minutes of play: what limits your PC, which settings to try and which refresh rate
   fits.
-- **Spectator View** for streaming: one eye, both eyes or nothing on the monitor.
+- **Spectator View** for streaming and recording: the monitor shows one eye cut to its shape, all that the eye sees, both
+  eyes, or nothing.
 
 ### In VR and on the desktop
 
@@ -143,7 +144,7 @@ under **Advanced**, at the bottom of each tab.
 | **Enhanced Mirrors** | Wide, convex mirrors. Heavy. Changes after a restart. | Off | Off |
 | **Outline Width** | 100 % is the game's own, 0 % is none. Each type has its own under Advanced. | 80 %, grade sticks 0 % | 100 % |
 | **Frame Rate Limit** | The most frames a second. **Monitor** is as many as yours can show. | | Monitor |
-| **Spectator View** | What the monitor shows while you play in VR. | Dominant eye | |
+| **Spectator View** | What the monitor shows while you play in VR. **Full View** is all that your eye sees. | Dominant eye | |
 | *Under Advanced* | | | |
 | **Mirror Field of View** | How much Enhanced Mirrors show. | 250 % | 250 % |
 | **Lens Mask** | Skips what your lenses never show. Faster. | On | |
@@ -229,6 +230,9 @@ The defaults suit most PCs. Change these only to compare.
 
 - **Stutter in VR?** Your PC is probably just missing your headset's refresh rate. Follow the Recommendations, lower
   the **Render Scale**, or choose a lower refresh rate in SteamVR or your headset's app.
+- **Recording or streaming in VR?** Set **Spectator View** to **Dominant Eye, Full View**: the same shape and field of view
+  as in the headset, with black bars at the sides, which you can crop in your recorder. If the corners are black, turn
+  off **Lens Mask**, under Advanced.
 - **Taking the headset off** switches to the Desktop column's settings. The frame rate stays at the headset's.
 - **Your view in VR** follows the stick and the mouse smoothly, for comfort.
 - **The view does not follow the bucket:** the launcher turns that option off in the game.

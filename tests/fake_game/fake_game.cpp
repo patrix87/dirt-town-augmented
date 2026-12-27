@@ -145,6 +145,8 @@ constexpr int kSkipped = 77;
 constexpr int kFrames = 400;      // the mod watches candidates for the game's functions for 90 of them
 constexpr int kMenuFrames = 110;  // the main menu, then the map; the fake headset is put on after that
 constexpr int kWindowSize = 64;
+constexpr Uint32 kMonitorWidth = 128;  // pixels: a wider window's, for the smooth run (monitorIsRight)
+constexpr Uint32 kMonitorHeight = 64;
 constexpr int kTinted = 370;  // the frame from which the picture has blue in it
 constexpr int kSwapped =
     385;  // the frame from which the game draws its picture into a new image, and the old one first
@@ -414,7 +416,8 @@ struct Game {
     Uint64 capToNs = 0;
     // In the late, lost and switch runs: what the fake headset was asked for at each step was as it should be.
     bool connectionWasRight = true;
-    int picturesBefore = 0;  // shown to it as it went
+    int picturesBefore = 0;              // shown to it as it went
+    std::vector<std::uint32_t> monitor;  // in the smooth run: what a window of another shape gets, late in the run
 };
 
 // As the game keeps what it draws: the driver is one of many in a list.
@@ -1758,6 +1761,64 @@ void noteCap(Game &game) {
     }
 }
 
+// The picture copied as into the window, but into an image that can be read, of another shape than the eye's: a
+// window's own cannot. begin records it with the frame's commands, once late in the smooth run; end reads it after they
+// went.
+struct MonitorCopy {
+    SDL_GPUTexture *image = nullptr;
+    SDL_GPUTransferBuffer *read = nullptr;
+};
+
+MonitorCopy beginMonitorCopy(const Game &game, SDL_GPUCommandBuffer *commands) {
+    constexpr int kFrame = 390;
+    if (game.mode != Mode::smooth || game.frame != kFrame) {
+        return {};
+    }
+    Game sized;
+    sized.device = game.device;
+    sized.width = kMonitorWidth;
+    sized.height = kMonitorHeight;
+    MonitorCopy copy{.image = newPicture(sized), .read = nullptr};
+    SDL_GPUTransferBufferCreateInfo buffer{};
+    buffer.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    buffer.size = kMonitorWidth * kMonitorHeight * Uint32{sizeof(std::uint32_t)};
+    copy.read = SDL_CreateGPUTransferBuffer(game.device, &buffer);
+    if (copy.image == nullptr || copy.read == nullptr) {
+        return copy;
+    }
+    SDL_GPUBlitInfo blit{};
+    blit.source.texture = game.picture;
+    blit.source.w = game.width;
+    blit.source.h = game.height;
+    blit.destination.texture = copy.image;
+    blit.destination.w = kMonitorWidth;
+    blit.destination.h = kMonitorHeight;
+    SDL_BlitGPUTexture(commands, &blit);
+    SDL_GPUCopyPass *const pass = SDL_BeginGPUCopyPass(commands);
+    SDL_GPUTextureRegion from{};
+    from.texture = copy.image;
+    from.w = kMonitorWidth;
+    from.h = kMonitorHeight;
+    from.d = 1;
+    SDL_GPUTextureTransferInfo into{};
+    into.transfer_buffer = copy.read;
+    SDL_DownloadFromGPUTexture(pass, &from, &into);
+    SDL_EndGPUCopyPass(pass);
+    return copy;
+}
+
+void endMonitorCopy(Game &game, const MonitorCopy &copy) {
+    if (copy.read != nullptr && copy.image != nullptr && SDL_WaitForGPUIdle(game.device)) {
+        if (const void *const pixels = SDL_MapGPUTransferBuffer(game.device, copy.read, false); pixels != nullptr) {
+            game.monitor.resize(std::size_t{kMonitorWidth} * kMonitorHeight);
+            std::memcpy(game.monitor.data(), pixels, game.monitor.size() * sizeof(std::uint32_t));
+            SDL_UnmapGPUTransferBuffer(game.device, copy.read);
+        }
+    }
+    SDL_ReleaseGPUTransferBuffer(game.device, copy.read);
+    SDL_ReleaseGPUTexture(game.device, copy.image);
+}
+
 bool drawFrame(Game &game) {
     readClocks(game);
     noteCap(game);
@@ -1811,10 +1872,13 @@ bool drawFrame(Game &game) {
         blit.destination.h = windowSize().height;
         SDL_BlitGPUTexture(commands, &blit);
     }
+    const MonitorCopy monitor = beginMonitorCopy(game, commands);
     if (window != nullptr) {
         drawInterface(commands, window);
     }
-    return SDL_SubmitGPUCommandBuffer(commands);
+    const bool sent = SDL_SubmitGPUCommandBuffer(commands);
+    endMonitorCopy(game, monitor);
+    return sent;
 }
 
 bool open(Game &game) {
@@ -2127,18 +2191,58 @@ bool dlaaIsRight(const Game &game, bool dlssRuns) {
     return pictureIsRight(shownPicture(0), false) && pictureIsRight(shownPicture(1), false);
 }
 
-// The left eye's last picture as a PNG file in the current folder, to look at. Nothing is tested with it.
-void savePicture(const char *name, std::vector<std::uint32_t> picture) {
+// A picture as a PNG file in the current folder, to look at. Nothing is tested with it.
+void savePixels(const char *name, std::vector<std::uint32_t> picture, const FakeEyeSize &size) {
     constexpr int kBytes = 4;
     SDL_Surface *const surface =
-        picture.empty() ? nullptr
-                        : SDL_CreateSurfaceFrom(static_cast<int>(fakeEyeSize().width),
-                                                static_cast<int>(fakeEyeSize().height), SDL_PIXELFORMAT_RGBA32,
-                                                picture.data(), static_cast<int>(fakeEyeSize().width) * kBytes);
+        picture.empty()
+            ? nullptr
+            : SDL_CreateSurfaceFrom(static_cast<int>(size.width), static_cast<int>(size.height), SDL_PIXELFORMAT_RGBA32,
+                                    picture.data(), static_cast<int>(size.width) * kBytes);
     if (surface == nullptr || !SDL_SavePNG(surface, (std::string("fake_game_") + name + ".png").c_str())) {
         std::printf("fake_game: no picture written: %s\n", SDL_GetError());
     }
     SDL_DestroySurface(surface);
+}
+
+// An eye's last picture.
+void savePicture(const char *name, std::vector<std::uint32_t> picture) {
+    savePixels(name, std::move(picture), fakeEyeSize());
+}
+
+// In the smooth run: all of the dominant eye, the right one, in its own shape in the middle of the wider window, and
+// black beside it. Compared with what the headset was shown, at the nearest pixel: only along edges may they differ.
+bool monitorIsRight(const Game &game) {
+    if (game.mode != Mode::smooth) {
+        return true;
+    }
+    const std::vector<std::uint32_t> eye = shownPicture(1);
+    if (game.monitor.empty() || eye.empty()) {
+        std::puts("fake_game: FAILED: the monitor's picture could not be read");
+        return false;
+    }
+    savePixels("smooth_monitor", game.monitor, {.width = kMonitorWidth, .height = kMonitorHeight});
+    constexpr std::uint32_t kBlack = 0xFF000000;
+    constexpr Uint32 kShown = kMonitorHeight * kEyeWidth / kEyeHeight;  // columns
+    constexpr Uint32 kFirst = (kMonitorWidth - kShown) / 2;
+    int beside = 0;
+    int apart = 0;
+    for (Uint32 place = 0; place < kMonitorWidth * kMonitorHeight; place++) {
+        const std::uint32_t pixel = game.monitor.at(place);
+        const Uint32 across = place % kMonitorWidth;
+        if (across < kFirst || across >= kFirst + kShown) {
+            beside += pixel != kBlack ? 1 : 0;
+            continue;
+        }
+        const Uint32 column = (across - kFirst) * kEyeWidth / kShown;
+        const Uint32 row = place / kMonitorWidth * kEyeHeight / kMonitorHeight;
+        apart += pixel != eye.at(std::size_t{row} * kEyeWidth + column) ? 1 : 0;
+    }
+    constexpr int kMostApart = kShown * kMonitorHeight / 10;
+    std::printf("fake_game: on the monitor %d pixels beside the eye are not black, %d of the eye's %u are apart\n",
+                beside, apart, kShown * kMonitorHeight);
+    // The last column may be a rounding's.
+    return beside <= static_cast<int>(kMonitorHeight) && apart <= kMostApart;
 }
 
 // Draws a frame, and at each change of the picture looks at what the headset was shown.
@@ -2273,8 +2377,10 @@ void writeSettings(const char *logFile, Mode mode) {
     std::filesystem::remove(file, ignored);
     std::string settings;
     if (mode == Mode::smooth || mode == Mode::dlaa) {
-        // The smooth run also has the game's own mirrors (mirrorsAreRight).
-        settings = mode == Mode::smooth ? "smoothing = smaa\nimproved_mirrors = off\n" : "smoothing = dlaa\n";
+        // The smooth run also has the game's own mirrors (mirrorsAreRight), and all of the eye on the monitor
+        // (monitorIsRight).
+        settings = mode == Mode::smooth ? "smoothing = smaa\nimproved_mirrors = off\nmonitor_view = full\n"
+                                        : "smoothing = dlaa\n";
     } else if (mode == Mode::taa || mode == Mode::flatTaa) {
         settings = "smoothing = taa\n";
     } else if (mode == Mode::fsr) {
@@ -2947,7 +3053,7 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     // stands (logIsRight).
     const bool readInTime = game.readWhileParked || dlssRuns || mode == Mode::vrCap;
     const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsRight(mode) &&
-                       bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight &&
+                       bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight && monitorIsRight(game) &&
                        menuWasRight(game, logFile) && performanceWasRight(game, logFile) && headsetOutOfOrder() == 0 &&
                        game.connectionWasRight && headsetCalls().together == 0;
     sayWhatWasWrong(game);

@@ -455,7 +455,8 @@ bool drawKeys(SettingsView &view) {
 
 // What the monitor shows while the headset is worn, VR only. Whether the player changed it.
 bool drawMonitorView(Settings &settings, const Texts &texts) {
-    constexpr std::array<std::pair<MonitorView, Text>, 3> kChoices{{{MonitorView::eye, Text::monitorEye},
+    constexpr std::array<std::pair<MonitorView, Text>, 4> kChoices{{{MonitorView::eye, Text::monitorEye},
+                                                                    {MonitorView::full, Text::monitorFull},
                                                                     {MonitorView::both, Text::monitorBoth},
                                                                     {MonitorView::none, Text::monitorNone}}};
     Text name = Text::monitorEye;

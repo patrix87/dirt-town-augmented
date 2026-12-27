@@ -373,6 +373,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(!read.anisotropic && inVr(read).mirrorView == kMirrors && !read.improvedMirrors);
     CHECK(read.monitorView == dtvr::MonitorView::both);
     CHECK(dtvr::parseSettings("").monitorView == dtvr::MonitorView::eye);
+    CHECK(dtvr::parseSettings("monitor_view = full").monitorView == dtvr::MonitorView::full);
     CHECK(dtvr::parseSettings("monitor_view = none").monitorView == dtvr::MonitorView::none);
     CHECK(dtvr::parseSettings("monitor_view = sideways").monitorView == dtvr::MonitorView::eye);
     CHECK(!dtvr::parseSettings("").improvedMirrors);  // heavy, so the player's to turn on
