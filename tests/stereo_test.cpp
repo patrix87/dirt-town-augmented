@@ -569,15 +569,17 @@ TEST(the_streamer_view_is_the_heads_in_the_windows_shape) {
     constexpr double kOutward = 0.1;                       // radians: each eye's picture is turned away from the other
     constexpr double kLean = 0.3;
     constexpr double kHalfEyeDistance = 0.032;
+    constexpr double kEyeOutside = 1.2;  // tangents of what an eye sees, to the outside, and up and down
+    constexpr double kEyeUp = 1.1;
     constexpr dtvr::Vector3 kHead{1.0, 1.6, -0.5};
     const dtvr::Rotation head = dtvr::aboutUp(0.5) * dtvr::aboutRight(-0.2) * dtvr::aboutBack(kLean);
     const auto eyeAt = [&](double side) {
         return EyeView{.position = kHead + dtvr::rotate(head, {kHalfEyeDistance * side, 0.0, 0.0}),
                        .orientation = head * dtvr::aboutUp(-kOutward * side),
-                       .left = -1.2,
+                       .left = -kEyeOutside,
                        .right = 1.0,
-                       .up = 1.1,
-                       .down = -1.1};
+                       .up = kEyeUp,
+                       .down = -kEyeUp};
     };
     const EyeView seen = dtvr::stereo::headView(eyeAt(-1.0), eyeAt(1.0), kFov, kShapes);
     CHECK_NEAR(seen.position.x, kHead.x, kTolerance);
