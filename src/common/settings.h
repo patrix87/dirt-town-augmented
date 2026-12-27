@@ -66,7 +66,7 @@ enum class MonitorView : std::uint8_t {
     eye,       // the dominant eye, cut to the window's shape: one copy of the picture
     full,      // all of the dominant eye, in its own shape, with black bars beside it: the same one copy
     both,      // both eyes side by side, each in half the window's shape: two copies
-    streamer,  // the game as on a monitor, from its own camera: one more run of its renderer in each frame
+    streamer,  // from the head, at the window's shape and size: one more run of the game's renderer in each frame
     none,      // nothing, black: a copy of one pixel
 };
 

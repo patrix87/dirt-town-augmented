@@ -1,7 +1,11 @@
 // eye_passes_test.cpp - the unit tests of telling the eye's passes from the shared ones by their images' sizes.
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <optional>
+#include <span>
 #include "stereo/eye_passes.h"
+#include "stereo/game_camera.h"
 #include "test.h"
 
 namespace {
@@ -49,4 +53,37 @@ TEST(shadows_probes_and_mirrors_are_not_the_eyes) {
     CHECK(dtvr::stereo::passKind(probe, std::nullopt, kScene) == PassKind::shared);
     const std::array<ImageSize, 1> mirror{ImageSize{.width = 1024, .height = 1024}};
     CHECK(dtvr::stereo::passKind(mirror, ImageSize{.width = 1024, .height = 1024}, kScene) == PassKind::mirror);
+}
+
+TEST(an_image_of_the_eye_is_halved_as_often_at_another_size) {
+    constexpr ImageSize kEye{.width = 2468, .height = 2740};
+    constexpr ImageSize kWindow{.width = 3840, .height = 2160};
+    CHECK(dtvr::stereo::resized(kEye, kEye, kWindow) == kWindow);
+    constexpr ImageSize kEighth{.width = 308, .height = 342};
+    constexpr ImageSize kWindowsEighth{.width = 480, .height = 270};
+    CHECK(dtvr::stereo::resized(kEighth, kEye, kWindow) == kWindowsEighth);
+    CHECK(!dtvr::stereo::resized({.width = 256, .height = 256}, kEye, kWindow));  // a mirror's
+    constexpr ImageSize kTiny{.width = 40, .height = 4};                          // never less than a pixel
+    constexpr ImageSize kTinysEighth{.width = 5, .height = 1};
+    CHECK(dtvr::stereo::resized(kEighth, kEye, kTiny) == kTinysEighth);
+}
+
+TEST(the_games_passes_get_the_sizes_of_the_pictures_they_read) {
+    constexpr ImageSize kEye{.width = 2468, .height = 2740};
+    constexpr ImageSize kWindow{.width = 3840, .height = 2160};
+    constexpr std::size_t kFirst = dtvr::stereo::kPictureSizesAt;
+    constexpr float kWidth = 2468.0f;
+    std::array<float, dtvr::stereo::kViewBlockFloats> block{};
+    block.fill(kWidth);  // everything around them is left
+    constexpr std::array<float, 10> kGiven{2468.0f, 2740.0f, 1234.0f, 1370.0f, 256.0f,
+                                           256.0f,  0.0f,    0.0f,    154.0f,  171.0f};
+    constexpr std::array<float, 10> kWanted{3840.0f, 2160.0f, 1920.0f, 1080.0f, 256.0f,
+                                            256.0f,  0.0f,    0.0f,    240.0f,  135.0f};
+    std::ranges::copy(kGiven, block.begin() + kFirst);
+    dtvr::stereo::resizePictures(block, kEye, kWindow);
+    CHECK(std::ranges::equal(kWanted, std::span(block).subspan(kFirst, kWanted.size())));
+    CHECK(block[kFirst - 1] == kWidth && block[kFirst + kWanted.size()] == kWidth);
+    std::array<float, 4> small{kWidth, kWidth, kWidth, kWidth};  // not a view block
+    dtvr::stereo::resizePictures(small, kEye, kWindow);
+    CHECK(small[0] == kWidth);
 }

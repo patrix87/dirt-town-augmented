@@ -517,6 +517,8 @@ if(WIN32)
         "${SRC}/stereo/stereo_connection.cpp"
         "${SRC}/stereo/stereo_pair.cpp"
         "${SRC}/stereo/stereo_streamer.cpp"
+        "${SRC}/stereo/sized_images.h"
+        "${SRC}/stereo/sized_images.cpp"
         "${SRC}/stereo/eye_textures.h"
         "${SRC}/stereo/stereo_turns.cpp"
         "${SRC}/stereo/pass_replay.h"

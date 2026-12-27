@@ -144,7 +144,7 @@ under **Advanced**, at the bottom of each tab.
 | **Enhanced Mirrors** | Wide, convex mirrors. Heavy. Changes after a restart. | Off | Off |
 | **Outline Width** | 100 % is the game's own, 0 % is none. Each type has its own under Advanced. | 80 %, grade sticks 0 % | 100 % |
 | **Frame Rate Limit** | The most frames a second. **Monitor** is as many as yours can show. | | Monitor |
-| **Spectator View** | What the monitor shows while you play in VR. **Full View** is all that your eye sees. **Streamer View** is the game as on a monitor, for a lower frame rate. | Dominant eye | |
+| **Spectator View** | What the monitor shows while you play in VR. **Full View** is all that your eye sees. **Streamer View** is a normal game picture that follows your head, for a lower frame rate. | Dominant eye | |
 | *Under Advanced* | | | |
 | **Mirror Field of View** | How much Enhanced Mirrors show. | 250 % | 250 % |
 | **Lens Mask** | Skips what your lenses never show. Faster. | On | |
@@ -234,9 +234,10 @@ The defaults suit most PCs. Change these only to compare.
   - **Dominant Eye, Full View** has the same shape and field of view as in the headset, with black bars at the sides,
     which you can crop in your recorder. It costs no frames. If the corners are black, turn off **Lens Mask**, under
     Advanced.
-  - **Streamer View** is the game as on a monitor: wide, steady and from the game's own camera, so on foot your viewers
-    see your character, and in the cab the view does not follow your head. The game is drawn once more for it, which
-    lowers your frame rate. If you stutter, set **Eye Drawing** to **One Run**, or go back to another choice.
+  - **Streamer View** is what you see as a normal game picture: it follows your head, fills your monitor and has its
+    full resolution, with the game's own field of view. The game is drawn once more for it, which lowers your frame
+    rate. If you stutter, set **Eye Drawing** to **One Run**, make the game's window smaller, or go back to another
+    choice.
 - **Taking the headset off** switches to the Desktop column's settings. The frame rate stays at the headset's.
 - **Your view in VR** follows the stick and the mouse smoothly, for comfort.
 - **The view does not follow the bucket:** the launcher turns that option off in the game.

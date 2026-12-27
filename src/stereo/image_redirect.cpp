@@ -22,9 +22,11 @@ struct Redirect {
     SdlTable sdl;  // as it was before these hooks
 
     // Written by the render thread, read by every thread that calls SDL.
-    std::atomic<const SDL_GPUTexture *> from = nullptr;  // nullptr: nothing is replaced
+    std::atomic<bool> on = false;  // else nothing is replaced
+    std::atomic<const SDL_GPUTexture *> from = nullptr;
     std::atomic<SDL_GPUTexture *> into = nullptr;
-    std::atomic<DWORD> thread = 0;  // the one whose calls are changed
+    std::atomic<ImageStandIns *> standIns = nullptr;  // in the place of the two above, when set
+    std::atomic<DWORD> thread = 0;                    // the one whose calls are changed
 };
 
 Redirect &state() {
@@ -34,19 +36,43 @@ Redirect &state() {
 }
 
 // Whether this call's textures are to be looked at. Any thread, in every call of the game that names a texture: one
-// read and one comparison while nothing is replaced, which is always but while the eye drawn first is drawn.
+// read and one comparison while nothing is replaced, which is always but while the eye drawn first or the Streamer
+// View is drawn.
 bool isOn() {
     const Redirect &redirect = state();
-    return redirect.from.load(std::memory_order_relaxed) != nullptr &&
+    return redirect.on.load(std::memory_order_relaxed) &&
            GetCurrentThreadId() == redirect.thread.load(std::memory_order_relaxed);
 }
 
-// Only where isOn().
-void replace(SDL_GPUTexture *&texture) {
+// Only where isOn(), as all below.
+ImageStandIns *standIns() {
+    return state().standIns.load(std::memory_order_relaxed);
+}
+
+// The one image that is replaced. Of several, what the call is about says how: passBegins, read or moved.
+void replaceOne(SDL_GPUTexture *&texture) {
     const Redirect &redirect = state();
     if (texture != nullptr && texture == redirect.from.load(std::memory_order_relaxed)) {
         texture = redirect.into.load(std::memory_order_relaxed);
     }
+}
+
+// What a shader reads.
+void replaceRead(SDL_GPUTexture *&texture) {
+    if (ImageStandIns *const several = standIns(); several != nullptr) {
+        texture = texture != nullptr ? several->read(texture) : nullptr;
+        return;
+    }
+    replaceOne(texture);
+}
+
+// What the game copies, blits, uploads, downloads or computes with.
+void replaceMoved(SDL_GPUTexture *&texture) {
+    if (ImageStandIns *const several = standIns(); several != nullptr) {
+        several->moved(texture);
+        return;
+    }
+    replaceOne(texture);
 }
 
 // Makes the call with the game's list of textures, or with a copy that has the mod's image in the place of the
@@ -69,37 +95,54 @@ template <class Item>
 Item replaced(const Item &item) {
     Item copy = item;
     if (isOn()) {
-        replace(copy.texture);
+        replaceMoved(copy.texture);
     }
     return copy;
 }
 
-void replaceTexture(SDL_GPUTexture *&texture) {
-    replace(texture);
-}
-
 void replaceSampled(SDL_GPUTextureSamplerBinding &binding) {
-    replace(binding.texture);
+    replaceRead(binding.texture);
 }
 
 void replaceWritten(SDL_GPUStorageTextureReadWriteBinding &binding) {
-    replace(binding.texture);
-}
-
-void replaceTarget(SDL_GPUColorTargetInfo &target) {
-    replace(target.texture);
-    replace(target.resolve_texture);
+    replaceMoved(binding.texture);
 }
 
 SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const SDL_GPUColorTargetInfo *targets,
                                            Uint32 count, const SDL_GPUDepthStencilTargetInfo *depth) {
-    return withReplaced<kMostTargets>(targets, count, replaceTarget, [&](const SDL_GPUColorTargetInfo *colours) {
-        if (depth == nullptr) {
-            return state().sdl.SDL_BeginGPURenderPass(commands, colours, count, nullptr);
+    if (count > kMostTargets || (targets == nullptr && count != 0) || !isOn()) {
+        return state().sdl.SDL_BeginGPURenderPass(commands, targets, count, depth);
+    }
+    std::array<SDL_GPUColorTargetInfo, kMostTargets> copy{};
+    const std::span<SDL_GPUColorTargetInfo> colours = std::span(copy).first(count);
+    std::copy_n(targets, count, colours.begin());
+    SDL_GPUDepthStencilTargetInfo depthCopy = depth != nullptr ? *depth : SDL_GPUDepthStencilTargetInfo{};
+    if (ImageStandIns *const several = standIns(); several != nullptr) {
+        several->passBegins(colours, depth != nullptr ? &depthCopy : nullptr);
+    } else {
+        for (SDL_GPUColorTargetInfo &target : colours) {
+            replaceOne(target.texture);
+            replaceOne(target.resolve_texture);
         }
-        const SDL_GPUDepthStencilTargetInfo depthCopy = replaced(*depth);
-        return state().sdl.SDL_BeginGPURenderPass(commands, colours, count, &depthCopy);
-    });
+        replaceOne(depthCopy.texture);
+    }
+    return state().sdl.SDL_BeginGPURenderPass(commands, count != 0 ? copy.data() : targets, count,
+                                              depth != nullptr ? &depthCopy : nullptr);
+}
+
+// The part of a pass's images the game draws into, which it names in its own pixels.
+template <class Area, void (SDLCALL *SdlTable::*kFunction)(SDL_GPURenderPass *, const Area *)>
+void SDLCALL setArea(SDL_GPURenderPass *pass, const Area *area) {
+    const auto function = state().sdl.*kFunction;
+    const ImageStandIns *const several = area != nullptr && isOn() ? standIns() : nullptr;
+    if (several == nullptr) {
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the table is filled before anything calls this hook
+        function(pass, area);
+        return;
+    }
+    Area scaled = *area;
+    several->scale(scaled);
+    function(pass, &scaled);
 }
 
 SDL_GPUComputePass *SDLCALL beginComputePass(SDL_GPUCommandBuffer *commands,
@@ -125,7 +168,7 @@ void SDLCALL bindSamplers(Pass *pass, Uint32 first, const SDL_GPUTextureSamplerB
 // The calls that bind textures a shader reads without a sampler.
 template <class Pass, void (SDLCALL *SdlTable::*kFunction)(Pass *, Uint32, SDL_GPUTexture *const *, Uint32)>
 void SDLCALL bindStorageTextures(Pass *pass, Uint32 first, SDL_GPUTexture *const *textures, Uint32 count) {
-    withReplaced<kMostStorageTextures>(textures, count, replaceTexture, [&](SDL_GPUTexture *const *read) {
+    withReplaced<kMostStorageTextures>(textures, count, replaceRead, [&](SDL_GPUTexture *const *read) {
         const auto function = state().sdl.*kFunction;
         // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the table is filled before anything calls this hook
         function(pass, first, read, count);
@@ -138,8 +181,8 @@ void SDLCALL blit(SDL_GPUCommandBuffer *commands, const SDL_GPUBlitInfo *info) {
         return;
     }
     SDL_GPUBlitInfo copy = *info;
-    replace(copy.source.texture);
-    replace(copy.destination.texture);
+    replaceMoved(copy.source.texture);
+    replaceMoved(copy.destination.texture);
     state().sdl.SDL_BlitGPUTexture(commands, &copy);
 }
 
@@ -175,7 +218,7 @@ void SDLCALL download(SDL_GPUCopyPass *pass, const SDL_GPUTextureRegion *from, c
 
 void SDLCALL generateMipmaps(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *texture) {
     if (isOn()) {
-        replace(texture);
+        replaceMoved(texture);
     }
     state().sdl.SDL_GenerateMipmapsForGPUTexture(commands, texture);
 }
@@ -185,6 +228,8 @@ void SDLCALL generateMipmaps(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *tex
 void installImageRedirect(SdlTable &game) {
     state().sdl = game;
     game.SDL_BeginGPURenderPass = &beginRenderPass;
+    game.SDL_SetGPUViewport = &setArea<SDL_GPUViewport, &SdlTable::SDL_SetGPUViewport>;
+    game.SDL_SetGPUScissor = &setArea<SDL_Rect, &SdlTable::SDL_SetGPUScissor>;
     game.SDL_BeginGPUComputePass = &beginComputePass;
     game.SDL_BindGPUVertexSamplers = &bindSamplers<SDL_GPURenderPass, &SdlTable::SDL_BindGPUVertexSamplers>;
     game.SDL_BindGPUFragmentSamplers = &bindSamplers<SDL_GPURenderPass, &SdlTable::SDL_BindGPUFragmentSamplers>;
@@ -206,11 +251,23 @@ void redirectImage(const SDL_GPUTexture *from, SDL_GPUTexture *into) {
     Redirect &redirect = state();
     redirect.thread = GetCurrentThreadId();
     redirect.into = into;
-    redirect.from = into != nullptr ? from : nullptr;
+    redirect.from = from;
+    redirect.standIns = nullptr;
+    redirect.on = from != nullptr && into != nullptr;
+}
+
+void redirectImages(ImageStandIns &standIns) {
+    Redirect &redirect = state();
+    redirect.thread = GetCurrentThreadId();
+    redirect.standIns = &standIns;
+    redirect.on = true;
 }
 
 void endImageRedirect() {
-    state().from = nullptr;
+    Redirect &redirect = state();
+    redirect.on = false;
+    redirect.standIns = nullptr;
+    redirect.from = nullptr;
 }
 
 }  // namespace dtvr::stereo

@@ -11,6 +11,8 @@ namespace dtvr::stereo {
 struct ImageSize {
     std::uint32_t width = 0;  // pixels
     std::uint32_t height = 0;
+
+    bool operator==(const ImageSize &) const = default;
 };
 
 enum class PassKind : std::uint8_t {
@@ -23,6 +25,14 @@ enum class PassKind : std::uint8_t {
 // (the game's bloom halves its picture again and again: DirtTownVR's v1.0.19 found the halves), each side within a
 // pixel of it, the same halving both ways. A halving under 8 pixels a side is too small to tell from anything else.
 bool isEyeSized(ImageSize image, ImageSize scene);
+
+// The size of such an image when the eye's picture has another size: wanted, halved as many times as the image is of
+// the scene. None when it is not of the eye's picture.
+std::optional<ImageSize> resized(ImageSize image, ImageSize scene, ImageSize wanted);
+
+// The sizes of the pictures its passes over the whole picture read, in the game's view block (kPictureSizesAt), each
+// where it is of the eye's picture, as they are when that picture has the wanted size.
+void resizePictures(std::span<float> block, ImageSize scene, ImageSize wanted);
 
 // A pass by its colour images and its depth image, if it has one: of the eye when a colour image is eye sized, or the
 // depth image has the scene's own size (a pass of depth alone, as the game's shadows are, is shared at any other size);

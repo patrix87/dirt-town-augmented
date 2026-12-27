@@ -83,6 +83,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     setMeasuring(settings_.debug);  // the graphics card's times on the desktop too
     smoothing_.start(device, sdl);  // its textures only when it first smooths: the player can switch it on in play
     replay_.start(device, sdl);     // its twins only as One Run first draws
+    streamer_.images.start(device, sdl);  // nor any of these before the Streamer View does
     frameSmoothing_.start(device, sdl, queue);
     // The mode played first: VR, which the headset shows the game in, or the desktop when launched flat.
     loadSmoothing(flat ? PlayMode::desktop : PlayMode::vr);
@@ -188,7 +189,7 @@ void StereoView::stop() {
     link_.stop();       // with the thread that looks for a headset, and its session
     interface_.stop();  // nothing without a headset
     releaseEyeTextures();
-    releaseStreamer();
+    streamer_.images.release();
     replay_.stop();
     if (frameTable_.is_open()) {
         frameTable_ << times_.takeRows();  // the frames since the last timing line
@@ -993,10 +994,10 @@ void StereoView::startFrameTable() {
     log::info("stereo: each frame's times go to {}", file.string());
 }
 
-// Whether the game draws the player's own figure now, for an eye, and the view is from its head (Streamer View's is
-// not). Only in images of the scene's size: the figure keeps a shadow, and is in the mirrors.
+// Whether the game draws the player's own figure now, for an eye or the Streamer View, and the view is from its head.
+// Only in images of the scene's size: the figure keeps a shadow, and is in the mirrors.
 bool StereoView::drawsPlayer() const {
-    if (eye_ == nullptr || streamer_.drawing || !figures_.figure()) {
+    if (eye_ == nullptr || !figures_.figure()) {
         return false;
     }
     const auto isNow = [this](const std::optional<Pose> &player) {
@@ -1058,20 +1059,12 @@ void StereoView::countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets)
 
 // In the passes that draw an eye's scene with a depth image of the scene's size, the lenses' hidden area goes into
 // that image first. The game's passes over the whole picture after the scene have no depth image, and stay as they are.
-// In the run for the Streamer View, each pass into an image of the scene's size draws only the band the monitor shows.
+// The Streamer View is not seen through a lens.
 void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo *targets, Uint32 count,
                            const SDL_GPUDepthStencilTargetInfo *depth) {
     const HookTime time(hookClock(), inRenderer() ? Hook::passes : Hook::outside);
     if (eye_ == nullptr || pass == nullptr) {
         return;
-    }
-    if (streamer_.drawing && scenePass_) {
-        const PictureRect &part = streamer_.scissor;  // for the whole pass, as SDL sets it anew as each begins
-        const SDL_Rect scissor{.x = static_cast<int>(part.x),
-                               .y = static_cast<int>(part.y),
-                               .w = static_cast<int>(part.width),
-                               .h = static_cast<int>(part.height)};
-        sdl_.SDL_SetGPUScissor(pass, &scissor);
     }
     if (depth == nullptr || depth->texture == nullptr) {
         return;
@@ -1087,7 +1080,7 @@ void StereoView::passBegun(SDL_GPURenderPass *pass, const SDL_GPUColorTargetInfo
         return;
     }
     sceneDepth_ = depth->texture;
-    if (settings_.lensMask && !flatPicture_) {
+    if (settings_.lensMask && !flatPicture_ && !streamer_.drawing) {
         hiddenArea_.draw(pass, eyeIndex_, std::span(targets, targets != nullptr ? count : 0), *depth);
     }
     // The game's pipelines of machines, tagged, scale their normals by the blend constant, which SDL sets to 1 as each
@@ -1117,7 +1110,7 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
     // In the eyes, the figures are only needed to hide the player's own and check its place: in first person, at the
     // seat and, with the improved mirrors, in any cab. Behind a machine, in third person and in the menus, the game's
     // thousands of blocks are left alone.
-    if (asking_ || (eye_ != nullptr && !streamer_.drawing && watchesFigure())) {
+    if (asking_ || (eye_ != nullptr && watchesFigure())) {
         figures_.constants(floats);
     }
     if (eye_ == nullptr) {
@@ -1141,7 +1134,8 @@ std::span<const std::byte> StereoView::replaceConstants(std::span<const std::byt
 // the view block, and with the mod's smoothing, the game's own FXAA left out: SMAA is made for a picture as it was
 // drawn, and finds little in one FXAA has gone over (DirtTownVR's smoothing after it showed hardly at all), and DLAA
 // for one whose edges are still hard. The game's pass still runs, and gives the picture as it is. A flat picture the
-// smoothing cannot read keeps the game's FXAA, and so does the Streamer View. Valid until the next call.
+// smoothing cannot read keeps the game's FXAA, and so does the Streamer View, whose block also has the sizes of its own
+// pictures in the place of the eye's. Valid until the next call.
 std::span<const std::byte> StereoView::eyeBlock(std::span<const std::byte> data, bool forPixels, const EyeBlock &eye) {
     const std::span floats(reinterpret_cast<const float *>(data.data()), data.size() / sizeof(float));
     const bool view = floats.size() == kViewBlockFloats && readViewBlock(floats).has_value();
@@ -1155,6 +1149,9 @@ std::span<const std::byte> StereoView::eyeBlock(std::span<const std::byte> data,
                                            : eye.replacement->apply(floats, copy, eye.picture);
     if (view && replaced != 0) {
         writeOutlines(copy, eye.pictureScale);
+        if (streamer_.drawing) {
+            resizePictures(copy, {.width = sceneImage_.width, .height = sceneImage_.height}, streamer_.window);
+        }
     }
     if (eye.counted) {
         replacements_ += replaced;
@@ -1478,7 +1475,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const std::size_t first = 1 - last;
     const std::optional<std::array<EyeCamera, 2>> eyes = eyeCameras(camera, *views);
     if (eyes) {
-        drawStreamer(original, call);
+        drawStreamer(original, steady, *views);
     }
     std::array<bool, 2> drawn{};
     if (eyes && playsOneRun()) {

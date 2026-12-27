@@ -124,9 +124,10 @@ player in each, whose pictures the renderer draws as the game does (a pass with 
 copy beside the other mirror's), in two runs (`mirrorpair`) and in One Run (`mirrorrun`), where each eye must see the
 poles where its own place has them, by a sum made without the mod's code, and `mirrorrun` must show each eye as
 `mirrorpair` did; and with the Streamer View on the monitor, in two runs (`streamer`) and in One Run (`streamerrun`),
-where the window must show what a ray cast from the game's own camera meets, the eyes be as the `pair` run's, and the
-renderer run once more a frame, which it must not in the other runs. `flattaa` is launched as Play on Desktop does, and
-must not call OpenXR at all. The runs set what they test themselves, so that the mod's defaults may change without
+where each pixel of the window, wider than an eye, must be what a ray cast from the middle of the head meets, though the
+game's own camera looks aside, the eyes be as the `pair` run's, and the renderer run once more a frame, which it must
+not in the other runs. `flattaa` is launched as Play on Desktop does, and must not call OpenXR at all. The runs set what
+they test themselves, so that the mod's defaults may change without
 changing what they cover. In every run the game's window must never wait for the monitor. In every run with the fake
 headset, each frame's calls must come in their order, and none that creates or ends something beside another, which it
 checks as a runtime does. The `smooth` run also has all of the eye on the monitor (Spectator View's Full View), copied
