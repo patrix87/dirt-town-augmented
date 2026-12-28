@@ -19,7 +19,6 @@
 #include "common/settings.h"
 #include "gamedata/bucket_follow.h"
 #include "gamedata/driver_seat.h"
-#include "gamedata/mirror_view.h"
 #include "mod/game_clock.h"
 #include "mod/game_gpu.h"
 #include "mod/input_hiding.h"
@@ -380,6 +379,20 @@ SDL_GPUFence *SDLCALL submitWithFence(SDL_GPUCommandBuffer *commands) {
         view->submitted(commands);
     }
     return fence;
+}
+
+// With the debug setting only: the game waits for the graphics card to end commands it sent, as its world's step does
+// for the loose dirt and the ground before it reads them back. How long goes to the table of frames, for the render
+// thread's waits: two readings of the clock for each, a few in a frame.
+bool SDLCALL waitForFences(SDL_GPUDevice *device, bool all, SDL_GPUFence *const *fences, Uint32 count) {
+    stereo::StereoView *view = activeView();
+    if (view == nullptr) {
+        return state().sdl.SDL_WaitForGPUFences(device, all, fences, count);
+    }
+    const Uint64 before = state().realSdl.SDL_GetTicksNS();
+    const bool result = state().sdl.SDL_WaitForGPUFences(device, all, fences, count);
+    view->fencesWaited(static_cast<double>(state().realSdl.SDL_GetTicksNS() - before) / SDL_NS_PER_MS);
+    return result;
 }
 
 SDL_GPURenderPass *SDLCALL beginRenderPass(SDL_GPUCommandBuffer *commands, const SDL_GPUColorTargetInfo *targets,
@@ -751,9 +764,7 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
               settings_text::smoothingText(inVr.smoothing), settings_text::smoothingText(onDesktop.smoothing),
               inVr.seatTravel ? "on" : "off", onDesktop.seatTravel ? "on" : "off", hooks.settings.resolution);
     gamedata::leaveBucketAlone();
-    if (hooks.settings.improvedMirrors) {
-        gamedata::setMirrorView(mirrorStartPercent(hooks.settings));
-    } else {
+    if (!hooks.settings.improvedMirrors) {
         log::info("mirrors: as the game makes them (improved mirrors off)");
     }
     if (const bool flat = playsFlat(); mayHoldSeat(hooks.settings, flat)) {
@@ -781,6 +792,9 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     game.SDL_WaitAndAcquireGPUSwapchainTexture = &waitAndAcquireSwapchain;
     game.SDL_SubmitGPUCommandBuffer = &submit;
     game.SDL_SubmitGPUCommandBufferAndAcquireFence = &submitWithFence;
+    if (hooks.settings.debug) {
+        game.SDL_WaitForGPUFences = &waitForFences;  // only timed, for the table of frames
+    }
     game.SDL_BeginGPURenderPass = &beginRenderPass;
     game.SDL_BlitGPUTexture = &blit;
     game.SDL_ReleaseGPUTexture = &releaseTexture;

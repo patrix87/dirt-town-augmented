@@ -11,13 +11,13 @@
 namespace dtvr {
 
 // What the mod runs with when the player wants these settings in a game started with those: all of the wanted ones,
-// but those a running game cannot take as they were at start, and the launcher's own (the language, the detailed log,
-// the launcher kept open, the VR software), which the mod reads at start. The settings' tabs say of the first three
+// but those a running game does not take as they were at start, and the launcher's own (the language, the detailed log,
+// the launcher kept open, the VR software), which the mod reads at start. The settings' tabs say of the first four
 // that they wait for the game's next start: the game reads its driver's seat's travel as it loads its machines; the
-// anisotropic filtering is set on the game's texture samplers as it makes them; the Enhanced Mirrors' hook on the
-// game's mirror width and their passes go together, from start. The Mirror Field of View is taken at once: the game
-// keeps drawing its mirrors as wide as at the start, and the mod shows the new width (src/stereo/mirror_turn.h,
-// shownWidth). Copies the settings: called when the player changes one, not in every frame.
+// anisotropic filtering is set on the game's texture samplers as it makes them; the Enhanced Mirrors' hooks and passes
+// go together, from start; the headset is told of its own queue once. The Mirror Field of View is taken at once: each
+// mirror's camera and picture are worked out with it in every run of the renderer (src/stereo/mirror_pictures.cpp).
+// Copies the settings: called when the player changes one, not in every frame.
 inline Settings runningSettings(const Settings &started, const Settings &wanted) {
     Settings running = wanted;
     for (const PlayMode mode : {PlayMode::vr, PlayMode::desktop}) {
@@ -25,6 +25,7 @@ inline Settings runningSettings(const Settings &started, const Settings &wanted)
     }
     running.anisotropic = started.anisotropic;
     running.improvedMirrors = started.improvedMirrors;
+    running.ownHeadsetQueue = started.ownHeadsetQueue;
     running.debug = started.debug;
     running.language = started.language;
     running.launcherStaysOpen = started.launcherStaysOpen;
@@ -45,7 +46,7 @@ inline Settings settingsToSave(const Settings &wanted, const Settings &inFile) {
     return saved;
 }
 
-// The lines of the settings file by their names, such as "mirror_view" or "eyes truck".
+// The lines of the settings file by their names, such as "mirror_view" or "eyes_vr truck".
 inline std::map<std::string, std::string> settingsLines(const Settings &settings) {
     std::map<std::string, std::string> lines;
     std::istringstream text(formatSettings(settings));

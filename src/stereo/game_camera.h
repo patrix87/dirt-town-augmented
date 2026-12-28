@@ -79,6 +79,20 @@ constexpr std::size_t kFxaaSwitchAt = 112;
 // False, and nothing is written, when the block has not a view block's size, out is smaller, or the FXAA is off in it.
 bool withoutFxaa(std::span<const float> block, std::span<float> out, bool copied);
 
+// Where the view block has what the shaders find the shadow maps' texels with, in floats: the names are the game's own,
+// from its compiled shaders (build 27535554). All 23 that sample shadowMap read it so, and cloud_map_fs, which draws
+// the clouds' shadow into a corner of the same image; no other shader reads either number.
+constexpr std::size_t kShadowTexelAt = 71;      // params, its fourth: one over the image's height
+constexpr std::size_t kCloudTexelsAt = 403;     // cabShadowB, its fourth: texels across the clouds' corner
+constexpr float kShadowTexel = 1.0F / 2048.0F;  // as the game has it
+
+// Whether it is a view block, of a game that counts its shadow maps' texels so.
+bool countsShadowTexels(std::span<const float> block);
+
+// The view block with those numbers for shadow maps twice as wide and high (src/stereo/shadow_atlas.h). False when it
+// is none that countsShadowTexels. out: at least as long as the block, and may be the block itself.
+bool forTwiceTheTexels(std::span<const float> block, std::span<float> out);
+
 // How depth comes out of a view-projection: a point at distance d ahead has the depth offset / d - scale.
 struct DepthRange {
     double scale = 0.0;

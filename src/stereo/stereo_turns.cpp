@@ -5,9 +5,11 @@
 #include <numbers>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include "common/even_turn.h"
 #include "common/performance_stats.h"
 #include "common/turn_evenness.h"
+#include "gamedata/step_hook.h"
 #include "mod/log.h"
 #include "stereo/stereo_view.h"
 
@@ -39,6 +41,20 @@ void StereoView::timeTurn() {
 void StereoView::leaveTurnTimes() {
     turnTimer_.reset();
     turnFrame_.reset();
+}
+
+// With the debug setting, at each frame's end: what the game's steps of its world took in it, for the table of frames.
+void StereoView::noteSteps() {
+    const gamedata::StepTimes steps = gamedata::takeStepTimes();
+    times_.setSteps({.ended = steps.seconds,
+                     .begun = steps.firsts,
+                     .firstMs = steps.first,
+                     .secondMs = steps.second,
+                     .betweenMs = steps.between});
+    if (steps.otherThread && !std::exchange(stepsElsewhere_, true)) {
+        log::write("debug: the game makes steps of its world on more than one thread: their times in the table of "
+                   "frames are not the render thread's alone");
+    }
 }
 
 // With the debug setting, at each frame drawn for the headset: the headings of the view and of the machine's seat for

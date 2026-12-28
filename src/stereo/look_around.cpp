@@ -26,7 +26,9 @@ void LookAround::update(const GameCamera &game, const GameCamera &seat, LookInpu
     }
     // The last frame's tilt is in it too, and was not followed yet.
     pitch_ -= looking.takeBack == 0.0 ? 0.0 : looking.takeBack - tilted;
-    shown_ = even_.update({.heading = yaw_, .elevation = pitch_}, evenly);
+    const ViewTurn even = even_.update({.heading = yaw_, .elevation = pitch_}, evenly);
+    shown_ = {.heading = softYaw_.update(even.heading, seconds_, damping_),
+              .elevation = softPitch_.update(even.elevation, seconds_, damping_)};
 }
 
 GameCamera LookAround::turned(const GameCamera &camera) const {

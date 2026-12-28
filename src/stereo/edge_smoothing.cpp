@@ -33,16 +33,17 @@ SDL_GPUTextureCreateInfo flatTexture(SDL_GPUTextureFormat format, Uint32 width, 
 
 }  // namespace
 
-void EdgeSmoothing::start(SDL_GPUDevice *device, const SdlTable &sdl) {
+void EdgeSmoothing::start(SDL_GPUDevice *device, const SdlTable &sdl, const char *whose) {
     device_ = device;
     sdl_ = sdl;
+    whose_ = whose;
 }
 
 void EdgeSmoothing::stop() {
     if (device_ == nullptr) {
         return;
     }
-    releaseTextures();
+    release();
     releasePipelines();
     for (SDL_GPUTexture *&table : {std::ref(areaTable_), std::ref(searchTable_)}) {
         if (table != nullptr) {
@@ -60,7 +61,7 @@ void EdgeSmoothing::stop() {
 }
 
 // SDL keeps each until the commands that use it are done.
-void EdgeSmoothing::releaseTextures() {
+void EdgeSmoothing::release() {
     for (SDL_GPUTexture *&texture :
          {std::ref(edges_), std::ref(weights_), std::ref(smoothed_[0]), std::ref(smoothed_[1])}) {
         if (texture != nullptr) {
@@ -83,7 +84,7 @@ void EdgeSmoothing::releasePipelines() {
 // Logged once; the game goes on and the eyes are shown as the game drew them. What was made stays until stop(): a
 // picture smoothed earlier in this frame is still on its way to the headset.
 void EdgeSmoothing::turnOff(const char *why) {
-    log::info("stereo: the edges are not smoothed: {}: {}", why, sdl_.SDL_GetError());
+    log::info("stereo: the edges of {} picture are not smoothed: {}: {}", whose_, why, sdl_.SDL_GetError());
     off_ = true;
 }
 
@@ -92,7 +93,7 @@ SDL_GPUTexture *EdgeSmoothing::smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTex
         return nullptr;
     }
     const SDL_GPUTextureCreateInfo &info = textureInfo(picture);
-    if ((info.usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) == 0 || !prepare(info)) {
+    if ((info.usage & SDL_GPU_TEXTUREUSAGE_SAMPLER) == 0 || !prepare(info, eye)) {
         return nullptr;
     }
     SDL_GPUTexture *const into = smoothed_.at(eye);
@@ -128,16 +129,27 @@ bool EdgeSmoothing::draw(SDL_GPUCommandBuffer *commands, const Pass &pass,
 
 // What is there is kept: all of it is made at the first picture, the pipelines again for another format of picture,
 // the textures again for another size.
-bool EdgeSmoothing::prepare(const SDL_GPUTextureCreateInfo &picture) {
+bool EdgeSmoothing::prepare(const SDL_GPUTextureCreateInfo &picture, std::size_t eye) {
     if (!createSamplers() || !createTables()) {
         return false;
     }
     if ((blendPipeline_ == nullptr || blendFormat_ != picture.format) && !createPipelines(picture.format)) {
         return false;
     }
-    const bool fits = smoothed_[0] != nullptr && smoothedInfo_.format == picture.format &&
+    const bool fits = edges_ != nullptr && smoothedInfo_.format == picture.format &&
                       smoothedInfo_.width == picture.width && smoothedInfo_.height == picture.height;
-    return fits || createTextures(picture);
+    if (!fits && !createTextures(picture)) {
+        return false;
+    }
+    SDL_GPUTexture *&smoothed = smoothed_.at(eye);
+    if (smoothed == nullptr) {
+        smoothed = sdl_.SDL_CreateGPUTexture(device_, &smoothedInfo_);
+    }
+    if (smoothed == nullptr) {
+        turnOff("no texture for it");
+        return false;
+    }
+    return true;
 }
 
 bool EdgeSmoothing::createSamplers() {
@@ -280,24 +292,21 @@ SDL_GPUGraphicsPipeline *EdgeSmoothing::createPipeline(SDL_GPUShader *vertexShad
     return pipeline;
 }
 
-// The edges, the weights and a smoothed picture for each eye, of the size of the eyes' picture.
+// The edges and the weights, of the size of the pictures, and what their smoothed ones are to be like.
 bool EdgeSmoothing::createTextures(const SDL_GPUTextureCreateInfo &picture) {
     // Drawn into, then read by the next pass; SDL then leaves each in the state the headset's copy expects.
     constexpr SDL_GPUTextureUsageFlags kUsage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    releaseTextures();
+    release();
     const SDL_GPUTextureCreateInfo edges = flatTexture(kEdgesFormat, picture.width, picture.height, kUsage);
     const SDL_GPUTextureCreateInfo weights = flatTexture(kWeightsFormat, picture.width, picture.height, kUsage);
     smoothedInfo_ = flatTexture(picture.format, picture.width, picture.height, kUsage);
     edges_ = sdl_.SDL_CreateGPUTexture(device_, &edges);
     weights_ = sdl_.SDL_CreateGPUTexture(device_, &weights);
-    for (SDL_GPUTexture *&texture : smoothed_) {
-        texture = sdl_.SDL_CreateGPUTexture(device_, &smoothedInfo_);
-    }
-    if (edges_ == nullptr || weights_ == nullptr || smoothed_[0] == nullptr || smoothed_[1] == nullptr) {
+    if (edges_ == nullptr || weights_ == nullptr) {
         turnOff("no textures for it");
         return false;
     }
-    log::info("stereo: the edges of each eye's {} x {} pixels are smoothed with SMAA", picture.width, picture.height);
+    log::info("stereo: the edges of {} {} x {} pixels are smoothed with SMAA", whose_, picture.width, picture.height);
     return true;
 }
 

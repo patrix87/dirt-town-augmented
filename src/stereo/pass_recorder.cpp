@@ -59,9 +59,11 @@ void PassRecorder::pushed(std::size_t stage, std::size_t slot, std::span<const s
     }
     Slot &held = slots_.at(stage).at(slot);
     held.given.assign(given.begin(), given.end());  // keeps its capacity
-    held.sent.assign(sent.begin(), sent.end());
     held.pushed = true;
     held.sameForBoth = given.data() == sent.data();
+    if (!held.sameForBoth) {
+        held.sent.assign(sent.begin(), sent.end());
+    }
     record(pushCode(stage, slot, held.sameForBoth), given);
 }
 
@@ -80,7 +82,8 @@ std::span<const std::byte> PassRecorder::sent(std::size_t stage, std::size_t slo
     if (stage >= kConstantStages || slot >= kConstantSlots || !slots_.at(stage).at(slot).pushed) {
         return {};
     }
-    return slots_.at(stage).at(slot).sent;
+    const Slot &held = slots_.at(stage).at(slot);
+    return held.sameForBoth ? held.given : held.sent;
 }
 
 std::size_t PassRecorder::capacity() const {

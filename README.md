@@ -21,7 +21,8 @@ and first person on your monitor.
   SteamVR only: tell us how yours does.
 - **A steady seat in the cab,** with the horizon kept level.
 - **Tools aim where you look,** the chain too, and you walk where you look.
-- **Take the headset off** and the game goes on on your monitor. Put it back on and you are in VR again.
+- **Take the headset off** and the game goes on on your monitor, with a notice that it still runs in VR mode. Put it
+  back on and you are in VR again.
 - **Switch between VR and the desktop** while you play, with F10. A headset that connects late or drops out is found
   again by itself.
 - **Recommendations** after three minutes of play: what limits your PC, which settings to try and which refresh rate
@@ -31,16 +32,19 @@ and first person on your monitor.
 
 ### In VR and on the desktop
 
-- **First person** on foot, in the cab and on the dirt bike.
+- **First person** on foot, in the cab and on the dirt bike. Hold a key to crouch on foot.
 - **Anti-aliasing and upscaling:** SMAA, TAA, NVIDIA DLAA and DLSS, AMD FSR.
 - **Enhanced Mirrors:** wide, convex mirrors that you can turn, with real depth in VR.
-- **A camera that rough ground does not shake,** as soft as you like.
+- **Sharper Shadows:** shadows that stay sharp twice as far around you.
+- **Camera damping,** like a tripod's fluid head: softer turns and fewer bumps, on foot and driving, in first and third
+  person.
 - **Outlines** as thin as you like, or none, by type.
 - **A settings menu in the game** (F3), and a **performance view** (F2).
 - **Keys and gamepad buttons** of your choice, on any keyboard layout.
 - **English, French and German.**
 
-The mod starts light, for the best frame rate. Anti-aliasing and Enhanced Mirrors are off until you turn them on.
+The mod starts light, for the best frame rate. Anti-aliasing, Enhanced Mirrors and Sharper Shadows are off until you
+turn them on.
 
 ## Screenshots
 
@@ -97,6 +101,7 @@ You can change every key in the **Controls** tab, and add gamepad buttons.
 | **F6** | Horizon Lock on or off |
 | **F7** | First or third person, on foot and on the dirt bike |
 | **F10** | Switch between VR and the desktop, or look for the headset again |
+| **Left Ctrl** | Hold: crouch, on foot in first person |
 | **Home**, **End** | Camera offset: forward, back |
 | **Delete**, **Page Down** | Camera offset: left, right |
 | **Page Up**, **Insert** | Camera offset: up, down |
@@ -106,14 +111,17 @@ You can change every key in the **Controls** tab, and add gamepad buttons.
 
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
-- Pushing in the left stick also recenters the view in a cab with the Fixed Seat camera. To recenter everywhere from
-  the gamepad, choose another button.
+- Pushing in the left stick also recenters the view in a cab, on the dirt bike and on the snowmobile, where it levels
+  the view too. To recenter everywhere from the gamepad, choose another button.
+- **Ctrl**, **Shift** or **Alt** alone can be the key of any action.
 
 ## Settings
 
 Change them in the launcher, or in the game with F3. **VR** and **Desktop** have a column each, so the two can differ.
-Greyed settings do not apply to that mode. Point at a setting to see what it does. The ones most players never need are
-under **Advanced**, at the bottom of each tab.
+Greyed settings do not apply to that mode. Point at a setting to see what it does. The graphics settings most players
+never need are under **Advanced**, at the bottom of the Graphics tab.
+
+Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type an exact one.
 
 <details>
 <summary>Comfort</summary>
@@ -125,12 +133,33 @@ under **Advanced**, at the bottom of each tab.
 | **Cab Camera** | **Fixed Seat** stays still above the seat. **Game's Own** moves with the driver's head. | Fixed Seat | Game's Own |
 | **Seat Motion** | The seat bounces on its spring. Set it before you start the game. | Off | On |
 | **Dominant Eye** | The eye that tools aim from, and that the monitor shows. | Right | |
-| *Under Advanced* | | | |
+
+</details>
+
+<details>
+<summary>Camera</summary>
+
+| Setting | What it does | VR | Desktop |
+| --- | --- | --- | --- |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
-| **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. | On | |
-| **Smooth Movement** | How softly the camera follows you over rough ground, 0 to 100 %. | 50 % | 35 % |
-| **Smooth Turning** | How softly the camera turns with the mouse and stick, 0 to 100 %. Your own head is never smoothed. | 25 % | 0 % |
+| **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |
+| *First Person Damping* | | | |
+| **Turn Damping: on Foot** | Softer turns. | 50 ms | 0 ms |
+| **Bump Damping: on Foot** | Softer ups and downs. | 150 ms | 0 ms |
+| **Turn Damping: Driving** | Softer turns, in the cab and on the dirt bike. | 50 ms | 0 ms |
+| **Bump Damping: Driving** | The machine shakes and tilts your view less. | 150 ms | 0 ms |
+| *Third Person Damping* | | | |
+| **Turn Damping: on Foot** | Softer turns. | 50 ms | 0 ms |
+| **Bump Damping: on Foot** | Softer ups and downs. | 500 ms | 0 ms |
+| **Turn Damping: Driving** | Softer turns behind a machine. | 300 ms | 0 ms |
+| **Bump Damping: Driving** | Softer ups and downs behind a machine. | 500 ms | 0 ms |
+
+- **Turn Damping** (0 to 1000 ms) resists like a tripod's fluid head, whether you or the machine turns the camera.
+  **Bump Damping** (0 to 1500 ms) softens rough ground, kerbs and stairs.
+- The value is how far the camera trails behind a steady turn or climb. Higher is heavier or softer, and 0 ms is off.
+- Your own head movements are never damped.
+- On the desktop, damping in third person can put what the game marks in the world a little off while the camera trails.
 
 </details>
 
@@ -141,14 +170,17 @@ under **Advanced**, at the bottom of each tab.
 | --- | --- | --- | --- |
 | **Anti-Aliasing & Upscaling** | Smoother edges, or a higher frame rate. See below. | Off | Off |
 | **Render Scale** | Fewer pixels for speed, more for sharpness: 40 to 150 %. | 100 % | |
-| **Enhanced Mirrors** | Wide, convex mirrors. Heavy. Changes after a restart. | Off | Off |
+| **Enhanced Mirrors** | Wide, convex mirrors that you can turn. They need a strong graphics card. Changes after a restart. | Off | Off |
+| **Sharper Shadows** | Shadows at twice the detail. Needs some 160 MB more graphics memory, and a little more of the graphics card and the processor. | Off | Off |
 | **Outline Width** | 100 % is the game's own, 0 % is none. Each type has its own under Advanced. | 80 %, grade sticks 0 % | 100 % |
 | **Frame Rate Limit** | The most frames a second. **Monitor** is as many as yours can show. | | Monitor |
 | **Spectator View** | What the monitor shows while you play in VR. **Full View** is all that your eye sees. **Streamer View** is a normal game picture that follows your head, for a lower frame rate. | Dominant eye | |
+| **Streamer View Anti-Aliasing** | Smooths the Streamer View on your monitor, whatever the headset uses: TAA, SMAA or Off. | TAA | |
 | *Under Advanced* | | | |
 | **Mirror Field of View** | How much Enhanced Mirrors show. | 250 % | 250 % |
 | **Lens Mask** | Skips what your lenses never show. Faster. | On | |
 | **Anisotropic Filtering** | Sharp ground ahead. Changes after a restart. | On | On |
+| **Separate Headset Queue** | Sends pictures to the headset separately, so the game does not wait for it: fewer late frames, above all when dirt is flying. Changes after a restart. | On | |
 
 **If the game's main menu glitches on the desktop,** it is running at hundreds of frames a second. Set **Frame Rate
 Limit** to **Monitor**. If you had 1.0 before, yours is still **Off**.
@@ -179,25 +211,31 @@ Limit** to **Monitor**. If you had 1.0 before, yours is still **Off**.
 <details>
 <summary>Enhanced Mirrors</summary>
 
-The mirrors become convex, as on real trucks, and you can turn each one with its keys. They are heavy: the game draws
-a much wider picture for each mirror. Turn them on in the **Graphics** tab, then restart the game.
+The mirrors become convex, as on real trucks, and you can turn each one with its keys. Turn them on in the **Graphics**
+tab, then restart the game.
 
-**Mirror Field of View** at 100 % is as wide as the game's own mirrors, and 0 % is flat. VR and the desktop keep their
-own mirror positions. **Reset Mirrors** in the F3 menu puts them back.
+- **Cost:** more than the game's own mirrors, so they are for a strong graphics card. To keep it low, the mirrors in
+  sight are drawn in turn, one each frame: what they show can be a few frames old.
+- **Mirror Field of View** at 100 % is as wide as the game's own mirrors, and 0 % is flat. The outside mirror farther
+  from you is curved a little more, to show as much as the nearer one.
+- VR and the desktop keep their own mirror positions. **Reset Mirrors** in the F3 menu puts them back.
 
 </details>
 
 <details>
 <summary>Performance view (F2)</summary>
 
-It shows your refresh rate and frame rate, late and dropped frames, how long the processor (CPU) and the graphics card
+It shows your refresh rate and frame rate, dropped and late frames, how long the processor (CPU) and the graphics card
 (GPU) take, and a graph of the last four seconds.
 
-- **Late:** the frame took longer than one refresh.
-- **Dropped:** a refresh had no new frame. You see it as a stutter.
+- **Dropped:** a refresh had no new frame. You see it as a stutter. Loading is not counted.
+- **Late:** the frame took longer than one refresh. A few are harmless.
 - **Turn Steps:** how evenly a machine turns, with the Fixed Seat camera. Under 4 % is smooth.
 
 Red bars are late frames. Press F2 again for the full legend.
+
+**fpsVR or SteamVR's own graph shows less graphics card time?** With **Separate Headset Queue** on, those tools
+see only a part of the work with SteamVR. Trust the Performance View.
 
 </details>
 
@@ -238,8 +276,12 @@ The defaults suit most PCs. Change these only to compare.
     full resolution, with the game's own field of view. The game is drawn once more for it, which lowers your frame
     rate. If you stutter, set **Eye Drawing** to **One Run**, make the game's window smaller, or go back to another
     choice.
-- **Taking the headset off** switches to the Desktop column's settings. The frame rate stays at the headset's.
-- **Your view in VR** follows the stick and the mouse smoothly, for comfort.
+- **Taking the headset off** switches to the Desktop column's settings, but the game still runs in VR mode, and your VR
+  software can slow it down: SteamVR can halve the frame rate. A notice on your monitor says so. Press **F10** to play
+  on the desktop at full speed.
+- **VR flickers, goes black or runs worse?** Turn off **Separate Headset Queue** in the **Graphics** tab, under
+  **Advanced**, and start the game again. Then please tell us in an
+  [issue](https://github.com/patrix87/dirt-town-augmented/issues) which headset and VR software you use.
 - **The view does not follow the bucket:** the launcher turns that option off in the game.
 - **F3 with a gamepad:** give **Toggle Settings Menu** a button in the Controls tab. In the menu, use the D-pad, A, B,
   LB and RB.
@@ -266,9 +308,9 @@ Town Augmented`.
 
 ## Known issues
 
-- Shadows flicker at some angles, and distant ones switch between sharp and coarse. The game does it without the mod
-  too.
-- In VR, with the sun to your side, shadows close to you can fade.
+- Shadows flicker at some angles. The game does it without the mod too.
+- Distant shadows are coarse. In VR the sharp ones are all around you, up to some 55 m. On the desktop they are ahead of
+  where you look, as in the game. **Sharper Shadows** doubles how far they reach.
 - Distant trees shimmer. TAA, DLAA, DLSS and FSR help.
 - With those four, moving machines look softer or leave short trails.
 - A mirror turned very far may miss some ground at its edge.

@@ -53,12 +53,15 @@ XrCompositionLayerQuad panelLayer(const Panel &panel, XrSpace space, const XrSwa
 }  // namespace
 
 const EyeViews *Headset::beginFrame() {
+    if (!settle()) {
+        return nullptr;
+    }
     if (!std::exchange(waitedAhead_, false)) {
         handleEvents();
         if (!running_) {
             return nullptr;
         }
-        if (!waitFrame()) {
+        if (!waitFrame(false)) {
             endAfterError();
             return nullptr;
         }
@@ -67,7 +70,9 @@ const EyeViews *Headset::beginFrame() {
 }
 
 // The same wait and begin as beginFrame()'s, a frame earlier; the eyes are located when the game draws. A frame the
-// headset shows nothing of is ended at once, as there.
+// headset shows nothing of is ended at once, as there. The frame before may still be on its way to the headset: the
+// wait does not depend on its end (OpenXR 1.0, xrWaitFrame), so a late frame, after which there is nothing to wait
+// for, does not hold the game for xrEndFrame.
 void Headset::waitAhead() {
     if (waitedAhead_) {
         return;
@@ -76,26 +81,65 @@ void Headset::waitAhead() {
     if (!running_) {
         return;
     }
-    if (!waitFrame()) {
+    if (!waitFrame(true)) {
         endAfterError();
         return;
     }
-    waitedAhead_ = true;
+    waitedAhead_ = session_ != nullptr;
 }
 
-bool Headset::waitFrame() {
+// What the frames' thread was given since the last time is done, and went well: before every call but the wait for the
+// next frame. False when it did not, and the session has ended. Nothing on its way: one branch.
+bool Headset::settle() {
+    if (!thread_.busy()) {
+        return true;
+    }
+    const std::optional<FrameCalls> calls = thread_.finish();
+    if (!calls) {
+        letGo();
+        end(Ending::instanceLost);
+        return false;
+    }
+    if (!take(*calls)) {
+        endAfterError();
+        return false;
+    }
+    return true;
+}
+
+// What came of a frame's calls: whether none failed.
+bool Headset::take(const FrameCalls &calls) {
+    lead_ = calls.ended ? calls.leadMs : lead_;
+    const bool ended = !calls.ended || check(*calls.ended, "xrEndFrame");
+    ran_ = ran_ || (calls.ended && ended);
+    return ended && (!calls.begun || check(*calls.begun, "xrBeginFrame"));
+}
+
+// ahead: at the end of the game's frame, whose handing over may go on beside the wait; the frame waited for is then
+// begun after it, on the same thread.
+bool Headset::waitFrame(bool ahead) {
     XrFrameState timing{XR_TYPE_FRAME_STATE};
-    if (!check(xrWaitFrame(session_.get(), nullptr, &timing), "xrWaitFrame") ||
-        !check(xrBeginFrame(session_.get(), nullptr), "xrBeginFrame")) {
+    if (!check(xrWaitFrame(session_.get(), nullptr, &timing), "xrWaitFrame")) {
+        return false;
+    }
+    if (ahead && thread_.started() && timing.shouldRender == XR_TRUE) {
+        thread_.begin(session_.get());
+    } else if (!settle() || !check(xrBeginFrame(session_.get(), nullptr), "xrBeginFrame")) {
         return false;
     }
     inFrame_ = true;
     displayTime_ = timing.predictedDisplayTime;
     constexpr double kMsPerNs = 1e-6;
     const double before = periodMs_;
-    periodMs_ = static_cast<double>(timing.predictedDisplayPeriod) * kMsPerNs;
+    const bool corrected = period_.corrected();
+    periodMs_ =
+        period_.next(timing.predictedDisplayTime, static_cast<double>(timing.predictedDisplayPeriod) * kMsPerNs);
     if (before == 0.0) {
         log::info("headset: it wants a frame every {:.2f} ms", periodMs_);  // once for each connection
+    }
+    if (period_.corrected() != corrected) {
+        log::info("headset: its frames are {:.2f} ms apart, and its software reports {:.2f} ms: {} is used", periodMs_,
+                  period_.reportedMs(), corrected ? "what it reports" : "the time between them");
     }
     if (timing.shouldRender == XR_FALSE) {
         endFrame(nullptr, {});  // the headset is not worn or shows something else
@@ -140,9 +184,13 @@ bool Headset::locateEyes() {
 }
 
 void Headset::endFrame(const EyeImages *images, std::span<const PanelImage> panels) {
+    endTimes_ = {.copies = 0.0, .submit = 0.0, .lead = std::exchange(lead_, std::nullopt)};
     if (!inFrame_) {
         marks_.endFrame();  // a frame the headset did not show: its marks, while measuring
         return;
+    }
+    if (!settle()) {
+        return;  // nothing is on its way here: beginFrame() came before
     }
     inFrame_ = false;
     panels = panels.first(std::min(panels.size(), kMostPanels));
@@ -150,54 +198,49 @@ void Headset::endFrame(const EyeImages *images, std::span<const PanelImage> pane
     const bool copied = copyPictures(images, panels);
     const double between = timed_ ? clockMs() : 0.0;
     // The frame is ended in any case: the runtime waits for it.
-    const bool ended = copied ? endWithLayers(images != nullptr, panels) : endWithLayers(false, {});
-    if (timed_) {
-        endTimes_ = {.copies = between - before, .submit = clockMs() - between};
+    const FinishedFrame frame = copied ? finishedFrame(images != nullptr, panels) : finishedFrame(false, {});
+    bool ended = true;
+    double handedMs = 0.0;
+    if (copied && images != nullptr && thread_.started()) {
+        // Before it, as the marks are this thread's: what the runtime puts on the game's queue is in no frame's time.
+        marks_.endFrame();
+        const double start = timed_ ? clockMs() : 0.0;
+        thread_.end(frame);
+        handedMs = timed_ ? clockMs() - start : 0.0;
+    } else {
+        ended = take(endNow(frame, &xrEndFrame));
+        handedMs = timed_ ? clockMs() - between : 0.0;
+        // After it: what the runtime puts on the game's queue for the frame is in the frame's time.
+        marks_.endFrame();
     }
-    // After it: what the runtime puts on the game's queue for the frame is in the frame's time.
-    marks_.endFrame();
+    endTimes_.copies = between - before;
+    endTimes_.submit = handedMs;
     if (!copied || !ended) {
         endAfterError();
-        return;
     }
-    ran_ = true;
 }
 
-bool Headset::endWithLayers(bool eyes, std::span<const PanelImage> panels) {
-    std::array<XrCompositionLayerProjectionView, 2> views{};
-    for (std::size_t i = 0; i < views.size(); i++) {
-        views.at(i) = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
-                       .next = nullptr,
-                       .pose = located_.at(i).pose,
-                       .fov = located_.at(i).fov,
-                       .subImage = eyes_.at(i).shown()};
-    }
-    const XrCompositionLayerProjection scene{.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION,
-                                             .next = nullptr,
-                                             .layerFlags = 0,
-                                             .space = room_.get(),
-                                             .viewCount = static_cast<std::uint32_t>(views.size()),
-                                             .views = views.data()};
-    std::array<XrCompositionLayerQuad, kMostPanels> quads{};
-    std::array<const XrCompositionLayerBaseHeader *, kMostPanels + 1> layers{};
-    std::uint32_t count = 0;
-    if (eyes) {
-        layers.at(count++) = reinterpret_cast<const XrCompositionLayerBaseHeader *>(&scene);
+// The frame as the headset is to show it: the eyes' pictures, or none, and the panels that have one.
+FinishedFrame Headset::finishedFrame(bool eyes, std::span<const PanelImage> panels) const {
+    FinishedFrame frame{.session = session_.get(), .displayTime = displayTime_, .room = room_.get(), .hasEyes = eyes};
+    for (std::size_t i = 0; i < frame.eyes.size(); i++) {
+        frame.eyes.at(i) = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
+                            .next = nullptr,
+                            .pose = located_.at(i).pose,
+                            .fov = located_.at(i).fov,
+                            .subImage = eyes_.at(i).shown()};
     }
     for (std::size_t i = 0; i < panels.size(); i++) {
-        if (panels[i].image == nullptr) {
-            continue;
+        if (panels[i].image != nullptr) {
+            frame.panels.at(frame.panelCount++) =
+                panelLayer(panels[i].panel, panels[i].onHead ? head_.get() : room_.get(), panels_.at(i).shown());
         }
-        quads.at(i) = panelLayer(panels[i].panel, panels[i].onHead ? head_.get() : room_.get(), panels_.at(i).shown());
-        layers.at(count++) = reinterpret_cast<const XrCompositionLayerBaseHeader *>(&quads.at(i));
     }
-    const XrFrameEndInfo end{.type = XR_TYPE_FRAME_END_INFO,
-                             .next = nullptr,
-                             .displayTime = displayTime_,
-                             .environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
-                             .layerCount = count,
-                             .layers = layers.data()};
-    return check(xrEndFrame(session_.get(), &end), "xrEndFrame");
+    if (timed_ && toTime_ != nullptr) {
+        frame.instance = runtime_.instance.get();
+        frame.toTime = toTime_;
+    }
+    return frame;
 }
 
 bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> panels) {
@@ -205,9 +248,10 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     std::array<ImageCopy, ImageCopier::kMostImages> copies{};
     std::size_t count = 0;
     // unchanged: the picture is the one the swapchain holds already, if it still fits: no copy.
-    const auto acquire = [&](Swapchain &swapchain, ID3D12Resource *image, bool unchanged) {
+    const auto acquire = [&](Swapchain &swapchain, ID3D12Resource *image, bool unchanged, std::size_t place) {
         ImageCopy &copy = copies.at(count);
         copy.from = image;
+        copy.place = place;
         if (const D3D12_RESOURCE_DESC wanted = image->GetDesc(); !swapchain.fits(wanted)) {
             copier_.wait();  // the images it had may still be copied into
             if (!check(swapchain.create(session_.get(), wanted, formats_), "creating images for the headset")) {
@@ -225,12 +269,12 @@ bool Headset::copyPictures(const EyeImages *images, std::span<const PanelImage> 
     };
     bool acquired = true;
     for (std::size_t i = 0; images != nullptr && i < images->size(); i++) {
-        acquired = acquired && acquire(eyes_.at(i), images->at(i), false);
+        acquired = acquired && acquire(eyes_.at(i), images->at(i), false, i);
     }
     const std::size_t eyes = count;
     for (std::size_t i = 0; i < panels.size(); i++) {
         if (panels[i].image != nullptr) {
-            acquired = acquired && acquire(panels_.at(i), panels[i].image, panels[i].unchanged);
+            acquired = acquired && acquire(panels_.at(i), panels[i].image, panels[i].unchanged, eyes_.size() + i);
         }
     }
     if (!acquired || count == 0) {

@@ -17,10 +17,11 @@ class MirrorPass {
     // mirror: the matrices of the game's view block in the mirror's pass.
     MirrorPass(const ViewMatrices &mirror, const MirrorChange &change);
 
-    // Puts the change into a block, in place. forPixels: the block of a pixel shader, where the view block's
-    // view-projection stays the game's: pixels only use it to find the lights near them, which the game sorts into
-    // cells of its own view (as the eyes' pixels, src/stereo/game_camera.h). How many matrices it changed.
-    std::size_t apply(std::span<float> block, bool forPixels) const;
+    // Puts the change into a block: read in block, written in out, of the same size, which gets the whole block only
+    // when something changes (they may be the same floats). forPixels: the block of a pixel shader, where the view
+    // block's view-projection stays the game's: pixels only use it to find the lights near them, which the game sorts
+    // into cells of its own view (as the eyes' pixels, src/stereo/game_camera.h). How many matrices it changed.
+    std::size_t apply(std::span<const float> block, std::span<float> out, bool forPixels) const;
 
   private:
     bool isDerived(std::span<const float> matrix) const;

@@ -1,4 +1,6 @@
 // look_around_test.cpp - looking around with the mouse and a gamepad, in a cab and outside.
+#include <cmath>
+#include <numbers>
 #include "test.h"
 #include "stereo/game_camera.h"
 #include "stereo/look_around.h"
@@ -63,6 +65,23 @@ TEST(view_turns_as_far_as_the_game_with_the_mouse) {
     CHECK_NEAR(cab.shownPitch(), kFrames * kStep * 0.5, kTolerance);
     cab.look.center();
     CHECK_NEAR(cab.shownYaw(), 0.0, kTolerance);
+}
+
+// Turn Damping in a cab: the view trails the mouse at a steady speed by its time, and gets all the way.
+TEST(looking_around_is_damped_and_gets_all_the_way) {
+    constexpr double kDamped = 0.1;  // seconds
+    constexpr double kNear = 0.02;   // of how far it trails
+    Cab cab;
+    cab.look.setDamping(kDamped, kFrameTime);
+    cab.frames(1, 0.0, 0.0);
+    for (int i = 0; i < kLong; i++) {
+        cab.input.mouseMoved(2.0, 0.0, false);
+        cab.frames(1, kStep, 0.0);
+    }
+    CHECK_NEAR(cab.look.behind().heading / (kStep / kFrameTime * kDamped), 1.0, kNear);
+    cab.frames(kLong, 0.0, 0.0);
+    CHECK_NEAR(cab.look.behind().heading, 0.0, kTolerance);
+    CHECK_NEAR(std::remainder(cab.look.shown().heading - kLong * kStep, 2.0 * std::numbers::pi), 0.0, kTolerance);
 }
 
 TEST(view_turns_as_far_as_the_game_with_the_stick) {

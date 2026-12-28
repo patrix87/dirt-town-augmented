@@ -33,6 +33,8 @@ class OtherEye {
 
     // The constants the game gave, for the other eye: valid until the next call.
     virtual std::span<const std::byte> constants(std::span<const std::byte> given, bool forPixels) = 0;
+    // What a shader reads for a texture the game named that both eyes share: itself, or what stands in for it.
+    virtual SDL_GPUTexture *shared(SDL_GPUTexture *texture) = 0;
     virtual void passBegun(SDL_GPURenderPass *pass, std::span<const SDL_GPUColorTargetInfo> targets,
                            const SDL_GPUDepthStencilTargetInfo *depth) = 0;
 
@@ -180,7 +182,7 @@ class PassReplay {
     void recordList(std::uint16_t code, Uint32 first, std::span<const Item> items);
     bool beginTwinPass(OtherEye &eye);
     void play(const RecordedCall &call, OtherEye &eye);
-    void playList(std::uint16_t code, std::span<const std::byte> bytes);
+    void playList(std::uint16_t code, std::span<const std::byte> bytes, OtherEye &eye);
     void restore();
 
     SDL_GPUDevice *device_ = nullptr;

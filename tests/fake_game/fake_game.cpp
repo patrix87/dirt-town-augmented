@@ -53,7 +53,7 @@
 //           the game's own cab camera on the desktop, the view must never be fixed to the seat; and the cab has two
 //           mirrors, the driver's head turned 57 degrees aside: the mod must find the seat and tell the left one from
 //           the right one all the same
-//   vrcap   with the fake headset and the Frame Rate Limit at 72: while the headset is off (its first 200 frames), the
+//   vrcap   with the fake headset and the Frame Rate Limit at 72: while the headset is off (its first 240 frames), the
 //           game must make no more frames a second than the limit and 5 % (over 75 of them); once it is put on, the
 //           limit must stop, and the log must say it, and that the mod plays in VR from then on, with VR's mirror
 //           turns; in every run the game's window must never wait for the monitor; and with the game's own cab camera
@@ -86,6 +86,9 @@
 //           must be the pair run's; and the renderer must run once more in each frame, which it must not do in the pair
 //           and onerun runs
 //   streamerrun the same with both eyes from one run (One Run)
+//   streamersmaa the streamer run with the Streamer View's edges smoothed with SMAA: as without away from the edges,
+//   and those mixed
+//   streamertaa the streamerrun run with them smoothed over frames (TAA), the same way
 //   vrpictures the vr run, but for some frames the game draws no scene and makes pictures of modded machines, larger
 //           than the eyes, with a renderer of its own: each must be drawn once, by the game's own camera for it, and
 //           the headset be shown the scene again as before
@@ -113,6 +116,7 @@
 // same from run to run.
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -166,6 +170,9 @@ constexpr double kSeatBelowHead = 1.1;  // metres
 constexpr ImU32 kSheet = IM_COL32(0, 0, 255, 128);
 constexpr SDL_GPUTextureFormat kPictureFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 constexpr SDL_GPUTextureFormat kDepthFormat = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+// The game's image of its shadow maps, before it has the machine's own, pixels.
+constexpr Uint32 kShadowsWide = 3072;
+constexpr Uint32 kShadowsHigh = 2048;
 
 // What a run tests.
 enum class Mode : std::uint8_t {
@@ -175,30 +182,32 @@ enum class Mode : std::uint8_t {
     dlaa,
     dlss,
     taa,
-    flatTaa,      // flat, with the mod's TAA on the flat picture
-    fsr,          // with AMD's FSR Native AA
-    menu,         // flat, with the mod's settings menu opened, used and closed by keys
-    vrMenu,       // the same with the fake headset: the menu on a panel of its own
-    perf,         // flat, with the performance view shown, then hidden by its key
-    vrPerf,       // the same with the fake headset: the view on a panel fixed to the head
-    vrClock,      // with the fake headset in real time, and the game's clock in its rhythm
-    vrWait,       // with the fake headset in real time, waited for at the end of each frame
-    vrAdvice,     // with the fake headset in real time: how long the frames worked, kept in a file
-    pair,         // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
-    sameCam,      // the same, both eyes from one camera between them
-    oneRun,       // the same, both eyes from one run of the renderer
-    flatCap,      // flat, with the Frame Rate Limit
-    vrCap,        // with the fake headset and the Frame Rate Limit, limited while it is off
-    late,         // with a headset that comes while the game runs, of a plain runtime
-    lost,         // with a headset that drops out and comes back, and a runtime that closes
-    switched,     // launched flat, to VR and back by the key
-    canted,       // the pair run with eyes turned outwards
-    cantedRun,    // the same, both eyes from one run of the renderer
-    mirrorPair,   // the pair run with mirrors to look into
-    mirrorRun,    // the same, both eyes from one run of the renderer
-    streamer,     // the pair run with the Streamer View on the monitor
-    streamerRun,  // the same, both eyes from one run of the renderer
-    vrPictures,   // with the fake headset, and pictures made of modded machines
+    flatTaa,       // flat, with the mod's TAA on the flat picture
+    fsr,           // with AMD's FSR Native AA
+    menu,          // flat, with the mod's settings menu opened, used and closed by keys
+    vrMenu,        // the same with the fake headset: the menu on a panel of its own
+    perf,          // flat, with the performance view shown, then hidden by its key
+    vrPerf,        // the same with the fake headset: the view on a panel fixed to the head
+    vrClock,       // with the fake headset in real time, and the game's clock in its rhythm
+    vrWait,        // with the fake headset in real time, waited for at the end of each frame
+    vrAdvice,      // with the fake headset in real time: how long the frames worked, kept in a file
+    pair,          // with the fake headset, the eyes told apart by a pole's parallax, each from its own place
+    sameCam,       // the same, both eyes from one camera between them
+    oneRun,        // the same, both eyes from one run of the renderer
+    flatCap,       // flat, with the Frame Rate Limit
+    vrCap,         // with the fake headset and the Frame Rate Limit, limited while it is off
+    late,          // with a headset that comes while the game runs, of a plain runtime
+    lost,          // with a headset that drops out and comes back, and a runtime that closes
+    switched,      // launched flat, to VR and back by the key
+    canted,        // the pair run with eyes turned outwards
+    cantedRun,     // the same, both eyes from one run of the renderer
+    mirrorPair,    // the pair run with mirrors to look into
+    mirrorRun,     // the same, both eyes from one run of the renderer
+    streamer,      // the pair run with the Streamer View on the monitor
+    streamerRun,   // the same, both eyes from one run of the renderer
+    streamerSmaa,  // the streamer run with the Streamer View's edges smoothed with SMAA
+    streamerTaa,   // and the streamerrun run with them smoothed over frames
+    vrPictures,    // with the fake headset, and pictures made of modded machines
 };
 
 // Whether the fake headset's eyes are turned outwards, and by how much.
@@ -215,12 +224,25 @@ bool looksInMirrors(Mode mode) {
 
 // Whether the monitor has the Streamer View.
 bool isStreamer(Mode mode) {
-    return mode == Mode::streamer || mode == Mode::streamerRun;
+    return mode == Mode::streamer || mode == Mode::streamerRun || mode == Mode::streamerSmaa ||
+           mode == Mode::streamerTaa;
+}
+
+// Whether the mod smooths the Streamer View's edges.
+bool smoothsStreamer(Mode mode) {
+    return mode == Mode::streamerSmaa || mode == Mode::streamerTaa;
+}
+
+// Whether the headset has a queue of its own and a thread that hands its frames over: off in two runs, one of which
+// has a headset that comes later.
+bool hasOwnQueue(Mode mode) {
+    return mode != Mode::sameCam && mode != Mode::late;
 }
 
 // Whether both eyes are drawn from one run of the renderer (Eye Drawing: One Run).
 bool isOneRun(Mode mode) {
-    return mode == Mode::streamerRun || mode == Mode::oneRun || mode == Mode::cantedRun || mode == Mode::mirrorRun;
+    return mode == Mode::streamerRun || mode == Mode::streamerTaa || mode == Mode::oneRun || mode == Mode::cantedRun ||
+           mode == Mode::mirrorRun;
 }
 
 // Whether a run tells the eyes apart by what they see of the world, the same for every way of drawing them: the
@@ -233,6 +255,12 @@ bool isPairRun(Mode mode) {
 // Whether a pair run has the clods of dirt: the eyes with nothing else beside the wall.
 bool hasClods(Mode mode) {
     return mode == Mode::pair || mode == Mode::sameCam || mode == Mode::oneRun || isStreamer(mode);
+}
+
+// Whether a pair run has the shadow maps drawn at twice their size: those whose eyes must be as another run's, which
+// has them at the game's.
+bool hasSharperShadows(Mode mode) {
+    return isPairRun(mode) && mode != Mode::pair && mode != Mode::mirrorPair && mode != Mode::canted;
 }
 
 // Whether a run shows the performance view.
@@ -373,6 +401,8 @@ struct Game {
     SDL_GPUTransferBuffer *poleUpload = nullptr;
     SDL_GPUGraphicsPipeline *polePipeline = nullptr;
     SDL_GPUGraphicsPipeline *post = nullptr;
+    SDL_GPUGraphicsPipeline *shadow = nullptr;       // what draws into the shared depth
+    SDL_GPUGraphicsPipeline *shadowCheck = nullptr;  // and what looks it up in a corner of the final picture
     SDL_GPUSampler *point = nullptr;
     // In those with clods: the compute shader that leaves out those not in view, its list of the others and the
     // arguments of their draw, and the pipeline that draws them.
@@ -380,6 +410,10 @@ struct Game {
     SDL_GPUBuffer *clodList = nullptr;
     SDL_GPUBuffer *clodDraw = nullptr;
     SDL_GPUGraphicsPipeline *clods = nullptr;
+    // By hand (DTVR_FAKE_GRAINS): what the grains' compute pass writes, and how long the game waited for each.
+    SDL_GPUBuffer *grainList = nullptr;
+    SDL_GPUBuffer *grainDraw = nullptr;
+    std::vector<Uint64> grainWaits;    // nanoseconds
     PicturesSeen *pictures = nullptr;  // in the renderer of the pictures only
     // In the cap and the mirror runs: the pictures of the cab's two mirrors are drawn into these, one after the other.
     SDL_GPUTexture *mirrorPicture = nullptr;
@@ -482,6 +516,7 @@ ViewBlock viewBlock(const GameCamera &camera, double aspect) {
     std::ranges::copy(dtvr::multiply(projection, view), block.begin());
     std::ranges::copy(projection, block.begin() + kInverseAt);
     std::ranges::copy(view, block.begin() + kViewAt);
+    block.at(dtvr::stereo::kShadowTexelAt) = 1.0f / static_cast<float>(kShadowsHigh);
     return block;
 }
 
@@ -537,8 +572,8 @@ constexpr CabMirrors kCabMirrors{{{-1.0, 0.0, -0.6}, {1.0, 0.0, -0.6}}};
 constexpr CabMirrors kSeenMirrors{{{-0.25, 0.1, -0.4}, {0.25, 0.1, -0.4}}};
 constexpr double kMirrorHalf = 0.1;    // metres, each side of the glass
 constexpr Uint32 kMirrorSide = 48;     // pixels of a mirror's picture: no size of the eye's
-constexpr double kMirrorDrawn = 0.1;   // the game's k: drawn ten times as wide as a flat mirror
-constexpr double kMirrorFocal = 1.0;   // metres: the mod shows it a fifth as wide, k = 0.5, so f = k / (1 - k)
+constexpr float kMirrorWide = 2.0f;    // the game's own: twice as wide as a flat mirror, as in a cab
+constexpr double kMirrorFocal = 1.0;   // metres: the mod shows it as wide, k = 0.5, so f = k / (1 - k)
 constexpr double kBehindHalf = 0.25;   // metres: half the width of a pole behind the player
 constexpr double kBehindHeight = 3.0;  // and half its height
 // The poles behind the player in the mirror runs, one for each mirror, from the driver's head.
@@ -558,9 +593,8 @@ dtvr::Vector3 fromCamera(const dtvr::Vector3 &inCab, const GameCamera &eye) {
 // The view-projection the game draws a mirror's picture with, for a glass at c, from the eye that looks along +z: from
 // c - k (c - E'), E' the eye's reflection in the glass, with the glass as its window, and w how far ahead of there. The
 // depth is 1 at the glass and 0 far away.
-dtvr::Matrix4 mirrorView(const dtvr::Vector3 &glass) {
-    const dtvr::Vector3 from{glass.x * (1.0 - kMirrorDrawn), glass.y * (1.0 - kMirrorDrawn),
-                             glass.z * (1.0 + kMirrorDrawn)};
+dtvr::Matrix4 mirrorView(const dtvr::Vector3 &glass, double k) {
+    const dtvr::Vector3 from{glass.x * (1.0 - k), glass.y * (1.0 - k), glass.z * (1.0 + k)};
     const double window = glass.z - from.z;  // how far ahead the glass is
     const auto aside = [&](double centre, double camera) {
         return static_cast<float>(-(centre - camera) / kMirrorHalf);
@@ -585,6 +619,115 @@ dtvr::Matrix4 mirrorView(const dtvr::Vector3 &glass) {
             offset(glass.y, from.y),
             static_cast<float>(window),
             static_cast<float>(-from.z)};
+}
+
+// A mirror's camera and glass as the game's function has them (src/gamedata/mirror_hook.cpp).
+constexpr std::size_t kCameraFloats = 52;
+constexpr std::size_t kMadeViewProjectionAt = 32;
+constexpr std::size_t kGlassFloats = 20;
+
+void *makeMirrorCamera(void *camera, const float *glass, float /*reach*/, float /*gap*/, float wide) {
+    const std::span middle(glass, 3);
+    const dtvr::Matrix4 made = mirrorView({middle[0], middle[1], middle[2]}, 1.0 / static_cast<double>(wide));
+    std::ranges::copy(made, std::span(static_cast<float *>(camera), kCameraFloats).begin() + kMadeViewProjectionAt);
+    return camera;
+}
+
+constexpr std::size_t kMirrorCameraBytes = 168;  // of the code below
+
+// The function the mod looks for, by how the game's own begins: it keeps registers and reads its arguments; then, here,
+// they are put back, and makeMirrorCamera goes on in its place. In a section of its own that may be run.
+struct MirrorCameraCode {
+    std::array<unsigned char, kMirrorCameraBytes> code;
+    decltype(&makeMirrorCamera) next;  // the last instruction jumps to it
+};
+
+#pragma section(".mirror", read, execute)
+__declspec(allocate(".mirror")) const MirrorCameraCode kMirrorCameraCode{
+    .code = {0x48, 0x81, 0xec, 0x68, 0x01, 0x00, 0x00, 0xc5, 0xf8, 0x11, 0xb4, 0x24, 0xc0, 0x00, 0x00, 0x00, 0xc5,
+             0xf8, 0x11, 0xbc, 0x24, 0xd0, 0x00, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x84, 0x24, 0xe0, 0x00, 0x00, 0x00,
+             0xc5, 0x78, 0x11, 0x8c, 0x24, 0xf0, 0x00, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x94, 0x24, 0x00, 0x01, 0x00,
+             0x00, 0xc5, 0x78, 0x11, 0x9c, 0x24, 0x10, 0x01, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xa4, 0x24, 0x20, 0x01,
+             0x00, 0x00, 0xc5, 0x78, 0x11, 0xac, 0x24, 0x30, 0x01, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xb4, 0x24, 0x40,
+             0x01, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xbc, 0x24, 0x50, 0x01, 0x00, 0x00, 0xc5, 0xfa, 0x10, 0x0d, 0x00,
+             0x00, 0x00, 0x00, 0xc5, 0x78, 0x10, 0x02, 0xc5, 0xfa, 0x11, 0x94, 0x24, 0x80, 0x01, 0x00, 0x00, 0x48,
+             0x89, 0xc8, 0xc5, 0xfa, 0x10, 0x94, 0x24, 0x90, 0x01, 0x00, 0x00, 0xc5, 0x78, 0x10, 0x84, 0x24, 0xe0,
+             0x00, 0x00, 0x00, 0xc5, 0xfa, 0x10, 0x94, 0x24, 0x80, 0x01, 0x00, 0x00, 0x48, 0x81, 0xc4, 0x68, 0x01,
+             0x00, 0x00, 0xff, 0x25, 0x07, 0x00, 0x00, 0x00, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc, 0xcc},
+    .next = &makeMirrorCamera};
+
+// The function that such code is.
+template <class Function>
+Function *functionIn(std::span<const unsigned char> code) {
+    // NOLINTNEXTLINE(performance-no-int-to-ptr): a pointer to data is made one to a function by its number only
+    return reinterpret_cast<Function *>(reinterpret_cast<std::uintptr_t>(code.data()));
+}
+
+// The view-projection of a mirror's picture for a glass at c, by the game's function: the mod's, once it has hooked it.
+dtvr::Matrix4 mirrorCamera(const dtvr::Vector3 &glass) {
+    constexpr float kReach = 200.0f;  // metres
+    constexpr float kGap = 0.002f;
+    // Its middle, its normal, its two axes and its halves.
+    alignas(32) const std::array<float, kGlassFloats> place{static_cast<float>(glass.x),
+                                                            static_cast<float>(glass.y),
+                                                            static_cast<float>(glass.z),
+                                                            0.0f,
+                                                            0.0f,
+                                                            0.0f,
+                                                            1.0f,
+                                                            0.0f,
+                                                            1.0f,
+                                                            0.0f,
+                                                            0.0f,
+                                                            0.0f,
+                                                            0.0f,
+                                                            1.0f,
+                                                            0.0f,
+                                                            0.0f,
+                                                            static_cast<float>(kMirrorHalf),
+                                                            static_cast<float>(kMirrorHalf),
+                                                            0.0f,
+                                                            0.0f};
+    alignas(32) std::array<float, kCameraFloats> camera{};
+    const auto make = functionIn<decltype(makeMirrorCamera)>(kMirrorCameraCode.code);
+    make(camera.data(), place.data(), kReach, kGap, kMirrorWide);
+    dtvr::Matrix4 made{};
+    std::ranges::copy(std::span(camera).subspan(kMadeViewProjectionAt, made.size()), made.begin());
+    return made;
+}
+
+// The cameras of the run's mirrors, made once, before it draws anything: the glasses find their points with them too.
+using MirrorViews = std::array<dtvr::Matrix4, 2>;
+
+MirrorViews mirrorViews(const Game &game, const GameCamera &eye) {
+    MirrorViews views{};
+    std::ranges::transform(cabMirrors(game), views.begin(),
+                           [&eye](const dtvr::Vector3 &glass) { return mirrorCamera(fromCamera(glass, eye)); });
+    return views;
+}
+
+// Whether the game draws the pole behind the player in this mirror's picture: it leaves out what is beyond one side of
+// what the mirror's camera sees through the glass, or behind it, as Dirt Town's does.
+bool isInMirror(std::size_t pole, const GameCamera &eye, const dtvr::Matrix4 &view) {
+    const dtvr::Vector3 middle = fromCamera(kBehind.at(pole), eye);
+    constexpr std::size_t kSides = 5;
+    std::array<int, kSides> beyond{};
+    for (const double right : {-kBehindHalf, kBehindHalf}) {
+        for (const double upwards : {-kBehindHeight, kBehindHeight}) {
+            const std::array<double, 4> corner{middle.x + right, middle.y + upwards, middle.z, 1.0};
+            std::array<double, 4> clip{};
+            for (std::size_t i = 0; i < view.size(); i++) {
+                clip.at(i % 4) += static_cast<double>(view.at(i)) * corner.at(i / 4);
+            }
+            beyond[0] += clip[0] < -clip[3] ? 1 : 0;
+            beyond[1] += clip[0] > clip[3] ? 1 : 0;
+            beyond[2] += clip[1] < -clip[3] ? 1 : 0;
+            beyond[3] += clip[1] > clip[3] ? 1 : 0;
+            beyond[4] += clip[3] < 0.0 ? 1 : 0;
+        }
+    }
+    constexpr int kCorners = 4;
+    return std::ranges::none_of(beyond, [](int count) { return count == kCorners; });
 }
 
 constexpr Uint32 kPoleCorners = 6;  // of its two triangles
@@ -612,54 +755,242 @@ void finishMirror(const Game &game, SDL_GPUCommandBuffer *commands, Uint32 mirro
     SDL_EndGPUCopyPass(copy);
 }
 
-// The passes of the mirrors' pictures, before the scene, as the game draws them: each with a view block of its own. In
-// the mirror runs each has the pole behind the player that its mirror shows.
-void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
+// One mirror's pass, before the scene, as the game draws it: with a view block of its own. In the mirror runs it has
+// the pole behind the player that the mirror shows, when the game selected it (parts).
+void drawMirror(const Game &game, SDL_GPUCommandBuffer *commands, const dtvr::Matrix4 &view, std::size_t pole,
+                bool parts) {
     constexpr std::size_t kViewFloats = 532;
     constexpr std::size_t kInverseAt = 16;
     constexpr std::size_t kViewAt = 48;
     constexpr SDL_FColor kTeal{0.0f, 0.3f, 0.3f, 1.0f};
-    for (Uint32 mirror = 0; mirror < cabMirrors(game).size(); mirror++) {
-        SDL_GPUColorTargetInfo target{};
-        target.texture = game.mirrorPicture;
-        target.clear_color = kTeal;
-        target.load_op = SDL_GPU_LOADOP_CLEAR;
-        target.store_op = SDL_GPU_STOREOP_STORE;
-        SDL_GPUDepthStencilTargetInfo depth{};
-        depth.texture = game.mirrorDepth;
-        depth.load_op = SDL_GPU_LOADOP_CLEAR;
-        depth.store_op = SDL_GPU_STOREOP_STORE;
-        SDL_GPURenderPass *const pass = SDL_BeginGPURenderPass(commands, &target, 1, &depth);
-        const dtvr::Matrix4 view = mirrorView(fromCamera(cabMirrors(game).at(mirror), eye));
-        std::array<float, kViewFloats> block{};
-        std::ranges::copy(view, block.begin());
-        std::ranges::copy(view, block.begin() + kInverseAt);
-        std::ranges::copy(dtvr::rotationMatrix(dtvr::aboutUp(std::numbers::pi)), block.begin() + kViewAt);
-        SDL_PushGPUVertexUniformData(commands, 0, block.data(), sizeof block);
-        if (game.glass != nullptr) {
-            SDL_BindGPUGraphicsPipeline(pass, game.polePipeline);
-            const SDL_GPUBufferBinding places{.buffer = game.pole, .offset = 0};
-            SDL_BindGPUVertexBuffers(pass, 0, &places, 1);
-            SDL_DrawGPUPrimitives(pass, kPoleCorners, 1, firstBehind() + mirror * kPoleCorners, 0);
+    SDL_GPUColorTargetInfo target{};
+    target.texture = game.mirrorPicture;
+    target.clear_color = kTeal;
+    target.load_op = SDL_GPU_LOADOP_CLEAR;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPUDepthStencilTargetInfo depth{};
+    depth.texture = game.mirrorDepth;
+    depth.load_op = SDL_GPU_LOADOP_CLEAR;
+    depth.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass *const pass = SDL_BeginGPURenderPass(commands, &target, 1, &depth);
+    std::array<float, kViewFloats> block{};
+    std::ranges::copy(view, block.begin());
+    std::ranges::copy(view, block.begin() + kInverseAt);
+    std::ranges::copy(dtvr::rotationMatrix(dtvr::aboutUp(std::numbers::pi)), block.begin() + kViewAt);
+    SDL_PushGPUVertexUniformData(commands, 0, block.data(), sizeof block);
+    if (parts) {
+        SDL_BindGPUGraphicsPipeline(pass, game.polePipeline);
+        const SDL_GPUBufferBinding places{.buffer = game.pole, .offset = 0};
+        SDL_BindGPUVertexBuffers(pass, 0, &places, 1);
+        SDL_DrawGPUPrimitives(pass, kPoleCorners, 1, firstBehind() + static_cast<Uint32>(pole) * kPoleCorners, 0);
+    }
+    SDL_EndGPURenderPass(pass);
+}
+
+// Which of the cab's mirrors is at this place in the game's list: now and then in the other order, as the game has them
+// by how large they look.
+std::size_t mirrorAt(const Game &game, std::size_t place) {
+    constexpr int kSameOrder = 7;  // frames
+    const bool turned = game.frame / kSameOrder % 2 != 0;
+    return turned ? cabMirrors(game).size() - 1 - place : place;
+}
+
+// What the game's renderer has of its mirrors, at the places the mod reads them (src/gamedata/mirror_draw_hook.cpp).
+constexpr std::size_t kListedBytes = 0x170;
+constexpr std::size_t kSideAt = 0x65c;
+constexpr std::size_t kListedAt = 0xae8;
+constexpr std::size_t kCountAt = 0xaf0;
+constexpr std::size_t kPicturesAt = 0xb58;
+
+struct ListedGlass {
+    std::array<float, kGlassFloats> glass{};
+    std::array<float, kCameraFloats> camera{};
+    std::uint32_t parts = 0;   // how many the game selected for it
+    std::uint32_t mirror = 0;  // which of the cab's it is: this game's own
+    std::array<std::byte, kListedBytes - (kGlassFloats + kCameraFloats) * sizeof(float) - 2 * sizeof(std::uint32_t)>
+        rest{};
+};
+
+static_assert(sizeof(ListedGlass) == kListedBytes);
+
+struct RendererBlock {
+    std::array<std::byte, kSideAt> before{};
+    float side = static_cast<float>(kMirrorSide);
+    std::array<std::byte, kListedAt - kSideAt - sizeof(float)> between{};
+    ListedGlass *listed = nullptr;
+    std::size_t count = 0;
+    std::array<std::byte, kPicturesAt - kCountAt - sizeof(std::size_t)> after{};
+    SDL_GPUTexture *pictures = nullptr;
+};
+
+static_assert(offsetof(RendererBlock, side) == kSideAt && offsetof(RendererBlock, listed) == kListedAt &&
+              offsetof(RendererBlock, count) == kCountAt && offsetof(RendererBlock, pictures) == kPicturesAt);
+
+// Which of the cab's mirrors were drawn, a bit each, in each run of the renderer that had them in sight, by the frame.
+struct MirrorTurn {
+    int frame = 0;
+    unsigned selected = 0;
+    unsigned drawn = 0;
+};
+
+std::vector<MirrorTurn> &mirrorTurns() {
+    static std::vector<MirrorTurn> turns;
+    return turns;
+}
+
+// The game's function that selects the parts a camera sees: here the pole behind the player, for a mirror.
+std::uint32_t selectParts(const RendererBlock *renderer, const float *viewProjection, const double * /*camera*/,
+                          std::uint32_t /*kind*/, float /*least*/, const Game * /*draws*/, const GameCamera *eye,
+                          float /*reach*/, void * /*counts*/, std::uint32_t /*shadows*/) {
+    for (const ListedGlass &listed : std::span(renderer->listed, renderer->count)) {
+        const std::span made = std::span(listed.camera).subspan(kMadeViewProjectionAt, 16);
+        if (made.data() == viewProjection) {
+            mirrorTurns().back().selected |= 1U << listed.mirror;
+            dtvr::Matrix4 view{};
+            std::ranges::copy(made, view.begin());
+            return isInMirror(listed.mirror, *eye, view) ? 1 : 0;
         }
-        SDL_EndGPURenderPass(pass);
-        if (game.glass != nullptr) {
-            finishMirror(game, commands, mirror);
-        }
+    }
+    return 0;
+}
+
+// The game's function that draws the mirrors in its list, each into its place there.
+void drawListed(const RendererBlock *renderer, SDL_GPUCommandBuffer *commands, const Game *game, void * /*view*/,
+                void * /*camera*/, int /*first*/, int /*second*/, int /*third*/) {
+    Uint32 place = 0;
+    for (const ListedGlass &listed : std::span(renderer->listed, renderer->count)) {
+        dtvr::Matrix4 view{};
+        std::ranges::copy(std::span(listed.camera).subspan(kMadeViewProjectionAt, view.size()), view.begin());
+        drawMirror(*game, commands, view, listed.mirror, listed.parts != 0);
+        finishMirror(*game, commands, place++);
+        mirrorTurns().back().drawn |= 1U << listed.mirror;
     }
 }
 
+// The two as the mod looks for them, by how the game's own begin (as kMirrorCameraCode): what they keep is put back,
+// and the functions above go on in their place.
+template <class Function, std::size_t kBytes>
+struct BeginningCode {
+    std::array<unsigned char, kBytes> code;
+    Function *next;  // the last instruction jumps to it
+};
+
+constexpr std::array<unsigned char, 144> kDrawBeginning{
+    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x09, 0x00,
+    0x00, 0xc5, 0xf8, 0x11, 0xb4, 0x24, 0x50, 0x09, 0x00, 0x00, 0xc5, 0xf8, 0x11, 0xbc, 0x24, 0x60, 0x09, 0x00,
+    0x00, 0xc5, 0x78, 0x11, 0x84, 0x24, 0x70, 0x09, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x8c, 0x24, 0x80, 0x09, 0x00,
+    0x00, 0xc5, 0x78, 0x11, 0x94, 0x24, 0x90, 0x09, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x9c, 0x24, 0xa0, 0x09, 0x00,
+    0x00, 0xc5, 0x78, 0x11, 0xa4, 0x24, 0xb0, 0x09, 0x00, 0x00, 0x4c, 0x8b, 0xbc, 0x24, 0x30, 0x0a, 0x00, 0x00,
+    0x4c, 0x89, 0x8c, 0x24, 0x28, 0x0a, 0x00, 0x00, 0x48, 0x89, 0xcb, 0x48, 0x89, 0xd6, 0x4c, 0x89, 0xc5, 0x48,
+    0x83, 0xb9, 0xf0, 0x0a, 0x00, 0x00, 0x00, 0x0f, 0x84, 0x00, 0x00, 0x00, 0x00, 0xc5, 0xfa, 0x10, 0x05, 0x00,
+    0x00, 0x00, 0x00, 0xc5, 0xfa, 0x10, 0x91, 0x5c, 0x06, 0x00, 0x00, 0x48, 0x8b, 0x91, 0x58, 0x0b, 0x00, 0x00};
+constexpr std::array<unsigned char, 31> kDrawLoop{0x4d, 0x69, 0xd5, 0x70, 0x01, 0x00, 0x00, 0x48, 0x8b, 0x94, 0x24,
+                                                  0x28, 0x0a, 0x00, 0x00, 0x41, 0xb8, 0x50, 0x08, 0x00, 0x00, 0x4c,
+                                                  0x89, 0xe1, 0x4c, 0x03, 0x93, 0xe8, 0x0a, 0x00, 0x00};
+constexpr std::array<unsigned char, 146> kSelectBeginning{
+    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec, 0x38, 0x08, 0x00, 0x00,
+    0xc5, 0xf8, 0x11, 0xb4, 0x24, 0x90, 0x07, 0x00, 0x00, 0xc5, 0xf8, 0x11, 0xbc, 0x24, 0xa0, 0x07, 0x00, 0x00, 0xc5,
+    0x78, 0x11, 0x84, 0x24, 0xb0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x8c, 0x24, 0xc0, 0x07, 0x00, 0x00, 0xc5, 0x78,
+    0x11, 0x94, 0x24, 0xd0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x9c, 0x24, 0xe0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11,
+    0xa4, 0x24, 0xf0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xac, 0x24, 0x00, 0x08, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xb4,
+    0x24, 0x10, 0x08, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xbc, 0x24, 0x20, 0x08, 0x00, 0x00, 0xc5, 0xf9, 0xef, 0xc0, 0x4c,
+    0x8b, 0xb4, 0x24, 0xa8, 0x08, 0x00, 0x00, 0x44, 0x8b, 0xa4, 0x24, 0xc8, 0x08, 0x00, 0x00, 0xc5, 0xfa, 0x10, 0xb4,
+    0x24, 0xa0, 0x08, 0x00, 0x00, 0x4c, 0x89, 0x84, 0x24, 0x90, 0x08, 0x00, 0x00};
+// mov rdx, rsi: the first function read over it; and the registers both keep, put back.
+constexpr std::array<unsigned char, 3> kSecondBack{0x48, 0x89, 0xf2};
+constexpr std::array<unsigned char, 12> kRegistersBack{0x5b, 0x5e, 0x5f, 0x5d, 0x41, 0x5c,
+                                                       0x41, 0x5d, 0x41, 0x5e, 0x41, 0x5f};
+// vmovups xmm6, [rsp + 0x790]
+constexpr std::array<unsigned char, 9> kSixthBack{0xc5, 0xf8, 0x10, 0xb4, 0x24, 0x90, 0x07, 0x00, 0x00};
+constexpr std::array<unsigned char, 2> kJump{0xff, 0x25};              // jmp [rip + how far], in 32 bits
+constexpr std::array<unsigned char, 3> kAddToStack{0x48, 0x81, 0xc4};  // add rsp, how many bytes, in 32 bits
+
+// A number as an instruction has it.
+constexpr std::array<unsigned char, sizeof(std::uint32_t)> inCode(std::uint32_t number) {
+    return std::bit_cast<std::array<unsigned char, sizeof number>>(number);
+}
+
+// Puts pieces of code one after the other, then a jump to the address after all of the code.
+template <std::size_t kBytes, class... Pieces>
+constexpr std::array<unsigned char, kBytes> codeOf(const Pieces &...pieces) {
+    std::array<unsigned char, kBytes> code{};
+    std::size_t filled = 0;
+    const auto put = [&code, &filled](const auto &piece) {
+        for (const unsigned char value : piece) {
+            code.at(filled++) = value;
+        }
+    };
+    (put(pieces), ...);
+    put(kJump);
+    put(inCode(static_cast<std::uint32_t>(kBytes - filled - sizeof(std::uint32_t))));  // from the jump's end
+    return code;
+}
+
+constexpr std::size_t kDrawLoopAt = 0x3a0;
+constexpr std::size_t kDrawBytes = 0x3c0;
+constexpr std::size_t kSelectBytes = 0xc0;
+constexpr std::uint32_t kDrawStack = 0x9c8;  // bytes each takes of the stack as it begins
+constexpr std::uint32_t kSelectStack = 0x838;
+
+constexpr std::array<unsigned char, kDrawBytes> drawCode() {
+    std::array<unsigned char, kDrawBytes> code =
+        codeOf<kDrawBytes>(kDrawBeginning, kSecondBack, kAddToStack, inCode(kDrawStack), kRegistersBack);
+    std::ranges::copy(kDrawLoop, code.begin() + kDrawLoopAt);
+    return code;
+}
+
+__declspec(allocate(".mirror")) constinit const BeginningCode<decltype(drawListed), kDrawBytes> kDrawCode{
+    .code = drawCode(), .next = &drawListed};
+__declspec(allocate(".mirror")) constinit const BeginningCode<decltype(selectParts), kSelectBytes> kSelectCode{
+    .code = codeOf<kSelectBytes>(kSelectBeginning, kSixthBack, kAddToStack, inCode(kSelectStack), kRegistersBack),
+    .next = &selectParts};
+
+// The mirrors' pictures, before the scene, as the game's renderer has them drawn: by its two functions, which the mod
+// has hooked. In the cap runs, which have no image of them all, each by itself.
+void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye, const MirrorViews &views) {
+    if (game.glass == nullptr) {
+        for (std::size_t mirror = 0; mirror < views.size(); mirror++) {
+            drawMirror(game, commands, views.at(mirror), mirror, false);
+        }
+        return;
+    }
+    mirrorTurns().push_back({.frame = game.frame});
+    std::array<ListedGlass, std::tuple_size_v<CabMirrors>> listed{};
+    for (std::size_t i = 0; i < listed.size(); i++) {
+        const std::size_t mirror = mirrorAt(game, i);
+        const dtvr::Vector3 centre = fromCamera(cabMirrors(game).at(mirror), eye);
+        ListedGlass &entry = listed.at(i);
+        entry.mirror = static_cast<std::uint32_t>(mirror);
+        entry.glass = {static_cast<float>(centre.x), static_cast<float>(centre.y), static_cast<float>(centre.z)};
+        constexpr std::size_t kNormalZAt = 6;
+        entry.glass.at(kNormalZAt) = 1.0f;  // its normal, straight back
+        std::ranges::copy(views.at(mirror), entry.camera.begin() + kMadeViewProjectionAt);
+    }
+    RendererBlock renderer;
+    renderer.listed = listed.data();
+    renderer.count = listed.size();
+    renderer.pictures = game.mirrorPictures;
+    const auto select = functionIn<decltype(selectParts)>(kSelectCode.code);
+    for (ListedGlass &entry : listed) {
+        entry.parts =
+            select(&renderer, &entry.camera.at(kMadeViewProjectionAt), nullptr, 1, 0.0f, &game, &eye, 0.0f, nullptr, 0);
+    }
+    const auto draw = functionIn<decltype(drawListed)>(kDrawCode.code);
+    draw(&renderer, commands, &game, nullptr, nullptr, 0, 0, 0);
+}
+
 // The block the glasses are drawn with, in the scene: their pictures' view-projections, centres, normals and axes.
-void uploadGlasses(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye) {
+void uploadGlasses(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye, const MirrorViews &views) {
     constexpr std::size_t kCentresAt = dtvr::stereo::kMostMirrors * std::tuple_size_v<dtvr::Matrix4>;
     constexpr std::size_t kNormalsAt = kCentresAt + dtvr::stereo::kMostMirrors * 4;
     constexpr std::size_t kAcrossAt = kNormalsAt + dtvr::stereo::kMostMirrors * 4;
     constexpr std::size_t kUpwardsAt = kAcrossAt + dtvr::stereo::kMostMirrors * 4;
     constexpr Uint32 kFreeSlot = 2;  // not the wall's
-    std::array<float, dtvr::stereo::kGlassBlockFloats> block{};
+    constexpr std::size_t kBlockFloats = kUpwardsAt + dtvr::stereo::kMostMirrors * 4;
+    std::array<float, kBlockFloats> block{};
     for (std::size_t i = 0; i < cabMirrors(game).size(); i++) {
-        const dtvr::Vector3 centre = fromCamera(cabMirrors(game).at(i), eye);
-        const dtvr::Matrix4 view = mirrorView(centre);
+        const dtvr::Vector3 centre = fromCamera(cabMirrors(game).at(mirrorAt(game, i)), eye);
+        const dtvr::Matrix4 &view = views.at(mirrorAt(game, i));
         std::ranges::copy(view, block.begin() + static_cast<std::ptrdiff_t>(i * view.size()));
         block.at(kCentresAt + i * 4) = static_cast<float>(centre.x);
         block.at(kCentresAt + i * 4 + 1) = static_cast<float>(centre.y);
@@ -765,8 +1096,8 @@ void uploadPole(const Game &game, SDL_GPUCommandBuffer *commands, const GameCame
     SDL_EndGPUCopyPass(copy);
 }
 
-// In the pair runs, before the scene: a pass of depth alone, of its own size, as the game's shadows are: shared by both
-// eyes, never played again.
+// In the pair runs, before the scene: a pass of depth alone, of the size of the game's shadow maps, drawn into in a
+// part of it: shared by both eyes, never played again.
 void drawShared(const Game &game, SDL_GPUCommandBuffer *commands) {
     SDL_GPUDepthStencilTargetInfo depth{};
     depth.texture = game.shared;
@@ -775,11 +1106,21 @@ void drawShared(const Game &game, SDL_GPUCommandBuffer *commands) {
     depth.store_op = SDL_GPU_STOREOP_STORE;
     depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
     depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-    SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, nullptr, 0, &depth));
+    SDL_GPURenderPass *const pass = SDL_BeginGPURenderPass(commands, nullptr, 0, &depth);
+    // The lower right map, and only its left half: as fake_scene.hlsl's shadowPixelMain has it.
+    constexpr SDL_GPUViewport kMap{
+        .x = 2048.0f, .y = 1024.0f, .w = 1024.0f, .h = 1024.0f, .min_depth = 0.0f, .max_depth = 1.0f};
+    constexpr SDL_Rect kHalf{.x = 2048, .y = 1024, .w = 512, .h = 1024};
+    SDL_BindGPUGraphicsPipeline(pass, game.shadow);
+    SDL_SetGPUViewport(pass, &kMap);
+    SDL_SetGPUScissor(pass, &kHalf);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
 }
 
-// In the pair runs, after the scene: its picture read into the final one, whole.
-void drawPost(const Game &game, SDL_GPUCommandBuffer *commands) {
+// In the pair runs, after the scene: its picture read into the final one, whole, and black in a corner where the shared
+// depth is not found as it was drawn.
+void drawPost(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &camera, double aspect) {
     SDL_GPUColorTargetInfo target{};
     target.texture = game.picture;
     target.load_op = SDL_GPU_LOADOP_DONT_CARE;
@@ -788,6 +1129,15 @@ void drawPost(const Game &game, SDL_GPUCommandBuffer *commands) {
     SDL_BindGPUGraphicsPipeline(pass, game.post);
     const SDL_GPUTextureSamplerBinding read{.texture = game.scenePicture, .sampler = game.point};
     SDL_BindGPUFragmentSamplers(pass, 0, &read, 1);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    constexpr SDL_GPUViewport kCorner{
+        .x = 0.0f, .y = 0.0f, .w = 16.0f, .h = 16.0f, .min_depth = 0.0f, .max_depth = 1.0f};
+    const ViewBlock block = viewBlock(camera, aspect);
+    SDL_PushGPUFragmentUniformData(commands, 0, block.data(), sizeof block);
+    const SDL_GPUTextureSamplerBinding shadows{.texture = game.shared, .sampler = game.point};
+    SDL_BindGPUGraphicsPipeline(pass, game.shadowCheck);
+    SDL_SetGPUViewport(pass, &kCorner);
+    SDL_BindGPUFragmentSamplers(pass, 0, &shadows, 1);
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
 }
@@ -855,6 +1205,67 @@ void cullClods(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamer
     SDL_PushGPUComputeUniformData(commands, 1, &row, sizeof row);
     SDL_DispatchGPUCompute(pass, 1, 1, 1);
     SDL_EndGPUComputePass(pass);
+}
+
+// By hand, for measuring (DTVR_FAKE_GRAINS=1, in a run with clods): as the game's loose dirt, a compute pass in
+// commands of its own, sent first in the frame, which the game's thread waits for at once. How long that took: what the
+// frame before left on the game's queue holds it.
+bool stepGrains(Game &game) {
+    static const bool wanted = GetEnvironmentVariableA("DTVR_FAKE_GRAINS", nullptr, 0) != 0;
+    if (!wanted || game.clodCull == nullptr || game.frame < kMenuFrames) {
+        return true;
+    }
+    if (game.grainList == nullptr) {
+        const SDL_GPUBufferCreateInfo list{.usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE,
+                                           .size = kClods * static_cast<Uint32>(sizeof(std::array<float, 4>)),
+                                           .props = 0};
+        const SDL_GPUBufferCreateInfo draw{
+            .usage = SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE, .size = sizeof(SDL_GPUIndirectDrawCommand), .props = 0};
+        game.grainList = SDL_CreateGPUBuffer(game.device, &list);
+        game.grainDraw = SDL_CreateGPUBuffer(game.device, &draw);
+    }
+    SDL_GPUCommandBuffer *const commands = SDL_AcquireGPUCommandBuffer(game.device);
+    if (commands == nullptr || game.grainList == nullptr || game.grainDraw == nullptr) {
+        return false;
+    }
+    std::array<SDL_GPUStorageBufferReadWriteBinding, 2> written{};
+    written[0].buffer = game.grainList;
+    written[1].buffer = game.grainDraw;
+    const std::array<float, 32> block{};
+    SDL_GPUComputePass *const pass =
+        SDL_BeginGPUComputePass(commands, nullptr, 0, written.data(), static_cast<Uint32>(written.size()));
+    SDL_BindGPUComputePipeline(pass, game.clodCull);
+    SDL_PushGPUComputeUniformData(commands, 0, block.data(), sizeof block);
+    SDL_PushGPUComputeUniformData(commands, 1, block.data(), sizeof block);
+    SDL_DispatchGPUCompute(pass, 1, 1, 1);
+    SDL_EndGPUComputePass(pass);
+    const Uint64 before = SDL_GetTicksNS();
+    SDL_GPUFence *fence = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+    if (fence == nullptr) {
+        return false;
+    }
+    const bool waited = SDL_WaitForGPUFences(game.device, true, &fence, 1);
+    game.grainWaits.push_back(SDL_GetTicksNS() - before);
+    SDL_ReleaseGPUFence(game.device, fence);
+    return waited;
+}
+
+// What the waits for the grains were, once the headset is on: the last half of them.
+void sayGrainWaits(Game &game) {
+    std::vector<Uint64> &waits = game.grainWaits;
+    if (waits.empty()) {
+        return;
+    }
+    waits.erase(waits.begin(), waits.begin() + static_cast<std::ptrdiff_t>(waits.size() / 2));
+    std::ranges::sort(waits);
+    const auto waitedIn = [&](double share) {
+        const auto place = static_cast<std::size_t>(share * static_cast<double>(waits.size() - 1));
+        return static_cast<double>(waits.at(place)) / SDL_NS_PER_MS;
+    };
+    constexpr double kMost = 0.95;
+    std::printf("fake_game: the game waited for its grains %.3f ms by the median, %.3f ms at most in 95 %% of %zu "
+                "frames, %.3f ms at most\n",
+                waitedIn(0.5), waitedIn(kMost), waits.size(), waitedIn(1.0));
 }
 
 // The whole picture as the area to draw into, in its own pixels: what a pass has anyway, but named, as a game may. What
@@ -926,8 +1337,9 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
         uploadPole(*game, commands, *camera, false);
     }
     const bool mirrors = game->mirrorPicture != nullptr && camera->nearM == kCabNear;
+    const MirrorViews views = mirrors ? mirrorViews(*game, *camera) : MirrorViews{};
     if (mirrors) {
-        drawMirrors(*game, commands, *camera);
+        drawMirrors(*game, commands, *camera, views);
     }
     uploadView(commands, *camera, aspect);
     uploadDriver(commands, *camera);
@@ -961,7 +1373,7 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     }
     SDL_BindGPUGraphicsPipeline(pass, game->scene);
     if (mirrors) {
-        uploadGlasses(*game, commands, *camera);
+        uploadGlasses(*game, commands, *camera, views);
     }
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     drawWall(*game, commands, pass, *camera, aspect);
@@ -975,7 +1387,7 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     SDL_EndGPURenderPass(pass);
     if (pairRun) {
         uploadPole(*game, commands, *camera, true);
-        drawPost(*game, commands);
+        drawPost(*game, commands, *camera, aspect);
     }
 }
 
@@ -1102,6 +1514,45 @@ SDL_GPUGraphicsPipeline *pairPipeline(SDL_GPUDevice *device, bool pole) {
     return pipeline;
 }
 
+// The pair runs' shadows: one triangle into the depth alone; or, with `check`, the look at it in the final picture.
+SDL_GPUGraphicsPipeline *shadowPipeline(SDL_GPUDevice *device, bool check) {
+    SDL_GPUShaderCreateInfo code{};
+    code.format = SDL_GPU_SHADERFORMAT_DXIL;
+    code.code = kFakeSceneVertexShader.data();
+    code.code_size = kFakeSceneVertexShader.size();
+    code.entrypoint = "vertexMain";
+    code.stage = SDL_GPU_SHADERSTAGE_VERTEX;
+    SDL_GPUShader *const vertexShader = SDL_CreateGPUShader(device, &code);
+    code.code = check ? kFakeShadowPixelShader.data() : kFakePolePixelShader.data();
+    code.code_size = check ? kFakeShadowPixelShader.size() : kFakePolePixelShader.size();
+    code.entrypoint = check ? "shadowPixelMain" : "polePixelMain";
+    code.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+    code.num_samplers = check ? 1 : 0;
+    code.num_uniform_buffers = check ? 1 : 0;
+    SDL_GPUShader *const pixelShader = SDL_CreateGPUShader(device, &code);
+    SDL_GPUColorTargetDescription colour{};
+    colour.format = kPictureFormat;
+    SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.vertex_shader = vertexShader;
+    info.fragment_shader = pixelShader;
+    info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    if (check) {
+        info.target_info.color_target_descriptions = &colour;
+        info.target_info.num_color_targets = 1;
+    } else {
+        info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
+        info.depth_stencil_state.enable_depth_test = true;
+        info.depth_stencil_state.enable_depth_write = true;
+        info.target_info.depth_stencil_format = kDepthFormat;
+        info.target_info.has_depth_stencil_target = true;
+    }
+    SDL_GPUGraphicsPipeline *const pipeline =
+        vertexShader != nullptr && pixelShader != nullptr ? SDL_CreateGPUGraphicsPipeline(device, &info) : nullptr;
+    SDL_ReleaseGPUShader(device, vertexShader);
+    SDL_ReleaseGPUShader(device, pixelShader);
+    return pipeline;
+}
+
 // What draws the clods, of the pole's colour, and what leaves out those not in view. Whether it was made.
 bool openClods(Game &game) {
     SDL_GPUComputePipelineCreateInfo cull{};
@@ -1162,12 +1613,11 @@ bool openClods(Game &game) {
 
 // What only the pair runs draw with. Whether it was made.
 bool openPairRun(Game &game) {
-    constexpr Uint32 kSharedSize = 32;  // pixels: no size of the eye's
     SDL_GPUTextureCreateInfo shared{};
     shared.format = kDepthFormat;
-    shared.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
-    shared.width = kSharedSize;
-    shared.height = kSharedSize;
+    shared.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    shared.width = kShadowsWide;
+    shared.height = kShadowsHigh;
     shared.layer_count_or_depth = 1;
     shared.num_levels = 1;
     game.shared = SDL_CreateGPUTexture(game.device, &shared);
@@ -1179,6 +1629,8 @@ bool openPairRun(Game &game) {
     game.poleUpload = SDL_CreateGPUTransferBuffer(game.device, &upload);
     game.polePipeline = pairPipeline(game.device, true);
     game.post = pairPipeline(game.device, false);
+    game.shadow = shadowPipeline(game.device, false);
+    game.shadowCheck = shadowPipeline(game.device, true);
     SDL_GPUSamplerCreateInfo point{};
     point.min_filter = SDL_GPU_FILTER_NEAREST;
     point.mag_filter = SDL_GPU_FILTER_NEAREST;
@@ -1186,7 +1638,7 @@ bool openPairRun(Game &game) {
     game.scenePicture = newPicture(game);
     return game.shared != nullptr && game.pole != nullptr && game.poleUpload != nullptr &&
            game.polePipeline != nullptr && game.post != nullptr && game.point != nullptr &&
-           game.scenePicture != nullptr;
+           game.scenePicture != nullptr && game.shadow != nullptr && game.shadowCheck != nullptr;
 }
 
 SDL_GPUTexture *newPicture(const Game &game) {
@@ -1298,6 +1750,13 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
         constexpr int kEachWay = 20;            // frames
         const int since = std::max(game.frame - kParkedUntil, 0) % (2 * kEachWay);
         camera.position[1] += kRisePerFrame * (since < kEachWay ? since : 2 * kEachWay - since);
+    }
+    if (game.frame == kParkedUntil && isPairRun(game.mode)) {
+        // The mod takes the driver's eyes from the game's camera for the first 0.1 s in a cab (seat_view.cpp): on a
+        // quick PC the frames until here took about that, and in one run of some twenty the eyes were taken from the
+        // first camera that had moved, 5 cm off (2026-12-27).
+        constexpr Uint32 kSettledMs = 150;
+        SDL_Delay(kSettledMs);
     }
     if (game.frame == kParkedUntil) {
         game.readWhileParked = logText(game.logFile).find("the seat is read from") != std::string::npos;
@@ -1806,8 +2265,8 @@ void noteCap(Game &game) {
 
 // The picture copied as into the window, but into an image that can be read, of another shape than the eye's: a
 // window's own cannot. begin records it with the frame's commands, once late in the smooth run, and in the streamer
-// runs twice while the camera stands, as the mod draws that picture for the window of the frame before; end reads it
-// after they went.
+// runs twice while the camera stands, as the mod draws that picture for the window of the frame before, or more often
+// when it is smoothed over frames; end reads it after they went.
 struct MonitorCopy {
     SDL_GPUTexture *image = nullptr;
     SDL_GPUTransferBuffer *read = nullptr;
@@ -1815,7 +2274,9 @@ struct MonitorCopy {
 
 MonitorCopy beginMonitorCopy(const Game &game, SDL_GPUCommandBuffer *commands) {
     constexpr int kFrame = 390;
-    const bool parked = game.frame == kParkedLook - 1 || game.frame == kParkedLook;
+    constexpr int kToSettle = 20;  // frames of the same window, for the smoothing over frames to have its history
+    const int first = kParkedLook - (game.mode == Mode::streamerTaa ? kToSettle : 1);
+    const bool parked = game.frame >= first && game.frame <= kParkedLook;
     if (!(game.mode == Mode::smooth && game.frame == kFrame) && !(isStreamer(game.mode) && parked)) {
         return {};
     }
@@ -1879,6 +2340,9 @@ bool drawFrame(Game &game) {
         playLost(game);
     } else if (game.mode == Mode::switched) {
         playSwitch(game);
+    }
+    if (!stepGrains(game)) {
+        return false;
     }
     const int runsBefore = rendererRuns();
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(game.device);
@@ -1974,10 +2438,14 @@ void close(const Game &game) {
     SDL_ReleaseGPUTransferBuffer(game.device, game.poleUpload);
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.polePipeline);
     SDL_ReleaseGPUComputePipeline(game.device, game.clodCull);
+    SDL_ReleaseGPUBuffer(game.device, game.grainList);
+    SDL_ReleaseGPUBuffer(game.device, game.grainDraw);
     SDL_ReleaseGPUBuffer(game.device, game.clodList);
     SDL_ReleaseGPUBuffer(game.device, game.clodDraw);
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.clods);
     SDL_ReleaseGPUGraphicsPipeline(game.device, game.post);
+    SDL_ReleaseGPUGraphicsPipeline(game.device, game.shadow);
+    SDL_ReleaseGPUGraphicsPipeline(game.device, game.shadowCheck);
     SDL_ReleaseGPUSampler(game.device, game.point);
     SDL_ReleaseGPUTexture(game.device, game.picture);
     SDL_ReleaseGPUTexture(game.device, game.oldPicture);
@@ -2370,33 +2838,6 @@ __declspec(noinline) void readSetting(void * /*table*/, const char *name, float 
     *value += static_cast<float>(std::string_view(name).size());
 }
 
-// Like the one that reads how its machines look.
-__declspec(noinline) void readLook(void * /*table*/, const char *name, float *value) {
-    *value += static_cast<float>(std::string_view(name).size()) * 2.0f;
-}
-
-// Whether the mod has the game draw the mirrors five times as wide as 2.5 times as much wider than flat as the game
-// does (38 and 46 times as wide as flat ones, here), by default; in the flat run, which asks for half of the game's
-// widening (writeSettings), at least the game's own widening, five times; in the smooth run, with improved mirrors
-// off, as the game makes them; and changes nothing else.
-bool mirrorsAreRight(Mode mode) {
-    std::array<float, 3> values{};
-    readLook(nullptr, "machine.mirror_wide", &values[0]);
-    readLook(nullptr, "machine.cab_mirror_wide", &values[1]);
-    readLook(nullptr, "machine.mirror_reach", &values[2]);
-    std::printf("fake_game: the mirrors are %g and %g times as wide as flat ones\n", values[0], values[1]);
-    constexpr float kWide = 38.0f;  // twice the names' lengths (readLook)
-    constexpr float kCabWide = 46.0f;
-    constexpr float kReach = 40.0f;
-    constexpr float kDrawnWider = 5.0f;  // dtvr::kMirrorDrawnWider
-    if (mode == Mode::smooth) {
-        return values[0] == kWide && values[1] == kCabWide && values[2] == kReach;
-    }
-    const float share = mode == Mode::flat ? 1.0f : 2.5f;  // the least drawn: the game's own (mirrorDrawnPercent)
-    return values[0] == (1.0f + (kWide - 1.0f) * share) * kDrawnWider &&
-           values[1] == (1.0f + (kCabWide - 1.0f) * share) * kDrawnWider && values[2] == kReach;
-}
-
 // Whether the mod keeps the cab camera from following the bucket, and changes nothing else.
 bool bucketIsLeftAlone() {
     std::array<float, 3> values{};
@@ -2408,13 +2849,21 @@ bool bucketIsLeftAlone() {
 }
 
 // What every run is played with but for what it tests, whatever the mod's defaults are: each eye in a run of its own,
-// the improved mirrors, the view fixed to the seat in both modes, each type of outline thinner than the game's, no
-// Frame Rate Limit.
-constexpr std::string_view kEveryRun = "eye_drawing = two_runs\nimproved_mirrors = on\nwait_at_frame_end = off\n"
+// the improved mirrors as wide as the game's own, the view fixed to the seat in both modes, each type of outline
+// thinner than the game's, no Frame Rate Limit, and the headset on a queue of its own.
+constexpr std::string_view kEveryRun = "eye_drawing = two_runs\nimproved_mirrors = on\nmirror_view = 100\n"
+                                       "wait_at_frame_end = off\n"
                                        "cab_camera = seat\nmouse_look = on\nlevel_horizon = off\n"
                                        "outline_width = 80\noutline_sticks_width = 80\noutline_machines_width = 80\n"
                                        "outline_nature_width = 80\noutline_white_width = 80\n"
-                                       "outline_colour_width = 80\nframe_rate_limit = off\n";
+                                       "outline_colour_width = 80\nframe_rate_limit = off\nown_headset_queue = on\n";
+
+// The streamer runs' settings.
+std::string streamerSettings(Mode mode) {
+    const std::string_view smoothing = mode == Mode::streamerSmaa ? "smaa" : mode == Mode::streamerTaa ? "taa" : "off";
+    return std::format("monitor_view = streamer\nstreamer_smoothing = {}\n{}", smoothing,
+                       isOneRun(mode) ? "eye_drawing = one_run\ndebug = on\n" : "");
+}
 
 // The mod reads its settings beside its log, at the game's first SDL call: those of every run, then the run's own,
 // which count after them.
@@ -2423,13 +2872,10 @@ void writeSettings(const char *logFile, Mode mode) {
     std::error_code ignored;
     std::filesystem::remove(file, ignored);
     std::string settings;
-    if (mode == Mode::streamer) {
-        settings = "monitor_view = streamer\n";
-    } else if (mode == Mode::streamerRun) {
-        settings = "monitor_view = streamer\neye_drawing = one_run\ndebug = on\n";
+    if (isStreamer(mode)) {
+        settings = streamerSettings(mode);
     } else if (mode == Mode::smooth || mode == Mode::dlaa) {
-        // The smooth run also has the game's own mirrors (mirrorsAreRight), and all of the eye on the monitor
-        // (monitorIsRight).
+        // The smooth run also has the game's own mirrors, and all of the eye on the monitor (monitorIsRight).
         settings = mode == Mode::smooth ? "smoothing = smaa\nimproved_mirrors = off\nmonitor_view = full\n"
                                         : "smoothing = dlaa\n";
     } else if (mode == Mode::taa || mode == Mode::flatTaa) {
@@ -2442,14 +2888,14 @@ void writeSettings(const char *logFile, Mode mode) {
             GetEnvironmentVariableA("DTVR_FAKE_DLSS", byHand.data(), static_cast<DWORD>(byHand.size()));
         const bool given = length != 0 && length < byHand.size();
         settings = std::string("smoothing = dlss_") + (given ? byHand.data() : "quality") + "\n";
-    } else if (mode == Mode::flat) {
-        settings = "mirror_view = 50\n";  // another share of the game's widening (mirrorsAreRight)
     } else if (mode == Mode::perf) {
         settings = "performance_view = on\n";
     } else if (mode == Mode::vrWait) {
         settings = "wait_at_frame_end = on\n";
     } else if (mode == Mode::sameCam) {
-        settings = "eye_drawing = same_camera\n";
+        settings = "eye_drawing = same_camera\nown_headset_queue = off\n";
+    } else if (mode == Mode::late) {
+        settings = "own_headset_queue = off\n";
     } else if (isOneRun(mode)) {
         settings = "eye_drawing = one_run\ndebug = on\n";  // with the census of a run
     } else if (mode == Mode::flatCap || mode == Mode::vrCap) {
@@ -2457,6 +2903,9 @@ void writeSettings(const char *logFile, Mode mode) {
         // And the seat the other way than by default on the desktop: still flat, and with the headset still by VR's.
         settings = std::format("frame_rate_limit = {}\ncab_camera_desktop = game\nseat_travel_desktop = {}\n",
                                capFrames(mode).limit, mode == Mode::flatCap ? "off" : "on");
+    }
+    if (hasSharperShadows(mode)) {
+        settings += "sharper_shadows = on\n";
     }
     if (mode != Mode::vrClock) {
         // The other runs' headset shows its frames as fast as they come, which is no clock for a game: the clock is
@@ -2485,7 +2934,7 @@ dtvr::PlayRecord earlierSession() {
     constexpr double kProcessorMs = 4.0;
     constexpr double kGraphicsMs = 9.0;
     dtvr::PlayRecord record;
-    record.setup = dtvr::setupOf({}, 0, 0);
+    record.setup = dtvr::setupOf({}, 0);
     record.headsetHz = kHz;
     record.work.playedMs = kPlayedMs;
     record.work.processor.add(kProcessorMs);
@@ -2627,7 +3076,11 @@ bool connectionLogIsRight(const std::string &log, Mode mode) {
                times("stereo: the driver's seat keeps the travel") == 1 &&
                times("stereo: a headset connected while the game runs") == 3;
     }
-    return described && told == 0 && instances == 1 && times("headset: not connected") == 0;
+    // In the vrcap run the headset stays off for a while, which the window says once.
+    const int off =
+        times("is told: You are playing in VR mode. For better performance, put on the headset, or press F10");
+    return described && told == off && off == (mode == Mode::vrCap ? 1 : 0) && instances == 1 &&
+           times("headset: not connected") == 0;
 }
 
 // Whether the log of a flat run tells of the menu and of the flat picture's smoothing what the run should have done.
@@ -2668,6 +3121,17 @@ bool smoothingLogIsRight(const std::string &log, Mode mode, bool dlssRuns) {
            times("could not be smoothed") == 0 && times("the eyes are not smoothed any more") == 0;
 }
 
+// Whether each session is on a queue of its own with a thread that hands the frames over, or neither, and the log says
+// so of each.
+bool handOverLogIsRight(const std::string &log, Mode mode) {
+    const std::string_view wanted =
+        hasOwnQueue(mode) ? "headset: the session has a queue of its own, and a thread that hands the frames over"
+                          : "headset: the session is on the game's queue, and the game's thread hands the frames over "
+                            "(own_headset_queue = off)";
+    const int sessions = timesIn(log, "headset: the session has ") + timesIn(log, "headset: the session is on ");
+    return sessions >= 1 && timesIn(log, wanted) == sessions;
+}
+
 // Whether the mod's log tells what a run should have done. dlssRuns: in the dlaa run, DLSS runs here.
 bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     const auto times = [&log](std::string_view text) {
@@ -2687,6 +3151,10 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     }
     if (isFlat(mode)) {
         return flatLogIsRight(log, mode);
+    }
+    if (!handOverLogIsRight(log, mode)) {
+        std::puts("fake_game: FAILED: the log's line on how the frames go to the headset is not as it should be");
+        return false;
     }
     // The vrmenu run: opened, drawn into its picture for the headset and onto the window for the monitor (a pipeline
     // for each's format), closed.
@@ -2722,6 +3190,11 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     const int leftOut = times("the lenses' hidden area is left out, at depth 1 (reversed depth)");
     const int sessions = mode == Mode::lost ? 4 : mode == Mode::switched ? 3 : 1;
     const bool hides = mode == Mode::late ? areas == 0 && leftOut == 0 : areas == sessions + 1 && leftOut == 1;
+    const int sharper = times("sharper shadows: the game's shadow maps drawn at 6144 x 4096 instead of 3072 x 2048");
+    if (sharper != (hasSharperShadows(mode) ? 1 : 0) || times("the shadow maps keep the game's size") != 0) {
+        std::puts("fake_game: FAILED: the shadow maps are not of the size chosen");
+        return false;
+    }
     return menu && sized && oneRunLogIsRight(log, mode) && (seatIsLate ? seatReads >= 1 : seatReads == 2) && hides &&
            times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
            times("stereo: the eye drawn first is copied from the game's image") >= (oneRun ? 1 : 2) &&
@@ -2910,6 +3383,18 @@ std::size_t pixelsApart(const std::vector<std::uint32_t> &one, const std::vector
     return apart;
 }
 
+// The first pixels that differ, for a run that fails.
+void tellApart(const std::vector<std::uint32_t> &one, const std::vector<std::uint32_t> &other) {
+    int told = 0;
+    constexpr int kMostTold = 6;
+    for (std::size_t i = 0; i < std::min(one.size(), other.size()) && told < kMostTold; i++) {
+        if (one[i] != other[i]) {
+            std::printf("fake_game:   at %zu, %zu %08x and not %08x\n", i % kEyeWidth, i / kEyeWidth, one[i], other[i]);
+            told++;
+        }
+    }
+}
+
 // What a ray from a camera meets: none of the mod's work on cameras and matrices is in it.
 enum class Seen : std::uint8_t {
     pole,
@@ -2964,9 +3449,66 @@ Seen seenByHead(int column, int row) {
     return seenAlong(0.0, {across, upwards, 1.0}, std::span(kPoles).first(polesDrawn(Mode::streamer)));
 }
 
+// Whether what the head sees changes within two pixels of this one of the window.
+bool isByAnEdge(int column, int row) {
+    constexpr int kReach = 2;  // pixels
+    const Seen here = seenByHead(column, row);
+    for (int down = -kReach; down <= kReach; down++) {
+        for (int right = -kReach; right <= kReach; right++) {
+            if (seenByHead(column + right, row + down) != here) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// What a pixel of the window shows. rounded: by how much each of its colours may be off, as the smoothing over frames
+// rounds them with noise.
+Seen seenIn(std::uint32_t pixel, std::uint32_t rounded) {
+    constexpr std::uint32_t kFull = 0xFF;
+    constexpr std::uint32_t kLeastOfWall = 0x40;
+    if (part(pixel, 2) + rounded >= kFull && part(pixel, 1) <= rounded && part(pixel, 0) + rounded >= kFull) {
+        return Seen::pole;  // magenta
+    }
+    return part(pixel, 2) >= kLeastOfWall ? Seen::wall : Seen::other;
+}
+
+// How many pixels have a shade between those the renderer draws: the white and the dark of the wall's stripes, the
+// yellow around it, the pole and the line have nearly all of the green or nearly none.
+std::ptrdiff_t mixedPixels(const std::vector<std::uint32_t> &window) {
+    constexpr std::uint32_t kLeast = 0x40;
+    constexpr std::uint32_t kMost = 0xD0;
+    return std::ranges::count_if(window, [](std::uint32_t pixel) {
+        const std::uint32_t green = part(pixel, 1);
+        return green >= kLeast && green <= kMost;
+    });
+}
+
+// In the streamer runs, whether a pixel of the window is as seenByHead has it, and not black; by an edge that the mod
+// smooths, any but black.
+bool isAsSeen(Mode mode, std::uint32_t pixel, int column, int row) {
+    constexpr std::uint32_t kBlack = 0xFF000000;
+    return pixel != kBlack && (seenIn(pixel, mode == Mode::streamerTaa ? 1 : 0) == seenByHead(column, row) ||
+                               (smoothsStreamer(mode) && isByAnEdge(column, row)));
+}
+
+const char *monitorName(Mode mode) {
+    switch (mode) {
+        case Mode::streamerRun:
+            return "streamerrun_monitor";
+        case Mode::streamerSmaa:
+            return "streamersmaa_monitor";
+        case Mode::streamerTaa:
+            return "streamertaa_monitor";
+        default:
+            return "streamer_monitor";
+    }
+}
+
 // In the streamer runs: each pixel of the window as seenByHead has it, also right beside an edge, which a picture of
-// another size than the window's would smear; none of it black; and the renderer run once more in a frame than for the
-// eyes, in which the other pair runs have none.
+// another size than the window's would smear, but for the runs in which the mod smooths the edges, and must; none of it
+// black; and the renderer run once more in a frame than for the eyes, in which the other pair runs have none.
 bool streamerIsRight(const Game &game) {
     if (!isPairRun(game.mode) || isCanted(game.mode)) {
         return true;
@@ -2983,10 +3525,7 @@ bool streamerIsRight(const Game &game) {
         std::puts("fake_game: FAILED: the monitor's picture could not be read");
         return false;
     }
-    savePixels(game.mode == Mode::streamer ? "streamer_monitor" : "streamerrun_monitor", game.monitor,
-               {.width = kMonitorWidth, .height = kMonitorHeight});
-    constexpr std::uint32_t kMagenta = 0xFFFF00FF;
-    constexpr std::uint32_t kBlack = 0xFF000000;
+    savePixels(monitorName(game.mode), game.monitor, {.width = kMonitorWidth, .height = kMonitorHeight});
     constexpr int kColumns = kMonitorWidth;
     constexpr int kRows = kMonitorHeight;
     std::array<int, 3> matched{};
@@ -2994,19 +3533,22 @@ bool streamerIsRight(const Game &game) {
     for (int place = 0; place < kColumns * kRows; place++) {
         const int column = place % kColumns;
         const int row = place / kColumns;
-        const Seen expected = seenByHead(column, row);
-        const std::uint32_t pixel = game.monitor.at(static_cast<std::size_t>(place));
-        const bool wall = part(pixel, 2) >= 0x40 && pixel != kMagenta;
-        const Seen shown = pixel == kMagenta ? Seen::pole : (wall ? Seen::wall : Seen::other);
-        const bool right = shown == expected && pixel != kBlack;
+        const bool right = isAsSeen(game.mode, game.monitor.at(static_cast<std::size_t>(place)), column, row);
         wrong += right ? 0 : 1;
-        matched.at(static_cast<std::size_t>(expected)) += right ? 1 : 0;
+        matched.at(static_cast<std::size_t>(seenByHead(column, row))) += right ? 1 : 0;
     }
     std::printf("fake_game: in the streamer view %d pixels are not what a ray from the head meets; %d of the "
                 "pole, %d of the wall and %d of the rest are\n",
                 wrong, matched[0], matched[1], matched[2]);
     constexpr int kLeastOfPole = 30;
     constexpr int kLeastOfWall = 500;
+    constexpr int kLeastMixed = 100;
+    const auto mixed = static_cast<int>(mixedPixels(game.monitor));
+    std::printf("fake_game: %d pixels of it are mixed\n", mixed);
+    if (smoothsStreamer(game.mode) ? mixed < kLeastMixed : mixed != 0) {
+        std::puts("fake_game: FAILED: the streamer view's edges are not smoothed as chosen");
+        return false;
+    }
     return wrong == 0 && matched[0] >= kLeastOfPole && matched[1] >= kLeastOfWall && matched[2] >= kLeastOfWall;
 }
 
@@ -3084,6 +3626,32 @@ bool mirrorsAreInDepth(std::size_t eye, const std::vector<std::uint32_t> &pictur
     return right;
 }
 
+// In the mirror runs, once the run is steady: one of the two mirrors drawn in each frame, the other one in the next,
+// the same one for both eyes, and nothing selected for the one left out.
+bool mirrorTurnsAreRight(const Game &game) {
+    constexpr int kSteady = 30;  // frames, the last ones
+    constexpr unsigned kBoth = 0b11;
+    std::array<unsigned, kSteady> drawn{};
+    bool right = true;
+    int whole = 0;  // runs that drew both, as the first
+    for (const MirrorTurn &turn : mirrorTurns()) {
+        whole += turn.drawn == kBoth ? 1 : 0;
+        const int place = turn.frame - (game.frame - kSteady);
+        if (place < 0 || place >= kSteady) {
+            continue;
+        }
+        unsigned &frames = drawn.at(static_cast<std::size_t>(place));
+        right = right && turn.selected == turn.drawn && (frames == 0 || frames == turn.drawn);
+        frames = turn.drawn;
+    }
+    for (std::size_t i = 0; i + 1 < drawn.size(); i++) {
+        right = right && (drawn.at(i) ^ drawn.at(i + 1)) == kBoth && std::popcount(drawn.at(i)) == 1;
+    }
+    std::printf("fake_game: the mirrors are drawn in turn: %s; both in %d of %zu runs\n", right ? "yes" : "NO", whole,
+                mirrorTurns().size());
+    return right;
+}
+
 // In the pair runs: the eyes differ by the pole's parallax; the pair run keeps them, and the others must show what it
 // did, at most a thousandth of the pixels apart (the edges of the pole, rounded another way), the lens's corners too.
 bool pairPicturesAreRight(Mode mode) {
@@ -3112,10 +3680,21 @@ bool pairPicturesAreRight(Mode mode) {
                     static_cast<std::streamsize>(drawn.size() * sizeof(std::uint32_t)));
         const std::size_t apart = stream ? pixelsApart(picture, drawn) : picture.size();
         std::printf("fake_game: eye %d is %zu pixels apart from the pair run's\n", eye, apart);
+        tellApart(picture, drawn);
         constexpr std::size_t kPerMost = 1000;  // at most one pixel in so many apart
         right = right && apart * kPerMost <= picture.size() && picture.front() == drawn.front();
     }
     return right;
+}
+
+// With the fake headset: each frame was handed over on a thread of the mod's, without a queue of its own on the game's;
+// and in the vrwait run the headset was waited for beside that.
+bool handOverWasRight(Mode mode) {
+    const FakeCalls calls = headsetCalls();
+    std::printf("fake_game: %d frames handed over on another thread, %d waits for the headset beside one\n",
+                calls.handedOver, calls.waitsBeside);
+    const bool beside = calls.waitsBeside * 2 > calls.handedOver;  // most of them
+    return (calls.handedOver != 0) == hasOwnQueue(mode) && beside == (mode == Mode::vrWait);
 }
 
 // The checks made as the run went that did not say so themselves.
@@ -3131,6 +3710,60 @@ void sayWhatWasWrong(const Game &game) {
     }
 }
 
+// What the headset was shown, and the smoothing's pictures kept on the way, to look at.
+void savePictures(const Game &game, const char *name) {
+    if (!isFlat(game.mode)) {
+        savePicture(name, shownPicture(0));
+    }
+    if (overFrames(game.mode)) {
+        savePicture((std::string(name) + "_parked").c_str(), game.parked);
+    }
+    if (game.mode == Mode::taa) {
+        savePicture((std::string(name) + "_slid").c_str(), game.slid);
+    }
+}
+
+// Whether the headset's eyes saw what the run should show them. smoothed: the smoothing over frames runs here.
+bool runsEyesAreRight(const Game &game, bool smoothed) {
+    if (!game.eyesWereRight || !eyesAreRight(blueAt(game.frame - 1), game.mode)) {
+        return false;
+    }
+    if (isPairRun(game.mode)) {
+        const bool turns = !looksInMirrors(game.mode) || mirrorTurnsAreRight(game);
+        return pairPicturesAreRight(game.mode) && turns;
+    }
+    return overFrames(game.mode) ? dlaaIsRight(game, smoothed) : picturesAreRight(game.mode);
+}
+
+// What the headset and the window showed and what the game's readers were given.
+bool runWasRight(const Game &game, const char *logFile, bool dlssRuns) {
+    const Mode mode = game.mode;
+    if (!isFlat(mode)) {
+        // The mod's own pass runs on every graphics card.
+        if (!runsEyesAreRight(game, dlssRuns || mode == Mode::taa) || !interfaceIsRight()) {
+            return false;
+        }
+        // With NGX's memory to search through, and in the vrcap run, the seat may be read later than while the camera
+        // stands (logIsRight).
+        if (!game.readWhileParked && !dlssRuns && mode != Mode::vrCap) {
+            return false;
+        }
+    }
+    return seatIsRight(mode) && bucketIsLeftAlone() && game.flatIsRight && monitorIsRight(game) &&
+           streamerIsRight(game) && menuWasRight(game, logFile) && performanceWasRight(game, logFile) &&
+           headsetOutOfOrder() == 0 && game.connectionWasRight && headsetCalls().together == 0;
+}
+
+// The run's exit code where the vendor's smoothing cannot run, with the line of the mod's log that says why.
+int skipped(const Vendor &vendor, const std::string &log) {
+    const std::size_t why = log.find(vendor.notThere);
+    const std::string reason = why == std::string::npos ? std::string("the mod's log does not say why")
+                                                        : log.substr(why, log.find('\n', why) - why);
+    std::printf("fake_game: skipped, %s cannot run here, and the eyes are as the game drew them; %s\n",
+                std::string(vendor.name).c_str(), reason.c_str());
+    return kSkipped;
+}
+
 // After the last frame: what the headset was shown, what the game's readers were given and what the mod logged. The
 // run's exit code.
 int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
@@ -3139,49 +3772,21 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     // (The vendor's library, of hundreds of megabytes, slows the mod's search for the seat alike: logIsRight.)
     const Vendor vendor = vendorOf(mode);
     const bool dlssRuns = overFrames(mode) && logText(logFile).find(vendor.ready) != std::string::npos;
-    if (headset) {
-        savePicture(name, shownPicture(0));
-    }
-    if (overFrames(mode)) {
-        savePicture((std::string(name) + "_parked").c_str(), game.parked);
-    }
-    if (mode == Mode::taa) {
-        savePicture((std::string(name) + "_slid").c_str(), game.slid);
-    }
+    savePictures(game, name);
     if (headset && eyesByHand()) {
         return endByHand(game, logFile);
     }
-    // The mod's own pass runs on every graphics card.
-    const bool smoothed = dlssRuns || mode == Mode::taa;
-    const auto picturesOfRun = [&] {
-        if (isPairRun(mode)) {
-            return pairPicturesAreRight(mode);
-        }
-        return overFrames(mode) ? dlaaIsRight(game, smoothed) : picturesAreRight(mode);
-    };
-    const bool eyes = !headset || (game.eyesWereRight && eyesAreRight(blueAt(game.frame - 1), mode) && picturesOfRun());
-    // With NGX's memory to search through, and in the vrcap run, the seat may be read later than while the camera
-    // stands (logIsRight).
-    const bool readInTime = game.readWhileParked || dlssRuns || mode == Mode::vrCap;
-    const bool shown = eyes && (!headset || (interfaceIsRight() && readInTime)) && seatIsRight(mode) &&
-                       bucketIsLeftAlone() && mirrorsAreRight(mode) && game.flatIsRight && monitorIsRight(game) &&
-                       streamerIsRight(game) && menuWasRight(game, logFile) && performanceWasRight(game, logFile) &&
-                       headsetOutOfOrder() == 0 && game.connectionWasRight && headsetCalls().together == 0;
+    const bool shown = runWasRight(game, logFile, dlssRuns);
     sayWhatWasWrong(game);
+    const bool handedOver = !headset || handOverWasRight(mode);
     close(game);
     const std::string log = logText(logFile);
     std::printf("%s", log.c_str());
     const bool right = shown && logIsRight(log, mode, dlssRuns) && clockWasRight(game, log) && capWasRight(game, log) &&
                        picturesWereRight(game, log) && playedWasRight(mode, logFile, log) &&
-                       (!headset || waitWasRight(game, log));
-    if (right && overFrames(mode) && !smoothed) {
-        // The line of the mod's log that says why.
-        const std::size_t why = log.find(vendor.notThere);
-        const std::string reason = why == std::string::npos ? std::string("the mod's log does not say why")
-                                                            : log.substr(why, log.find('\n', why) - why);
-        std::printf("fake_game: skipped, %s cannot run here, and the eyes are as the game drew them; %s\n",
-                    std::string(vendor.name).c_str(), reason.c_str());
-        return kSkipped;
+                       (!headset || (waitWasRight(game, log) && handedOver));
+    if (right && overFrames(mode) && !dlssRuns && mode != Mode::taa) {
+        return skipped(vendor, log);
     }
     std::puts(right ? "fake_game: ok" : "fake_game: FAILED");
     return right ? 0 : 1;
@@ -3202,6 +3807,10 @@ int play(Mode mode, const char *name, const char *logFile) {
     if (mode == Mode::vrClock || mode == Mode::vrWait || mode == Mode::vrAdvice) {
         SetEnvironmentVariableA("DTVR_FAKE_PACED", "1");
     }
+    if (mode == Mode::vrClock || mode == Mode::vrWait || mode == Mode::late || mode == Mode::lost ||
+        mode == Mode::switched) {
+        SetEnvironmentVariableA("DTVR_FAKE_END_US", "1000");
+    }
     if (mode == Mode::flatTaa || mode == Mode::switched) {
         SetEnvironmentVariableA("DTVR_PLAY", "flat");  // read by the mod
     }
@@ -3216,6 +3825,10 @@ int play(Mode mode, const char *name, const char *logFile) {
     } else if (mode == Mode::lost) {
         SetEnvironmentVariableA("DTVR_FAKE_PUT_ON", "130");
         SetEnvironmentVariableA("DTVR_LOOK_EVERY_MS", kLookEveryMs);
+    } else if (mode == Mode::vrCap) {
+        // The window's notice comes when the headset is off for two seconds, counted once the mod has found the game's
+        // renderer, some 60 frames in. At 72 frames a second 200 frames missed it by 0.04 s on CI's machine.
+        SetEnvironmentVariableA("DTVR_FAKE_PUT_ON", "240");
     } else if (isCanted(mode)) {
         SetEnvironmentVariableA("DTVR_FAKE_CANT", std::to_string(kCantDegrees).c_str());
     }
@@ -3255,6 +3868,7 @@ int play(Mode mode, const char *name, const char *logFile) {
         std::printf("fake_game: the last %zu frames took %.4f ms each, by the median\n", took.size(),
                     static_cast<double>(*middle) / SDL_NS_PER_MS);
     }
+    sayGrainWaits(game);
     return judge(game, mode, name, logFile);
 }
 
@@ -3265,11 +3879,12 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 30> kModes{
-            "flat",      "vr",         "smooth",    "dlaa",     "dlss",        "taa",       "flattaa",  "fsr",
-            "menu",      "vrmenu",     "perf",      "vrperf",   "vrclock",     "vrwait",    "vradvice", "pair",
-            "samecam",   "onerun",     "flatcap",   "vrcap",    "late",        "lost",      "switch",   "canted",
-            "cantedrun", "mirrorpair", "mirrorrun", "streamer", "streamerrun", "vrpictures"};  // as Mode
+        constexpr std::array<std::string_view, 32> kModes{
+            "flat",        "vr",           "smooth",      "dlaa",      "dlss",       "taa",       "flattaa",
+            "fsr",         "menu",         "vrmenu",      "perf",      "vrperf",     "vrclock",   "vrwait",
+            "vradvice",    "pair",         "samecam",     "onerun",    "flatcap",    "vrcap",     "late",
+            "lost",        "switch",       "canted",      "cantedrun", "mirrorpair", "mirrorrun", "streamer",
+            "streamerrun", "streamersmaa", "streamertaa", "vrpictures"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

@@ -1,6 +1,7 @@
 // graphics_marks.cpp - one query for each mark of each frame under way, resolved into a buffer the processor reads
 // once the graphics card has passed the frame's last mark.
 #include "xr/graphics_marks.h"
+#include <algorithm>
 #include <span>
 #include <utility>
 
@@ -124,6 +125,8 @@ void GraphicsMarks::beginFrame() {
     }
     frame.set = 0;
     frame.beganAt = 0;
+    gaps_ = 0;
+    gapOpen_ = false;
     open_ = true;
 }
 
@@ -146,10 +149,31 @@ void GraphicsMarks::markNow(GraphicsMark which) {
     if (which == GraphicsMark::frameBegin) {
         frames_.at(next_).beganAt = processorTicks();
     }
+    recordNow(which);
+}
+
+void GraphicsMarks::recordNow(GraphicsMark which) {
     if (!record(which, false)) {
         failed_ = true;
         open_ = false;
     }
+}
+
+void GraphicsMarks::workBegins() {
+    markNow(GraphicsMark::frameBegin);
+    if (open_ && gapOpen_) {
+        gapOpen_ = false;
+        recordNow(idleEndOf(gaps_ - 1));
+    }
+}
+
+void GraphicsMarks::workEnds(ID3D12GraphicsCommandList *list) {
+    if (!open_ || list == nullptr) {
+        return;
+    }
+    gaps_ = std::min(gaps_ + 1, kIdleGaps);  // past the most, the last one anew: the longest is before the drawing
+    gapOpen_ = true;
+    mark(list, idleBeginOf(gaps_ - 1));
 }
 
 void GraphicsMarks::endFrame() {

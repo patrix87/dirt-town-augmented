@@ -7,20 +7,34 @@
 #include <optional>
 #include "common/even_turn.h"
 #include "common/geometry.h"
+#include "common/play_mode.h"
+#include "common/soft_ride.h"
 #include "common/soft_turn.h"
 #include "common/steady_feet.h"
 #include "stereo/game_camera.h"
 
 namespace dtvr::stereo {
 
+// A rider on the dirt bike or the snowmobile, in a frame.
+struct RiderNow {
+    Pose rider;                    // where the game draws the rider
+    PlayMode mode = PlayMode::vr;  // played now: where the eyes are by default
+    bool level = true;             // the view stays level; else it leans, climbs and dips with the bike
+};
+
 class WalkView {
   public:
     // The walker's eyes above the feet, metres.
     static constexpr Vector3 kEyes{0.0, 1.65, 0.0};
     // The rider's, on the dirt bike or the snowmobile: from the place the game draws the rider at, in the rider's own
-    // axes, as they lean with the bike. 1.30 m straight up, as in Laffer's DirtTownVR, was too low and much too near
-    // the handlebars (product owner's test, 2026-12-27); this is a guess from those words, to be tried.
-    static constexpr Vector3 kRiderEyes{0.0, 1.45, 0.30};
+    // axes, as they lean with the bike. Where the product owner moved them to in each mode (2026-12-27), but to the
+    // side: on the monitor lower and farther back, for the handlebars to be in the picture, as no head looks down.
+    static constexpr PerMode<Vector3> kRiderEyes{{0.0, 1.69, 0.21}, {0.0, 1.38, 0.48}};
+    // How much lower the walker's eyes are while the player crouches, metres: half the walker's height (product owner,
+    // 2026-12-27: "like 2.5 to 3ft lower"), to look and hook the chain under a machine.
+    static constexpr double kCrouched = 0.85;
+    // And the time of the spring that lowers them, seconds: nearly down after half a second, at 3 m/s at most.
+    static constexpr double kCrouching = 0.2;
 
     // The camera to draw a frame with: at the walker's eyes when there is a walker, the game's own otherwise.
     // playerTilt: radians the player tilts the view up in this frame with the mouse and the stick (FootLook), used when
@@ -31,17 +45,22 @@ class WalkView {
     GameCamera camera(const GameCamera &game, const std::optional<Pose> &walker, double playerTilt = 0.0,
                       const std::optional<TurnFrame> &evenly = std::nullopt, double seconds = 0.0);
 
-    // The same from the eyes of a rider: level all the same, and turned by the player as on foot, but in place with
-    // the bike, not steadied: the bike's parts are right before the eyes, and against them the least trailing shakes.
-    // rider: where the game draws the rider in this frame.
-    GameCamera ride(const GameCamera &game, const Pose &rider, double playerTilt = 0.0,
+    // The same from the eyes of a rider: turned by the player as on foot, but in place with the bike, as its parts are
+    // right before the eyes: only its jolts up and down and, when the view leans with it, its lean are softened.
+    GameCamera ride(const GameCamera &game, const RiderNow &now, double playerTilt = 0.0,
                     const std::optional<TurnFrame> &evenly = std::nullopt, double seconds = 0.0);
 
-    // How softly the view goes after the feet and the player's turns (strengthOf in src/common/settings.h): 1 is
-    // normal, 0 not at all.
+    // How softly the view goes after the feet and the player's turns: seconds that it trails by (SteadyFeet, SoftTurn),
+    // 0 not at all.
     void setSmoothing(double movement, double turning) {
-        feet_.setStrength(movement);
+        feet_.setTime(movement);
+        movement_ = movement;
         turning_ = turning;
+    }
+
+    // Whether the player holds the key to crouch: on foot the eyes go down, and up again when they let it go.
+    void crouch(bool crouches) {
+        crouches_ = crouches;
     }
 
     // Whether the last view was from a rider's eyes.
@@ -79,15 +98,21 @@ class WalkView {
     }
 
   private:
+    double lowered(double seconds);
     GameCamera look(const GameCamera &game, double playerTilt, const std::optional<TurnFrame> &evenly, double seconds);
 
     std::optional<Pose> walker_;
     bool rides_ = false;
     Vector3 offset_;
     bool looksUp_ = false;
-    double pitch_ = 0.0;  // the player's tilt of the view, radians, up positive
-    EvenView even_;       // the turn in even steps, then softly
+    double pitch_ = 0.0;     // the player's tilt of the view, radians, up positive
+    EvenView even_;          // the turn in even steps, then softly
+    double movement_ = 0.0;  // seconds
     double turning_ = 0.0;
+    SoftRide softRide_;  // the bike's motion
+    bool crouches_ = false;
+    double crouched_ = 0.0;  // how far down the player wants the eyes, metres
+    DampedSpring crouch_;    // and how the eyes go there
     SoftTurn heading_;
     SoftTurn elevation_;
     ViewTurn behind_;

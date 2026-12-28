@@ -41,12 +41,18 @@ bool MirrorPass::isDerived(std::span<const float> matrix) const {
     return size > kTolerance;  // not empty
 }
 
-std::size_t MirrorPass::apply(std::span<float> block, bool forPixels) const {
+std::size_t MirrorPass::apply(std::span<const float> block, std::span<float> out, bool forPixels) const {
     const auto holds = [block](std::size_t place, const Matrix4 &matrix) {
         return std::ranges::equal(block.subspan(place, kMatrixFloats), matrix);
     };
-    const auto put = [block](std::size_t place, const Matrix4 &matrix) {
-        std::ranges::copy(matrix, block.subspan(place).begin());
+    // The matrices written do not overlap those read after them, so the game's block reads the same as the copy.
+    bool copied = out.data() == block.data();
+    const auto put = [block, out, &copied](std::size_t place, const Matrix4 &matrix) {
+        if (!copied) {
+            std::ranges::copy(block, out.begin());
+            copied = true;
+        }
+        std::ranges::copy(matrix, out.subspan(place).begin());
     };
     const bool viewBlock = block.size() == kViewBlockFloats;
     std::size_t changed = 0;

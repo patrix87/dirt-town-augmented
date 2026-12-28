@@ -88,8 +88,8 @@ TEST(menu_keypad_goes_through_the_settings_and_the_tabs) {
 
 TEST(menu_tabs_go_round) {
     using dtvr::settings_ui::SettingsTab;
-    CHECK(dtvr::settings_ui::tabAfter(SettingsTab::comfort, 1) == SettingsTab::graphics);
+    CHECK(dtvr::settings_ui::tabAfter(SettingsTab::comfort, 1) == SettingsTab::camera);
     CHECK(dtvr::settings_ui::tabAfter(SettingsTab::keybinds, 1) == SettingsTab::comfort);
     CHECK(dtvr::settings_ui::tabAfter(SettingsTab::comfort, -1) == SettingsTab::keybinds);
-    CHECK(dtvr::settings_ui::tabAfter(SettingsTab::graphics, -2) == SettingsTab::keybinds);
+    CHECK(dtvr::settings_ui::tabAfter(SettingsTab::graphics, -3) == SettingsTab::keybinds);
 }

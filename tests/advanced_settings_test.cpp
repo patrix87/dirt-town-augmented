@@ -15,7 +15,7 @@ using dtvr::PlayMode;
 TEST(nothing_advanced_is_changed_from_the_start) {
     const dtvr::Settings defaults;
     CHECK(!defaults.showAdvanced);
-    CHECK(advancedChanges(defaults, AdvancedGroup::comfort) == 0);
+    CHECK(advancedChanges(defaults, AdvancedGroup::camera) == 0);
     CHECK(advancedChanges(defaults, AdvancedGroup::graphics) == 0);
 }
 
@@ -23,15 +23,15 @@ TEST(each_mode_is_compared_with_the_defaults_of_its_own_column) {
     // The desktop's default is Free Look in Cab on, VR's off: each the other way counts, both as one row.
     dtvr::Settings settings;
     settings.modes[PlayMode::vr].mouseLook = true;
-    CHECK(advancedChanges(settings, AdvancedGroup::comfort) == 1);
+    CHECK(advancedChanges(settings, AdvancedGroup::camera) == 1);
     settings.modes[PlayMode::desktop].mouseLook = false;
-    CHECK(advancedChanges(settings, AdvancedGroup::comfort) == 1);
+    CHECK(advancedChanges(settings, AdvancedGroup::camera) == 1);
     settings.lookUpOnFoot = true;
     settings.modes[PlayMode::desktop].hideDriver = false;
-    CHECK(advancedChanges(settings, AdvancedGroup::comfort) == 3);
-    settings.modes[PlayMode::vr].smoothMovement = dtvr::kLeastCameraSmoothing;
-    settings.modes[PlayMode::vr].smoothTurning = dtvr::kLeastCameraSmoothing;
-    CHECK(advancedChanges(settings, AdvancedGroup::comfort) == 5);
+    CHECK(advancedChanges(settings, AdvancedGroup::camera) == 3);
+    settings.modes[PlayMode::vr].footBump = dtvr::kNoDamping;
+    settings.modes[PlayMode::vr].driveTurnBehind = dtvr::kNoDamping;
+    CHECK(advancedChanges(settings, AdvancedGroup::camera) == 5);
     CHECK(advancedChanges(settings, AdvancedGroup::graphics) == 0);  // the other tab's own
 }
 
@@ -49,14 +49,15 @@ TEST(every_advanced_setting_of_the_graphics_tab_counts_and_the_ones_in_sight_do_
     settings.anisotropic = false;
     settings.steadyClock = false;
     settings.waitAtFrameEnd = false;
+    settings.ownHeadsetQueue = false;
     settings.eyeDrawing = dtvr::EyeDrawing::twoRuns;
-    CHECK(advancedChanges(settings, AdvancedGroup::graphics) == 5);
+    CHECK(advancedChanges(settings, AdvancedGroup::graphics) == 6);
     dtvr::ModeSettings &headset = settings.modes[PlayMode::vr];
     headset.mirrorView = kOther;
     headset.outlineSticks = kOther;
     headset.outlineWhite = kOther;
     headset.outlineColour = kOther;
-    CHECK(advancedChanges(settings, AdvancedGroup::graphics) == 9);
+    CHECK(advancedChanges(settings, AdvancedGroup::graphics) == 10);
 }
 
 TEST(the_outline_width_in_sight_sets_three_types_and_is_none_when_they_differ) {
@@ -95,5 +96,5 @@ TEST(advanced_settings_are_put_back_and_nothing_else) {
     CHECK(dtvr::sharedOutline(settings.modes[PlayMode::desktop]) == kWidth);
     CHECK(settings.modes[PlayMode::desktop].outlineSticks == dtvr::kMostOutline);
     CHECK(settings.showAdvanced && settings.improvedMirrors && settings.lookUpOnFoot);  // not that tab's advanced
-    CHECK(dtvr::resetAdvanced(settings, AdvancedGroup::comfort) == 1 && !settings.lookUpOnFoot);
+    CHECK(dtvr::resetAdvanced(settings, AdvancedGroup::camera) == 1 && !settings.lookUpOnFoot);
 }

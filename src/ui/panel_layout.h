@@ -43,6 +43,11 @@ WindowRect windowMessagePlace(double windowWidth, double windowHeight, double as
 // that.
 WindowRect windowPerformancePlace(double windowWidth, double windowHeight, double aspect, double growth);
 
+// A lasting notice on the game's window, of so many pixels across and down: at its top, in the middle, of a message's
+// size, or under what is there already, which ends at `below` pixels from the top (0: nothing is). aspect: width over
+// height of its picture.
+WindowRect windowNoticePlace(double windowWidth, double windowHeight, double aspect, double below);
+
 // The mod's settings menu on the flat game's window, of so many pixels across and down: in the middle, as high as it
 // fits with a margin, never wider than the window with one. aspect: width over height of its layout.
 WindowRect windowMenuPlace(double windowWidth, double windowHeight, double aspect);

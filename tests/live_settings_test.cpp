@@ -41,18 +41,20 @@ dtvr::Settings everyOther() {
                          .rightEyeDominant = false,
                          .lensMask = false,
                          .monitorView = dtvr::MonitorView::both,
+                         .streamerSmoothing = dtvr::Smoothing::smaa,
                          .anisotropic = false,
                          .improvedMirrors = true,
                          .steadyClock = false,
                          .waitAtFrameEnd = false,
+                         .ownHeadsetQueue = false,
                          .eyeDrawing = dtvr::EyeDrawing::sameCamera,
                          .frameRateLimit = kFrameRateLimit,
                          .language = "fr",
                          .vrSoftware = "C:/other.json"};
     // Each mode's settings other than the defaults, and other than the other mode's.
     for (const dtvr::PlayMode mode : {dtvr::PlayMode::vr, dtvr::PlayMode::desktop}) {
-        constexpr int kMovement = 90;                          // percent
-        constexpr int kTurning = 70;                           // percent
+        constexpr int kMovement = 900;                         // milliseconds
+        constexpr int kTurning = 70;                           // milliseconds
         const int apart = mode == dtvr::PlayMode::vr ? 0 : 1;  // percent
         other.modes[mode] = {.firstPerson = false,
                              .levelHorizon = false,
@@ -60,8 +62,14 @@ dtvr::Settings everyOther() {
                              .hideDriver = false,
                              .seatCamera = mode == dtvr::PlayMode::desktop,
                              .seatTravel = mode == dtvr::PlayMode::vr,
-                             .smoothMovement = kMovement + apart,
-                             .smoothTurning = kTurning + apart,
+                             .footTurn = kTurning + apart,
+                             .footBump = kMovement + apart,
+                             .driveTurn = kTurning + apart,
+                             .driveBump = kMovement + apart,
+                             .footTurnBehind = kTurning + apart,
+                             .footBumpBehind = kMovement + apart,
+                             .driveTurnBehind = kTurning + apart,
+                             .driveBumpBehind = kMovement + apart,
                              .smoothing = mode == dtvr::PlayMode::vr ? dtvr::Smoothing::taa : dtvr::Smoothing::smaa,
                              .mirrorView = kMirrorView + apart,
                              .outlineInk = kWidths[0] + apart,
@@ -73,7 +81,8 @@ dtvr::Settings everyOther() {
     }
     other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kF7, .modifiers = 0});
     other.keys.set(dtvr::KeyAction::recenter, dtvr::PadCombo{.held = dtvr::pad::kNone, .button = dtvr::pad::kButtonY});
-    other.eyes.set("truck", kEyes);
+    other.eyes[dtvr::PlayMode::vr].set("truck", kEyes);
+    other.eyes[dtvr::PlayMode::desktop].set("walker", kEyes);
     other.mirrors[dtvr::PlayMode::vr].set("truck_left", kMirror);
     other.mirrors[dtvr::PlayMode::desktop].set("truck_right", kMirror);
     return other;
@@ -83,9 +92,9 @@ dtvr::Settings everyOther() {
 
 TEST(live_settings_take_every_line_but_the_start_ones) {
     // What a running game cannot take, by its name in the file; every other line is taken at once.
-    constexpr std::array<std::string_view, 8> kAtStart{
-        "seat_travel_vr", "seat_travel_desktop", "anisotropic", "improved_mirrors", "debug",
-        "language",       "launcher_stays_open", "vr_software"};
+    constexpr std::array<std::string_view, 9> kAtStart{"seat_travel_vr",   "seat_travel_desktop", "anisotropic",
+                                                       "improved_mirrors", "own_headset_queue",   "debug",
+                                                       "language",         "launcher_stays_open", "vr_software"};
     const dtvr::Settings started;
     const dtvr::Settings wanted = everyOther();
     const auto startLines = linesOf(started);
@@ -174,8 +183,8 @@ TEST(the_launcher_writes_only_what_the_player_changed_in_it) {
           }()));
     // A line the launcher took away goes; nothing changed there, the file stays as it is.
     dtvr::Settings offset = before;
-    offset.eyes.set("truck", kTurned);
-    CHECK(!dtvr::launcherChanges(offset, before, offset).eyes.has("truck"));
+    offset.eyes[dtvr::PlayMode::vr].set("truck", kTurned);
+    CHECK(!dtvr::launcherChanges(offset, before, offset).eyes[dtvr::PlayMode::vr].has("truck"));
     CHECK(linesOf(dtvr::launcherChanges(before, before, inFile)) == linesOf(inFile));
 }
 
@@ -201,6 +210,16 @@ TEST(the_wait_at_frame_end_is_on_by_default_saved_and_taken_in_play) {
     CHECK(!dtvr::parseSettings(dtvr::formatSettings(later)).waitAtFrameEnd);
     CHECK(!dtvr::parseSettings("wait_at_frame_end = off\n").waitAtFrameEnd);
     CHECK(!dtvr::runningSettings(dtvr::Settings{}, later).waitAtFrameEnd);
+}
+
+TEST(the_headset_has_a_queue_of_its_own_by_default_and_the_choice_is_saved_for_the_next_start) {
+    CHECK(dtvr::Settings{}.ownHeadsetQueue);
+    CHECK(dtvr::formatSettings({}).find("own_headset_queue = on\n") != std::string::npos);
+    CHECK(!dtvr::parseSettings("own_headset_queue = off\n").ownHeadsetQueue);
+    dtvr::Settings chosen;
+    chosen.ownHeadsetQueue = false;
+    CHECK(!dtvr::parseSettings(dtvr::formatSettings(chosen)).ownHeadsetQueue);
+    CHECK(dtvr::runningSettings(dtvr::Settings{}, chosen).ownHeadsetQueue);
 }
 
 TEST(the_eyes_are_drawn_in_one_run_by_default_and_the_choice_is_saved_and_taken_in_play) {
@@ -241,7 +260,8 @@ TEST(the_defaults_are_the_product_owners_settings) {
                                     desktop.outlineWhite, desktop.outlineColour}) {
             CHECK(onMonitor == kOnMonitor);
         }
-        CHECK(!read.improvedMirrors && read.launcherStaysOpen && read.steadyClock && read.waitAtFrameEnd);
+        CHECK(!read.improvedMirrors && read.launcherStaysOpen && read.steadyClock && read.waitAtFrameEnd &&
+              read.ownHeadsetQueue);
         CHECK(read.eyeDrawing == dtvr::EyeDrawing::oneRun);
         CHECK(read.frameRateLimit == dtvr::kMonitorFrameRate && !read.showAdvanced);
         CHECK(read.debug == dtvr::kDebugBuild && read.language.empty());

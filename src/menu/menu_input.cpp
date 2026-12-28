@@ -166,9 +166,11 @@ void MenuInput::feedKey(const SDL_KeyboardEvent &key, std::optional<KeyCombo> &k
     }
     if (key.down && !key.repeat) {
         tabSteps_ += step == menu_input::Step::previousTab ? -1 : (step == menu_input::Step::nextTab ? 1 : 0);
-        if (const std::optional<KeyCombo> combo = chosenKey(static_cast<int>(key.scancode), modifiersOf(key.mod))) {
-            keyPressed = combo;
-        }
+    }
+    if (!key.repeat) {
+        const std::optional<KeyCombo> combo = chooser_.stroke(
+            {.key = static_cast<int>(key.scancode), .down = key.down, .modifiers = modifiersOf(key.mod)});
+        keyPressed = combo ? combo : keyPressed;
     }
 }
 

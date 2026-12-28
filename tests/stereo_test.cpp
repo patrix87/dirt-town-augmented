@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 #include "stereo/eye_camera.h"
+#include "common/shadow_fit.h"
 #include "stereo/game_camera.h"
 #include "stereo/hidden_mesh.h"
 #include "stereo/mirror_crop.h"
@@ -307,6 +308,48 @@ TEST(the_games_fxaa_is_left_out_of_a_view_block) {
     CHECK(!dtvr::stereo::withoutFxaa(other, untouched, false));
     block[dtvr::stereo::kFxaaSwitchAt] = kOn;
     CHECK(!dtvr::stereo::withoutFxaa(block, std::span(untouched).first(4), false));
+}
+
+TEST(a_view_block_counts_the_texels_of_shadow_maps_of_twice_the_size) {
+    using dtvr::stereo::kCloudTexelsAt;
+    using dtvr::stereo::kShadowTexelAt;
+    constexpr float kClouds = 512.0f;
+    std::vector<float> block(dtvr::stereo::kViewBlockFloats, kFiller);
+    std::vector<float> out(block.size());
+    CHECK(!dtvr::stereo::forTwiceTheTexels(block, out));  // an update made the maps of another size
+    block[kShadowTexelAt] = dtvr::stereo::kShadowTexel;
+    block[kCloudTexelsAt] = kClouds;
+    CHECK(dtvr::stereo::countsShadowTexels(block));
+    CHECK(dtvr::stereo::forTwiceTheTexels(block, out));
+    CHECK(out[kShadowTexelAt] == dtvr::stereo::kShadowTexel / 2.0f && out[kCloudTexelsAt] == kClouds * 2.0f);
+    CHECK(std::ranges::count(out, kFiller) == std::ssize(out) - 2);  // the rest is the game's
+    CHECK(dtvr::stereo::forTwiceTheTexels(block, block) && block == out);
+    CHECK(!dtvr::stereo::forTwiceTheTexels(block, block));  // not twice
+    CHECK(!dtvr::stereo::countsShadowTexels(std::span(block).first(block.size() - 4)));
+}
+
+// The game puts the middle of its sharp shadow map 60 m ahead of where its camera looks, half the map's width: with a
+// level look the player stood on its edge (product owner, 2026-12-27).
+TEST(the_sharp_shadows_are_all_around_the_player) {
+    constexpr float kExtent = 120.0f;
+    constexpr float kBack = 2.0f * kExtent;
+    constexpr std::array<double, 3> kStands{1000.0, 12.0, -300.0};
+    const dtvr::ShadowFit games{.centre = {1000.0, 12.0, -360.0}, .extentM = kExtent, .texels = dtvr::kSunMapTexels};
+    CHECK(dtvr::isSunMap(kExtent, kBack, dtvr::kSunMapTexels));
+    constexpr float kMachineExtent = 8.0f;
+    constexpr float kMachineBack = 30.0f;
+    constexpr float kCoarseExtent = 600.0f;
+    CHECK(!dtvr::isSunMap(kMachineExtent, kMachineBack, dtvr::kSunMapTexels));
+    CHECK(!dtvr::isSunMap(kCoarseExtent, 2.0f * kCoarseExtent, 1024));
+    const dtvr::ShadowFit same = dtvr::wantedFit(games, kStands, {});
+    CHECK(same.centre == games.centre && same.extentM == kExtent && same.texels == games.texels);
+    const dtvr::ShadowFit around = dtvr::wantedFit(games, kStands, {.aroundPlayer = true, .twice = false});
+    CHECK(around.centre == kStands && around.extentM == kExtent && around.texels == games.texels);
+    // Twice the size: more of the ground, with texels as large as the game's.
+    const dtvr::ShadowFit both = dtvr::wantedFit(games, kStands, {.aroundPlayer = true, .twice = true});
+    CHECK(both.centre == kStands);
+    CHECK(both.extentM / static_cast<float>(both.texels) == kExtent / static_cast<float>(games.texels));
+    CHECK(both.extentM == 2.0f * kExtent);
 }
 
 TEST(blocks_without_the_view_are_not_copied) {

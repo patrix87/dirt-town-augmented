@@ -1,7 +1,7 @@
-// advanced_settings.h - the settings the Comfort and Graphics tabs keep under Advanced, closed at first: how many of
-// them are not at their defaults, which its heading says, so that a player, or someone who helps them, sees that
-// something hidden matters; and all of them put back. And the one Outline Width in sight, for three types of outline at
-// once. Pure code, for the settings' tabs and the tests.
+// advanced_settings.h - the settings of the Camera tab, and those of the Graphics tab under Advanced, closed at first:
+// how many of them are not at their defaults, which its heading says, so that a player, or someone who helps them, sees
+// that something hidden matters; and all of them put back. And the one Outline Width in sight, for three types of
+// outline at once. Pure code, for the settings' tabs and the tests.
 #pragma once
 #include <algorithm>
 #include <cstdint>
@@ -14,7 +14,7 @@ namespace dtvr {
 
 // Whose settings: the tab's.
 enum class AdvancedGroup : std::uint8_t {
-    comfort,
+    camera,
     graphics,
 };
 
@@ -84,15 +84,19 @@ inline int resetAdvanced(Settings &settings, AdvancedGroup group) {
     using advanced_settings::putBack;
     using advanced_settings::putBackModes;
     const Settings defaults;
-    if (group == AdvancedGroup::comfort) {
-        return putBack(settings.lookUpOnFoot, defaults.lookUpOnFoot) +
-               putBackModes(settings, &ModeSettings::mouseLook) + putBackModes(settings, &ModeSettings::hideDriver) +
-               putBackModes(settings, &ModeSettings::smoothMovement) +
-               putBackModes(settings, &ModeSettings::smoothTurning);
+    if (group == AdvancedGroup::camera) {
+        int changed = putBack(settings.lookUpOnFoot, defaults.lookUpOnFoot) +
+                      putBackModes(settings, &ModeSettings::mouseLook) +
+                      putBackModes(settings, &ModeSettings::hideDriver);
+        for (const DampingSetting &damping : kDampings) {
+            changed += putBackModes(settings, damping.field);
+        }
+        return changed;
     }
     return putBackModes(settings, &ModeSettings::mirrorView) + putBack(settings.lensMask, defaults.lensMask) +
            putBack(settings.anisotropic, defaults.anisotropic) + putBack(settings.steadyClock, defaults.steadyClock) +
            putBack(settings.waitAtFrameEnd, defaults.waitAtFrameEnd) +
+           putBack(settings.ownHeadsetQueue, defaults.ownHeadsetQueue) +
            putBack(settings.eyeDrawing, defaults.eyeDrawing) + advanced_settings::putBackMixedOutlines(settings) +
            putBackModes(settings, &ModeSettings::outlineSticks) + putBackModes(settings, &ModeSettings::outlineWhite) +
            putBackModes(settings, &ModeSettings::outlineColour);

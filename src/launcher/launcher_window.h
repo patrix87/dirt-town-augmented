@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include "common/keys.h"
 
 struct SDL_Window;
 struct SDL_Renderer;
@@ -19,10 +20,9 @@ class LauncherWindow {
     // Opens the window; false when SDL cannot (SDL_GetError says why).
     bool open(const char *title);
 
-    // Waits for input, or a short while without any, then draws one frame with draw(). keyPressed: each key pressed
-    // (not repeated) before, by SDL's scancode (where it is), with the mod's modifier bits held. False once the player
-    // has closed the window.
-    bool frame(const std::function<void()> &draw, const std::function<void(int, std::uint8_t)> &keyPressed);
+    // Waits for input, or a short while without any, then draws one frame with draw(). keyStroke: each key
+    // that went down (not repeated) or came up before. False once the player has closed the window.
+    bool frame(const std::function<void()> &draw, const std::function<void(const KeyStroke &)> &keyStroke);
 
     // Out of the way while the game runs, and back in front when it has closed.
     void minimize();

@@ -37,7 +37,10 @@ inline FakeEyeSize fakeEyeSize() {
 // What else the environment makes of it: DTVR_FAKE_AWAY=1, it is not there until fakeHeadsetPlug(true);
 // DTVR_FAKE_PUT_ON=5, it is put on after so many frames in the place of 200; DTVR_FAKE_CANT=10, each eye is turned
 // outwards by so many degrees, as an angled display's; DTVR_FAKE_PLAIN=1, a runtime of another name that does not tell
-// the lenses' hidden area and takes pictures with red first only, as sRGB.
+// the lenses' hidden area and takes pictures with red first only, as sRGB; DTVR_FAKE_END_US=1000, xrEndFrame takes so
+// many microseconds, as SteamVR's does; by hand, DTVR_FAKE_HANGS=250, it never returns from that frame on, and
+// DTVR_FAKE_HOLD_US=3000, each xrEndFrame puts a wait on the session's queue that the graphics card ends so many
+// microseconds later.
 
 // The headset is there from now on, or not: a runtime without one says so, and its sessions are not ended by that.
 extern "C" __declspec(dllexport) void fakeHeadsetPlug(bool there);
@@ -55,14 +58,19 @@ extern "C" __declspec(dllexport) void fakeHeadsetAnswersExit(bool answers);
 
 // What was asked of the runtime since the game began.
 struct FakeCalls {
-    int instances = 0;  // created
-    int sessions = 0;   // created
-    int found = 0;      // times it told that the headset is there
-    int together = 0;   // calls on the instance that ran beside another, on two threads
-    bool open = false;  // a session is open now
+    int instances = 0;    // created
+    int sessions = 0;     // created
+    int found = 0;        // times it told that the headset is there
+    int together = 0;     // calls that ran beside another, on two threads, where OpenXR or the mod's rules forbid it
+    int handedOver = 0;   // xrEndFrame on another thread than the last xrWaitFrame
+    int waitsBeside = 0;  // xrWaitFrame and xrEndFrame that ran beside each other
+    bool open = false;    // a session is open now
 };
 
 extern "C" __declspec(dllexport) void fakeHeadsetCalls(FakeCalls *calls);
+
+// What was shown, and the order of the calls, below: once the calls of the game's last frame have come, as the mod
+// makes some of them on a thread of its own.
 
 // How many frames had a picture for both eyes.
 extern "C" __declspec(dllexport) int fakeHeadsetPictures();

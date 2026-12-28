@@ -79,6 +79,26 @@ constexpr std::size_t kDrawPlaceAt = 0x40;
 // 0x16cb8, at 0x116907b). Nothing when that code is not found once.
 std::optional<DrawListPlaces> findDrawList(const Program &program);
 
+// The game's functions that make a step of its world, 60 a second, and the one that works out what is drawn for a
+// moment between the last two steps, as places in its code. The game makes a step in two parts: the first ends by
+// marking the step as begun, the second, at the latest right before the next step's first, takes the mark away and
+// counts the step. Each is `f(world *)`: it takes the world in rcx and nothing else, and its callers use no result
+// (docs/game-memory.md, "The world's steps").
+struct StepFunctions {
+    std::size_t first = 0;               // the first part: moves the world on and hands the ground to the graphics card
+    std::size_t second = 0;              // the second part: reads the ground back and counts the step
+    std::optional<std::size_t> between;  // for each frame drawn; nothing when not found
+    std::size_t begun = 0;  // in the world, bytes from its start: a byte, 1 while a step is begun and not ended
+};
+
+// The second part is the function that begins by reading the mark of a step begun: `movzx eax, byte [rcx + begun];
+// mov r12, rcx; mov [rsp + ..], al; test al, al; jne` (build 27535554: 0x17588, at 0x11ae464). The first part is the
+// one that begins by calling it: `mov r14, rcx; and rax, -32; mov rbx, rax; call second` (build 27535554: 0x11b3e80
+// and 0x11ae400). The one between is called by the play screen right after it stores the moment: `mov rax, [rip +
+// ..]; mov rcx, r14; vmovss [rax], xmm0; call` (0xe85e30, called at 0x973f38). Nothing when the first two are not
+// each found once.
+std::optional<StepFunctions> findStepFunctions(const Program &program);
+
 // The game's table of the figures it draws, in the world, made again with the draw list: for each figure, the walker's
 // number and the number of its entry in the draw list. The player's figure is the one whose walker is the player's
 // (docs/game-memory.md, "The draw list").
@@ -193,6 +213,26 @@ struct AimSpotPlaces {
 // Nothing when the renderer's code is not found once, the call goes outside the code, or the function is not as
 // expected.
 std::optional<AimSpotPlaces> findAimSpot(const Program &program);
+
+// The game's function that works out the matrix of one of its shadow maps, from the map's middle and width (build
+// 27535554: 0xc63de0, called three times by the renderer; docs/game-memory.md, "The sun's shadow maps"), as bytes from
+// the program's start. Found by its beginning, down to where it reads its arguments. Nothing when it is not found once.
+std::optional<std::size_t> findShadowMatrix(const Program &program);
+
+// The function that works out the camera of a machine's mirror (src/gamedata/mirror_hook.h), from the start of the
+// program. Nothing when its beginning is not there, or more than once: another build of the game.
+std::optional<std::size_t> findMirrorCamera(const Program &program);
+
+// The functions that draw the machines' mirrors and that select the machines' parts a camera sees
+// (src/gamedata/mirror_draw_hook.h), from the start of the program.
+struct MirrorDrawPlaces {
+    std::size_t draw = 0;
+    std::size_t select = 0;
+};
+
+// Nothing when one of them is not as expected, with the places of the mirrors' list in the renderer, or is there more
+// than once: another build of the game.
+std::optional<MirrorDrawPlaces> findMirrorDraws(const Program &program);
 
 // What the game's play screen keeps in its own stack frame, not in the world: the function runs as long as the player
 // is on a site, and its local variables are the state of the play. Its action wheel, the circular menu of the key

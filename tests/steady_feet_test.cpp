@@ -22,14 +22,23 @@ constexpr double kClose = 1e-3;                                    // metres
 constexpr double kExact = 1e-9;                                    // metres
 constexpr double kLittle = 0.12;                                   // of the ground's jolts, what is left in the view
 
+constexpr double kTime = 0.25;  // seconds, the player's setting
+
+// Feet followed over the player's time.
+SteadyFeet steadyFeet(double time = kTime) {
+    SteadyFeet steady;
+    steady.setTime(time);
+    return steady;
+}
+
 struct Step {
     Vector3 feet;
     Vector3 shown;
 };
 
 // Every frame of a way walked: where the feet are at each moment, metres by seconds.
-std::vector<Step> walk(const std::function<Vector3(double)> &way, double rate, double seconds) {
-    SteadyFeet steady;
+std::vector<Step> walk(const std::function<Vector3(double)> &way, double rate, double seconds, double time = kTime) {
+    SteadyFeet steady = steadyFeet(time);
     std::vector<Step> steps;
     const int frames = static_cast<int>(seconds * rate);
     for (int i = 0; i < frames; i++) {
@@ -166,7 +175,7 @@ TEST(a_teleport_a_pause_and_a_slow_frame) {
     constexpr double kPause = 5.0;  // seconds
     constexpr double kKerb = 0.3;   // metres
     constexpr Vector3 kFar{30.0, 4.0, -12.0};
-    SteadyFeet steady;
+    SteadyFeet steady = steadyFeet();
     CHECK(steady.update({}, kFrame).y == 0.0);
     CHECK(steady.update({0.0, kKerb, 0.0}, kFrame).y < kLittle * kKerb);
     const Vector3 there = steady.update(kFar, kFrame);
@@ -178,8 +187,8 @@ TEST(a_teleport_a_pause_and_a_slow_frame) {
     CHECK_NEAR(steady.update(kFar, kPause).y, kFar.y, kExact);
     // The slow frame goes as far as the short ones in the same time.
     constexpr Vector3 kRaised{0.0, 0.01, 0.0};
-    SteadyFeet slow;
-    SteadyFeet quick;
+    SteadyFeet slow = steadyFeet();
+    SteadyFeet quick = steadyFeet();
     for (SteadyFeet *feet : {&slow, &quick}) {
         static_cast<void>(feet->update({}, 0.0));
         static_cast<void>(feet->update(kRaised, kFrame));
@@ -200,6 +209,7 @@ TEST(walk_view_steadies_the_eyes_and_keeps_the_figure) {
     constexpr double kKerb = 0.2;
     const double eyes = dtvr::stereo::WalkView::kEyes.y;
     dtvr::stereo::WalkView view;
+    view.setSmoothing(kTime, 0.0);
     const dtvr::stereo::GameCamera game{};
     const auto feetAt = [](double height) {
         return dtvr::Pose{.place = {0.0, height, 0.0}, .turn = {}};
@@ -211,4 +221,49 @@ TEST(walk_view_steadies_the_eyes_and_keeps_the_figure) {
     // Into a machine and out again somewhere near: the eyes are at once where the feet are.
     static_cast<void>(view.camera(game, std::nullopt, 0.0, std::nullopt, kFrame));
     CHECK_NEAR(view.camera(game, feetAt(0.0), 0.0, std::nullopt, kFrame).position[1], eyes, kExact);
+}
+
+// At the heaviest too the view comes down over a fall and stops, without a swing under the feet and back.
+TEST(the_heaviest_smoothing_does_not_swing) {
+    constexpr double kGravity = 9.81;  // metres a second squared
+    constexpr double kHigh = 4.0;      // metres
+    constexpr double kDip = 0.02;      // metres
+    constexpr double kHeaviest = 1.5;  // seconds
+    for (const double rate : kRates) {
+        const auto way = [](double time) {
+            return Vector3{0.0, std::max(kHigh - 0.5 * kGravity * time * time, 0.0), 0.0};
+        };
+        for (const Step &step : walk(way, rate, 6.0, kHeaviest)) {
+            CHECK(step.shown.y > step.feet.y - kDip);
+        }
+    }
+}
+
+// The key held, the eyes go down by half the walker's height in a fraction of a second, evenly, and up again.
+TEST(the_walker_crouches_while_the_key_is_held) {
+    using dtvr::stereo::WalkView;
+    constexpr double kFrame = 1.0 / 90.0;
+    constexpr int kHalfSecond = 45;     // frames
+    constexpr double kNearly = 0.04;    // metres
+    constexpr double kMostStep = 0.04;  // metres a frame
+    WalkView view;
+    const dtvr::Pose feet{};
+    const auto height = [&] {
+        return view.camera(dtvr::stereo::GameCamera{}, feet, 0.0, std::nullopt, kFrame).position[1];
+    };
+    double before = height();
+    CHECK_NEAR(before, WalkView::kEyes.y, kExact);
+    for (const bool down : {true, false}) {
+        view.crouch(down);
+        for (int i = 0; i < kHalfSecond; i++) {
+            const double now = height();
+            CHECK(down ? now <= before + kExact : now >= before - kExact);
+            CHECK(std::fabs(now - before) < kMostStep);
+            before = now;
+        }
+        CHECK_NEAR(before, WalkView::kEyes.y - (down ? WalkView::kCrouched : 0.0), kNearly);
+    }
+    // On the bike the key does nothing.
+    view.crouch(true);
+    CHECK_NEAR(view.ride({}, {}).position[1], WalkView::kRiderEyes[dtvr::PlayMode::vr].y, kExact);
 }

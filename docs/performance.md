@@ -10,19 +10,23 @@ image of its pixels' motion; the window's picture is 33 MB.
 
 ## A frame, in the order the graphics card works on it
 
-1. The game's commands before its renderer draws the eyes.
+1. The game's commands before its renderer draws the eyes: the loose dirt's simulation, in a frame with a step of its
+   world. The card may be done with them, and idle, before the next ones come.
 2. The game's renderer for the eye drawn first, into the mod's texture; then the mod's passes for that eye, in the
    game's commands: SMAA, or the copy of its depth for DLSS, as the setting has it.
-3. The same for the dominant eye, drawn last into the game's own image, and the lens mask's black corners in it.
+3. The same for the dominant eye, drawn last into the game's own image, and the lens mask's black corners in it. (With
+   One Run, the default, both eyes come from one run, pass by pass in turn, and the mod's passes for both after it.)
 4. The game's copy of the dominant eye into its window, its interface on the window, and the window shown.
 5. The mod's copy of the interface, for its panel in the headset.
 6. With DLAA or DLSS, the mod's command list: for each eye the motion pass, then DLSS.
-7. The mod's command list with the copies into the headset's images: both eyes, then the panels.
-8. The frame is handed to the headset.
+7. The mod's command list with the copies for the headset: both eyes, then the panels, into images of the mod's own;
+   then, on the headset's own queue, from those into the headset's images. With Separate Headset Queue off, straight
+   into the headset's images.
+8. The frame is handed to the headset, by a thread of its own with that queue.
 
-On the processor, the game's render thread does all of it, in the same order, from the game's own SDL calls: it
-waits for the headset, runs the renderer twice with the mod's hooks in it, records the mod's passes and lists, and
-hands the frame over.
+On the processor, the game's render thread does all of it, in the same order, from the game's own SDL calls: it waits
+for the headset, runs the renderer with the mod's hooks in it, records the mod's passes and lists, and gives the frame
+to the thread that hands it over, or hands it over itself with Separate Headset Queue off.
 
 ## The cost model
 
@@ -36,6 +40,9 @@ will be nearer to it. "Bench" is the median of the bench below, for both eyes to
 | Part | Column | Where, how often | The work | Expected | Bench |
 | --- | --- | --- | --- | --- | --- |
 | The Streamer View | `gpu_streamer` | the game's commands; one more run of its renderer, with Spectator View on Streamer View only | all the game draws for an eye, at the window's own size (3840 x 2160 has 0.92 of the pixels of a Valve Index's eye at 100 %, and 3.7 times those of DLSS Performance), and its shadow maps | about one more `gpu_eye_first`, by the pixels; nothing with another choice | 0.034 beside 0.031 for an eye |
+| The Streamer View's anti-aliasing | `gpu_streamer_smoothing` | the game's commands with SMAA, the mod's list with TAA; with the Streamer View only | the mod's SMAA or TAA once more, on a picture of the window's size | 0.1 ms with SMAA, 0.2 with TAA, at 3840 x 2160, from an eye's in the bench; Off nothing | not benched |
+| Enhanced Mirrors | in `gpu_eye_first` | the game's commands, before the scene; one mirror a frame, in turn, with any in sight | the game's scene drawn from the mirror's camera, 256 x 256 pixels, for each eye; its picture copied out and those in sight copied back, 0.3 MB each | by the draws: three mirrors of a pickup had 5226 a frame until 2026-12-27, 511 with cameras that see only what is shown, and about half of that in turn; the copies under 0.01 ms | not in the bench |
+| Sharper Shadows | in `gpu_eye_first` | the game's commands; the passes of its shadow maps, with the setting only | a depth image of 10240 x 4096 in the place of 5120 x 2048 cleared and drawn into, four times the ground in the sharp map | not worked out: by what stands 60 to 120 m away | not in the bench, not measured in the game |
 | Lens mask, into depth | in `gpu_eye_first`, `gpu_eye_last` | the game's commands; one draw in each pass of an eye that clears a depth image of the scene's size | a few hundred corners; depth written where the lenses hide the picture; it saves the game's shading there | 0.005 ms a pass if a seventh of the picture were hidden (5 MB), and a saving | not apart |
 | Lens mask, black corners | `gpu_lens_black` | the game's commands; one pass, the dominant eye | the same corners, colour written | 0.005 ms, likewise | 0.001 |
 | Copy of the eye drawn first | `gpu_eye_copy` | the game's commands; only in a frame in which the game's final image is not the expected one | 36 MB read, 36 MB written | 0.07 ms, then | 0.000 |
@@ -47,6 +54,7 @@ will be nearer to it. "Bench" is the median of the bench below, for both eyes to
 | The monitor's picture | `gpu_monitor` | the game's commands; one blit | the part of the dominant eye in the window's shape read (18 MB), the window written (33 MB) | 0.05 ms | 0.028, 0.046 with DLAA's picture |
 | The interface's panel | `gpu_panel` | the mod's SDL commands; once, when the game draws its interface | the panel's picture cleared (33 MB written) and the game's interface drawn again | 0.03 ms and the interface | 0.031 |
 | The eyes into the headset's images | `gpu_headset_eyes` | the mod's list; two copies | 36 MB read, 36 MB written, an eye, of the size shown | 0.14 ms | 0.088 |
+| The same once more, on the headset's own queue | in none | the session's queue; a copy of each picture, with Separate Headset Queue only | the eyes and the panels again, from the mod's images into the headset's | 0.14 ms and the panels | some 0.07, by hand; the marks of time are on the game's queue alone |
 | The panels into the headset's images | `gpu_headset_panels` | the mod's list; the interface each frame it is shown, the cursor and a message once | 33 MB read, 33 MB written | 0.07 ms | 0.031, 0.037 with DLSS |
 | The settings menu, only while it is open | not apart | the game's window commands, flat | one copy pass: some 20 000 vertices and 30 000 indices (0.5 MB); one render pass over the menu's place, 0.9 of the window's height, some 2 M pixels blended at 1080p | 0.02 to 0.05 ms; nothing while closed | 0.035 in all while it changes, in the headset with its panel's copy (`menu_open`, before it settled); settled, 0.004 (no new frame, its panel not copied again) |
 | The performance view, only while it is shown | not apart: its window pass in `gpu_game_interface`, its panel's copy in `gpu_headset_panels` | the game's window commands; in the headset, its picture (616 x 350) and the same triangles on the window | one copy pass: some 2 000 vertices (four lines of text, two graphs of a few hundred rectangles at most); a render pass over its corner, a fifth of the window's height, and in the headset its picture cleared and drawn, and copied to its panel each frame (0.9 MB); with its legend 2.3 times the pixels (616 x 809, 2.0 MB) and some 4 000 vertices more | 0.01 ms; 0.02 with the legend; nothing while hidden | 0.012 more in `gpu_game_interface` at 3840 x 2160, 0.002 in `gpu_headset_panels` (`performance_view`, 2026-12-23); the legend not benched |
@@ -94,18 +102,22 @@ takes a few tenths of a microsecond, a pass begun one to two, a command list sen
 | Passes | `passes_ms` | each pass the game begins in the renderer | two sizes compared; in a pass that clears the scene's depth, the lens mask: three SDL calls | 0.005 |
 | The mod's passes after an eye | `eye_passes_ms` | once an eye | the black corners (5 SDL calls); SMAA (15 an eye); the depth copy for DLSS (3 an eye) | 0.002, 0.016 with SMAA, 0.014 with DLSS |
 | One Run's replay | `replay_ms`, in `drawing_ms` | each pass of the eye, with Eye Drawing on One Run, and of the mirrors in sight, with Enhanced Mirrors on | its calls made again with SDL for the other eye: the pass begun into the twins, the lens mask, every bind and draw, each constants block made the other eye's, every slot's constants given back | 0.000 in the fake game (one pass of one draw); 0.2 for a mirror of 600 draws and 1200 blocks (the fake game with that many, 2026-12-25, by hand); in the game SDL's own share of the eye's passes, which the census of a run tells |
+| The mirrors' cameras and turns | not apart, in `drawing_ms` | each mirror in sight, in each run of the renderer, with Enhanced Mirrors on | the camera that sees what the mirror shows: twelve halvings, the game's function called for it at most three times a run; which mirror's turn it is: a few comparisons; the copies: some ten SDL calls | some 5 microseconds a mirror, by hand; the drawing itself is the game's |
+| The sun's shadow maps | not apart, in `drawing_ms` | three calls in each run of the renderer | the numbers of one map compared, its middle put at the camera; with Sharper Shadows each texture read and each viewport of the run compared, and two numbers of the view block changed | computed, not measured: well under a microsecond; with Sharper Shadows a few more, by the calls |
 | The same hooks elsewhere | `outside_ms` | each block, draw and pass of the game outside its scene's renderer | as above, without the scan | 0.000 |
 | The interface's panel | `panels_ms` | each SDL call the game draws with, and those of its interface twice | a comparison in each call; the interface's calls made again; one SDL command buffer acquired and sent | 0.027 |
 | DLSS's commands | `smoothing_ms` | once a frame | one Direct3D 12 list: 12 changes of state, 2 dispatches, NVIDIA's 2 evaluations; sent, and a fence signalled | 0.15 to 0.19 |
 | The copies | `copies_ms` | once a frame | the headset's images acquired, waited for and released, three or four of them; one list with their copies | 0.03 to 0.04 |
-| Handing over | `submit_ms` | once a frame | `xrEndFrame` | 0.001 (the fake headset does nothing) |
+| Handing over | `submit_ms` | once a frame | with Separate Headset Queue, on by default, the frame's layers copied for the thread that makes the call, and that thread woken; without it `xrEndFrame` itself, 0.65 to 0.75 ms with SteamVR | 0.001 (the fake headset does nothing) |
+| The hand-over thread | not of the game's thread | once a frame, with Separate Headset Queue | `xrEndFrame`, then `xrBeginFrame` of the next frame, on a thread of the highest priority | in the game the same 0.65 to 0.75 ms, beside the game's thread |
 | Waiting for the headset | `headset_ms` | once a frame | `xrWaitFrame`: the headset's rhythm, not a cost; with Wait for the Headset at Frame End at the end of the frame before, counted in the next | 0.001; `wait_at_end` within the noise of `off` (processor 0.322 against 0.315, runs up to 0.046 apart; graphics card sum 0.323 against 0.315, the difference in `gpu_game_before_ms`, the card waiting, 2026-12-24) |
 | The settings menu | not apart | each of the game's input calls; open, once a frame | closed: one relaxed atomic load in each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`, and, if the game calls them, its readings of the mouse's state, the modifiers and joysticks) and one bit more of the mod's keys read; open: a Dear ImGui frame of the tab shown, its texts filled anew (a few allocations), its events, and its two passes' SDL calls | closed: within the bench's noise (off, TAA, DLAA, 2026-12-23); open, in the headset: 0.04 while it changes (0.1 to 0.3 ms expected), 0.002 once settled (`menu_open`, the Comfort tab, no input: four frames after the last input no frame of the menu is made) |
 | The performance view | not apart | hidden, once a frame; shown, once a frame | hidden: one flag read in the key's handling, in the seat's reading and in each of the window's paths, nothing measured, nothing made; shown: the measuring of the debug setting (the hooks' clock, the graphics card's marks, the hand-over's clock; below), the frame's numbers kept, the seat's heading (one rotation and an arc tangent), a Dear ImGui frame of four lines and two graphs, its words made four times a second (a few allocations then), and its two passes' SDL calls | hidden: within the bench's noise (`off`, 2026-12-23); shown: 0.04 ms more of the processor than `off` in the bench (0.330 against 0.293, runs 0.06 apart), on top of the measuring's 0.02 when the debug setting is off |
 | The recommendations' measuring | not apart | VR: each frame; flat: never | the waits' clock read (two readings for each of two waits), some comparisons, three counts into tables; in one frame in ten the graphics card's marks of a frame, two command lists and their queries, as the debug setting has them in every frame; every five minutes of play a copy of some kilobytes handed to another thread, which writes the file; the menu open, once a second some hundreds of additions | computed, not benched apart: under a microsecond a frame, and a tenth of the measuring's 0.02 ms below, so some 0.002 ms on average; it is in every VR run of the bench |
 | The player's turning evened out | not apart | VR: once a frame; flat: never | two angles, each an exponential and some twenty additions and multiplications | computed, not measured: well under a microsecond |
-| The view on foot, on the dirt bike and behind the player | not apart | once a frame outside a cab; flat only in first person | the record of the game's view copied, 720 bytes; on foot three springs, some thirty additions and three exponentials, and two more springs with Smooth Turning; in or on a machine three more copies, less than a kilobyte in all with few bikes on the site; behind the player in the headset three springs, three more with Smooth Turning, a raise and five tilts | computed, not measured: one to three microseconds on the processor, nothing on the graphics card; no renderer run added |
+| The view on foot, on the dirt bike, in a cab and behind the player | not apart | once a frame; flat behind the player only with a damping | the record of the game's view copied, 720 bytes; on foot three springs, some thirty additions and three exponentials, one more while crouching, and two drags with Turn Damping; in or on a machine three more copies, less than a kilobyte in all with few bikes on the site; on a bike and in a cab four drags with Turn or Bump Damping; behind the player, in the headset or with a damping on the desktop, three springs, three drags with Turn Damping, a raise and five tilts | computed, not measured: one to three microseconds on the processor, nothing on the graphics card; no renderer run added |
 | The Steady Game Clock | not apart | off: once a frame; on: each of the game's readings of SDL's clocks, and once a frame | off: one branch, and the game's clocks are SDL's own (the hooks are not in its table); on: in each reading SDL's own and a relaxed load, an atomic add and a compare-exchange, some 10 to 20 ns more, a few microseconds a frame at the game's some 150 readings (DirtTownVR's count); at each frame's start three readings of SDL's clocks and a few stores | `steady_clock` within the noise of `off` (processor 0.300 against 0.303, graphics card sum 0.298 both, 2026-12-24; the fake game reads three clocks a frame) |
+| The notice while the headset is off | not apart | once a frame in VR | two comparisons; its picture drawn once, and while it shows one triangle more in the message's pass on the window | computed, not measured: next to nothing |
 | Waiting for the window | `window_ms` | once a frame | the game's wait for its window image: not a cost; in the bench, the wait for the graphics card | |
 | The pace of the frames | `limit_ms` | once a frame | the window's mode: nothing, chosen as the game claims its window. The Frame Rate Limit, while the headset does not pace the game: off, a few comparisons and an atomic load; on, by default at the refresh rate of the window's monitor, a reading of the clock and the wait to the frame's deadline, not a cost (`limit_ms`), the timer asleep, then at most 0.75 ms of spinning, 4.5 % of one core of the processor at most at 60 frames a second; nothing on the graphics card | off: within the noise (the bench sets no limit; not benched apart); on: the fake game's `flatcap` run makes 144.0 frames a second at a limit of 144, `vrcap` 72.0 at 72 with the headset off (2026-12-24) |
 
@@ -123,7 +135,9 @@ game's samplers are changed, and its outline shader replaced by the mod's copy, 
 menu's Dear ImGui context, Windows' font read from its file and the letters' atlas when the menu first opens (some tens
 of milliseconds, once), and the same for the performance view when it is first shown, with its graphics card's marks if
 the debug setting has not made them, and its settings applied when the player changes one (a copy of the settings; a new
-resolution or smoothing as their keys or the headset's own change do).
+resolution or smoothing as their keys or the headset's own change do). The mirrors' kept pictures are made as a mirror
+is first drawn, the copy of the shadow maps as Sharper Shadows is turned on (and released with it), the headset's queue,
+its thread and its images between the copies as a session opens.
 
 ## The bench
 
@@ -205,16 +219,18 @@ is run with nothing else drawing.
 **What the measuring costs,** with `debug = on`, or while the performance view is shown (in VR else in one frame in ten,
 for the recommendations). On the processor 0.020 to
 0.023 ms a frame in the bench (the fake game's frame without smoothing, 0.31 ms without it and 0.33 with it, in four
-sessions of three runs each; one run alone has said 0.04): two command lists of the mod's own, 29 queries, the times
-read back, a row of the table of 37 numbers, and two readings of the processor's counter in each hooked call, which
-`measuring_ms` tells: 0.001 ms in the fake game, more in the game, by its thousands of calls. On the graphics card the
-queries and the two lists: nothing that can be told, as the frame with DLAA, whose pace the graphics card sets, took
-2.88 ms with it and 2.91 without. The census of each run of the renderer (`src/stereo/run_census.h`) adds, with `debug =
-on` only, a hook on the end of each pass, the binds, compute passes, copies and mipmaps, two readings of the counter in
-each of those and in each draw and constants, a few comparisons a call and a hash of the run's passes at its end:
-nothing on the graphics card, on the processor within the bench's noise in the fake game (a handful of calls a run),
-some 50 ns a call in the game, so tens of microseconds a run by its thousands of calls (estimated, not measured).
-Without the setting, and the performance view hidden, none of it runs but the marks of one frame in ten in VR: a
+sessions of three runs each; one run alone has said 0.04): two command lists of the mod's own, 29 queries then and up to
+50 now, the times read back, a row of the table (37 numbers then, 55 now), and two readings of the processor's counter
+in each hooked call, which `measuring_ms` tells: 0.001 ms in the fake game, more in the game, by its thousands of calls.
+On the graphics card the queries and the two lists: nothing that can be told, as the frame with DLAA, whose pace the
+graphics card sets, took 2.88 ms with it and 2.91 without. The census of each run of the renderer
+(`src/stereo/run_census.h`) adds, with `debug = on` only, a hook on the end of each pass, the binds, compute passes,
+copies and mipmaps, two readings of the counter in each of those and in each draw and constants, a few comparisons a
+call and a hash of the run's passes at its end: nothing on the graphics card, on the processor within the bench's noise
+in the fake game (a handful of calls a run), some 50 ns a call in the game, so tens of microseconds a run by its
+thousands of calls (estimated, not measured). The hooks on the game's three functions of its world's step and on its
+wait for the graphics card (`src/gamedata/step_hook.cpp`), with `debug = on` only, read the clock some ten times a
+frame. Without the setting, and the performance view hidden, none of it runs but the marks of one frame in ten in VR: a
 comparison in each hook, and flat the graphics card's marks, once made for the view, paused.
 
 ## What is not measured
@@ -225,27 +241,36 @@ comparison in each hook, and flat the graphics card's marks, once made for the v
   run's time less what is in the eye's passes' calls. Estimated from the product owner's cab (the renderer 4.7 ms for
   both eyes, 6.6 to 6.9 with Enhanced Mirrors): 1.4 to 2.5 ms of the processor a frame; on the graphics card the
   shadow maps, probes and mirrors drawn once, 0.4 to 1.2 ms less, and the wider camera 0.1 to 0.4 ms more. With Enhanced
-  Mirrors on the mirrors in sight are drawn for each eye, which takes back some of it: for each, some 0.15 to 0.5 ms of
-  the processor and 0.3 ms of the graphics card (`docs/architecture.md`, Eye drawing, says from what). To measure with
-  the performance view, in the cab, Two Runs against One Run.
+  Mirrors on the mirrors in sight are drawn for each eye, which takes back some of it: one mirror a frame, some 0.2 ms
+  of the processor for one of 600 draws (`docs/architecture.md`, Mirrors). To measure with the performance view, in the
+  cab, Two Runs against One Run.
 
 - **The lens mask's draw into the depth image** is inside the game's own passes, one small draw in each, and the game
   has several such passes an eye: a mark of time around one draw tells little, as the graphics card works on what
   comes after it at the same time. Its cost and its saving are the difference of `gpu_eye_first_ms` and
   `gpu_eye_last_ms` with `lens_mask` on and off.
+- **Sharper Shadows in the game:** how long the graphics card takes to fill the larger maps, which goes by what stands
+  around the player. The difference of `gpu_eye_first_ms` with the setting on and off, in the same place, tells it. Its
+  memory is known: 96 MB, or 160 with a machine's own map.
 - **What the mod changes in the game's own drawing** (above): inside the renderer's parts.
 - **The game's renderer, if it sends commands of its own.** Each eye's marks are in the command buffer the game gives
   its renderer. If the renderer acquires and sends others, their work is in `gpu_game_before_ms`. Not seen in the
   fake game; to be checked in the game: the two eyes should take about as long as the game's own `gpu cost` says.
 - **The headset's software.** Its compositor draws in its own process: its work is in none of the parts, and a part
   it interrupts is longer by it. `queue_ms` tells how long a frame's first commands waited for the graphics card.
-  SteamVR's own frame timing (its settings, Developer) shows the compositor's time and the frames that came late.
+  SteamVR's own frame timing (its settings, Developer) shows the compositor's time and the frames that came late. **It
+  and fpsVR show too little for the game's own work** with Separate Headset Queue on: they time the queue the session is
+  on, and the game's and the mod's drawing are on another. In the product owner's session of 2026-12-27 fpsVR said 4.0
+  ms where the marks said 7.9; with the setting off, on the game's queue, 6.3 against 6.0 (medians, 2026-12-28). The
+  game's own log agreed with the marks. So believe `graphics_ms`, or the performance view; or turn the setting off to
+  compare. Whether SteamVR does anything with its too short time is not known.
 - **Other hooks on the processor:** the texture replaced while the eye drawn first is drawn (a read and a comparison
   in each SDL call that names a texture), the mouse and the gamepad, and the hooks on the game's own thread (the aim,
   the walk, the settings the game reads). All a few instructions a call; none is timed.
 - **Memory.** DLSS holds 663 MB of the graphics card's memory (992 MB with Performance's own model, M, no
-  longer used); the mod's textures are in
-  `docs/architecture.md`. A card whose memory is full slows down in ways no part shows.
+  longer used); the headset's own queue takes some 220 MB for its images between the two copies, Sharper Shadows 96 or
+  160, the kept pictures of the mirrors 3 for each viewer, the Streamer View's TAA 127 at 3840 x 2160; the mod's other
+  textures are in `docs/architecture.md`. A card whose memory is full slows down in ways no part shows.
 
 ## How to profile
 
@@ -256,7 +281,7 @@ compared part by part. `--only dlaa,off --runs 1` is quicker; `--eye 2468x2740` 
 that begin with `timing`: the frame as a whole (frames a second and what the headset wants, the graphics card, the
 processor, the waits), the mod's parts on the processor, and the graphics card's parts with its wait on the queue; each
 with the average and, in brackets, what 95 of 100 frames stay under. `DirtTownAugmented-frames.csv` beside the log has a
-row for each frame with every part as a column. Two ways to sum it up:
+row for each frame with every part as a column. Two ways to sum it up (the columns that are no part are below):
 
 ```text
 python tools/profile_session.py                  # a spoken session: sitting, turning, digging, walking
@@ -267,6 +292,28 @@ For the second, play half a minute with each smoothing in the same place, with t
 ten seconds before closing the game or running the tool, as the rows are written every ten seconds. `--log` names
 the log when the mod is not in `build/Release/mod`.
 
+The columns that are no part of the mod's or of the game's drawing, `nan` where a thing is not told or not timed:
+
+- `queue_ms`: how long the frame's first commands waited before the graphics card began them.
+- `gpu_idle_ms`: how long the card then stood idle in the middle of the frame, waiting for the game's next commands. In
+  no part, and not in `graphics_ms`; until 2026-12-27 it was, some 3.5 ms in a frame with loose dirt.
+- `headset_hz`: the rate the headset wants frames at, checked against its display times (`src/common/display_period.h`);
+  `display_ms`: when the frame is shown. A step of two periods between two rows is a refresh missed: the count to trust.
+- `lead_ms`: how long before its display time the frame before was with the headset, where the VR software tells its
+  clock. Small or below 0: it came late.
+- `ticks`, `ticks_begun`: the steps of the game's world that ended and that began in the frame; `step_first_ms`,
+  `step_second_ms`, `step_between_ms`: the time in the two halves of a step and in working out what is drawn between two
+  (`docs/game-memory.md`, "The world's steps"). They lie within the game's own time.
+- `fence_ms`: the game's thread waiting for the graphics card, for its loose dirt. With the headset on the game's queue
+  this is what grew: the game's own log had 10.5 ms at the 95th percentile, and 0.8 with a queue of the headset's own.
+  It lies within the other times.
+- The three headings: of the game's camera, of the view shown and of the seat, degrees.
+
+**The fake game** shows two of the game's habits by hand, in a run of its own with the fake headset (`AGENTS.md`,
+"Testing limits"): `DTVR_FAKE_GRAINS=1`, its loose dirt simulated on the graphics card and waited for, and
+`DTVR_FAKE_HOLD_US=3000`, SteamVR's hold on the session's queue. With both, the wait was 3.08 ms with the session on the
+game's queue and 0.22 with one of its own (2026-12-27).
+
 **A closer look,** when a part is long and the reason is not clear:
 
 - PIX on Windows: a timing capture of `dirttown.exe` shows each command list on the game's queue against the
@@ -274,8 +321,9 @@ the log when the mod is not in `build/Release/mod`.
   environment `tools/run_game.py` gives it (`SDL3_DYNAMIC_API` naming the mod's DLL, and Steam's two app ids).
 - NVIDIA Nsight Graphics: its frame profiler tells the time of each draw and dispatch of a frame, DLSS's own
   dispatches among them. The same start.
-- SteamVR's frame timing: the compositor's time on the graphics card, the game's as SteamVR sees it, and reprojected
-  and dropped frames.
+- SteamVR's frame timing and fpsVR: the compositor's time on the graphics card, and reprojected and dropped frames,
+  those of loading included. The game's time on the card is too short there with Separate Headset Queue on ("What is not
+  measured", above).
 
 Neither PIX nor Nsight has been run on the game with the mod yet.
 

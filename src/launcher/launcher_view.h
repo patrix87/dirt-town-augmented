@@ -15,7 +15,7 @@ namespace dtvr::launcher {
 
 // The size of the launcher's content, in pixels at a display scale of 100 %.
 constexpr int kViewWidth = 900;
-constexpr int kViewHeight = 990;
+constexpr int kViewHeight = 1045;
 
 // The height of the window's content that fits on a monitor, pixels: wanted, or what is left of the monitor's room
 // (without the taskbar) under the window's title and borders. Wanted when that is no height at all.

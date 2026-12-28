@@ -174,11 +174,10 @@ struct Session {
         const dtvr::Settings &settings = view.tabs.settings;
         const std::optional<dtvr::UpscalerSupport> &support = view.tabs.upscalers;
         view.tabs.advice =
-            dtvr::adviceOf(played ? &*played : nullptr,
-                           {.setup = dtvr::setupOf(settings, dtvr::mirrorStartPercent(settings), steamVr.renderScale),
-                            .headsetHz = steamVr.refreshHz,
-                            .dlss = support && !support->dlss,
-                            .fsr = support && !support->fsr});
+            dtvr::adviceOf(played ? &*played : nullptr, {.setup = dtvr::setupOf(settings, steamVr.renderScale),
+                                                         .headsetHz = steamVr.refreshHz,
+                                                         .dlss = support && !support->dlss,
+                                                         .fsr = support && !support->fsr});
     }
 
     // Whether the mod is in use, so that its files cannot be replaced: also by a game another launcher started.
@@ -354,8 +353,9 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
     chooseTexts(session.view, modDll.parent_path() / dtvr::kLanguageFolder);
     LauncherAction action = LauncherAction::None;
     session.view.tabs.keyLabels = keyLabels();
-    const auto pressed = [&session](int code, std::uint8_t modifiers) {
-        if (const std::optional<dtvr::KeyCombo> combo = dtvr::chosenKey(code, modifiers)) {
+    dtvr::KeyChooser chooser;
+    const auto pressed = [&session, &chooser](const dtvr::KeyStroke &stroke) {
+        if (const std::optional<dtvr::KeyCombo> combo = chooser.stroke(stroke)) {
             session.view.tabs.keyPressed = combo;
         }
     };

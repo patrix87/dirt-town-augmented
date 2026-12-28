@@ -2,6 +2,7 @@
 #include "xr/headset.h"
 #include <algorithm>
 #include <array>
+#include <string_view>
 #include <utility>
 #include <wrl/client.h>
 #include "mod/log.h"
@@ -14,6 +15,31 @@ namespace {
 // What an error says of the VR software: XR_ERROR_RUNTIME_UNAVAILABLE is what some runtimes answer once they are gone.
 bool isInstanceLost(XrResult error) {
     return error == XR_ERROR_INSTANCE_LOST || error == XR_ERROR_RUNTIME_UNAVAILABLE;
+}
+
+// The states' names, for the log: which ones a headset taken off and put on again goes through differs from one VR
+// software to another.
+std::string_view stateName(XrSessionState state) {
+    switch (state) {
+        case XR_SESSION_STATE_IDLE:
+            return "idle";
+        case XR_SESSION_STATE_READY:
+            return "ready";
+        case XR_SESSION_STATE_SYNCHRONIZED:
+            return "synchronized, not shown";
+        case XR_SESSION_STATE_VISIBLE:
+            return "visible";
+        case XR_SESSION_STATE_FOCUSED:
+            return "focused";
+        case XR_SESSION_STATE_STOPPING:
+            return "stopping";
+        case XR_SESSION_STATE_LOSS_PENDING:
+            return "about to be lost";
+        case XR_SESSION_STATE_EXITING:
+            return "exiting";
+        default:
+            return "unknown";
+    }
 }
 
 }  // namespace
@@ -38,7 +64,9 @@ SessionResult Headset::open(VrRuntime runtime, ID3D12CommandQueue *queue) {
     if (card != SessionResult::open) {
         return card;
     }
+    createQueue(device.Get());
     if (openWith(device.Get(), queue)) {
+        startHandingOver();
         return SessionResult::open;
     }
     closeSession();
@@ -49,10 +77,43 @@ SessionResult Headset::open(VrRuntime runtime, ID3D12CommandQueue *queue) {
     return isInstanceLost(lastError_) ? SessionResult::instanceLost : SessionResult::failed;
 }
 
+// The session's own queue, on the game's device: what the VR software puts on it waits beside the game's work, not
+// before it. Without one, the session is on the game's queue.
+void Headset::createQueue(ID3D12Device *device) {
+    sessionQueue_.Reset();
+    if (!ownQueue_) {
+        return;
+    }
+    const D3D12_COMMAND_QUEUE_DESC direct{.Type = D3D12_COMMAND_LIST_TYPE_DIRECT,
+                                          .Priority = D3D12_COMMAND_QUEUE_PRIORITY_NORMAL,
+                                          .Flags = D3D12_COMMAND_QUEUE_FLAG_NONE,
+                                          .NodeMask = 0};
+    if (const HRESULT created = device->CreateCommandQueue(&direct, IID_PPV_ARGS(&sessionQueue_)); FAILED(created)) {
+        sessionQueue_.Reset();
+        log::info("headset: no queue of its own could be made (0x{:08x})", static_cast<unsigned int>(created));
+    }
+}
+
+// The thread that hands the frames over, only for a session with a queue of its own: on the game's queue, what SteamVR
+// put there with each frame held the game's work of the next one, some 10 ms in every third frame (the product owner's
+// session of 2026-12-27).
+void Headset::startHandingOver() {
+    if (!sessionQueue_) {
+        log::write(ownQueue_
+                       ? "headset: the session is on the game's queue, and the game's thread hands the frames over"
+                       : "headset: the session is on the game's queue, and the game's thread hands the frames "
+                         "over (own_headset_queue = off)");
+        return;
+    }
+    log::write(thread_.start() ? "headset: the session has a queue of its own, and a thread that hands the frames over"
+                               : "headset: the session has a queue of its own; Windows gives no thread to hand the "
+                                 "frames over, the game's does");
+}
+
 bool Headset::openWith(ID3D12Device *device, ID3D12CommandQueue *queue) {
-    return createSession(device, queue) && createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) &&
-           createSpace(XR_REFERENCE_SPACE_TYPE_VIEW, head_) && startCopier(device, queue) && findEyeSize() &&
-           findFormats();
+    return createSession(device, sessionQueue_ ? sessionQueue_.Get() : queue) &&
+           createSpace(XR_REFERENCE_SPACE_TYPE_LOCAL, room_) && createSpace(XR_REFERENCE_SPACE_TYPE_VIEW, head_) &&
+           startCopier(device, queue) && findEyeSize() && findFormats();
 }
 
 bool Headset::startMarks(ID3D12CommandQueue *queue) {
@@ -76,14 +137,38 @@ void Headset::measure(ID3D12CommandQueue *queue, Measuring how) {
     timed_ = how == Measuring::every;
 }
 
-// The graphics card is done with the session's images before they go.
+// The VR software has not answered for ten seconds, in a call on the frames' thread: what that call uses may never be
+// destroyed. The instance neither, and OpenXR's loader gives no second one: VR is over until the game starts again.
+void Headset::letGo() {
+    log::write("headset: the VR software does not answer; the game goes on without it");
+    for (Swapchain &eye : eyes_) {
+        eye.letGo();
+    }
+    for (Swapchain &panel : panels_) {
+        panel.letGo();
+    }
+    neverDestroy(head_);
+    neverDestroy(room_);
+    neverDestroy(session_);
+    static_cast<void>(sessionQueue_.Detach());  // the VR software may still use it
+    neverDestroy(runtime_.instance);
+    if (ended_) {
+        ended_->why = Ending::instanceLost;
+    }
+}
+
+// The last frame is handed over, and the graphics card is done with the session's images, before they go.
 void Headset::closeSession() {
+    if (!thread_.stop()) {
+        letGo();
+    }
     running_ = false;
     ran_ = false;
     leaveBy_.reset();
     inFrame_ = false;
     waitedAhead_ = false;
     everLocated_ = false;
+    period_ = {};
     periodMs_ = 0.0;
     copier_.wait();
     copier_ = {};
@@ -92,6 +177,9 @@ void Headset::closeSession() {
     head_.reset();
     room_.reset();
     session_.reset();
+    sessionQueue_.Reset();  // after the session, which was created with it
+    lead_.reset();
+    toTime_ = nullptr;
     getHiddenArea_ = nullptr;
     for (std::vector<ViewPoint> &area : hidden_) {
         area.clear();
@@ -118,6 +206,9 @@ void Headset::end(Ending why) {
 }
 
 void Headset::endAfterError() {
+    if (!session_) {
+        return;  // ended already, by the frame before
+    }
     log::write("headset: the session ended after an error; the game goes on, flat");
     if (isInstanceLost(lastError_)) {
         end(Ending::instanceLost);
@@ -210,11 +301,23 @@ bool Headset::createSession(ID3D12Device *device, ID3D12CommandQueue *queue) {
     if (runtime_.hiddenAreas) {
         findHiddenAreaFunction();
     }
+    if (runtime_.clockTimes) {
+        findClockFunction();
+    }
     return true;
 }
 
+// For the time a frame was ahead of its display, in the frames' table.
+void Headset::findClockFunction() {
+    if (!check(xrGetInstanceProcAddr(runtime_.instance.get(), "xrConvertWin32PerformanceCounterToTimeKHR",
+                                     reinterpret_cast<PFN_xrVoidFunction *>(&toTime_)),
+               "xrGetInstanceProcAddr (the clock)")) {
+        toTime_ = nullptr;
+    }
+}
+
 bool Headset::startCopier(ID3D12Device *device, ID3D12CommandQueue *queue) {
-    const HRESULT result = copier_.start(device, queue);
+    const HRESULT result = copier_.start(device, queue, sessionQueue_.Get());
     if (FAILED(result)) {
         log::info("headset: no Direct3D 12 command list (0x{:08x})", static_cast<unsigned int>(result));
     }
@@ -243,7 +346,8 @@ void Headset::handleEvents() {
             log::write("headset: the OpenXR runtime is gone; the game goes on, flat");
             end(Ending::instanceLost);
         }
-        if (polled != XR_SUCCESS) {
+        // What follows an event may begin or end the session: not while a frame is being handed over.
+        if (polled != XR_SUCCESS || !settle()) {
             break;
         }
         if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
@@ -263,6 +367,7 @@ void Headset::handleEvents() {
 }
 
 void Headset::handleState(XrSessionState sessionState) {
+    log::info("headset: the session is {}", stateName(sessionState));
     switch (sessionState) {
         case XR_SESSION_STATE_READY: {
             const XrSessionBeginInfo info{.type = XR_TYPE_SESSION_BEGIN_INFO,

@@ -86,6 +86,7 @@ class FrameTimes {
         }
         graphicsNow_.whole += times.whole;
         graphicsNow_.queued += times.queued;
+        graphicsNow_.idle += times.idle;
         graphicsCount_++;
     }
 
@@ -99,6 +100,31 @@ class FrameTimes {
 
     void setTurn(const Turn &turn) {
         turn_ = turn;
+    }
+
+    // How long before its display time the frame before was with the headset (xrEndFrame returned), milliseconds.
+    void setLead(std::optional<double> lead) {
+        lead_ = lead;
+    }
+
+    // What the game did to its world in this frame, for the frames' table, where its functions are timed
+    // (src/gamedata/step_hook.h). The game makes a step in two parts, which may fall in two frames.
+    struct Steps {
+        int ended = 0;           // steps whose second part ran
+        int begun = 0;           // steps whose first part ran
+        double firstMs = 0.0;    // in the first parts
+        double secondMs = 0.0;   // in the second parts
+        double betweenMs = 0.0;  // in working out what is drawn between two steps
+    };
+
+    void setSteps(const Steps &steps) {
+        steps_ = steps;
+    }
+
+    // How long the game's render thread waited for the graphics card to end commands of its own (SDL_WaitForGPUFences),
+    // milliseconds, for the frames' table: it is left in the times above and the game's own, and told apart here.
+    void addFenceWait(double time) {
+        fenceMs_ += time;
     }
 
     // Each frame's times are also kept as lines of a table (comma-separated, under rowsHeader()), until taken: to find
@@ -118,21 +144,26 @@ class FrameTimes {
     }
 
     // In each row: the time of day of the frame's end, the frame, the processor's share of it (without the
-    // waits), then the processor's parts, the graphics card's whole time and its wait on the queue, and the graphics
-    // card's parts; milliseconds. The graphics card's times are the ones that arrived in that frame, for a frame a few
-    // before; 0 when none did, and their average when those of several frames did. Last the rate the headset's software
-    // gives the game (xrWaitFrame's predictedDisplayPeriod), frames a second; 0 before the headset's first frame. And
-    // the frame's display time and headings (Turn): nan for a frame the headset does not show, or without a seat.
+    // waits), then the processor's parts, the graphics card's whole time, its wait on the queue and the
+    // time it had nothing of the frame to do (GraphicsTimes::idle, in none of the others), and the graphics card's
+    // parts; milliseconds. The graphics card's times are the ones that arrived in that frame, for a frame a few before;
+    // 0 when none did, and their average when those of several frames did. Last the rate the headset wants frames at
+    // (Headset::periodMs), frames a second; 0 before the headset's first frame. And the
+    // frame's display time and headings (Turn): nan for a frame the headset does not show, or without a seat. And how
+    // early the frame before came (setLead): nan where the headset's software does not tell. Last the steps of its
+    // world the game ended and began in the frame and the time in their parts (Steps): nan where they are not timed.
+    // And the frame's waits (Wait).
     static std::string rowsHeader() {
         std::string header = "day_ms,frame_ms,processor_ms";
         for (const Name &name : kPartNames) {
             std::format_to(std::back_inserter(header), ",{}_ms", name.column);
         }
-        header += ",graphics_ms,queue_ms";
+        header += ",graphics_ms,queue_ms,gpu_idle_ms";
         for (const GraphicsPartName &name : kGraphicsPartNames) {
             std::format_to(std::back_inserter(header), ",{}_ms", name.column);
         }
-        return header + ",headset_hz,display_ms,game_heading_deg,shown_heading_deg,seat_heading_deg\n";
+        return header + ",headset_hz,display_ms,game_heading_deg,shown_heading_deg,seat_heading_deg,lead_ms,ticks,"
+                        "ticks_begun,step_first_ms,step_second_ms,step_between_ms,fence_ms\n";
     }
 
     // The lines for the log: the frame as a whole, the mod's parts on the processor, the graphics card's parts.
@@ -178,6 +209,9 @@ class FrameTimes {
         frameStartMs_ = nowMs;
         parts_ = {};
         turn_.reset();
+        lead_.reset();
+        steps_.reset();
+        fenceMs_ = 0.0;
         if (!reportedMs_) {
             reportedMs_ = nowMs;
         }
@@ -189,13 +223,16 @@ class FrameTimes {
             .processor = partsReport("timing, the mod on the processor", kPartNames, partSpreads_,
                                      static_cast<std::size_t>(Part::uniforms)),
             .graphics = partsReport("timing, the graphics card", kGraphicsPartNames, graphicsSpreads_, 0) +
-                        std::format("; waiting on the queue {:.2f} ({:.2f})", queued_.average(), queued_.mostOfThem())};
+                        std::format("; waiting on the queue {:.2f} ({:.2f}); idle before the drawing, in no other time "
+                                    "{:.2f} ({:.2f})",
+                                    queued_.average(), queued_.mostOfThem(), idle_.average(), idle_.mostOfThem())};
         reportedMs_ = nowMs;
         frames_ = 0;
         sums_ = {};
         processor_ = {};
         graphics_ = {};
         queued_ = {};
+        idle_ = {};
         partSpreads_ = {};
         graphicsSpreads_ = {};
         return lines;
@@ -288,6 +325,7 @@ class FrameTimes {
             const double frames = graphicsCount_;
             graphicsNow_.whole /= frames;
             graphicsNow_.queued /= frames;
+            graphicsNow_.idle /= frames;
             for (double &value : graphicsNow_.parts) {
                 value /= frames;
             }
@@ -302,6 +340,7 @@ class FrameTimes {
             last_->graphics = work;
             last_->graphicsMod = std::max(modsShare(graphicsNow_) - (graphicsNow_.whole - work), 0.0);
             queued_.add(graphicsNow_.queued);
+            idle_.add(graphicsNow_.idle);
             for (std::size_t i = 0; i < kGraphicsParts; i++) {
                 graphicsSpreads_.at(i).add(graphicsNow_.parts.at(i));
             }
@@ -317,7 +356,7 @@ class FrameTimes {
         for (const double value : parts_) {
             std::format_to(out, ",{:.3f}", value);
         }
-        std::format_to(out, ",{:.3f},{:.3f}", graphicsNow_.whole, graphicsNow_.queued);
+        std::format_to(out, ",{:.3f},{:.3f},{:.3f}", graphicsNow_.whole, graphicsNow_.queued, graphicsNow_.idle);
         for (const double value : graphicsNow_.parts) {
             std::format_to(out, ",{:.3f}", value);
         }
@@ -326,8 +365,15 @@ class FrameTimes {
         constexpr double kNone = std::numeric_limits<double>::quiet_NaN();
         const Turn turn = turn_.value_or(
             Turn{.displayMs = kNone, .gameHeading = kNone, .shownHeading = kNone, .seatHeading = std::nullopt});
-        std::format_to(out, ",{:.3f},{:.4f},{:.4f},{:.4f}\n", turn.displayMs, turn.gameHeading, turn.shownHeading,
-                       turn.seatHeading.value_or(kNone));
+        std::format_to(out, ",{:.3f},{:.4f},{:.4f},{:.4f},{:.3f}", turn.displayMs, turn.gameHeading, turn.shownHeading,
+                       turn.seatHeading.value_or(kNone), lead_.value_or(kNone));
+        if (steps_) {
+            std::format_to(out, ",{},{},{:.3f},{:.3f},{:.3f}", steps_->ended, steps_->begun, steps_->firstMs,
+                           steps_->secondMs, steps_->betweenMs);
+        } else {
+            rows_ += ",nan,nan,nan,nan,nan";
+        }
+        std::format_to(out, ",{:.3f}\n", fenceMs_);
     }
 
     static double part(const std::array<double, kParts> &times, Part which) {
@@ -371,6 +417,7 @@ class FrameTimes {
     Spread processor_;
     Spread graphics_;
     PartSpread queued_;
+    PartSpread idle_;
     std::array<PartSpread, kParts> partSpreads_;
     std::array<PartSpread, kGraphicsParts> graphicsSpreads_;
     std::optional<double> frameStartMs_;
@@ -382,6 +429,9 @@ class FrameTimes {
     std::string rows_;
     std::optional<Last> last_;
     std::optional<Turn> turn_;  // this frame's
+    std::optional<double> lead_;
+    std::optional<Steps> steps_;  // this frame's
+    double fenceMs_ = 0.0;        // this frame's
 };
 
 }  // namespace dtvr

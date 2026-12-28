@@ -74,7 +74,9 @@ std::array<bool, 2> StereoView::drawPair(RenderFunction original, const RenderCa
     const SDL_GPUTexture *const expected = finalImage_.load();
     replay_.runStarts({.width = sceneImage_.width, .height = sceneImage_.height}, expected,
                       expected != nullptr ? eyeTextures_.at(other) : nullptr, settings_.improvedMirrors);
-    original(call.renderer, call.commands, call.world, &eye.camera, call.time, call.commands);
+    // Each eye sees the mirrors from its own place, or both from the camera's (PassReplay::playsMirrors).
+    const std::array<Vector3, 3> mirrorEyes{eyes[0].drawnFrom, eyes[1].drawnFrom, Vector3{}};
+    runRenderer(original, call, eye.camera, mirrorEyes);
     replay_.runEnds();
     census_.runEnds("both eyes, in one run");
     mark(call.commands, GraphicsMark::firstEye);
@@ -182,7 +184,8 @@ std::span<const std::byte> StereoView::otherConstants(std::span<const std::byte>
                        .pictureScale = pairOther_.pictureScale,
                        .counted = false,
                        .camera = pairOther_.eye};
-    return otherPicture_ ? inMirror(given, forPixels, eye) : eyeBlock(given, forPixels, eye);
+    return shadows_.constants(otherPicture_ ? inMirror(given, forPixels, eye) : eyeBlock(given, forPixels, eye),
+                              forPixels);
 }
 
 // The other eye's pass begins: what the mod puts into an eye's pass as it begins (passBegun), for that eye.

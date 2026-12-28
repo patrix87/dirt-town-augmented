@@ -120,6 +120,13 @@ WindowRect windowMessagePlace(double windowWidth, double windowHeight, double as
             .height = height};
 }
 
+WindowRect windowNoticePlace(double windowWidth, double windowHeight, double aspect, double below) {
+    WindowRect place = windowMessagePlace(windowWidth, windowHeight, aspect);
+    place.y = std::clamp(below + std::round(windowHeight * kWindowPerformanceMargin), 0.0,
+                         std::max(windowHeight - place.height, 0.0));
+    return place;
+}
+
 WindowRect windowMenuPlace(double windowWidth, double windowHeight, double aspect) {
     double height = std::floor(windowHeight * kWindowMenuShare);
     double width = std::floor(height * aspect);

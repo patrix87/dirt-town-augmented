@@ -111,6 +111,24 @@ bool withoutFxaa(std::span<const float> block, std::span<float> out, bool copied
     return true;
 }
 
+bool countsShadowTexels(std::span<const float> block) {
+    constexpr float kNear = 1e-7F;
+    return block.size() == kViewBlockFloats && std::fabs(block[kShadowTexelAt] - kShadowTexel) < kNear;
+}
+
+bool forTwiceTheTexels(std::span<const float> block, std::span<float> out) {
+    constexpr float kTimes = 2.0F;
+    if (!countsShadowTexels(block) || out.size() < block.size()) {
+        return false;
+    }
+    if (out.data() != block.data()) {
+        std::ranges::copy(block, out.begin());
+    }
+    out[kShadowTexelAt] /= kTimes;
+    out[kCloudTexelsAt] *= kTimes;
+    return true;
+}
+
 bool isViewOf(const ViewMatrices &matrices, const GameCamera &camera) {
     const Vector3 ahead = rotate(aboutUp(-static_cast<double>(camera.yaw)) * aboutRight(camera.pitch), kForward);
     const auto back = [&matrices](std::size_t column) {

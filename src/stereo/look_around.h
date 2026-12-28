@@ -2,8 +2,11 @@
 // The view turns as far as the game turns its own camera, so the player's sensitivity, inverted axes and the game's
 // limits all count. But only while the player does it: a bending loader turns the game's camera by itself.
 #pragma once
+#include <cmath>
+#include <numbers>
 #include <optional>
 #include "common/even_turn.h"
+#include "common/soft_turn.h"
 #include "stereo/game_camera.h"
 #include "stereo/look_input.h"
 
@@ -13,9 +16,16 @@ class LookAround {
   public:
     // For each frame in a cab: the game's camera, and the view fixed to the seat. now: seconds. evenly: the frame's
     // times to even out the player's looking around by, against the seat, whose own turn stays as it is; none: as the
-    // game has it.
+    // game has it. Then its damping, setDamping.
     void update(const GameCamera &game, const GameCamera &seat, LookInput &input, double now,
                 const std::optional<TurnFrame> &evenly = std::nullopt);
+
+    // How long the view trails the player's looking around in this frame, and the time the frame was made for, seconds
+    // (SoftTurn).
+    void setDamping(double time, double seconds) {
+        damping_ = time;
+        seconds_ = seconds;
+    }
 
     // Straight ahead again.
     void center() {
@@ -23,6 +33,8 @@ class LookAround {
         pitch_ = 0.0;
         shown_ = {};
         even_.reset();
+        softYaw_.reset();
+        softPitch_.reset();
     }
 
     // Out of the cab.
@@ -39,8 +51,9 @@ class LookAround {
         return shown_;
     }
 
-    const ViewTurn &behind() const {
-        return even_.behind();
+    ViewTurn behind() const {
+        return {.heading = std::remainder(yaw_ - shown_.heading, 2.0 * std::numbers::pi),
+                .elevation = pitch_ - shown_.elevation};
     }
 
   private:
@@ -50,6 +63,10 @@ class LookAround {
     double pitch_ = 0.0;  // radians, positive upwards
     ViewTurn shown_;      // the two as shown
     EvenView even_;
+    double damping_ = 0.0;  // seconds
+    double seconds_ = 0.0;
+    SoftTurn softYaw_;
+    SoftTurn softPitch_;
 };
 
 }  // namespace dtvr::stereo

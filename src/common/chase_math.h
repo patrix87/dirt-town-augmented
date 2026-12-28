@@ -44,6 +44,17 @@ inline double chasePitch(const ChaseView &view, double raise) {
     return std::clamp(std::min(raised + std::max(unraised, 0.0), unraised) + view.lookUp, -kMost, kMost);
 }
 
+// How much a camera at other angles must be raised, metres, from the raise the game gave its own. steady: at the
+// height it is before its raise; game: the game's before its raise; raise: the game's; ground: the height the game last
+// raised its camera to, which is kept in it. The height the camera must have is the same for both, as they are close
+// together. So a steady camera that has not come down yet, as the player looks up from behind the character, is not
+// lifted by what the game's needs where it is already: that threw it up and let it down again at level (product owner,
+// 2026-12-27: "it hitches on something when going through the horizon level").
+inline double raiseFor(double steady, double game, double raise, double &ground) {
+    ground = raise > 0.0 ? game + raise : std::min(ground, game);
+    return std::max(ground - steady, 0.0);
+}
+
 // Whether the camera the game draws with is that view: the check that the game still works its camera out so, and that
 // it is this camera now, not one in a cab, in a menu or of another kind.
 inline bool isCameraOf(const ChaseView &view, const Vector3 &place, double yaw, double pitch) {
@@ -66,12 +77,12 @@ class CalmRaise {
     static constexpr double kBack = 0.10;
 
     // The raise to show in a frame. The first one, and after a pause, is the game's.
-    // strength: how softly, 1 as below; 0 shows the game's.
-    double update(double game, double seconds, double strength = 1.0) {
-        if (!started_ || !(strength > 0.0) || !(seconds >= 0.0) || seconds > SteadyFeet::kLongest) {
+    // time: how softly, seconds, as SteadyFeet's height; 0 shows the game's.
+    double update(double game, double seconds, double time) {
+        if (!started_ || !(time > 0.0) || !(seconds >= 0.0) || seconds > SteadyFeet::kLongest) {
             started_ = true;
             wanted_ = game;
-            raise_ = {.off = game, .speed = 0.0};
+            raise_ = {.off = game};
             return game;
         }
         wanted_ = std::clamp(wanted_, std::max(game - kMore, 0.0), game + kLess);
@@ -79,7 +90,7 @@ class CalmRaise {
             wanted_ = std::max(wanted_ - kBack * seconds, 0.0);
         }
         raise_.off -= wanted_;
-        raise_.pull(kTime * strength, kFarOff, seconds);
+        raise_.pull(std::min(time, kMostTime), kFarOff, seconds);
         raise_.off += wanted_;
         return raise_.off;
     }
@@ -92,8 +103,8 @@ class CalmRaise {
   private:
     // Stiff soon: backing up a bank of 30 degrees at a walk it trails by 0.19 m, inside what chase_view.cpp allows, so
     // the game's steps do not show through.
-    static constexpr double kTime = 0.3;     // seconds, as SteadyFeet::kHeightTime
-    static constexpr double kFarOff = 0.12;  // metres, as SteadyFeet::kFarBehind
+    static constexpr double kFarOff = 0.12;   // metres, as SteadyFeet::kFarBehind
+    static constexpr double kMostTime = 0.6;  // seconds: out of the ground in time, however soft the rest
 
     bool started_ = false;
     double wanted_ = 0.0;

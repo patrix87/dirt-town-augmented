@@ -14,6 +14,7 @@
 #include "common/advice_words.h"
 #include "common/direction_words.h"
 #include "common/keys.h"
+#include "common/slider_steps.h"
 #include "settings_ui/key_capture.h"
 #include "settings_ui/style.h"
 
@@ -29,7 +30,17 @@ constexpr float kNameWidth = 250.0f;
 constexpr float kColumnWidth = 290.0f;
 constexpr float kColumnGap = 12.0f;
 constexpr std::array<PlayMode, kPlayModes> kModes{PlayMode::vr, PlayMode::desktop};
-constexpr const char *kNotThere = "\xE2\x80\x94";  // an em dash: in a column whose mode has no such setting
+
+// What a slider's number is of, as written after it, and how far apart the round values are that it stops at.
+struct SliderUnit {
+    std::string_view name;  // a % doubled, as Dear ImGui takes it
+    int step = 1;
+};
+
+constexpr SliderUnit kPercentUnit{.name = " %%", .step = 5};
+constexpr SliderUnit kTurnUnit{.name = " ms", .step = 10};
+constexpr SliderUnit kBumpUnit{.name = " ms", .step = 25};  // a range half as long again
+constexpr const char *kNotThere = "\xE2\x80\x94";           // an em dash: in a column whose mode has no such setting
 
 // An action's key combo as the player knows it: the modifiers, and the key with what is printed on it on the player's
 // keyboard where the launcher knows that (src/launcher/main.cpp), else its name in the settings file.
@@ -185,16 +196,19 @@ bool drawCabCamera(SettingsView &view) {
     return changed;
 }
 
-// A row of a switch of VR only: its box in VR's column, and in the desktop's as it is there, greyed, with why. Whether
-// the player changed it.
-bool drawVrSwitch(const std::string &name, const std::string &tip, bool &value, bool onDesktop,
-                  const std::string &why) {
+// A row of a switch of VR only: its box in VR's column, with "(after restart)" in the running game when the mod takes
+// it only as the game starts, and in the desktop's as it is there, greyed, with why. Whether the player changed it.
+bool drawVrSwitch(const SettingsView &view, const std::string &name, const std::string &tip, bool &value,
+                  bool onDesktop, const std::string &why, bool later = false) {
     ImGui::PushID(name.c_str());
     drawRowName(name, tip);
     ImGui::SameLine(columnX(PlayMode::vr));
     const bool changed = drawCheckbox("##vr", &value);
     if (!tip.empty()) {
         drawItemTooltip(tip);
+    }
+    if (later) {
+        drawLaterNote(view);
     }
     drawFixedBox(PlayMode::desktop, onDesktop, why);
     ImGui::PopID();
@@ -218,22 +232,45 @@ bool drawSharedSwitch(const SettingsView &view, const std::string &name, bool &v
     return changed;
 }
 
-// A row of a percent kept for each mode: its name, and its slider in each column, with what it covers in a tooltip
-// over either. Taken at once, also while a slider is dragged. Whether the player changed one.
+// A slider that stops at round values, by mouse, arrow keys and gamepad, with its tip; Ctrl and a click to type any
+// value, which the tip says, but not in the mod's own menu, as the game takes no typed text then. words: shown in the
+// place of the number. Whether the value changed.
+bool drawNumberSlider(const SettingsView &view, const char *label, int &value, std::pair<int, int> bounds,
+                      const SliderUnit &unit, const std::string &tip, const std::string &words = {}) {
+    // The number is written out here: Dear ImGui would write the one under the mouse, between two stops.
+    const std::string shown = words.empty() ? std::to_string(value) + std::string(unit.name) : words;
+    const bool typing = ImGui::GetIO().WantTextInput;
+    int moved = value;
+    const ImGuiSliderFlags flags =  // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
+        ImGuiSliderFlags_AlwaysClamp | (view.started ? ImGuiSliderFlags_NoInput : ImGuiSliderFlags_None);
+    bool changed = false;
+    if (ImGui::SliderInt(label, &moved, bounds.first, bounds.second, shown.c_str(), flags) && moved != value) {
+        if (!typing) {
+            moved = ImGui::IsMouseDown(ImGuiMouseButton_Left) ? nearestStop(moved, unit.step, bounds)
+                                                              : nextStop(value, moved > value, unit.step, bounds);
+        }
+        changed = moved != value;
+        value = moved;
+    }
+    const std::string howToType = view.started ? std::string() : view.texts.of(Text::typeValueTip);
+    if (!tip.empty() || !howToType.empty()) {
+        drawItemTooltip(tip.empty() || howToType.empty() ? tip + howToType : tip + "\n" + howToType);
+    }
+    return changed;
+}
+
+// A row of a number kept for each mode, of this unit: its name, and its slider in each column,
+// with what it covers in a tooltip over either. Taken at once, also while a slider is dragged. Whether the player
+// changed one.
 bool drawModeSlider(SettingsView &view, const std::string &name, const std::string &tip, int ModeSettings::*field,
-                    std::pair<int, int> bounds) {
+                    std::pair<int, int> bounds, const SliderUnit &unit = kPercentUnit) {
     ImGui::PushID(name.c_str());
     drawRowName(name, tip);
     bool changed = false;
     for (const PlayMode mode : kModes) {
         atColumn(mode);
         ImGui::PushID(static_cast<int>(mode));
-        changed = ImGui::SliderInt("##percent", &(view.settings.modes[mode].*field), bounds.first, bounds.second,
-                                   "%d %%", ImGuiSliderFlags_AlwaysClamp) ||
-                  changed;
-        if (!tip.empty()) {
-            drawItemTooltip(tip);
-        }
+        changed = drawNumberSlider(view, "##number", view.settings.modes[mode].*field, bounds, unit, tip) || changed;
         ImGui::PopID();
     }
     ImGui::PopID();
@@ -483,6 +520,35 @@ bool drawMonitorView(Settings &settings, const Texts &texts) {
     return changed;
 }
 
+// How the Streamer View's edges are smoothed, VR only, greyed out with another Spectator View. Whether the player chose
+// another.
+bool drawStreamerSmoothing(Settings &settings, const Texts &texts) {
+    constexpr std::array<std::pair<Smoothing, Text>, 3> kChoices{
+        {{Smoothing::off, Text::smoothOff}, {Smoothing::smaa, Text::smoothSmaa}, {Smoothing::taa, Text::smoothTaa}}};
+    const GreyedOut greyed(settings.monitorView != MonitorView::streamer);
+    Text name = Text::smoothOff;
+    for (const auto &[choice, text] : kChoices) {
+        name = choice == settings.streamerSmoothing ? text : name;
+    }
+    drawRowName(texts.of(Text::streamerSmoothing), texts.of(Text::streamerSmoothingTip));
+    atColumn(PlayMode::vr);
+    bool changed = false;
+    const bool open = ImGui::BeginCombo("##streamer", texts.of(name).c_str());
+    drawItemTooltip(texts.of(Text::streamerSmoothingTip));
+    if (open) {
+        for (const auto &[choice, text] : kChoices) {
+            if (ImGui::Selectable(texts.of(text).c_str(), choice == settings.streamerSmoothing) &&
+                choice != settings.streamerSmoothing) {
+                settings.streamerSmoothing = choice;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    drawFixedValue(PlayMode::desktop, kNotThere, texts.of(Text::vrOnlyTip));
+    return changed;
+}
+
 // The pace of the game's frames while the headset does not set it, the desktop's (also in VR with the headset off,
 // which is the desktop): the Frame Rate Limit, the monitor's refresh rate, none, or one of the usual rates; in VR's
 // column the headset, greyed. Whether the player changed it. A limit from the file that is not in the list is shown,
@@ -617,14 +683,13 @@ bool drawOutlineWidth(SettingsView &view) {
         // Mixed, no handle: there is no one width for it to stand at, and it would cover the word.
         ImGui::PushStyleColor(ImGuiCol_SliderGrab, shared ? ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab) : ImVec4{});
         const bool moved =
-            ImGui::SliderInt("##outlines", &width, kLeastOutline, kMostOutline,
-                             shared ? "%d %%" : texts.of(Text::outlineMixed).c_str(), ImGuiSliderFlags_AlwaysClamp);
+            drawNumberSlider(view, "##outlines", width, {kLeastOutline, kMostOutline}, kPercentUnit,
+                             texts.of(Text::outlineInkTip), shared ? std::string() : texts.of(Text::outlineMixed));
         ImGui::PopStyleColor();
         if (moved) {
             shareOutline(settings, width);
             changed = true;
         }
-        drawItemTooltip(texts.of(Text::outlineInkTip));
         ImGui::PopID();
     }
     return changed;
@@ -695,14 +760,19 @@ bool drawEyeDrawing(Settings &settings, const Texts &texts) {
 }
 
 // Frame timing (product owner, 2026-12-23), to compare in the headset with the performance view:
-// each a choice the game takes at once, VR only. Whether the player changed one.
-bool drawFrameTiming(Settings &settings, const Texts &texts) {
+// each a choice the game takes at once, VR only, but the headset's own queue. Whether the player changed one.
+bool drawFrameTiming(SettingsView &view) {
+    Settings &settings = view.settings;
+    const Texts &texts = view.texts;
     const std::string &vrOnly = texts.of(Text::vrOnlyTip);
     drawHeading(texts.of(Text::headingFrameTiming));
-    bool changed =
-        drawVrSwitch(texts.of(Text::steadyClock), texts.of(Text::steadyClockTip), settings.steadyClock, false, vrOnly);
-    changed = drawVrSwitch(texts.of(Text::waitAtFrameEnd), texts.of(Text::waitAtFrameEndTip), settings.waitAtFrameEnd,
-                           false, vrOnly) ||
+    bool changed = drawVrSwitch(view, texts.of(Text::steadyClock), texts.of(Text::steadyClockTip), settings.steadyClock,
+                                false, vrOnly);
+    changed = drawVrSwitch(view, texts.of(Text::waitAtFrameEnd), texts.of(Text::waitAtFrameEndTip),
+                           settings.waitAtFrameEnd, false, vrOnly) ||
+              changed;
+    changed = drawVrSwitch(view, texts.of(Text::ownQueue), texts.of(Text::ownQueueTip), settings.ownHeadsetQueue, false,
+                           vrOnly, true) ||
               changed;
     changed = drawEyeDrawing(settings, texts) || changed;
     return changed;
@@ -722,15 +792,25 @@ bool drawDominantEye(Settings &settings, const Texts &texts) {
     return changed;
 }
 
-// The part of a tab closed at first, under its other settings: those few players need to change, for special cases and
-// to find out what suits a PC. draw: its rows; whether the player changed one. Open or closed is kept for both tabs.
+// The button that puts a tab's settings back to their defaults, greyed out when they are there. Whether it was pressed.
+bool drawResetGroup(SettingsView &view, AdvancedGroup group) {
+    const GreyedOut greyed(advancedChanges(view.settings, group) == 0);
+    if (!drawPlainButton(view.texts.of(Text::resetAdvanced))) {
+        return false;
+    }
+    resetAdvanced(view.settings, group);
+    return true;
+}
+
+// The part of the Graphics tab closed at first, under its other settings: those few players need to change, for special
+// cases and to find out what suits a PC. draw: its rows; whether the player changed one. Open or closed is kept.
 // Closed, its heading says how many of them are not at their defaults, so that they are not forgotten; under them, a
 // button puts them back. Whether the player changed anything.
 template <class Draw>
-bool drawAdvanced(SettingsView &view, AdvancedGroup group, Draw draw) {
+bool drawAdvanced(SettingsView &view, Draw draw) {
     const Texts &texts = view.texts;
     Settings &settings = view.settings;
-    const int changes = advancedChanges(settings, group);
+    const int changes = advancedChanges(settings, AdvancedGroup::graphics);
     const bool tells = changes > 0 && !settings.showAdvanced;
     const std::string title =
         tells ? texts.of(Text::advancedChanged, {{.name = "count", .value = std::to_string(changes)}})
@@ -742,12 +822,7 @@ bool drawAdvanced(SettingsView &view, AdvancedGroup group, Draw draw) {
     }
     changed = draw() || changed;
     ImGui::Spacing();
-    const GreyedOut greyed(changes == 0);
-    if (drawPlainButton(texts.of(Text::resetAdvanced))) {
-        resetAdvanced(settings, group);
-        changed = true;
-    }
-    return changed;
+    return drawResetGroup(view, AdvancedGroup::graphics) || changed;
 }
 
 // The mod's Render Scale, VR only. Whether the player changed it.
@@ -755,11 +830,11 @@ bool drawResolution(SettingsView &view) {
     const Texts &texts = view.texts;
     drawRowName(texts.of(Text::resolution), texts.of(Text::resolutionTip));
     atColumn(PlayMode::vr);
-    const bool moved = ImGui::SliderInt("##resolution", &view.settings.resolution, kLeastResolution, kMostResolution,
-                                        "%d %%", ImGuiSliderFlags_AlwaysClamp);
+    const bool moved =
+        drawNumberSlider(view, "##resolution", view.settings.resolution, {kLeastResolution, kMostResolution},
+                         kPercentUnit, texts.of(Text::resolutionTip));
     // In the running game once the slider is let go: the game makes its pictures again at each size.
     const bool changed = view.started ? ImGui::IsItemDeactivatedAfterEdit() : moved;
-    drawItemTooltip(texts.of(Text::resolutionTip));
     drawFixedValue(PlayMode::desktop, kNotThere, texts.of(Text::vrOnlyTip));
     return changed;
 }
@@ -775,11 +850,11 @@ bool drawAdvancedGraphics(SettingsView &view) {
         changed = drawModeSlider(view, texts.of(Text::mirrorView), texts.of(Text::mirrorViewTip),
                                  &ModeSettings::mirrorView, {kLeastMirrorView, kMostMirrorView});
     }
-    changed = drawVrSwitch(texts.of(Text::lensMask), texts.of(Text::lensMaskTip), settings.lensMask, false,
+    changed = drawVrSwitch(view, texts.of(Text::lensMask), texts.of(Text::lensMaskTip), settings.lensMask, false,
                            texts.of(Text::vrOnlyTip)) ||
               changed;
     changed = drawSharedSwitch(view, texts.of(Text::anisotropic), settings.anisotropic, true) || changed;
-    changed = drawFrameTiming(settings, texts) || changed;
+    changed = drawFrameTiming(view) || changed;
     changed = drawOutlines(view) || changed;
     return changed;
 }
@@ -794,14 +869,18 @@ bool drawGraphics(SettingsView &view) {
     changed = drawSharedSwitch(view, texts.of(Text::improvedMirrors), settings.improvedMirrors, true,
                                Text::improvedMirrorsTip) ||
               changed;
+    changed = drawModeSwitch(view, texts.of(Text::sharperShadows), &ModeSettings::sharperShadows, false,
+                             texts.of(Text::sharperShadowsTip)) ||
+              changed;
     changed = drawOutlineWidth(view) || changed;
     changed = drawFrameRateLimit(settings, texts, view.monitorHz) || changed;
     changed = drawMonitorView(settings, texts) || changed;
+    changed = drawStreamerSmoothing(settings, texts) || changed;
     changed =
         drawSharedSwitch(view, withKey(texts, Text::performanceView, settings, view.keyLabels, KeyAction::performance),
                          settings.performanceView, false, Text::performanceViewTip) ||
         changed;
-    return drawAdvanced(view, AdvancedGroup::graphics, [&view] { return drawAdvancedGraphics(view); }) || changed;
+    return drawAdvanced(view, [&view] { return drawAdvancedGraphics(view); }) || changed;
 }
 
 // In the mod's menu, where the player is now: the camera offset there and the mirrors' turns, each with a button that
@@ -842,23 +921,53 @@ void drawAdvice(const Advice &advice, const Texts &texts) {
     ImGui::PopStyleColor();
 }
 
-// The Comfort tab's rows under Advanced. Whether the player changed one. Vertical Look on Foot can be chosen with first
-// person off at the start, as its key turns it on in play (product owner, 2026-12-23), and is VR's: on the desktop the
-// mouse always tilts the view (StereoView::renderFlat).
-bool drawAdvancedComfort(SettingsView &view) {
+// The dampings of first or of third person, a slider for each and each mode. Whether the player changed one.
+bool drawDampings(SettingsView &view, bool third) {
+    struct Row {
+        Text name;
+        Text tip;
+    };
+
+    constexpr std::size_t kRows = 4;  // of each view, in the order of kDampings
+    constexpr std::array<Row, kRows> kNames{{{.name = Text::turnOnFoot, .tip = Text::turnDampingTip},
+                                             {.name = Text::bumpOnFoot, .tip = Text::bumpDampingTip},
+                                             {.name = Text::turnDriving, .tip = Text::turnDampingTip},
+                                             {.name = Text::bumpDriving, .tip = Text::bumpInCabTip}}};
+    static_assert(kDampings.size() == 2 * kRows);
     const Texts &texts = view.texts;
-    bool changed = drawVrSwitch(texts.of(Text::lookUpOnFoot), {}, view.settings.lookUpOnFoot, true,
+    drawHeading(texts.of(third ? Text::headingThirdDamping : Text::headingFirstDamping));
+    if (third) {
+        drawItemTooltip(texts.of(Text::headingThirdDampingTip));
+    }
+    ImGui::PushID(third ? "third" : "first");
+    bool changed = false;
+    for (std::size_t i = 0; i < kRows; i++) {
+        const DampingSetting &damping = kDampings.at(i + (third ? kRows : 0));
+        const Text tip = third && kNames.at(i).tip == Text::bumpInCabTip ? Text::bumpDampingTip : kNames.at(i).tip;
+        changed = drawModeSlider(view, texts.of(kNames.at(i).name), texts.of(tip), damping.field,
+                                 {kNoDamping, damping.most}, i % 2 == 0 ? kTurnUnit : kBumpUnit) ||
+                  changed;
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+// The Camera tab. Whether the player changed something. Vertical Look on Foot can be chosen with first person off at
+// the start, as its key turns it on in play (product owner, 2026-12-23), and is VR's: on the desktop the mouse always
+// tilts the view (StereoView::renderFlat).
+bool drawCamera(SettingsView &view) {
+    const Texts &texts = view.texts;
+    drawColumnHeads(view);
+    bool changed = drawVrSwitch(view, texts.of(Text::lookUpOnFoot), {}, view.settings.lookUpOnFoot, true,
                                 texts.of(Text::desktopLooksUpTip));
     changed = drawModeSwitch(view, texts.of(Text::mouseLook), &ModeSettings::mouseLook, true) || changed;
-    changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver, true) || changed;
-    constexpr std::pair<int, int> kBounds{kLeastCameraSmoothing, kMostCameraSmoothing};
-    changed = drawModeSlider(view, texts.of(Text::smoothMovement), texts.of(Text::smoothMovementTip),
-                             &ModeSettings::smoothMovement, kBounds) ||
+    changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver, true,
+                             texts.of(Text::hideDriverTip)) ||
               changed;
-    changed = drawModeSlider(view, texts.of(Text::smoothTurning), texts.of(Text::smoothTurningTip),
-                             &ModeSettings::smoothTurning, kBounds) ||
-              changed;
-    return changed;
+    changed = drawDampings(view, false) || changed;
+    changed = drawDampings(view, true) || changed;
+    ImGui::Spacing();
+    return drawResetGroup(view, AdvancedGroup::camera) || changed;
 }
 
 // The Comfort tab: how the player sits, looks and walks, in VR and on the desktop, and under it the recommendations.
@@ -871,10 +980,11 @@ bool drawComfort(SettingsView &view) {
         drawPlace(*view.place, view.texts);
     }
     drawAdvice(view.advice, view.texts);
-    return drawAdvanced(view, AdvancedGroup::comfort, [&view] { return drawAdvancedComfort(view); }) || changed;
+    return changed;
 }
 
-constexpr std::array<std::pair<SettingsTab, Text>, 3> kTabs{{{SettingsTab::comfort, Text::tabComfort},
+constexpr std::array<std::pair<SettingsTab, Text>, 4> kTabs{{{SettingsTab::comfort, Text::tabComfort},
+                                                             {SettingsTab::camera, Text::tabCamera},
                                                              {SettingsTab::graphics, Text::tabGraphics},
                                                              {SettingsTab::keybinds, Text::tabKeybinds}}};
 constexpr float kTabPadding = 22.0f;  // pixels at 100 %, to the sides of a tab's name
@@ -914,6 +1024,8 @@ void drawTabNames(SettingsView &view) {
 // The tab shown. Whether the player changed an option.
 bool drawTab(SettingsView &view) {
     switch (view.tab) {
+        case SettingsTab::camera:
+            return drawCamera(view);
         case SettingsTab::graphics:
             return drawGraphics(view);
         case SettingsTab::keybinds:

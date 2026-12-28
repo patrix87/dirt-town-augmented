@@ -42,6 +42,29 @@ constexpr std::array<int, 22> kDrawListSize{0x49, 0x8B, 0x97, kAny, kAny, kAny, 
 constexpr std::size_t kDrawCountAt = 3;
 constexpr std::size_t kDrawListAt = 10;
 
+// movzx eax, byte [rcx + begun]; mov r12, rcx; mov [rsp + ..], al; test al, al; jne (build 27535554, 0x11ae464).
+constexpr std::array<int, 20> kStepBegunRead{0x0F, 0xB6, 0x81, kAny, kAny, kAny, kAny, 0x49, 0x89, 0xCC,
+                                             0x88, 0x84, 0x24, kAny, kAny, kAny, kAny, 0x84, 0xC0, 0x75};
+constexpr std::size_t kStepBegunAt = 3;
+
+// How the game's long functions begin: push r15; push r14; push r13; push r12; push rbp; push rdi; push rsi; push rbx;
+// sub rsp, ...
+constexpr std::array<int, 15> kLongFunctionBegins{0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
+                                                  0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xEC};
+// The farthest such a beginning is before the code that tells the function: the pushes and the saving of ten xmm
+// registers take 0x75 bytes (build 27535554).
+constexpr std::size_t kMostPrologue = 0x100;
+
+// mov r14, rcx; and rax, -32; mov rbx, rax; call .. (build 27535554, 0x11b3ef5).
+constexpr std::array<int, 15> kStepFirstCalls{0x49, 0x89, 0xCE, 0x48, 0x83, 0xE0, 0xE0, 0x48,
+                                              0x89, 0xC3, 0xE8, kAny, kAny, kAny, kAny};
+constexpr std::size_t kStepFirstCallAt = 11;
+
+// mov rax, [rip + ..]; mov rcx, r14; vmovss [rax], xmm0; call .. (build 27535554, 0x973f2a).
+constexpr std::array<int, 19> kStepBetweenCalled{0x48, 0x8B, 0x05, kAny, kAny, kAny, kAny, 0x4C, 0x89, 0xF1,
+                                                 0xC5, 0xFA, 0x11, 0x00, 0xE8, kAny, kAny, kAny, kAny};
+constexpr std::size_t kStepBetweenCallAt = 15;
+
 // mov rax, [rsi + count]; cmp rax, [rsi + room]; je ..; mov rdi, [rsp + ..]; mov rdx, rax; shl rdx, 5;
 // add rdx, [rsi + table]; mov [rdx], rdi; mov rdi, [rsp + ..]; mov [rdx + 8], r13; mov [rdx + 0x10], rdi;
 // mov [rdx + 0x18], rbp (build 27535554, 0xeab937).
@@ -167,6 +190,61 @@ constexpr std::size_t kSpotAimedAt = 16;
 constexpr std::size_t kSpotLength = 0x130;  // bytes of the function that hold all three (0x116 in build 27535554)
 constexpr std::size_t kAimPointAfterAimed = 0x20;  // in the aim's record: the byte first, the point 0x20 after
 constexpr std::size_t kFloatBytes = 4;
+
+// The beginning of the function that works out a shadow map's matrix (build 27535554, 0xc63de0): sub rsp, 0x108; xmm6
+// to xmm13 kept; vmovss xmm6, [rsp + 0x130] (the fifth argument, the map's width); vmovq xmm9, [rdx] (the light's way,
+// the second); vmulss xmm6, xmm6, [rip + 0.5].
+constexpr std::array<int, 100> kShadowMatrix{
+    0x48, 0x81, 0xEC, 0x08, 0x01, 0x00, 0x00, 0xC5, 0xF8, 0x11, 0xB4, 0x24, 0x80, 0x00, 0x00, 0x00, 0xC5,
+    0xF8, 0x11, 0xBC, 0x24, 0x90, 0x00, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x84, 0x24, 0xA0, 0x00, 0x00, 0x00,
+    0xC5, 0x78, 0x11, 0x8C, 0x24, 0xB0, 0x00, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x94, 0x24, 0xC0, 0x00, 0x00,
+    0x00, 0xC5, 0x78, 0x11, 0x9C, 0x24, 0xD0, 0x00, 0x00, 0x00, 0xC5, 0x78, 0x11, 0xA4, 0x24, 0xE0, 0x00,
+    0x00, 0x00, 0xC5, 0x78, 0x11, 0xAC, 0x24, 0xF0, 0x00, 0x00, 0x00, 0xC5, 0xFA, 0x10, 0xB4, 0x24, 0x30,
+    0x01, 0x00, 0x00, 0xC5, 0x7A, 0x7E, 0x0A, 0xC5, 0xCA, 0x59, 0x35, kAny, kAny, kAny, kAny};
+
+// The beginning of the function that works out a mirror's camera (build 27535554, 0x128510): sub rsp, 0x168; xmm6 to
+// xmm15 kept; vmovss xmm1, [rip + 0.25] (the least wide); vmovups xmm8, [rdx] (the glass's middle, the second
+// argument); vmovss [rsp + 0x180], xmm2 (how far it draws); mov rax, rcx (what it writes); vmovss xmm2, [rsp + 0x190]
+// (the fifth argument, how wide the mirror shows).
+constexpr std::array<int, 130> kMirrorCamera{
+    0x48, 0x81, 0xEC, 0x68, 0x01, 0x00, 0x00, 0xC5, 0xF8, 0x11, 0xB4, 0x24, 0xC0, 0x00, 0x00, 0x00, 0xC5, 0xF8, 0x11,
+    0xBC, 0x24, 0xD0, 0x00, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x84, 0x24, 0xE0, 0x00, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x8C,
+    0x24, 0xF0, 0x00, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x94, 0x24, 0x00, 0x01, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x9C, 0x24,
+    0x10, 0x01, 0x00, 0x00, 0xC5, 0x78, 0x11, 0xA4, 0x24, 0x20, 0x01, 0x00, 0x00, 0xC5, 0x78, 0x11, 0xAC, 0x24, 0x30,
+    0x01, 0x00, 0x00, 0xC5, 0x78, 0x11, 0xB4, 0x24, 0x40, 0x01, 0x00, 0x00, 0xC5, 0x78, 0x11, 0xBC, 0x24, 0x50, 0x01,
+    0x00, 0x00, 0xC5, 0xFA, 0x10, 0x0D, kAny, kAny, kAny, kAny, 0xC5, 0x78, 0x10, 0x02, 0xC5, 0xFA, 0x11, 0x94, 0x24,
+    0x80, 0x01, 0x00, 0x00, 0x48, 0x89, 0xC8, 0xC5, 0xFA, 0x10, 0x94, 0x24, 0x90, 0x01, 0x00, 0x00};
+
+// How the function that draws the mirrors begins (build 27535554, 0xca4460): eight registers kept; sub rsp, 0x9c8; xmm6
+// to xmm12 kept; its arguments read; cmp qword [rcx + 0xaf0], 0 (how many mirrors); a jump; the least side of a
+// mirror's picture; vmovss xmm2, [rcx + 0x65c] (the side set); mov rdx, [rcx + 0xb58] (the image with them all).
+constexpr std::array<int, 144> kMirrorDraw{
+    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xEC, 0xC8, 0x09, 0x00,
+    0x00, 0xC5, 0xF8, 0x11, 0xB4, 0x24, 0x50, 0x09, 0x00, 0x00, 0xC5, 0xF8, 0x11, 0xBC, 0x24, 0x60, 0x09, 0x00,
+    0x00, 0xC5, 0x78, 0x11, 0x84, 0x24, 0x70, 0x09, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x8C, 0x24, 0x80, 0x09, 0x00,
+    0x00, 0xC5, 0x78, 0x11, 0x94, 0x24, 0x90, 0x09, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x9C, 0x24, 0xA0, 0x09, 0x00,
+    0x00, 0xC5, 0x78, 0x11, 0xA4, 0x24, 0xB0, 0x09, 0x00, 0x00, 0x4C, 0x8B, 0xBC, 0x24, 0x30, 0x0A, 0x00, 0x00,
+    0x4C, 0x89, 0x8C, 0x24, 0x28, 0x0A, 0x00, 0x00, 0x48, 0x89, 0xCB, 0x48, 0x89, 0xD6, 0x4C, 0x89, 0xC5, 0x48,
+    0x83, 0xB9, 0xF0, 0x0A, 0x00, 0x00, 0x00, 0x0F, 0x84, kAny, kAny, kAny, kAny, 0xC5, 0xFA, 0x10, 0x05, kAny,
+    kAny, kAny, kAny, 0xC5, 0xFA, 0x10, 0x91, 0x5C, 0x06, 0x00, 0x00, 0x48, 0x8B, 0x91, 0x58, 0x0B, 0x00, 0x00};
+// Its loop over them, so far on: imul r10, r13, 0x170 (an entry's bytes); mov rdx, [rsp + 0xa28]; mov r8d, 0x850 (a
+// view block's bytes); mov rcx, r12; add r10, [rbx + 0xae8] (the first entry).
+constexpr std::size_t kMirrorLoopAt = 0x3a0;
+constexpr std::array<int, 31> kMirrorLoop{0x4D, 0x69, 0xD5, 0x70, 0x01, 0x00, 0x00, 0x48, 0x8B, 0x94, 0x24,
+                                          0x28, 0x0A, 0x00, 0x00, 0x41, 0xB8, 0x50, 0x08, 0x00, 0x00, 0x4C,
+                                          0x89, 0xE1, 0x4C, 0x03, 0x93, 0xE8, 0x0A, 0x00, 0x00};
+
+// How the function that selects the machines' parts begins (0xc80c90): eight registers kept; sub rsp, 0x838; xmm6 to
+// xmm15 kept; its sixth, tenth and fifth arguments read, and its third kept.
+constexpr std::array<int, 146> kPartsSelection{
+    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xEC, 0x38, 0x08, 0x00, 0x00,
+    0xC5, 0xF8, 0x11, 0xB4, 0x24, 0x90, 0x07, 0x00, 0x00, 0xC5, 0xF8, 0x11, 0xBC, 0x24, 0xA0, 0x07, 0x00, 0x00, 0xC5,
+    0x78, 0x11, 0x84, 0x24, 0xB0, 0x07, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x8C, 0x24, 0xC0, 0x07, 0x00, 0x00, 0xC5, 0x78,
+    0x11, 0x94, 0x24, 0xD0, 0x07, 0x00, 0x00, 0xC5, 0x78, 0x11, 0x9C, 0x24, 0xE0, 0x07, 0x00, 0x00, 0xC5, 0x78, 0x11,
+    0xA4, 0x24, 0xF0, 0x07, 0x00, 0x00, 0xC5, 0x78, 0x11, 0xAC, 0x24, 0x00, 0x08, 0x00, 0x00, 0xC5, 0x78, 0x11, 0xB4,
+    0x24, 0x10, 0x08, 0x00, 0x00, 0xC5, 0x78, 0x11, 0xBC, 0x24, 0x20, 0x08, 0x00, 0x00, 0xC5, 0xF9, 0xEF, 0xC0, 0x4C,
+    0x8B, 0xB4, 0x24, 0xA8, 0x08, 0x00, 0x00, 0x44, 0x8B, 0xA4, 0x24, 0xC8, 0x08, 0x00, 0x00, 0xC5, 0xFA, 0x10, 0xB4,
+    0x24, 0xA0, 0x08, 0x00, 0x00, 0x4C, 0x89, 0x84, 0x24, 0x90, 0x08, 0x00, 0x00};
 
 // Where the play screen names what the player is in, for the F8 dump (build 27535554, 0x97e9f9): lea rdx, [rip +
 // "play"]; cmp byte [rsp + wheel], 0; lea rax, [rip + "wheel"]; cmovne rdx, rax.
@@ -479,6 +557,70 @@ std::optional<DrawListPlaces> findDrawList(const Program &program) {
     return count == 1 && neighbours ? found : std::nullopt;
 }
 
+namespace {
+
+// A place in the program's code, as a place in the whole.
+std::size_t inProgram(const Program &program, std::span<const std::byte> code, std::size_t place) {
+    return static_cast<std::size_t>(code.data() - program.bytes.data()) + place;
+}
+
+// Where the call whose distance is at this place goes: the distance is from its end, and counts both ways.
+std::size_t calledFrom(const Program &program, std::size_t distanceAt) {
+    const auto end = static_cast<std::uint32_t>(distanceAt + sizeof(std::uint32_t));
+    return end + number(program.bytes, distanceAt);  // the 32 bits wrap
+}
+
+// The only place of the pattern in the code, in the whole program.
+std::optional<std::size_t> onlyMatch(const Program &program, std::span<const int> pattern) {
+    std::optional<std::size_t> found;
+    int count = 0;
+    eachPlace(program, std::byte{static_cast<std::uint8_t>(pattern[0])}, pattern.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, pattern)) {
+                      found = inProgram(program, code, place);
+                      ++count;
+                  }
+                  return true;
+              });
+    return count == 1 ? found : std::nullopt;
+}
+
+// The beginning of the long function this place is in the prologue of: the last one before it, not far.
+std::optional<std::size_t> beginningBefore(const Program &program, std::size_t place) {
+    const std::size_t from = place > kMostPrologue ? place - kMostPrologue : 0;
+    std::optional<std::size_t> found;
+    for (std::size_t at = from; at < place; ++at) {
+        if (isCode(program, at, kLongFunctionBegins.size()) && matches(program.bytes, at, kLongFunctionBegins)) {
+            found = at;
+        }
+    }
+    return found;
+}
+
+}  // namespace
+
+std::optional<StepFunctions> findStepFunctions(const Program &program) {
+    const std::optional<std::size_t> markRead = onlyMatch(program, kStepBegunRead);
+    const std::optional<std::size_t> second = markRead ? beginningBefore(program, *markRead) : std::nullopt;
+    const std::optional<std::size_t> firstCalls = onlyMatch(program, kStepFirstCalls);
+    const std::optional<std::size_t> first = firstCalls ? beginningBefore(program, *firstCalls) : std::nullopt;
+    if (!first || !second || calledFrom(program, *firstCalls + kStepFirstCallAt) != *second) {
+        return std::nullopt;
+    }
+    StepFunctions found{.first = *first,
+                        .second = *second,
+                        .between = std::nullopt,
+                        .begun = number(program.bytes, *markRead + kStepBegunAt)};
+    if (const std::optional<std::size_t> call = onlyMatch(program, kStepBetweenCalled)) {
+        const std::size_t between = calledFrom(program, *call + kStepBetweenCallAt);
+        if (isCode(program, between, kLongFunctionBegins.size()) &&
+            matches(program.bytes, between, kLongFunctionBegins)) {
+            found.between = between;
+        }
+    }
+    return found;
+}
+
 std::optional<FigurePlaces> findFigures(const Program &program) {
     std::optional<std::size_t> table;
     int tables = 0;
@@ -664,6 +806,42 @@ std::optional<AimSpotPlaces> findAimSpot(const Program &program) {
                   return true;
               });
     return count == 1 ? found : std::nullopt;
+}
+
+namespace {
+
+// Where the one function that begins so is, from the start of the program; nothing when there is none, or more.
+std::optional<std::size_t> onlyPlaceOf(const Program &program, std::span<const int> beginning) {
+    std::optional<std::size_t> found;
+    int count = 0;
+    eachPlace(program, std::byte{static_cast<unsigned char>(beginning[0])}, beginning.size(),
+              [&](std::span<const std::byte> code, std::size_t place) {
+                  if (matches(code, place, beginning)) {
+                      found = static_cast<std::size_t>(code.data() - program.bytes.data()) + place;
+                      ++count;
+                  }
+                  return true;
+              });
+    return count == 1 ? found : std::nullopt;
+}
+
+}  // namespace
+
+std::optional<std::size_t> findShadowMatrix(const Program &program) {
+    return onlyPlaceOf(program, kShadowMatrix);
+}
+
+std::optional<std::size_t> findMirrorCamera(const Program &program) {
+    return onlyPlaceOf(program, kMirrorCamera);
+}
+
+std::optional<MirrorDrawPlaces> findMirrorDraws(const Program &program) {
+    const std::optional<std::size_t> draw = onlyPlaceOf(program, kMirrorDraw);
+    const std::optional<std::size_t> select = onlyPlaceOf(program, kPartsSelection);
+    if (!draw || !select || !matches(program.bytes, *draw + kMirrorLoopAt, kMirrorLoop)) {
+        return std::nullopt;
+    }
+    return MirrorDrawPlaces{.draw = *draw, .select = *select};
 }
 
 std::optional<PlayScreenPlaces> findActionWheel(const Program &program) {

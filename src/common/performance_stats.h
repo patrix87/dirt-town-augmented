@@ -36,6 +36,14 @@ inline int droppedFrames(double stepMs, double periodMs) {
     return std::max(static_cast<int>(std::lround(periods)) - 1, 0);
 }
 
+// Whether the display stood still so long, for that many refreshes of periodMs, that the game was loading and not
+// stuttering: a quarter of a second. In the product owner's session of 2026-12-27 loading missed 43 refreshes at 90 Hz
+// at once, and hundreds; play 10 at most.
+constexpr bool isPause(int dropped, double periodMs) {
+    constexpr double kPauseMs = 250.0;
+    return dropped * periodMs >= kPauseMs;
+}
+
 // A frame is late when the processor or the graphics card took longer than a refresh for it: the display could not
 // get it in time but for the work of the two overlapping, so late frames warn of dropped ones before they come.
 constexpr bool isLate(double processorMs, double graphicsMs, double budgetMs) {
@@ -63,8 +71,8 @@ constexpr Rating rateLate(double percent) {
     return percent < kFair ? Rating::fair : Rating::poor;
 }
 
-// The dropped frames, by how long ago the last one was: red within the last second, yellow within the graph's few
-// seconds, green before (or none at all).
+// The dropped frames, by how long ago the last one was, without pauses (isPause): red within the last second, yellow
+// within the graph's few seconds, green before (or none at all).
 constexpr Rating rateDropped(double msSinceLastDrop, double graphMs) {
     constexpr double kRecentMs = 1000.0;
     if (msSinceLastDrop < kRecentMs) {
@@ -170,7 +178,7 @@ struct FrameEnd {
     double graphicsModMs = 0.0;
     // In the headset: when OpenXR predicted the frame will be shown, nanoseconds of its clock; none on the desktop.
     std::optional<std::int64_t> displayNs;
-    double periodMs = 0.0;  // one refresh: the headset's (xrWaitFrame's predictedDisplayPeriod), or the monitor's
+    double periodMs = 0.0;          // one refresh: the headset's (Headset::periodMs), or the monitor's
     std::optional<double> heading;  // of the machine the player drives, as its seat was read this frame (headingOf)
 };
 
@@ -256,8 +264,9 @@ class PerformanceStats {
         count_ = std::min(count_ + 1, kFrames);
         framesTotal_++;
         lateTotal_ += kept.late ? 1U : 0U;
-        droppedTotal_ += static_cast<std::uint64_t>(frame.dropped);
-        sinceDropMs_ = frame.dropped > 0 ? 0.0 : sinceDropMs_ + frame.intervalMs;
+        const bool stutter = frame.dropped > 0 && !isPause(frame.dropped, frame.budgetMs);
+        droppedTotal_ += stutter ? static_cast<std::uint64_t>(frame.dropped) : 0U;
+        sinceDropMs_ = stutter ? 0.0 : sinceDropMs_ + frame.intervalMs;
     }
 
     std::size_t count() const {
@@ -332,6 +341,7 @@ class PerformanceStats {
         return lateTotal_;
     }
 
+    // Without pauses (isPause), as the next: the graph marks those too.
     std::uint64_t droppedTotal() const {
         return droppedTotal_;
     }

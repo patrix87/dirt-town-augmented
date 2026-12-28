@@ -80,6 +80,25 @@ float4 postPixelMain(float4 position : SV_Position) : SV_Target0 {
     return scenePicture.Load(int3(position.xy, 0));
 }
 
+// For the pair runs, the pass after that again, over a corner of 16 by 16 pixels: the shadow maps looked up all over by
+// the texel the game's view block gives, as the game's shaders do. Nothing where they are as the shared pass drew them,
+// at the game's size or another; black where they are not. SDL binds a pixel shader's constants in space 3.
+cbuffer PixelView : register(b0, space3) {
+    float4 before[17];
+    float4 params;  // its fourth: one over the shadow maps' height in texels
+};
+
+float4 shadowPixelMain(float4 position : SV_Position) : SV_Target0 {
+    const float2 place = floor(position.xy) + 0.5;
+    const float2 texel = place * float2(3072.0, 2048.0) / 16.0;  // of the game's own
+    const bool drawn = texel.x >= 2048.0 && texel.x < 2560.0 && texel.y >= 1024.0;
+    const float depth = scenePicture.Load(int3(texel / (2048.0 * params.w), 0)).r;
+    if ((depth > 0.25) == drawn) {
+        discard;
+    }
+    return float4(0.0, 0.0, 0.0, 1.0);
+}
+
 // For the mirror runs, the cab's mirrors, an instance for each: the block of the game's own mirrors, then the glass,
 // which looks each of its points up through the matrix its picture was drawn with, in the one picture that has all of
 // them side by side.

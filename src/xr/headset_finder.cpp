@@ -195,8 +195,16 @@ SearchResult HeadsetFinder::createAndFind() {
 bool HeadsetFinder::createInstance() {
     // The lenses' hidden area is asked for only where the runtime knows it.
     const bool hiddenAreas = runtimeOffers(XR_KHR_VISIBILITY_MASK_EXTENSION_NAME);
-    const std::array<const char *, 2> extensions{XR_KHR_D3D12_ENABLE_EXTENSION_NAME,
-                                                 XR_KHR_VISIBILITY_MASK_EXTENSION_NAME};
+    // Called only while the frames are measured.
+    const bool clockTimes = runtimeOffers(XR_KHR_WIN32_CONVERT_PERFORMANCE_COUNTER_TIME_EXTENSION_NAME);
+    std::array<const char *, 3> extensions{XR_KHR_D3D12_ENABLE_EXTENSION_NAME};
+    std::uint32_t count = 1;
+    if (hiddenAreas) {
+        extensions.at(count++) = XR_KHR_VISIBILITY_MASK_EXTENSION_NAME;
+    }
+    if (clockTimes) {
+        extensions.at(count++) = XR_KHR_WIN32_CONVERT_PERFORMANCE_COUNTER_TIME_EXTENSION_NAME;
+    }
     // NOLINTNEXTLINE(bugprone-signed-bitwise): inside OpenXR's version macro
     constexpr XrVersion kOpenXr10 = XR_API_VERSION_1_0;  // every runtime has 1.0
     XrInstanceCreateInfo info{XR_TYPE_INSTANCE_CREATE_INFO};
@@ -205,7 +213,7 @@ bool HeadsetFinder::createInstance() {
                             .engineName = "Dirt Town",
                             .engineVersion = 1,
                             .apiVersion = kOpenXr10};
-    info.enabledExtensionCount = hiddenAreas ? 2 : 1;
+    info.enabledExtensionCount = count;
     info.enabledExtensionNames = extensions.data();
     XrInstance instance = XR_NULL_HANDLE;
     if (!check(XR_NULL_HANDLE, xrCreateInstance(&info, &instance),
@@ -214,6 +222,7 @@ bool HeadsetFinder::createInstance() {
     }
     runtime_.instance.reset(instance);
     runtime_.hiddenAreas = hiddenAreas;
+    runtime_.clockTimes = clockTimes;
     XrInstanceProperties properties{XR_TYPE_INSTANCE_PROPERTIES};
     if (check(instance, xrGetInstanceProperties(instance, &properties), "xrGetInstanceProperties")) {
         runtime_.name = properties.runtimeName;

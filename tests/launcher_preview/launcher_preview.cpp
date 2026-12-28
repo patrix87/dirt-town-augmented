@@ -1,12 +1,12 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
 // that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
 // tab, with the game running: read-only), launcher_desktop.png (no VR software installed) and launcher_not_ready.png
-// into the current folder, the first two tabs with Advanced open too (launcher_comfort_advanced.png,
-// launcher_graphics_advanced.png), and given the folder of the language files, each tab in each translation
+// into the current folder, the Camera tab (launcher_camera.png), the Graphics tab with Advanced open too
+// (launcher_graphics_advanced.png), and given the folder of the language files, each tab in each translation
 // (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it
 // fits; and over it the panel about a newer version (launcher_update.png, launcher_update_fr.png..., and
 // launcher_update_zip.png for a copy the player unzipped); and the mod's in-game menu, each of its tabs at its layout's
-// size (menu_comfort.png, menu_graphics.png, menu_keys.png, menu_comfort_advanced.png, menu_graphics_advanced.png, and
+// size (menu_comfort.png, menu_graphics.png, menu_keys.png, menu_camera.png, menu_graphics_advanced.png, and
 // menu_comfort_fr.png...), and the performance view without and with its legend (performance.png,
 // performance_legend.png, performance_fr.png...).
 #include <array>
@@ -242,7 +242,7 @@ dtvr::Settings withAdvanced(dtvr::Settings settings) {
 }
 
 // The mod's in-game menu on these tabs, in a game started with the same settings, each tab into a file named after it
-// and the language's code (none for English), Comfort and Graphics with Advanced open too. Not when a tab does not fit
+// and the language's code (none for English), Graphics with Advanced open too. Not when a tab does not fit
 // in the menu; Graphics with Advanced open may scroll, as it does with a line in it about a smoothing that cannot run.
 bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
     struct Picture {
@@ -256,7 +256,7 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
         {{.tab = SettingsTab::comfort, .name = "comfort", .advanced = false, .mayScroll = false},
          {.tab = SettingsTab::graphics, .name = "graphics", .advanced = false, .mayScroll = false},
          {.tab = SettingsTab::keybinds, .name = "keys", .advanced = false, .mayScroll = false},
-         {.tab = SettingsTab::comfort, .name = "comfort_advanced", .advanced = true, .mayScroll = false},
+         {.tab = SettingsTab::camera, .name = "camera", .advanced = true, .mayScroll = false},
          {.tab = SettingsTab::graphics, .name = "graphics_advanced", .advanced = true, .mayScroll = true}}};
     const dtvr::Settings closed = tabs.settings;
     constexpr int kMonitorHz = 144;
@@ -453,8 +453,9 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     graphics.tabs.tab = SettingsTab::graphics;
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
     graphics.tabs.upscalers = dtvr::UpscalerSupport{.dlss = dtvr::Text::smoothNeedsRtx, .fsr = {}};
-    LauncherView comfortOpen = ready;
-    comfortOpen.tabs.settings = withAdvanced(ready.tabs.settings);
+    LauncherView camera = ready;
+    camera.tabs.tab = SettingsTab::camera;
+    camera.tabs.settings = withAdvanced(ready.tabs.settings);
     LauncherView graphicsOpen = graphics;
     graphicsOpen.tabs.settings = withAdvanced(graphics.tabs.settings);
     graphicsOpen.gameRunning = false;  // the player's to change
@@ -462,7 +463,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     desktop.status.vr = {};
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(desktop, "launcher_desktop.png") ||
         !savePreview(notReady, "launcher_not_ready.png") || !savePreview(graphics, "launcher_graphics.png") ||
-        !savePreview(keys, "launcher_keys.png") || !savePreview(comfortOpen, "launcher_comfort_advanced.png") ||
+        !savePreview(keys, "launcher_keys.png") || !savePreview(camera, "launcher_camera.png") ||
         !savePreview(graphicsOpen, "launcher_graphics_advanced.png") ||
         !saveShort(graphicsOpen, "launcher_short.png") || !saveUpdate(ready, "launcher_update.png") ||
         !savePanel(ready, usualUpdate(false), dtvr::launcher::kViewHeight, "launcher_update_zip.png") ||

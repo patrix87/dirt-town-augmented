@@ -71,7 +71,9 @@ void describeCamera(const EyeFrame &frame, UpscalePicture &picture) {
 
 }  // namespace
 
-void FrameSmoothing::start(SDL_GPUDevice *device, const SdlTable &sdl, ID3D12CommandQueue *queue) {
+void FrameSmoothing::start(SDL_GPUDevice *device, const SdlTable &sdl, ID3D12CommandQueue *queue,
+                           SmoothedPictures whose) {
+    whose_ = whose;
     device_ = device;
     sdl_ = sdl;
     queue_ = queue;
@@ -95,6 +97,14 @@ void FrameSmoothing::stop() {
     device_ = nullptr;
     inputs_ = State::off;
     resolvers_ = {State::off, State::off, State::off};
+}
+
+void FrameSmoothing::release() {
+    if (eyes_[0].smoothed[0] == nullptr) {
+        return;
+    }
+    commands_.wait();
+    releaseTextures();
 }
 
 bool FrameSmoothing::works(Resolver resolver) {
@@ -220,14 +230,15 @@ bool FrameSmoothing::beginTaa(ID3D12Device *device) {
 // Logged once; the game goes on and the eyes are shown as the game drew them. What was made stays until stop(): a
 // picture smoothed earlier may still be on its way to the headset.
 void FrameSmoothing::turnOff(const char *why) {
-    log::info("{}: the eyes are not smoothed any more: {}", name(), why);
+    log::info("{}: {} not smoothed any more: {}", name(),
+              whose_ == SmoothedPictures::eyes ? "the eyes are" : "the Streamer View is", why);
     resolvers_.at(indexOf(mode_.resolver)) = State::off;
 }
 
 void FrameSmoothing::missed() {
     constexpr std::size_t kMostMissed = 180;  // eyes: a second at 90 Hz; a change of the scene's size misses a few
     if (runs() && ++missed_ > kMostMissed) {
-        turnOff("the game draws the eyes without a depth image of their size, or not at the size DLSS enlarges");
+        turnOff("the game draws without a depth image of the picture's size, or not at the size DLSS enlarges");
     }
 }
 
@@ -265,6 +276,11 @@ PixelShift FrameSmoothing::beginFrame(const FrameMode &mode, const PictureSize &
     frame_++;
     shift_ = shiftOf(frame_, shiftCount(drawnSize(mode, shown), shown));
     return shift_;
+}
+
+// What there are textures for: both eyes, or the one picture of the Streamer View.
+std::span<FrameSmoothing::Eye> FrameSmoothing::pictures() {
+    return std::span(eyes_).first(whose_ == SmoothedPictures::eyes ? eyes_.size() : 1);
 }
 
 // SDL keeps each until the commands that use it are done; the mod's own commands hold the resources they use.
@@ -317,7 +333,7 @@ bool FrameSmoothing::prepare(const SDL_GPUTextureCreateInfo &picture, const SDL_
     const SDL_GPUTextureCreateInfo smoothed = flatTexture(picture.format, shown.width, shown.height, kSmoothedUsage);
     const SDL_GPUTextureCreateInfo copy = flatTexture(kDepthFormat, picture.width, picture.height, kDepthUsage);
     bool made = true;
-    for (Eye &eye : eyes_) {
+    for (Eye &eye : pictures()) {
         for (std::size_t i = 0; i < (own ? eye.depth.size() : 1); i++) {
             eye.depth.at(i) = sdl_.SDL_CreateGPUTexture(device_, &copy);
             eye.smoothed.at(i) = sdl_.SDL_CreateGPUTexture(device_, &smoothed);
@@ -434,7 +450,7 @@ bool FrameSmoothing::record(std::size_t first, std::size_t count, const std::arr
         turnOff("no command list");
         return false;
     }
-    marks.mark(list, GraphicsMark::smoothingBegin);
+    marks.mark(list, whose_ == SmoothedPictures::eyes ? GraphicsMark::smoothingBegin : GraphicsMark::streamerTaaBegin);
     bool recorded = true;
     for (std::size_t index = first; index < first + count && index < eyes_.size(); index++) {
         recorded = recorded && (own ? recordTaa(list, index, pictures.at(index), marks)
@@ -465,12 +481,14 @@ void FrameSmoothing::describe(Uint64 before) {
     constexpr double kBytesPerMb = 1024.0 * 1024.0;
     constexpr double kNsPerMs = 1e6;
     if (mode_.resolver == Resolver::taa) {
-        // For each eye two depth copies and two smoothed pictures, each of 4 bytes a pixel.
-        constexpr double kBytesPerPixel = 2.0 * (2.0 * 4.0 + 2.0 * 4.0);
-        log::info("taa: each eye's {} x {} pixels are smoothed over frames with TAA, the mod's own pass, whose "
-                  "textures hold {:.0f} MB of the graphics card's memory",
-                  pictureInfo_.width, pictureInfo_.height,
-                  kBytesPerPixel * pictureInfo_.width * pictureInfo_.height / kBytesPerMb);
+        // For each picture two depth copies and two smoothed ones, each of 4 bytes a pixel.
+        constexpr double kBytesPerPixel = 2.0 * 4.0 + 2.0 * 4.0;
+        log::info("taa: {} {} x {} pixels are smoothed over frames with TAA, the mod's own pass, whose textures hold "
+                  "{:.0f} MB of the graphics card's memory",
+                  whose_ == SmoothedPictures::eyes ? "each eye's" : "the Streamer View's", pictureInfo_.width,
+                  pictureInfo_.height,
+                  kBytesPerPixel * static_cast<double>(pictures().size()) * pictureInfo_.width * pictureInfo_.height /
+                      kBytesPerMb);
         return;
     }
     const bool amd = mode_.resolver == Resolver::fsr;
@@ -488,6 +506,18 @@ void FrameSmoothing::describe(Uint64 before) {
                   name(), pictureInfo_.width, pictureInfo_.height, shownSize_.width, shownSize_.height,
                   nameOf(mode_.resolver, mode_.upscale), shiftCount(drawn_, shownSize_), made);
     }
+}
+
+// The marks of time in the list: the Streamer View has no motion pass, and one mark of its own.
+void FrameSmoothing::markMotion(xr::GraphicsMarks &marks, ID3D12GraphicsCommandList *list, std::size_t index) const {
+    if (whose_ == SmoothedPictures::eyes) {
+        marks.mark(list, index == 0 ? GraphicsMark::leftMotion : GraphicsMark::rightMotion);
+    }
+}
+
+void FrameSmoothing::markSmoothed(xr::GraphicsMarks &marks, ID3D12GraphicsCommandList *list, std::size_t index) const {
+    const GraphicsMark ofEye = index == 0 ? GraphicsMark::leftSmoothed : GraphicsMark::rightSmoothed;
+    marks.mark(list, whose_ == SmoothedPictures::eyes ? ofEye : GraphicsMark::streamerTaa);
 }
 
 // One eye in the list: its picture and depth to where a compute shader reads them, its smoothed picture to where
@@ -510,7 +540,7 @@ bool FrameSmoothing::recordUpscale(ID3D12GraphicsCommandList *list, std::size_t 
                               xr::transition(smoothed, kWritten, kResting)};
     list->ResourceBarrier(static_cast<UINT>(before.size()), before.data());
     motionPass_.record(list, index, eye.motion);
-    marks.mark(list, index == 0 ? GraphicsMark::leftMotion : GraphicsMark::rightMotion);
+    markMotion(marks, list, index);
     UpscalePicture upscaled{.picture = picture,
                             .depth = depth,
                             .motion = motionPass_.image(),
@@ -527,7 +557,7 @@ bool FrameSmoothing::recordUpscale(ID3D12GraphicsCommandList *list, std::size_t 
     const bool done =
         mode_.resolver == Resolver::fsr ? fsr_.smooth(list, index, upscaled) : dlss_.smooth(list, index, upscaled);
     list->ResourceBarrier(static_cast<UINT>(after.size()), after.data());
-    marks.mark(list, index == 0 ? GraphicsMark::leftSmoothed : GraphicsMark::rightSmoothed);
+    markSmoothed(marks, list, index);
     return done;
 }
 
@@ -559,7 +589,7 @@ bool FrameSmoothing::recordTaa(ID3D12GraphicsCommandList *list, std::size_t inde
                                  .unusedToo = 0.0f,
                                  .down = taa::sampleWeights(shift_.y)};
     // Its parts in the timing are those of DLSS: no motion pass, then the eye's smoothing.
-    marks.mark(list, index == 0 ? GraphicsMark::leftMotion : GraphicsMark::rightMotion);
+    markMotion(marks, list, index);
     taa_.record(list, frame_, index,
                 {.picture = picture,
                  .depth = textureResource(eye.depth.at(now)),
@@ -569,7 +599,7 @@ bool FrameSmoothing::recordTaa(ID3D12GraphicsCommandList *list, std::size_t inde
                  .width = pictureInfo_.width,
                  .height = pictureInfo_.height},
                 constants);
-    marks.mark(list, index == 0 ? GraphicsMark::leftSmoothed : GraphicsMark::rightSmoothed);
+    markSmoothed(marks, list, index);
     return true;
 }
 

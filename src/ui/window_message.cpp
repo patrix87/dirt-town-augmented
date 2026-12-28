@@ -1,12 +1,11 @@
 // window_message.cpp - one pipeline and one sampler of the mod's own, and the pass that puts the message on the window.
 #include "ui/window_message.h"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <span>
 #include <utility>
 #include "mod/log.h"
-#include "ui/message_image.h"
-#include "ui/panel_layout.h"
 #include "ui/window_message_shaders.h"
 
 namespace dtvr::ui {
@@ -58,9 +57,10 @@ void WindowMessage::windowAcquired(SDL_GPUCommandBuffer *commands, SDL_Window *w
     height_ = height;
 }
 
-void WindowMessage::draw(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture) {
+void WindowMessage::draw(SDL_GPUCommandBuffer *commands, std::span<const Shown> messages) {
     SDL_GPUTexture *const image = std::exchange(image_, nullptr);  // once a frame
-    if (picture == nullptr || image == nullptr || device_ == nullptr || off_ ||
+    const bool any = std::ranges::any_of(messages, [](const Shown &message) { return message.picture != nullptr; });
+    if (!any || image == nullptr || device_ == nullptr || off_ ||
         !prepare(sdl_.SDL_GetGPUSwapchainTextureFormat(device_, window_))) {
         return;
     }
@@ -73,18 +73,22 @@ void WindowMessage::draw(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture
         turnOff("no pass for it");
         return;
     }
-    const WindowRect place = windowMessagePlace(width_, height_, static_cast<double>(kMessageWidth) / kMessageHeight);
-    const SDL_GPUViewport viewport{.x = static_cast<float>(place.x),
-                                   .y = static_cast<float>(place.y),
-                                   .w = static_cast<float>(place.width),
-                                   .h = static_cast<float>(place.height),
-                                   .min_depth = 0.0f,
-                                   .max_depth = 1.0f};
-    const std::array<SDL_GPUTextureSamplerBinding, 1> textures{{{.texture = picture, .sampler = sampler_}}};
     sdl_.SDL_BindGPUGraphicsPipeline(pass, pipeline_);
-    sdl_.SDL_SetGPUViewport(pass, &viewport);
-    sdl_.SDL_BindGPUFragmentSamplers(pass, 0, textures.data(), static_cast<Uint32>(textures.size()));
-    sdl_.SDL_DrawGPUPrimitives(pass, kCorners, 1, 0, 0);
+    for (const auto &[picture, place] : messages) {
+        if (picture == nullptr) {
+            continue;
+        }
+        const SDL_GPUViewport viewport{.x = static_cast<float>(place.x),
+                                       .y = static_cast<float>(place.y),
+                                       .w = static_cast<float>(place.width),
+                                       .h = static_cast<float>(place.height),
+                                       .min_depth = 0.0f,
+                                       .max_depth = 1.0f};
+        const std::array<SDL_GPUTextureSamplerBinding, 1> textures{{{.texture = picture, .sampler = sampler_}}};
+        sdl_.SDL_SetGPUViewport(pass, &viewport);
+        sdl_.SDL_BindGPUFragmentSamplers(pass, 0, textures.data(), static_cast<Uint32>(textures.size()));
+        sdl_.SDL_DrawGPUPrimitives(pass, kCorners, 1, 0, 0);
+    }
     sdl_.SDL_EndGPURenderPass(pass);
 }
 

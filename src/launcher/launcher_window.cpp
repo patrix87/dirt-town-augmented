@@ -26,14 +26,16 @@ std::uint8_t modifiersOf(SDL_Keymod held) {
 }
 
 // Handles every waiting event; false when one of them closes the window.
-bool handleEvents(const std::function<void(int, std::uint8_t)> &keyPressed) {
+bool handleEvents(const std::function<void(const KeyStroke &)> &keyStroke) {
     bool open = true;
     SDL_Event event;
     for (bool more = SDL_WaitEventTimeout(&event, kIdleWaitMs); more; more = SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
         open = open && event.type != SDL_EVENT_QUIT;
-        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-            keyPressed(static_cast<int>(event.key.scancode), modifiersOf(event.key.mod));
+        if ((event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) || event.type == SDL_EVENT_KEY_UP) {
+            keyStroke({.key = static_cast<int>(event.key.scancode),
+                       .down = event.key.down,
+                       .modifiers = modifiersOf(event.key.mod)});
         }
     }
     return open;
@@ -118,9 +120,8 @@ void LauncherWindow::restore() {
     SDL_RaiseWindow(window_.get());
 }
 
-bool LauncherWindow::frame(const std::function<void()> &draw,
-                           const std::function<void(int, std::uint8_t)> &keyPressed) {
-    if (!handleEvents(keyPressed)) {
+bool LauncherWindow::frame(const std::function<void()> &draw, const std::function<void(const KeyStroke &)> &keyStroke) {
+    if (!handleEvents(keyStroke)) {
         return false;
     }
     ImGui_ImplSDLRenderer3_NewFrame();

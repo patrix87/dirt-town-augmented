@@ -1,12 +1,15 @@
-// mirror_test.cpp - the machines' mirrors turned and curved: their glass block, which mirror a picture is of, the
-// change of its view-projection and that change in the game's blocks. The scene is built as the game's: an eye at the
+// mirror_test.cpp - the machines' mirrors turned and curved: where the game is to draw each from, the change of its
+// picture's view-projection and that change in the game's blocks. The scene is built as the game's: an eye at the
 // origin, a mirror to its left and ahead, which shows what is behind and to the left, drawn from c - k (c - E').
 #include "test.h"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -17,7 +20,10 @@
 #include "common/mod_input.h"
 #include "common/settings.h"
 #include "stereo/game_camera.h"
+#include "stereo/mirror_cone.h"
+#include "stereo/mirror_fit.h"
 #include "stereo/mirror_pass.h"
+#include "stereo/mirror_rota.h"
 #include "stereo/mirror_seat.h"
 #include "stereo/mirror_turn.h"
 
@@ -31,8 +37,9 @@ namespace {
 constexpr double kPixel = 1e-4;  // of the picture's coordinates, -1 to 1
 constexpr std::size_t kSize = 4;
 constexpr double kThird = 1.0 / 3.0;  // the game's k outside a cab: three times as wide as flat
-// The mod has the game draw a mirror five times as wide as it shows it: k a fifth of the k shown.
-constexpr double kDrawnThird = kThird / dtvr::kMirrorDrawnWider;
+// Drawn from nearer the glass than shown, as the mod has the game do for a turned mirror.
+constexpr double kDrawnThird = kThird / 5.0;
+constexpr double kWide = 1.0 / kThird;
 constexpr double kTurn = 10.0;  // degrees of the glass
 constexpr double kDegree = std::numbers::pi / 180.0;
 constexpr Vector3 kMachineRight{1.0, 0.0, 0.0};  // the machine looks along -z, as the eye
@@ -48,20 +55,25 @@ MirrorGlass leftGlass() {
     return {.centre = kCentre, .normal = unit(kNormal)};
 }
 
+// Where the game draws its picture from: c - k (c - E').
+Vector3 cameraOf(const MirrorGlass &glass, double k) {
+    const Vector3 reflection = glass.normal * (2.0 * dot(glass.centre, glass.normal));
+    return glass.centre - (glass.centre - reflection) * k;
+}
+
 float &at(Matrix4 &matrix, std::size_t row, std::size_t column) {
     return matrix.at(column * kSize + row);
 }
 
-// The game's picture of the glass for an eye at the origin: from c - k (c - E'), looking out of the glass along its
-// normal, with the glass as its window (DirtTownVR's notes): a point is where the line from the camera to it goes
-// through the glass, in halves of the glass's width and height, and w is its distance ahead.
-Matrix4 mirrorViewProjection(const MirrorGlass &glass, double k) {
-    constexpr double kHalfWidth = 0.12;  // metres
-    constexpr double kHalfHeight = 0.2;
+constexpr double kHalfWidth = 0.12;  // metres, of the glass
+constexpr double kHalfHeight = 0.2;
+
+// The game's picture of the glass from a camera behind it, looking out of the glass along its normal, with the glass as
+// its window (DirtTownVR's notes): a point is where the line from the camera to it goes through the glass, in halves of
+// the glass's width and height, and w is its distance ahead.
+Matrix4 pictureFrom(const MirrorGlass &glass, const Vector3 &camera) {
     constexpr double kNear = 0.05;
     const Vector3 &n = glass.normal;
-    const Vector3 reflection = n * (2.0 * dot(glass.centre, n));
-    const Vector3 camera = glass.centre - (glass.centre - reflection) * k;
     const double distance = dot(n, glass.centre - camera);  // to the glass's plane
     const Vector3 above = unit(Vector3{0.0, 1.0, 0.0} - n * n.y);
     const Vector3 right = cross(n, above);
@@ -82,6 +94,11 @@ Matrix4 mirrorViewProjection(const MirrorGlass &glass, double k) {
     at(matrix, 3, 2) = static_cast<float>(n.z);
     at(matrix, 3, 3) = static_cast<float>(-dot(n, camera));
     return matrix;
+}
+
+// The same from where the game has the camera, for an eye at the origin.
+Matrix4 mirrorViewProjection(const MirrorGlass &glass, double k) {
+    return pictureFrom(glass, cameraOf(glass, k));
 }
 
 std::array<double, kSize> times(const Matrix4 &matrix, const std::array<double, kSize> &point) {
@@ -143,22 +160,6 @@ Matrix4 inverseOf(const Matrix4 &matrix) {
     return inverse;
 }
 
-// The glass block with the glass as the first of three mirrors, the others not drawn.
-std::vector<float> glassBlock(const MirrorGlass &glass, const Matrix4 &viewProjection) {
-    constexpr std::size_t kCentresAt = 48;
-    constexpr std::size_t kNormalsAt = 60;
-    std::vector<float> block(dtvr::stereo::kGlassBlockFloats, 0.0f);
-    std::ranges::copy(viewProjection, block.begin());
-    block.at(kCentresAt) = static_cast<float>(glass.centre.x);
-    block.at(kCentresAt + 1) = static_cast<float>(glass.centre.y);
-    block.at(kCentresAt + 2) = static_cast<float>(glass.centre.z);
-    block.at(kCentresAt + 3) = 1.0f;  // drawn
-    block.at(kNormalsAt) = static_cast<float>(glass.normal.x);
-    block.at(kNormalsAt + 1) = static_cast<float>(glass.normal.y);
-    block.at(kNormalsAt + 2) = static_cast<float>(glass.normal.z);
-    return block;
-}
-
 // What the picture shows through the glass's centre: the direction from the glass to the point the change puts there,
 // far away.
 Vector3 seenThroughCentre(const MirrorGlass &glass, const dtvr::stereo::MirrorChange &change) {
@@ -169,10 +170,10 @@ Vector3 seenThroughCentre(const MirrorGlass &glass, const dtvr::stereo::MirrorCh
     return unit(shown - glass.centre);
 }
 
-// The change of a picture that has one.
-dtvr::stereo::MirrorChange changeOf(const Matrix4 &viewProjection, const MirrorGlass &glass, const MirrorTurn &turn) {
+// The change of a picture drawn from there, shown this wide, for an eye at the origin.
+dtvr::stereo::MirrorChange changeOf(const MirrorGlass &glass, double k, const MirrorTurn &turn, double width = kWide) {
     const std::optional<dtvr::stereo::MirrorChange> change =
-        dtvr::stereo::mirrorChange(viewProjection, glass, turn, {.right = kMachineRight});
+        dtvr::stereo::mirrorChange(glass, cameraOf(glass, k), turn, {.right = kMachineRight}, width, {});
     CHECK(change.has_value());
     return change.value_or(dtvr::stereo::MirrorChange{});
 }
@@ -183,48 +184,27 @@ double degreesBetween(const Vector3 &lhs, const Vector3 &rhs) {
 
 }  // namespace
 
-TEST(the_glass_block_gives_the_mirrors_and_a_picture_is_known_by_its_glass) {
-    const MirrorGlass glass = leftGlass();
-    const Matrix4 viewProjection = mirrorViewProjection(glass, kDrawnThird);
-    const std::vector<float> block = glassBlock(glass, viewProjection);
-    const std::optional<dtvr::stereo::MirrorGlasses> read = dtvr::stereo::readGlassBlock(block);
-    CHECK(read.has_value());
-    const dtvr::stereo::MirrorGlasses glasses = read.value_or(dtvr::stereo::MirrorGlasses{});
-    CHECK(glasses.at(0).has_value() && !glasses.at(1) && !glasses.at(2));
-    CHECK_NEAR(glasses.at(0).value_or(MirrorGlass{}).centre.x, glass.centre.x, kPixel);
-    CHECK(dtvr::stereo::mirrorOf(viewProjection, glasses) == std::optional<std::size_t>(0));
-    // The eye's own view looks elsewhere; a block of another size is not the glass's; nor one whose picture does not
-    // look out of its glass.
-    const Matrix4 ahead = mirrorViewProjection({.centre = glass.centre, .normal = {0.0, 0.0, 1.0}}, 1.0);
-    CHECK(!dtvr::stereo::mirrorOf(ahead, glasses));
-    CHECK(!dtvr::stereo::readGlassBlock(std::span(block).first(block.size() - 4)));
-    std::vector<float> wrong = glassBlock(glass, ahead);
-    CHECK(!dtvr::stereo::readGlassBlock(wrong));
-}
-
 TEST(a_flat_mirror_not_turned_is_left_alone) {
     const MirrorGlass glass = leftGlass();
-    const auto changes = [&glass](double k, const MirrorTurn &turn) {
-        return dtvr::stereo::mirrorChange(mirrorViewProjection(glass, k), glass, turn, {.right = kMachineRight})
-            .has_value();
-    };
-    CHECK(!changes(1.0, {}));
-    CHECK(changes(kDrawnThird, {}));
-    CHECK(changes(1.0, {.right = kTurn}));
-    // A picture that is not this glass's, from much farther.
-    constexpr double kNotTheGlass = 3.0;
-    CHECK(!changes(kNotTheGlass, {}));
+    const Matrix4 flat = mirrorViewProjection(glass, 1.0);
+    const Matrix4 changed = dtvr::multiply(flat, changeOf(glass, 1.0, {}, 1.0).transform);
+    const Vector3 far = glass.centre + Vector3{-3.0, 0.5, 8.0};
+    CHECK_NEAR(pixel(changed, far)[0], pixel(flat, far)[0], kPixel);
+    CHECK_NEAR(pixel(changed, far)[1], pixel(flat, far)[1], kPixel);
+    // Seen from behind, or drawn from in front, it is no picture of the glass.
+    const dtvr::stereo::MirrorTurns turns{.right = kMachineRight};
+    const Vector3 behind = glass.centre - glass.normal;
+    CHECK(!dtvr::stereo::mirrorChange(glass, cameraOf(glass, 1.0), {}, turns, kWide, behind));
+    CHECK(!dtvr::stereo::mirrorChange(glass, glass.centre + glass.normal, {}, turns, kWide, {}));
 }
 
 // The glass looks its points up in the picture as the game drew it: they stay where they were.
 TEST(the_curved_mirror_keeps_the_glass_where_the_game_drew_it) {
     const MirrorGlass glass = leftGlass();
     const Matrix4 viewProjection = mirrorViewProjection(glass, kDrawnThird);
-    const dtvr::stereo::MirrorChange change = changeOf(viewProjection, glass, {});
+    const dtvr::stereo::MirrorChange change = changeOf(glass, kDrawnThird, {});
     const Matrix4 changed = dtvr::multiply(viewProjection, change.transform);
     const Vector3 across = unit(cross(glass.normal, {0.0, 1.0, 0.0}));
-    constexpr double kHalfWidth = 0.12;  // metres
-    constexpr double kHalfHeight = 0.2;
     for (const Vector3 &point : {glass.centre, glass.centre + across * kHalfWidth,
                                  glass.centre + Vector3{0.0, kHalfHeight, 0.0} - across * kHalfWidth}) {
         CHECK_NEAR(pixel(changed, point)[0], pixel(viewProjection, point)[0], kPixel);
@@ -245,7 +225,7 @@ TEST(the_curved_mirror_is_a_convex_mirror_seen_from_the_eye) {
     const MirrorGlass glass = leftGlass();
     const Matrix4 game = mirrorViewProjection(glass, kDrawnThird);
     const Matrix4 flat = mirrorViewProjection(glass, 1.0);
-    const dtvr::stereo::MirrorChange change = changeOf(game, glass, {});
+    const dtvr::stereo::MirrorChange change = changeOf(glass, kDrawnThird, {});
     const Matrix4 changed = dtvr::multiply(game, change.transform);
     const double focal = kThird / (1.0 - kThird);
     constexpr std::array<Vector3, 3> kOffsets{{{1.0, 0.2, 6.0}, {-2.0, -0.5, 15.0}, {0.3, 0.0, 1.5}}};  // metres
@@ -271,14 +251,14 @@ TEST(a_mirror_drawn_for_one_camera_is_each_eyes_own) {
     for (std::size_t i = 0; i < kEyes.size(); i++) {
         const Vector3 &eye = kEyes.at(i);
         for (const MirrorTurn &turn : {MirrorTurn{}, MirrorTurn{.right = kTurn, .up = -kTurn / 2.0}}) {
-            const std::optional<dtvr::stereo::MirrorChange> change =
-                dtvr::stereo::mirrorChange(between, glass, turn, {.right = kMachineRight, .eyeFromCamera = eye});
+            const std::optional<dtvr::stereo::MirrorChange> change = dtvr::stereo::mirrorChange(
+                glass, cameraOf(glass, kDrawnThird), turn, {.right = kMachineRight}, kWide, eye);
             CHECK(change.has_value());
             const Matrix4 picture = dtvr::multiply(between, change.value_or(dtvr::stereo::MirrorChange{}).transform);
             // As in two runs: the world, and so the glass, from the eye.
             const MirrorGlass own{.centre = glass.centre - eye, .normal = glass.normal};
             const Matrix4 ownGame = mirrorViewProjection(own, kDrawnThird);
-            const Matrix4 ownPicture = dtvr::multiply(ownGame, changeOf(ownGame, own, turn).transform);
+            const Matrix4 ownPicture = dtvr::multiply(ownGame, changeOf(own, kDrawnThird, turn).transform);
             for (const Vector3 &offset : kOffsets) {
                 const std::array<double, 2> seen = pixel(picture, glass.centre + offset);
                 const std::array<double, 2> wanted = pixel(ownPicture, own.centre + offset);
@@ -296,42 +276,183 @@ TEST(a_mirror_drawn_for_one_camera_is_each_eyes_own) {
     CHECK(std::fabs(aside[0] - aside[1]) > kApart);  // the eyes do not see the same
 }
 
-// The Mirror Field of View changes at once in the menu: the game keeps drawing its mirror as wide as at the start, and
-// the mod shows the player's share of the game's widening of the moment, widening times the one at the start. A convex
-// mirror as wide, or a flat one at 0 %; never wider than the game drew it.
+// The Mirror Field of View changes at once in the menu: the player's share of the game's widening of its mirrors. A
+// convex mirror as wide, or a flat one at 0 %.
 TEST(the_mirrors_width_follows_the_menu_at_once) {
-    constexpr double kDrawn = 3.0 * dtvr::kMirrorDrawnWider;  // the game's outside mirror, at its own widening
-    CHECK_NEAR(dtvr::stereo::shownWidth(kDrawn, 1.0), 3.0, 1e-12);
-    CHECK_NEAR(dtvr::stereo::shownWidth(kDrawn, 2.0), 5.0, 1e-12);  // twice the game's widening: 1 + 2 x 2
-    CHECK_NEAR(dtvr::stereo::shownWidth(kDrawn, 0.0), 1.0, 1e-12);  // flat
-    CHECK_NEAR(dtvr::stereo::shownWidth(kDrawn, 100.0), kDrawn, 1e-12);
-    CHECK_NEAR(dtvr::stereo::shownWidth(2.0, 1.0), 1.0, 1e-12);  // drawn narrower than five times flat
-    CHECK_NEAR(dtvr::mirrorWidening(400, 200), 2.0, 1e-12);
-    CHECK_NEAR(dtvr::mirrorWidening(0, 50), 0.0, 1e-12);  // drawn at the game's own at least
-    CHECK(dtvr::mirrorDrawnPercent(0) == dtvr::kGameMirrorView && dtvr::mirrorDrawnPercent(250) == 250);
     const MirrorGlass glass = leftGlass();
     const Matrix4 game = mirrorViewProjection(glass, kDrawnThird);
     const Matrix4 flat = mirrorViewProjection(glass, 1.0);
     constexpr Vector3 kOffset{1.0, 0.2, 6.0};  // metres from the glass
     const Vector3 point = glass.centre + kOffset;
     const double ahead = dot(kOffset, glass.normal);
-    for (const double widening : {0.0, 0.5, 2.0}) {
-        const std::optional<dtvr::stereo::MirrorChange> change =
-            dtvr::stereo::mirrorChange(game, glass, {}, {.right = kMachineRight, .widening = widening});
-        CHECK(change.has_value());
-        const Matrix4 changed = dtvr::multiply(game, change.value_or(dtvr::stereo::MirrorChange{}).transform);
-        const double k = 1.0 / (1.0 + (1.0 / kThird - 1.0) * widening);
-        const Vector3 image = k < 1.0 ? glass.centre + kOffset * ((k / (1.0 - k)) / (ahead + k / (1.0 - k))) : point;
+    for (const int percent : {0, 50, 100, 200}) {
+        const double width = dtvr::mirrorWidth(static_cast<float>(kWide), percent);
+        const Matrix4 changed = dtvr::multiply(game, changeOf(glass, kDrawnThird, {}, width).transform);
+        const double focal = dtvr::stereo::mirrorFocal(width);
+        CHECK((focal == 0.0) == (percent == 0));
+        const Vector3 image = focal > 0.0 ? glass.centre + kOffset * (focal / (ahead + focal)) : point;
         CHECK_NEAR(pixel(changed, point)[0], pixel(flat, image)[0], kPixel);
         CHECK_NEAR(pixel(changed, point)[1], pixel(flat, image)[1], kPixel);
     }
+}
+
+namespace {
+
+dtvr::stereo::GlassWindow windowOf(const MirrorGlass &glass) {
+    const Vector3 upwards = unit(Vector3{0.0, 1.0, 0.0} - glass.normal * glass.normal.y);
+    return {.glass = glass,
+            .across = cross(upwards, glass.normal),
+            .upwards = upwards,
+            .halfAcross = kHalfWidth,
+            .halfUpwards = kHalfHeight};
+}
+
+}  // namespace
+
+namespace {
+
+constexpr double kReach = 300.0;  // metres: how far the game draws in a mirror
+// Both eyes and the camera between them, from that camera, metres.
+constexpr std::array<Vector3, 3> kFromBothEyes{{{-0.032, 0.004, -0.018}, {0.031, -0.004, -0.02}, {}}};
+
+// The point a mirror shows at this place of its picture, -1 to 1, so far ahead of its glass, metres; back takes the
+// picture to the world. Nothing where the picture shows none that far ahead: a mirror turned far shows there what is
+// behind its own glass.
+std::optional<Vector3> shownAt(const MirrorGlass &glass, const Matrix4 &back, double x, double y, double ahead) {
+    // The line of the points shown there: from + depth * along, for the picture's depth, more than 0 before the camera.
+    const std::array<double, kSize> from = times(back, {x, y, 0.0, 1.0});
+    const std::array<double, kSize> along = times(back, {0.0, 0.0, 1.0, 0.0});
+    const auto beyond = [&](const std::array<double, kSize> &point) {
+        const Vector3 offset = Vector3{point[0], point[1], point[2]} - glass.centre * point[3];
+        return dot(offset, glass.normal) - ahead * point[3];
+    };
+    const double depth = -beyond(from) / beyond(along);
+    std::array<double, kSize> point{};
+    for (std::size_t i = 0; i < kSize; i++) {
+        point.at(i) = from.at(i) + depth * along.at(i);
+    }
+    return depth > 0.0 && point[3] > 0.0 ? std::optional(place(point)) : std::nullopt;
+}
+
+// How far out in the game's own picture the points of what the mirror shows an eye are, at the most: up to 1 the game's
+// camera sees them all. They are at the picture's edges and in its middle, from just past the mirror's own arm to as
+// far as the game draws; not so far to the side that only a mirror turned that far looks there, along its own glass (8
+// degrees). 0 without any such point.
+double farthestOut(const Vector3 &camera, const MirrorGlass &glass, const MirrorTurn &turn, double width,
+                   const Vector3 &eye) {
+    constexpr std::array<double, 5> kAhead{0.11, 0.5, 3.0, 30.0, 290.0};  // metres
+    constexpr double kAlong = 0.14;                                       // the sine of those 8 degrees
+    const Matrix4 game = pictureFrom(glass, camera);
+    const auto change = dtvr::stereo::mirrorChange(glass, camera, turn, {.right = kMachineRight}, width, eye);
+    CHECK(change.has_value());
+    const Matrix4 back = inverseOf(dtvr::multiply(game, change.value_or(dtvr::stereo::MirrorChange{}).transform));
+    double farthest = 0.0;
+    for (const double x : {-1.0, 0.0, 1.0}) {
+        for (const double y : {-1.0, 0.0, 1.0}) {
+            for (const double ahead : kAhead) {
+                const std::optional<Vector3> point = shownAt(glass, back, x, y, ahead);
+                if (point && ahead >= kAlong * std::sqrt(dot(*point - glass.centre, *point - glass.centre))) {
+                    const std::array<double, 2> seen = pixel(game, *point);
+                    farthest = std::max({farthest, std::fabs(seen[0]), std::fabs(seen[1])});
+                }
+            }
+        }
+    }
+    return farthest;
+}
+
+constexpr double kEdge = 1.0 + 1e-3;  // of the game's picture
+
+// A mirror in a cab, and the one on its right.
+MirrorGlass insideGlass() {
+    constexpr Vector3 kCentre{0.42, 0.3, -0.6};
+    constexpr Vector3 kNormal{-0.35, -0.2, 0.92};
+    return {.centre = kCentre, .normal = unit(kNormal)};
+}
+
+MirrorGlass rightGlass() {
+    constexpr Vector3 kCentre{1.49, -0.1, -0.6};
+    constexpr Vector3 kNormal{-0.55, 0.0, 0.84};
+    return {.centre = kCentre, .normal = unit(kNormal)};
+}
+
+}  // namespace
+
+// The game leaves out of a mirror's picture what its camera does not see: from where the mod puts it, it sees all that
+// the mirror shows either eye, however it is turned and as wide as the player has it, and not nearly all there is. But
+// a mirror turned far or shown very wide has the camera as near the glass as it may be, where a strip at the edges is
+// missing: half a glass's half-width beyond the edge at the most, some 4 degrees of the 156 it sees.
+TEST(a_mirrors_camera_sees_all_that_the_mirror_shows_and_little_more) {
+    constexpr double kNearest = 0.025;  // metres behind the glass (src/stereo/mirror_cone.cpp, kClosest)
+    constexpr double kMostOut = 1.55;
+    constexpr std::array<MirrorTurn, 4> kTurns{
+        {{}, {.right = -10.0}, {.right = 12.0, .up = -5.0}, {.right = -20.0, .up = 10.0}}};
+    for (const MirrorGlass &glass : {leftGlass(), insideGlass(), rightGlass()}) {
+        for (const double width : {1.0, 3.0, 5.0, 9.0, 12.0}) {
+            for (const MirrorTurn &turn : kTurns) {
+                const Vector3 from = dtvr::stereo::mirrorCamera(windowOf(glass), turn, {.right = kMachineRight}, width,
+                                                                kReach, kFromBothEyes);
+                const double behind = -dot(from - glass.centre, glass.normal);
+                CHECK(behind >= kNearest - kPixel);
+                const double most = behind > kNearest + kPixel ? kEdge : kMostOut;
+                for (const Vector3 &eye : kFromBothEyes) {
+                    const double farthest = farthestOut(from, glass, turn, width, eye);
+                    CHECK(farthest > 0.0 && farthest <= most);
+                }
+            }
+        }
+    }
+}
+
+// As wide and turned as the mod has them until the player chooses, nothing is missing from any of a cab's mirrors.
+TEST(the_mirrors_miss_nothing_by_default) {
+    struct Mirror {
+        MirrorGlass glass;
+        float gameWidth = 1.0f;  // times a flat mirror's
+        MirrorTurn turn;
+    };
+
+    const std::array<Mirror, 3> mirrors{
+        {{.glass = leftGlass(), .gameWidth = 3.0f, .turn = {.right = -dtvr::kDefaultMirrorsOut}},
+         {.glass = insideGlass(), .gameWidth = 2.0f, .turn = {}},
+         {.glass = rightGlass(), .gameWidth = 3.0f, .turn = {.right = dtvr::kDefaultMirrorsOut}}}};
+    for (const Mirror &mirror : mirrors) {
+        const double width = dtvr::mirrorWidth(mirror.gameWidth, dtvr::kDefaultMirrorView);
+        const Vector3 from = dtvr::stereo::mirrorCamera(windowOf(mirror.glass), mirror.turn, {.right = kMachineRight},
+                                                        width, kReach, kFromBothEyes);
+        for (const Vector3 &eye : kFromBothEyes) {
+            const double farthest = farthestOut(from, mirror.glass, mirror.turn, width, eye);
+            CHECK(farthest > 0.0 && farthest <= kEdge);
+        }
+    }
+}
+
+// The pickup's left mirror as the product owner has it, five times as wide as flat and turned ten degrees out: before
+// 2026-12-27 its camera saw some 130 degrees across and more upwards, at five times that width.
+TEST(a_mirror_is_drawn_no_wider_than_it_needs) {
+    constexpr std::array<Vector3, 3> kLevelEyes{{{-0.032, 0.0, -0.018}, {0.032, 0.0, -0.018}, {}}};
+    constexpr double kWidthThen = 130.0;  // degrees across, at least
+    constexpr double kLeastWidth = 40.0;  // of the glass alone, from the eye
+    constexpr double kMostWidth = 90.0;
+    const MirrorGlass left{.centre = {-0.68, -0.1, -0.6}, .normal = unit({0.35, 0.0, 0.94})};
+    const dtvr::stereo::GlassWindow window = windowOf(left);
+    const auto degreesFrom = [&](const Vector3 &camera) {
+        const double behind = -dot(camera - left.centre, left.normal);
+        const double aside = dot(camera - left.centre, window.across);
+        return (std::atan2(kHalfWidth - aside, behind) + std::atan2(kHalfWidth + aside, behind)) / kDegree;
+    };
+    const double now = degreesFrom(
+        dtvr::stereo::mirrorCamera(window, {.right = -10.0}, {.right = kMachineRight}, 5.0, kReach, kLevelEyes));
+    const double before = degreesFrom(cameraOf(left, 1.0 / 25.2));
+    std::printf("the pickup's left mirror: %.0f degrees across, %.0f before\n", now, before);
+    CHECK(before > kWidthThen);
+    CHECK(now > kLeastWidth && now < kMostWidth);
 }
 
 // A turned glass reflects the line of sight to its centre as a real one turned so far would: the turn of the world is
 // twice the glass's, about the glass's axis, which turns that line less when it meets the glass at a slant.
 TEST(turning_a_mirror_shows_what_a_turned_glass_reflects) {
     const MirrorGlass glass = leftGlass();
-    const Matrix4 flat = mirrorViewProjection(glass, 1.0);
     const Vector3 sight = unit(glass.centre);
     const auto reflect = [sight](const Vector3 &normal) {
         return sight - normal * (2.0 * dot(sight, normal));
@@ -347,15 +468,15 @@ TEST(turning_a_mirror_shows_what_a_turned_glass_reflects) {
     const auto closer = [](const Vector3 &seen, const Vector3 &one, const Vector3 &other) {
         return dot(seen, one) > dot(seen, other) ? one : other;
     };
-    const Vector3 rightward = seenThroughCentre(glass, changeOf(flat, glass, {.right = kTurn}));
+    const Vector3 rightward = seenThroughCentre(glass, changeOf(glass, 1.0, {.right = kTurn}, 1.0));
     const Vector3 rightWanted = closer(rightward, reflect(turned(upright, kTurn)), reflect(turned(upright, -kTurn)));
     CHECK_NEAR(degreesBetween(rightward, rightWanted), 0.0, 0.01);
     CHECK(rightward.x > before.x);  // turned right, it shows more to the right
-    const Vector3 upward = seenThroughCentre(glass, changeOf(flat, glass, {.up = kTurn}));
+    const Vector3 upward = seenThroughCentre(glass, changeOf(glass, 1.0, {.up = kTurn}, 1.0));
     const Vector3 upWanted = closer(upward, reflect(turned(across, kTurn)), reflect(turned(across, -kTurn)));
     CHECK_NEAR(degreesBetween(upward, upWanted), 0.0, 0.01);
     CHECK(upward.y > before.y);
-    const Vector3 leftward = seenThroughCentre(glass, changeOf(flat, glass, {.right = -kTurn}));
+    const Vector3 leftward = seenThroughCentre(glass, changeOf(glass, 1.0, {.right = -kTurn}, 1.0));
     CHECK(leftward.x < before.x);  // and turned left, more to the left
     CHECK_NEAR(degreesBetween(leftward, before), degreesBetween(rightward, before), 0.5);
 }
@@ -420,7 +541,7 @@ TEST(a_mirrors_pass_gets_the_change_in_every_block) {
     const MirrorGlass glass = leftGlass();
     const Matrix4 game = mirrorViewProjection(glass, kDrawnThird);
     const dtvr::stereo::ViewMatrices view{.viewProjection = game, .inverse = inverseOf(game), .view = {}};
-    const dtvr::stereo::MirrorChange change = changeOf(game, glass, {.right = kTurn});
+    const dtvr::stereo::MirrorChange change = changeOf(glass, kDrawnThird, {.right = kTurn});
     const dtvr::stereo::MirrorPass pass(view, change);
     const Matrix4 changed = dtvr::multiply(game, change.transform);
     constexpr float kFiller = 7.0f;
@@ -429,16 +550,23 @@ TEST(a_mirrors_pass_gets_the_change_in_every_block) {
     std::ranges::copy(game, viewBlock.begin());
     std::ranges::copy(view.inverse, viewBlock.begin() + kInverseAt);
     std::vector<float> pixels = viewBlock;
-    CHECK(pass.apply(viewBlock, false) == 2);
+    // Into another block, whole, but nothing when nothing in it changes.
+    std::vector<float> out(viewBlock.size(), 0.0f);
+    CHECK(pass.apply(viewBlock, out, false) == 2);
+    CHECK(std::ranges::equal(std::span(out).first(kInverseAt), changed) && out.back() == kFiller);
+    std::vector<float> untouched(viewBlock.size(), 0.0f);
+    CHECK(pass.apply(std::vector<float>(viewBlock.size(), kFiller), untouched, false) == 0);
+    CHECK(std::ranges::count(untouched, 0.0f) == std::ssize(untouched));
+    CHECK(pass.apply(viewBlock, viewBlock, false) == 2);
     CHECK(std::ranges::equal(std::span(viewBlock).first(kInverseAt), changed));
     CHECK(viewBlock.back() == kFiller);
-    CHECK(pass.apply(pixels, true) == 1);
+    CHECK(pass.apply(pixels, pixels, true) == 1);
     CHECK(std::ranges::equal(std::span(pixels).first(kInverseAt), game));
     // The parts' 80 bytes.
     constexpr std::size_t kPartsFloats = 20;
     std::vector<float> parts(kPartsFloats, kFiller);
     std::ranges::copy(game, parts.begin());
-    CHECK(pass.apply(parts, false) == 1 && std::ranges::equal(std::span(parts).first(kInverseAt), changed));
+    CHECK(pass.apply(parts, parts, false) == 1 && std::ranges::equal(std::span(parts).first(kInverseAt), changed));
     // An object's 240 bytes: its place turned and moved, then the product.
     Matrix4 object{};
     constexpr float kCos = 0.866f;
@@ -448,12 +576,98 @@ TEST(a_mirrors_pass_gets_the_change_in_every_block) {
     std::vector<float> single(kSingleFloats, kFiller);
     std::ranges::copy(dtvr::multiply(game, object), single.begin());
     std::ranges::copy(object, single.begin() + kInverseAt);
-    CHECK(pass.apply(single, false) == 1);
+    CHECK(pass.apply(single, single, false) == 1);
     const Matrix4 wanted = dtvr::multiply(changed, object);
     for (std::size_t i = 0; i < kInverseAt; i++) {
         CHECK_NEAR(single.at(i), wanted.at(i), 1e-3 * (1.0 + std::fabs(wanted.at(i))));
     }
     CHECK(std::ranges::equal(std::span(single).subspan(kInverseAt, kInverseAt), object));
+}
+
+// Three glasses of a cab, from the camera, which moves a little: as the game lists them.
+std::vector<MirrorGlass> cabGlasses(double moved) {
+    constexpr Vector3 kBack{0.0, 0.0, 1.0};
+    constexpr std::array<Vector3, 3> kCentres{{{-0.9, 0.0, -0.7}, {0.1, 0.4, -0.6}, {1.6, 0.0, -0.9}}};
+    std::vector<MirrorGlass> glasses(kCentres.size());
+    std::ranges::transform(kCentres, glasses.begin(), [&](const Vector3 &centre) {
+        return MirrorGlass{.centre = centre + Vector3{moved, 0.0, 0.0}, .normal = kBack};
+    });
+    return glasses;
+}
+
+// Which of a run's mirrors are drawn, one bit each; they are drawn.
+unsigned drawnIn(dtvr::stereo::MirrorRota &rota, std::span<const MirrorGlass> glasses,
+                 const dtvr::stereo::MirrorViewers &viewers) {
+    rota.listed(glasses, viewers);
+    unsigned drawn = 0;
+    for (std::size_t i = 0; i < glasses.size(); i++) {
+        if (rota.draws(i)) {
+            drawn |= 1U << i;
+            rota.drew(i);
+        }
+    }
+    return drawn;
+}
+
+TEST(the_mirrors_are_drawn_in_turn) {
+    dtvr::stereo::MirrorRota rota;
+    const dtvr::stereo::MirrorViewers both{.first = 1, .other = 0};
+    constexpr double kStep = 0.02;  // metres a frame
+    double moved = 0.0;
+    const auto frame = [&](std::size_t count) {
+        rota.frameStarted();
+        const std::vector<MirrorGlass> glasses = cabGlasses(moved += kStep);
+        return drawnIn(rota, std::span(glasses).first(count), both);
+    };
+    // What each of the next frames draws, one after the other, with so many mirrors in sight.
+    const auto framesDraw = [&](std::size_t count, std::initializer_list<unsigned> wanted) {
+        return std::ranges::all_of(wanted, [&](unsigned drawn) { return frame(count) == drawn; });
+    };
+    CHECK(framesDraw(3, {0b111, 0b001, 0b010, 0b100, 0b001, 0b010, 0b100}));  // all at first, then one a frame
+    // One out of sight: the others every second frame. Back, it is drawn at once, alone.
+    CHECK(framesDraw(2, {0b001, 0b010, 0b001, 0b010}));
+    CHECK(framesDraw(3, {0b100, 0b001, 0b010, 0b100}));
+    rota.forget();
+    CHECK(framesDraw(3, {0b111}));
+}
+
+TEST(a_mirror_keeps_its_place_whatever_the_games_order) {
+    dtvr::stereo::MirrorRota rota;
+    std::vector<MirrorGlass> glasses = cabGlasses(0.0);
+    rota.frameStarted();
+    CHECK(drawnIn(rota, glasses, {}) == 0b111);
+    const std::size_t left = rota.placeOf(0);
+    const std::size_t right = rota.placeOf(2);
+    std::swap(glasses[0], glasses[2]);
+    rota.frameStarted();
+    // Still one drawn; each picture is found where it was kept.
+    CHECK(std::popcount(drawnIn(rota, glasses, {})) == 1);
+    CHECK(rota.placeOf(0) == right && rota.placeOf(2) == left && left != right);
+    // The renderer did not run with mirrors for a frame: the pictures are old.
+    rota.frameStarted();
+    rota.frameStarted();
+    CHECK(drawnIn(rota, glasses, {}) == 0b111);
+}
+
+// Each eye in a run of its own, from its own place, and one of them sees a mirror the other does not: the mirrors both
+// see are drawn in the same frames, and that one is not forgotten.
+TEST(both_eyes_have_the_mirrors_of_the_same_moment) {
+    dtvr::stereo::MirrorRota rota;
+    constexpr double kBetweenEyes = 0.064;  // metres
+    constexpr int kFrames = 30;
+    constexpr int kOften = 4;  // frames: at least once in so many
+    int since = 0;
+    for (int i = 0; i < kFrames; i++) {
+        rota.frameStarted();
+        const std::vector<MirrorGlass> first = cabGlasses(0.0);
+        const std::vector<MirrorGlass> second = cabGlasses(-kBetweenEyes);
+        const unsigned one = drawnIn(rota, std::span(first).first(2), {.first = 0, .other = std::nullopt});
+        const unsigned other = drawnIn(rota, second, {.first = 1, .other = std::nullopt});
+        CHECK(one == (other & 0b011U));
+        CHECK(i == 0 || std::popcount(one) == 1);
+        since = (other & 0b100U) != 0 ? 0 : since + 1;
+        CHECK(since < kOften);
+    }
 }
 
 // The game cuts off what is behind its glass's plane in the picture: with the glass turned, what is behind the turned
@@ -478,7 +692,7 @@ TEST(a_turned_mirror_cuts_off_what_is_behind_the_turned_glass) {
         shownX(turnedBy(kTurned)) < shownX(turnedBy(-kTurned)) ? turnedBy(kTurned) : turnedBy(-kTurned);
     const Vector3 across = unit(cross(turned, upright));  // along the turned glass
     for (const double k : {1.0, kDrawnThird}) {
-        const dtvr::stereo::MirrorChange change = changeOf(mirrorViewProjection(glass, k), glass, {.right = -kTurned});
+        const dtvr::stereo::MirrorChange change = changeOf(glass, k, {.right = -kTurned});
         for (const double way : {1.0, -1.0}) {
             const Vector3 beside = glass.centre + across * (kAside * way);
             const Vector3 inFront = beside + turned * kOffGlass;
@@ -490,32 +704,6 @@ TEST(a_turned_mirror_cuts_off_what_is_behind_the_turned_glass) {
             CHECK(glassSide(behind) < 0.0);
         }
     }
-}
-
-// The pickup's left mirror and its inside one look out nearly the same way: by that alone a turn of the machine since
-// the last frame took the left mirror's picture for the inside one's (product owner, 2026-12-23: "the left mirror
-// display also the center mirror image"). The whole matrix holds where each glass is, and tells them apart.
-TEST(a_mirrors_picture_is_known_by_its_whole_matrix) {
-    constexpr double kOneDegree = std::numbers::pi / 180.0;
-    constexpr Vector3 kInsideCentre{0.48, 0.1, -0.6};  // metres from the eye, as the log of the pickup says
-    const MirrorGlass left = leftGlass();
-    const Vector3 turned =
-        unit(Vector3{left.normal.x * std::cos(kOneDegree) + left.normal.z * std::sin(kOneDegree), left.normal.y,
-                     left.normal.z * std::cos(kOneDegree) - left.normal.x * std::sin(kOneDegree)});
-    MirrorGlass inside{.centre = kInsideCentre, .normal = turned};
-    MirrorGlass leftDrawn = left;
-    leftDrawn.viewProjection = mirrorViewProjection(left, kDrawnThird);
-    inside.viewProjection = mirrorViewProjection(inside, kDrawnThird);
-    const dtvr::stereo::MirrorGlasses glasses{leftDrawn, inside, std::nullopt};
-    // This frame the machine has turned a degree: the left mirror's picture looks out as the inside one did.
-    const Matrix4 leftNow = mirrorViewProjection({.centre = left.centre, .normal = turned}, kDrawnThird);
-    const Vector3 looks = unit({leftNow.at(3), leftNow.at(7), leftNow.at(11)});
-    CHECK(dot(looks, inside.normal) > dot(looks, left.normal));  // the way alone picks the inside one
-    CHECK(dtvr::stereo::mirrorOf(leftNow, glasses) == std::optional<std::size_t>(0));
-    CHECK(dtvr::stereo::mirrorOf(inside.viewProjection, glasses) == std::optional<std::size_t>(1));
-    // A picture from somewhere else altogether is of neither.
-    const Matrix4 elsewhere = mirrorViewProjection({.centre = left.centre * 3.0, .normal = left.normal}, kDrawnThird);
-    CHECK(!dtvr::stereo::mirrorOf(elsewhere, glasses));
 }
 
 // The mirrors' keys are kept from the game only while they turn mirrors: Shift, the game's run key, and the arrows
@@ -544,43 +732,84 @@ TEST(a_mirrors_place_is_told_from_the_seat_not_the_leaning_head) {
     CHECK(dtvr::stereo::placeOf(right, kRight) == dtvr::stereo::MirrorPlace::right);
 }
 
-// The glass is known from the eye's last scene, a frame old: while the machine turns, the picture is drawn for the
-// glass as it is now. The last glass turned to the normal in the picture's view-projection gives the same picture as
-// the glass now; as it was, a side mirror turned out 10 degrees was 5 % of its picture off at a third of a degree.
-TEST(a_mirror_follows_the_machine_turning_since_the_last_frame) {
-    const MirrorGlass last = leftGlass();
-    const auto turned = [](const Vector3 &point, double degrees, bool aboutUp) {
-        const double angle = degrees * kDegree;
-        const double cosine = std::cos(angle);
-        const double sine = std::sin(angle);
-        if (aboutUp) {
-            return Vector3{(point.x * cosine) + (point.z * sine), point.y, (-point.x * sine) + (point.z * cosine)};
-        }
-        return Vector3{point.x, (point.y * cosine) - (point.z * sine), (point.y * sine) + (point.z * cosine)};
-    };
-    constexpr double kFrameTurn = 0.3;  // degrees: 30 degrees a second at 100 frames a second
-    constexpr MirrorTurn kOut{.right = -kTurn};
-    const Vector3 far = last.centre + Vector3{-5.0, 0.5, 20.0};
-    for (const bool aboutUp : {true, false}) {
-        const MirrorGlass now{.centre = turned(last.centre, kFrameTurn, aboutUp),
-                              .normal = turned(last.normal, kFrameTurn, aboutUp)};
-        const Matrix4 viewProjection = mirrorViewProjection(now, kDrawnThird);
-        const Matrix4 right = dtvr::multiply(viewProjection, changeOf(viewProjection, now, kOut).transform);
-        const MirrorGlass found = dtvr::stereo::glassNow(last, viewProjection);
-        const Matrix4 followed = dtvr::multiply(viewProjection, changeOf(viewProjection, found, kOut).transform);
-        const Matrix4 stale = dtvr::multiply(viewProjection, changeOf(viewProjection, last, kOut).transform);
-        // About the up axis exactly; pitching, the shortest turn of the normal is not quite the machine's.
-        constexpr double kNear = 2e-3;  // of the picture's -1 to 1
-        CHECK_NEAR(pixel(followed, far)[0], pixel(right, far)[0], kNear);
-        CHECK_NEAR(pixel(followed, far)[1], pixel(right, far)[1], kNear);
-        constexpr double kStaleOff = 0.01;  // the stale glass's picture is well off
-        CHECK(std::fabs(pixel(stale, far)[0] - pixel(right, far)[0]) > kStaleOff ||
-              std::fabs(pixel(stale, far)[1] - pixel(right, far)[1]) > kStaleOff);
+namespace {
+
+// The angle, radians across the machine, between what a glass shows at its two edges, as the mod draws it: by the
+// picture's own matrix, with the ways the two edges' far points lie.
+double angleShown(const MirrorGlass &glass, double width) {
+    constexpr double kFar = 5000.0;  // metres
+    const Matrix4 game = mirrorViewProjection(glass, kDrawnThird);
+    const Matrix4 inverse = inverseOf(dtvr::multiply(game, changeOf(glass, kDrawnThird, {}, width).transform));
+    std::array<double, 2> angles{};
+    for (std::size_t edge = 0; edge < 2; edge++) {
+        // The point far away that is drawn at this edge of the glass, at its middle's height. Reversed depth, w ahead.
+        const double x = edge == 0 ? -1.0 : 1.0;
+        const Vector3 onGlass = place(times(inverse, {x, 0.0, 0.9, 1.0}));
+        const Vector3 beyond = place(times(inverse, {x, 0.0, 0.05 / kFar, 1.0}));
+        const Vector3 way = beyond - onGlass;
+        angles.at(edge) = std::atan2(way.x, way.z);
     }
-    // Another mirror's picture, or one far off: the last glass as it was.
-    const MirrorGlass other{.centre = last.centre, .normal = turned(last.normal, 20.0, true)};
-    const MirrorGlass kept = dtvr::stereo::glassNow(last, mirrorViewProjection(other, kDrawnThird));
-    CHECK(kept.normal.x == last.normal.x && kept.centre.z == last.centre.z);
+    return std::fabs(std::remainder(angles[1] - angles[0], 2.0 * std::numbers::pi));
+}
+
+}  // namespace
+
+// The pickup's right mirror is farther from the driver than its left one, and is curved more, so that both show as
+// much (product owner, 2026-12-27).
+TEST(the_farther_mirror_is_curved_more_to_show_as_much) {
+    using dtvr::stereo::MirrorPlace;
+    constexpr double kWidth = 5.0;  // times as wide as flat: the game's 3 at 200 %
+    const MirrorGlass left{.centre = {-0.68, -0.1, -0.6}, .normal = unit({0.35, 0.0, 0.94})};
+    const MirrorGlass right{.centre = {1.49, -0.1, -0.6}, .normal = unit({-0.55, 0.0, 0.84})};
+    const MirrorGlass inside{.centre = {0.4, 0.3, -0.6}, .normal = unit({-0.3, 0.0, 0.95})};
+    dtvr::stereo::MirrorTurns turns{.right = kMachineRight, .placed = true};
+    dtvr::stereo::MirrorFits fits;
+    CHECK(fits.widthOf(MirrorPlace::left, kWidth) == kWidth);  // nothing known yet
+    CHECK(fits.learn(left, turns));
+    CHECK(!fits.learn(inside, turns));
+    CHECK(fits.widthOf(MirrorPlace::left, kWidth) == kWidth);  // alone
+    CHECK(fits.learn(right, turns));
+    CHECK(fits.widthOf(MirrorPlace::left, kWidth) == kWidth);
+    CHECK(fits.widthOf(MirrorPlace::centre, kWidth) == kWidth);  // the inside one as the player set it
+    const double farther = fits.widthOf(MirrorPlace::right, kWidth);
+    constexpr double kNoticed = 1.05;
+    CHECK(farther > kWidth * kNoticed && farther < kWidth * 2.0);
+    // By the very matrices the pictures are drawn with: as much to within a few percent, a glass not being small.
+    const double asLeft = angleShown(left, kWidth);
+    constexpr double kLess = 0.9;
+    CHECK(asLeft > 0.0);
+    CHECK(angleShown(right, kWidth) < kLess * asLeft);
+    CHECK_NEAR(angleShown(right, farther) / asLeft, 1.0, 0.06);
+    // The head leans: the glasses are elsewhere from the eyes, and the same from the seat. Nothing new, and what is out
+    // of sight for a moment is kept.
+    constexpr Vector3 kLeaned{-0.3, 0.05, -0.2};
+    turns.cameraFromSeat = kLeaned;
+    const auto from = [&kLeaned](MirrorGlass glass) {
+        glass.centre = glass.centre - kLeaned;
+        return glass;
+    };
+    CHECK(!fits.learn(from(left), turns) && !fits.learn(from(right), turns));
+    CHECK(fits.widthOf(MirrorPlace::right, kWidth) == farther);
+    fits.forget();  // another machine
+    CHECK(fits.widthOf(MirrorPlace::right, kWidth) == kWidth);
+}
+
+// The driver in the middle of the machine: both mirrors alike, at any width.
+TEST(mirrors_as_far_on_both_sides_are_curved_alike) {
+    using dtvr::stereo::MirrorPlace;
+    const MirrorGlass left{.centre = {-1.2, 0.0, -0.8}, .normal = unit({0.5, 0.0, 0.87})};
+    const MirrorGlass right{.centre = {1.2, 0.0, -0.8}, .normal = unit({-0.5, 0.0, 0.87})};
+    dtvr::stereo::MirrorFits fits;
+    const dtvr::stereo::MirrorTurns turns{.right = kMachineRight, .placed = true};
+    CHECK(fits.learn(left, turns) && fits.learn(right, turns));
+    for (const double width : {1.0, 3.0, 9.0}) {
+        CHECK_NEAR(fits.widthOf(MirrorPlace::left, width), width, 1e-9);
+        CHECK_NEAR(fits.widthOf(MirrorPlace::right, width), width, 1e-9);
+    }
+    // Seen from behind or from its edge, a glass has no sight.
+    CHECK(!dtvr::stereo::sightOf({.centre = {0.0, 0.0, -1.0}, .normal = {0.0, 0.0, -1.0}}, {}));
+    constexpr Vector3 kAslant{-1.0, 0.0, -0.1};
+    CHECK(!dtvr::stereo::sightOf({.centre = kAslant, .normal = {0.0, 0.0, 1.0}}, {}));
 }
 
 // With the game's own cab camera the player looks around, leans and looks over the shoulder with that camera itself:
