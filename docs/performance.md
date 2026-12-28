@@ -349,3 +349,10 @@ another
 - Whether it is the time at all: DLAA gives what moves on its own the motion of something that stands still, and the
   cab's inside by a guess of its depth (`docs/architecture.md`), which can show as smearing while the head or the
   machine moves, and feel like late frames.
+
+## Spatial Audio
+
+When enabled in VR, the renderer averages two rotations and shares the result with the sound update, which copies
+56 bytes and converts the rotation to three camera angles. Neither path waits for the other. No samples are processed
+by the mod and no GPU work is added. With the switch off there is no sound hook. The fake game lacks the native
+sound update, so its frame timings cannot measure that hook.

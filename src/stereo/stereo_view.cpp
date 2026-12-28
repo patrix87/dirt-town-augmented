@@ -35,6 +35,7 @@
 #include "stereo/mirror_crop.h"
 #include "stereo/outline_tags.h"
 #include "stereo/render_hook.h"
+#include "stereo/spatial_audio.h"
 #include "ui/message_image.h"
 #include "ui/panel_layout.h"
 
@@ -1564,6 +1565,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const xr::EyeViews *views = scene ? beginFrame() : nullptr;
     if (views == nullptr) {
         if (scene) {
+            spatialAudio(nullptr);
             renderFlat(original, call);  // launched flat, or the headset off
             return;
         }
@@ -1589,6 +1591,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
     const std::optional<std::array<EyeCamera, 2>> eyes = eyeCameras(camera, *views);
+    spatialAudio(settings_.spatialAudio && eyes ? &*eyes : nullptr);
     if (eyes) {
         drawStreamer(original, steady, *views);
     }

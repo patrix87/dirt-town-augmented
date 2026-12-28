@@ -48,6 +48,8 @@ enum class Text : std::uint16_t {
     tabComfort,
     firstPersonView,
     firstPersonViewTip,
+    spatialAudio,
+    spatialAudioTip,
     lookUpOnFoot,
     horizonLock,
     horizonLockTip,
@@ -318,7 +320,7 @@ enum class Text : std::uint16_t {
     perfMeansTurn,
     perfMeansColours,
 };
-constexpr std::size_t kTexts = 302;
+constexpr std::size_t kTexts = 304;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -355,6 +357,8 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "tab_comfort",
     "first_person_view",
     "first_person_view_tip",
+    "spatial_audio",
+    "spatial_audio_tip",
     "look_up_on_foot",
     "horizon_lock",
     "horizon_lock_tip",

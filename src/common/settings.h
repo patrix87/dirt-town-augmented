@@ -316,6 +316,7 @@ struct Settings {
     // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
     // finding out why, not for playing. On in debug builds.
     bool debug = kDebugBuild;
+    bool spatialAudio = false;  // use the tracked head direction for stereo sound in VR
     // The mouse and the stick also tilt the view up and down in first person on foot, in VR; on the desktop they
     // always do, as there is no head to do it.
     bool lookUpOnFoot = false;
@@ -456,6 +457,7 @@ constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
+constexpr std::string_view kSpatialAudio = "spatial_audio";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kShowAdvanced = "show_advanced";
@@ -878,9 +880,13 @@ inline bool readMachineValues(std::string_view name, std::string_view value, Set
            readOlder(kOlderMirrors, name, value, settings.mirrors);
 }
 
-// The switch of first person on foot. Whether the name was it. The aim and the walk on foot follow the head always
+// Read the VR camera switches. The aim and the walk on foot follow the head always
 // (product owner, 2026-12-23): an older file's aim_from_eye and walk_where_you_look lines are left out.
-inline bool readOnFoot(std::string_view name, std::string_view value, Settings &settings) {
+inline bool readCameraOptions(std::string_view name, std::string_view value, Settings &settings) {
+    if (name == kSpatialAudio) {
+        readSwitch(value, settings.spatialAudio);
+        return true;
+    }
     if (name == kLookUpOnFoot) {
         readSwitch(value, settings.lookUpOnFoot);
         return true;
@@ -907,7 +913,7 @@ inline Settings parseSettings(const std::string &text) {
         const std::string_view name = settings_text::trimmed(std::string_view(line).substr(0, equals));
         const std::string_view value = settings_text::trimmed(std::string_view(line).substr(equals + 1));
         if (settings_text::readMachineValues(name, value, settings) ||
-            settings_text::readOnFoot(name, value, settings) || readBoth(name, value)) {
+            settings_text::readCameraOptions(name, value, settings) || readBoth(name, value)) {
             continue;
         }
         if (settings_text::readPicture(name, value, settings)) {
@@ -952,7 +958,8 @@ inline std::string formatSettings(const Settings &settings) {
            settings_text::modeText(settings.modes[PlayMode::desktop], settings_text::kModeEnds.at(1)) +
            text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
-           line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
+           line(settings_text::kSpatialAudio, settings.spatialAudio) + line(settings_text::kDebug, settings.debug) +
+           line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kShowAdvanced, settings.showAdvanced) +
            line(settings_text::kLensMask, settings.lensMask) + line(settings_text::kAnisotropic, settings.anisotropic) +

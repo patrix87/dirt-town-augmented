@@ -594,6 +594,8 @@ if(WIN32)
         "${SRC}/stereo/taa_shaders.h"
         "${SRC}/stereo/taa_shaders.cpp"
         "${SRC}/stereo/render_hook.h"
+        "${SRC}/stereo/spatial_audio.cpp"
+        "${SRC}/stereo/spatial_audio.h"
         "${SRC}/stereo/render_hook.cpp"
         "${SRC}/stereo/renderer_finder.h"
         "${SRC}/stereo/renderer_finder.cpp"
