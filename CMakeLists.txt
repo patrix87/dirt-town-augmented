@@ -498,6 +498,8 @@ if(WIN32)
         "${SRC}/gamedata/step_hook.cpp"
         "${SRC}/stereo/shadow_atlas.h"
         "${SRC}/stereo/shadow_atlas.cpp"
+        "${SRC}/gamedata/chain_entry.h"
+        "${SRC}/gamedata/chain_entry.cpp"
         "${SRC}/gamedata/walk_hook.h"
         "${SRC}/gamedata/walk_hook.cpp"
         "${SRC}/stereo/eye_mover.h"

@@ -214,10 +214,11 @@ constexpr int mostFrames(int frameRateLimit, int monitorHz) {
 // everything switched on and then wonder why the frame rate is lower. What is heavy for the graphics card (the
 // smoothing, the enhanced mirrors) is theirs to turn on. The ones here are VR's; kDesktopDefaults has the desktop's.
 struct ModeSettings {
-    bool firstPerson = true;   // on foot, and in a machine from the start
-    bool levelHorizon = true;  // the view does not lean with the machine or the ground
-    bool mouseLook = false;    // the mouse and the gamepad turn the view in a cab: in VR the head does
-    bool hideDriver = true;    // in the view of the cab
+    bool firstPerson = true;       // on foot, and in a machine from the start
+    bool levelHorizon = true;      // the view does not lean with the machine or the ground
+    bool mouseLook = false;        // the mouse and the gamepad turn the view in a cab: in VR the head does
+    bool blockChainEntry = false;  // skip seats with a chain or winch hook on foot
+    bool hideDriver = true;        // in the view of the cab
     // In a cab, the mod's view, fixed above the driver's seat, which VR needs; off, the game's own cab camera, on the
     // driver's head, which sways with it and looks over the shoulder when the player looks back (test session 3: "fine
     // on a monitor"; product owner, 2026-12-24: "an option for VR as well, if you want to feel the terrible default cam
@@ -406,6 +407,7 @@ namespace settings_text {
 constexpr std::string_view kLevelHorizon = "level_horizon";
 constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
+constexpr std::string_view kBlockChainEntry = "block_seat_entry";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kCabCamera = "cab_camera";  // "seat", the mod's, or "game"
 constexpr std::string_view kSeat = "seat";
@@ -776,6 +778,8 @@ inline bool readModeSetting(std::string_view name, std::string_view value, ModeS
         readSwitch(value, mode.levelHorizon);
     } else if (name == kMouseLook) {
         readSwitch(value, mode.mouseLook);
+    } else if (name == kBlockChainEntry) {
+        readSwitch(value, mode.blockChainEntry);
     } else if (name == kHideDriver) {
         readSwitch(value, mode.hideDriver);
     } else if (name == kCabCamera) {
@@ -831,9 +835,10 @@ inline std::string modeText(const ModeSettings &mode, std::string_view end) {
         dampings += line(damping.name, std::to_string(mode.*damping.field));
     }
     return line(kFirstPerson, onOff(mode.firstPerson)) + line(kLevelHorizon, onOff(mode.levelHorizon)) +
-           line(kMouseLook, onOff(mode.mouseLook)) + line(kHideDriver, onOff(mode.hideDriver)) +
-           line(kCabCamera, std::string(mode.seatCamera ? kSeat : kGame)) + line(kSeatTravel, onOff(mode.seatTravel)) +
-           dampings + line(kSmoothing, std::string(smoothingText(mode.smoothing))) +
+           line(kMouseLook, onOff(mode.mouseLook)) + line(kBlockChainEntry, onOff(mode.blockChainEntry)) +
+           line(kHideDriver, onOff(mode.hideDriver)) + line(kCabCamera, std::string(mode.seatCamera ? kSeat : kGame)) +
+           line(kSeatTravel, onOff(mode.seatTravel)) + dampings +
+           line(kSmoothing, std::string(smoothingText(mode.smoothing))) +
            line(kMirrorView, std::to_string(mode.mirrorView)) + line(kSharperShadows, onOff(mode.sharperShadows)) +
            line(kOutlineInk, std::to_string(mode.outlineInk)) +
            line(kOutlineSticks, std::to_string(mode.outlineSticks)) +

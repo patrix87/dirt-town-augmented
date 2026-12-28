@@ -973,6 +973,9 @@ bool drawCamera(SettingsView &view) {
     changed = drawVrSwitch(view, texts.of(Text::soundFollowsHead), texts.of(Text::soundFollowsHeadTip),
                            view.settings.soundFollowsHead, false, texts.of(Text::vrOnlyTip)) ||
               changed;
+    changed = drawModeSwitch(view, texts.of(Text::blockChainEntry), &ModeSettings::blockChainEntry, false,
+                             texts.of(Text::blockChainEntryTip)) ||
+              changed;
     changed = drawModeSwitch(view, texts.of(Text::mouseLook), &ModeSettings::mouseLook, true) || changed;
     changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver, true,
                              texts.of(Text::hideDriverTip)) ||

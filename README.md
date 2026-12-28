@@ -148,6 +148,7 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
+| **Block Entry with Chain or Hook** | On foot, Use skips vehicle seats while the chain is equipped or you hold a winch hook. | Off | Off |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
 | **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room. | On | |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |

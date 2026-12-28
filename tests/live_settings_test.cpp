@@ -58,6 +58,7 @@ dtvr::Settings everyOther() {
         other.modes[mode] = {.firstPerson = false,
                              .levelHorizon = false,
                              .mouseLook = mode == dtvr::PlayMode::vr,
+                             .blockChainEntry = true,
                              .hideDriver = false,
                              .seatCamera = mode == dtvr::PlayMode::desktop,
                              .seatTravel = mode == dtvr::PlayMode::vr,
