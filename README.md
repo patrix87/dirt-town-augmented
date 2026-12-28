@@ -139,8 +139,13 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 <details>
 <summary>Camera</summary>
 
+Spatial Audio uses Dirt Town's own stereo mix on Steam build 27535554. Choose your usual headset output in Windows.
+Leave it off for fixed room speakers. On unrecognised builds the game keeps its own sound direction and the mod
+logs that Spatial Audio is unavailable.
+
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
+| **Spatial Audio** | Turn your head to hear directional sounds move between headset speakers or headphones. | Off | Off |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |

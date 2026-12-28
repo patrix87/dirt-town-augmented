@@ -723,3 +723,12 @@ the address in the mod's log. Failing that, searching the draw list alone (the c
 dirttown-vr-mod keeps every place it reads in a table for each build, with its functions known by their hash
 (`vr/game_builds.cpp`). Its table is a good check of an offset found here: for build 27366926 it has the equipped tool
 at world `+0xa58`, loaders at `+0x11800` and `+0x11808`, dozers at `+0x117e0`.
+
+## Spatial Audio
+
+Steam build 27535554 has its sound update at RVA `0xbb2720`. Its third argument (R8, saved in R13) points to the
+game camera. At RVAs `0xbb2811`, `0xbb2828` and `0xbb2849` it reads yaw, roll and pitch in radians at offsets 32, 44
+and 36. Check those loads, the PE timestamp and size, function boundary and prologue before installing the hook.
+Other builds keep the original sound. The hook passes a temporary aligned copy of the 56 camera bytes, changing
+only orientation. A nonblocking lock protects the latest world rotation. After 150 ms without a new pose the game
+uses its own camera again.

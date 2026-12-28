@@ -1607,6 +1607,7 @@ as each part is built:
 | `src/stereo/eye_textures.h` | how the mod's textures for a picture are made, like the game's image it is drawn into |
 | `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it; or of several, for the Streamer View; or of the sun's shadow maps, for Sharper Shadows |
 | `src/stereo/shadow_atlas.h`, `src/stereo/shadow_atlas.cpp` | Sharper Shadows: the copy of the game's shadow maps at twice their size, and the two numbers of the view block that count its texels |
+| `src/stereo/spatial_audio.h`, `src/stereo/spatial_audio.cpp` | the sound camera follows the midpoint of the two eye rotations in VR |
 | `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hooks on the game's renderer and its resize function |
 | `src/stereo/renderer_finder.h`, `src/stereo/renderer_finder.cpp` | finding the game's renderer while the game runs |
 | `src/stereo/resize_finder.h`, `src/stereo/resize_finder.cpp` | finding the game's function that sets the size of the scene |
