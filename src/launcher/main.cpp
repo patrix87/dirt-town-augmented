@@ -359,7 +359,16 @@ void run(LauncherWindow &window, const std::filesystem::path &modDll) {
             session.view.tabs.keyPressed = combo;
         }
     };
-    while (window.frame([&] { action = drawLauncher(session.view); }, pressed)) {
+    const auto draw = [&] {
+        const dtvr::settings_ui::SettingsView &tabs = session.view.tabs;
+        const bool chose = tabs.choosingButtons();
+        window.readJoysticks(session.view.tabs);
+        action = drawLauncher(session.view);
+        if (tabs.choosingButtons() != chose) {
+            window.readJoysticks(session.view.tabs);  // opened now: the next frame may be a while after the click
+        }
+    };
+    while (window.frame(draw, pressed)) {
         session.view.tabs.keyPressed.reset();
         session.update(window);
         if (!session.act(action, window) || !session.followDownload()) {

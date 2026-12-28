@@ -40,7 +40,7 @@ and first person on your monitor.
   person.
 - **Outlines** as thin as you like, or none, by type.
 - **A settings menu in the game** (F3), and a **performance view** (F2).
-- **Keys and gamepad buttons** of your choice, on any keyboard layout.
+- **Keys and controller buttons** of your choice: gamepad, flight stick, wheel or button box, on any keyboard layout.
 - **English, French and German.**
 
 The mod starts light, for the best frame rate. Anti-aliasing, Enhanced Mirrors and Sharper Shadows are off until you
@@ -90,7 +90,8 @@ Started from Steam, the game runs without the mod.
 
 ## Controls
 
-You can change every key in the **Controls** tab, and add gamepad buttons.
+You can change every key in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a wheel
+or a button box. Hold one button and press another for a combo: the game does not see the second.
 
 | Key | What it does |
 | --- | --- |
@@ -114,6 +115,7 @@ You can change every key in the **Controls** tab, and add gamepad buttons.
 - Pushing in the left stick also recenters the view in a cab, on the dirt bike and on the snowmobile, where it levels
   the view too. To recenter everywhere from the gamepad, choose another button.
 - **Ctrl**, **Shift** or **Alt** alone can be the key of any action.
+- Sticks, wheels and button boxes: buttons and hat switches work, axes do not. Two of the same model count as one.
 
 ## Settings
 
@@ -301,7 +303,8 @@ The defaults suit most PCs. Change these only to compare.
 - **Remove:** uninstall it in Windows' settings, or delete the unzipped folder.
 - **Report a bug:** tick **Verbose Logging**, play until it happens, then press **Save Bug Report**. Read the file,
   and add it to an [issue](https://github.com/patrix87/dirt-town-augmented/issues). It has your log and your versions
-  of Windows, the game, the graphics card and the VR software, without your user name.
+  of Windows, the game, the graphics card and the VR software, without your user name. If the graphics card stopped
+  answering, the log says why, and with which settings.
 
 Settings and logs are in the `mod` folder beside the launcher. The installer puts it in `%LOCALAPPDATA%\Programs\Dirt
 Town Augmented`.

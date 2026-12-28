@@ -21,6 +21,7 @@
 #include "gamedata/driver_seat.h"
 #include "mod/game_clock.h"
 #include "mod/game_gpu.h"
+#include "mod/graphics_loss.h"
 #include "mod/input_hiding.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
@@ -48,7 +49,8 @@ struct HookState {
     SDL_GPUDevice *device = nullptr;  // the device the mod works on, with the headset or flat; nullptr: none
     DWORD thread = 0;                 // the one that created it, and draws
     ui::InterfaceMirror interfaceMirror;
-    stereo::StereoView view{interfaceMirror};
+    GraphicsLoss graphicsLoss;
+    stereo::StereoView view{interfaceMirror, graphicsLoss};
 
     // The game's pixel shaders of things whose black ink has a width of its own, by what they draw: the game makes
     // some 135 shaders as it loads, on any thread.
@@ -98,6 +100,16 @@ void chooseSeat(bool headset) {
     gamedata::setDriverSeat(state().settings.modes[headset ? PlayMode::vr : PlayMode::desktop].seatTravel);
 }
 
+// For whoever reads a player's log: what the game draws with.
+void logGraphicsCard(SDL_GPUDevice *device) {
+    const SdlTable &sdl = state().realSdl;
+    const SDL_PropertiesID properties = sdl.SDL_GetGPUDeviceProperties(device);
+    const char *const name = sdl.SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_NAME_STRING, "of no name");
+    const char *const driver =
+        sdl.SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "of no version");
+    log::info("graphics card: {}, driver {}", name, driver);
+}
+
 void startHeadset(SDL_GPUDevice *device) {
     HookState &hooks = state();
     if (device == nullptr || hooks.device != nullptr) {
@@ -109,9 +121,13 @@ void startHeadset(SDL_GPUDevice *device) {
         chooseSeat(false);
         return;
     }
+    logGraphicsCard(device);
+    hooks.graphicsLoss.start(queue.Get());
     if (hooks.view.start(device, queue.Get(), hooks.realSdl, hooks.settings, playsFlat())) {
         hooks.thread = GetCurrentThreadId();
         hooks.device = device;
+    } else {
+        hooks.graphicsLoss.stop();  // destroyDevice() would not, as the mod does nothing with this device
     }
     chooseSeat(hooks.view.hasHeadset());
 }
@@ -193,12 +209,40 @@ bool menuTakes(const SDL_Event &event) {
     return view->menuTakes(event);
 }
 
+// A joystick coming or going, for the mod's own reading of them: two comparisons for any other event.
+void noteJoysticks(const SDL_Event &event) {
+    if (event.type == SDL_EVENT_JOYSTICK_ADDED || event.type == SDL_EVENT_JOYSTICK_REMOVED) {
+        state().view.controllers().devicesChanged();
+    }
+}
+
+// A controller's button going down, which the player presses with a held one for one of the mod's actions. The game
+// acts on this event too, not only on the button's state (its code, 2026-12-28). Its release always goes to the game,
+// and so does a hat's event, which the game uses only where the player chooses its own bindings, and which may be a
+// release. SDL sends a gamepad's press as a joystick's too: that one may pass, as the game keeps no gamepad among its
+// joysticks and looks the event's up there.
+bool isHiddenPress(const SDL_Event &event) {
+    if (event.type != SDL_EVENT_JOYSTICK_BUTTON_DOWN && event.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        return false;
+    }
+    stereo::StereoView *view = activeView();
+    if (view == nullptr) {
+        return false;
+    }
+    return event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN
+               ? view->controllers().hidesPadPress(event.gbutton.which, event.gbutton.button)
+               : view->controllers().hidesJoystickPress(event.jbutton.which, event.jbutton.button);
+}
+
 bool SDLCALL pollEvent(SDL_Event *event) {
     bool got = state().sdl.SDL_PollEvent(event);
     // A mirror's key going down with its modifiers is left out, and the next event is given in its place; so is what
-    // the menu takes.
-    while (got && event != nullptr && (menuTakes(*event) || isMirrorKeyDown(*event))) {
+    // the menu takes, and a controller's button that is a combo's second.
+    while (got && event != nullptr && (menuTakes(*event) || isMirrorKeyDown(*event) || isHiddenPress(*event))) {
         got = state().sdl.SDL_PollEvent(event);
+    }
+    if (got && event != nullptr) {
+        noteJoysticks(*event);
     }
     if (got && event != nullptr && event->type == SDL_EVENT_MOUSE_MOTION) {
         if (stereo::StereoView *view = activeView(); view != nullptr && isLook(state().realSdl, event->motion)) {
@@ -232,7 +276,8 @@ bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
     bool down = state().sdl.SDL_GetGamepadButton(gamepad, button);
     stereo::StereoView *view = activeView();
     if (view != nullptr) {
-        down = !view->hidesButton(gamepad, button) && down;  // asked for every button: it notes the gamepad too
+        down = !view->controllers().hidesPadButton(gamepad, button) &&
+               down;  // asked for every button: it notes the gamepad too
     }
     down = down && !state().view.menuOpen();  // up while the menu is open: it has the gamepad
     if (view != nullptr) {
@@ -243,6 +288,17 @@ bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
         }
     }
     return down;
+}
+
+// For a joystick's button that is down, as the game reads it: whether to tell it the button is up.
+bool hidesJoystickButton(const SDL_Joystick *joystick, int button) {
+    stereo::StereoView *view = activeView();
+    return view != nullptr && view->controllers().hidesJoystickButton(joystick, button);
+}
+
+std::uint8_t hatForGame(const SDL_Joystick *joystick, int hat, std::uint8_t value) {
+    stereo::StereoView *view = activeView();
+    return view != nullptr ? view->controllers().hatForGame(joystick, hat, value) : value;
 }
 
 SDL_GPUDevice *SDLCALL createDevice(SDL_GPUShaderFormat formats, bool debug, const char *name) {
@@ -270,6 +326,7 @@ void SDLCALL destroyDevice(SDL_GPUDevice *device) {
     if (device != nullptr && device == hooks.device) {
         log::write("game: the game releases its graphics device");
         hooks.view.stop();
+        hooks.graphicsLoss.stop();
         hooks.device = nullptr;
     }
     hooks.sdl.SDL_DestroyGPUDevice(device);
@@ -336,6 +393,9 @@ bool windowImage(Function get, SDL_GPUCommandBuffer *commands, SDL_Window *windo
     Uint32 imageWidth = 0;
     Uint32 imageHeight = 0;
     const bool result = get(commands, window, texture, &imageWidth, &imageHeight);
+    if (!result) {
+        state().graphicsLoss.look();
+    }
     view->windowWaited(static_cast<double>(state().realSdl.SDL_GetTicksNS() - before) / SDL_NS_PER_MS);
     view->windowAcquired(commands, window, result && texture != nullptr ? *texture : nullptr, imageWidth, imageHeight);
     if (width != nullptr) {
@@ -363,6 +423,9 @@ bool SDLCALL submit(SDL_GPUCommandBuffer *commands) {
         view->submitting(commands);
     }
     const bool result = state().sdl.SDL_SubmitGPUCommandBuffer(commands);
+    if (!result) {
+        state().graphicsLoss.look();  // before the game or the mod goes on with a device that may be gone
+    }
     if (view != nullptr) {
         view->submitted(commands);
     }
@@ -375,6 +438,9 @@ SDL_GPUFence *SDLCALL submitWithFence(SDL_GPUCommandBuffer *commands) {
         view->submitting(commands);
     }
     SDL_GPUFence *fence = state().sdl.SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+    if (fence == nullptr) {
+        state().graphicsLoss.look();
+    }
     if (view != nullptr) {
         view->submitted(commands);
     }
@@ -775,7 +841,9 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     ui::installInterfaceHooks(game, hooks.interfaceMirror);
     // Below the hooks of this file, which so see the textures the game names.
     stereo::installImageRedirect(game);
-    installInputHiding(game, [] { return state().view.menuOpen(); });
+    installInputHiding(game, {.menuOpen = [] { return state().view.menuOpen(); },
+                              .hidesButton = &hidesJoystickButton,
+                              .hatForGame = &hatForGame});
     hooks.sdl = game;
     game_clock::prepare(game);  // its hooks go in only with the Steady Game Clock setting, in the headset
     game.SDL_PollEvent = &pollEvent;

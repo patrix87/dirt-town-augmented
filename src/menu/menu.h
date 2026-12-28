@@ -11,11 +11,13 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 #include <imgui.h>
 #include "common/performance_advice.h"
 #include "common/settings.h"
 #include "common/texts.h"
 #include "common/upscalers.h"
+#include "joysticks/joystick_reader.h"
 #include "menu/menu_drawing.h"
 #include "menu/menu_input.h"
 #include "mod/sdl_table.h"
@@ -39,6 +41,14 @@ class Menu {
         return view_.choosingKey.has_value();
     }
 
+    // What it needs of the joysticks in this frame.
+    JoystickUse joystickUse() const {
+        if (!isOpen()) {
+            return JoystickUse::play;
+        }
+        return view_.choosingButtons() ? JoystickUse::choosing : JoystickUse::shown;
+    }
+
     // Opens it on the settings the player wants, in a game started with those, in the player's language. The first
     // time it makes its context and reads Windows' font: some tens of milliseconds, once. Whether it opened.
     bool open(const Settings &wanted, const Settings &started, const Texts &texts);
@@ -50,6 +60,9 @@ class Menu {
 
     // Where the player is now, which the Comfort tab shows: nothing outside play.
     void showPlace(const std::optional<settings_ui::CurrentPlace> &place);
+
+    // The joysticks connected, whose names the Controls tab shows.
+    void showJoysticks(const std::vector<JoystickName> &names);
 
     // The recommendations, worked out now and then while it is open: compared, and drawn again when they changed.
     void showAdvice(const Advice &advice);
@@ -84,8 +97,8 @@ class Menu {
     };
 
     // inHeadset: the headset is worn, and the menu is drawn into its own picture for a panel; else on the window.
-    // padDown: the buttons of the game's gamepad that are down now, a bit for each of SDL's numbers.
-    Frame frame(double now, bool inHeadset, std::uint32_t padDown);
+    // down: the buttons of the game's gamepad that are down now, and the joysticks' while the player chooses one.
+    Frame frame(double now, bool inHeadset, const ControllersDown &down);
 
     // What the player wants now.
     const Settings &settings() const {
@@ -122,7 +135,7 @@ class Menu {
     bool makeContext();
     PointerArea pointerArea() const;
     void fitTo(double width, double height);
-    void navigate(std::uint32_t padDown);
+    void navigate(const ControllersDown &down);
 
     // Something new for the menu to show: its frames are made again until it settles.
     void wake() {

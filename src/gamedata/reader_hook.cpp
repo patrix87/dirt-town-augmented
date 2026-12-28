@@ -32,6 +32,20 @@ const std::vector<NamedCall> &gameNamedCalls() {
     return kCalls;
 }
 
+bool hook(const Program &program, std::size_t place, void *with, void *&original) {
+    auto *function = const_cast<std::byte *>(&program.bytes[place]);
+    return MH_CreateHook(function, with, &original) == MH_OK && MH_EnableHook(function) == MH_OK;
+}
+
+// Whether this place is in the function that begins at that one, by the table Windows unwinds the game's stack with.
+bool isWithin(const Program &program, std::size_t place, std::size_t function) {
+    DWORD64 image = 0;
+    const RUNTIME_FUNCTION *entry =
+        RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(&program.bytes[place]), &image, nullptr);
+    return entry != nullptr && image == reinterpret_cast<DWORD64>(program.bytes.data()) &&
+           entry->BeginAddress == function;
+}
+
 }  // namespace
 
 bool replaceReader(std::initializer_list<std::string_view> names, void *with, void *&original) {
@@ -40,8 +54,17 @@ bool replaceReader(std::initializer_list<std::string_view> names, void *with, vo
     if (!place) {
         return false;
     }
-    auto *function = const_cast<std::byte *>(&program.bytes[*place]);
-    return MH_CreateHook(function, with, &original) == MH_OK && MH_EnableHook(function) == MH_OK;
+    return hook(program, *place, with, original);
+}
+
+std::optional<std::size_t> replaceLoader(std::string_view name, void *with, void *&original) {
+    const Program program = gameProgram();
+    const std::optional<KeptSetting> setting = findKeptSetting(program, name);
+    if (!setting || !isWithin(program, setting->kept, setting->loader) ||
+        !hook(program, setting->loader, with, original)) {
+        return std::nullopt;
+    }
+    return setting->field;
 }
 
 }  // namespace dtvr::gamedata
