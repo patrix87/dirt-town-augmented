@@ -822,7 +822,11 @@ as each part is built:
   graphics memory without a machine's map and 160 with it, four times the texels to clear and fill, and the things
   between 60 and 120 m drawn into the sharp map too; its time on the graphics card in the game has not been measured.
   The copy is released once the setting is off.
-- **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
+- **Change View** comes from the game's digital action dispatcher. The hook in `src/gamedata/play_screen.cpp`
+  forwards every action and flags `player.camera` for the render thread. A frame reads one atomic flag.
+  In a cab the game handles the switch itself. On foot and riding, a press toggles the current mode's
+  First Person View. No extra rendering or graphics memory. If discovery fails, the menu still works.
+- **First person on foot** puts the view at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
   up and down and the right stick, at the game's own speed: as far for a count as the game turns its camera for a count
@@ -838,7 +842,11 @@ as each part is built:
   nothing on the graphics card. The walker is found like the driver: it is the figure that stands upright,
   to 0.01 degrees, 0.5 to 7 m ahead of the game's camera and within 1.5 m of the middle of its view, of any size (the
   game draws it 4 to 6 % larger at times), and once found, the upright figure within 0.5 m of where it was a frame
-  before, wherever the camera looks. It is not drawn for the eyes. The game's camera behind a machine is the walker's,
+  before, wherever the camera looks. On entry, the current player's figure table supplies the reference position
+  for that same proximity check when the previous pose is absent. This allows a chase distance over 7 m without
+  widening the search for unidentified figures. A fresh press clears the 0.25 s retry delay. The search costs one
+  additional pose read on entry and no additional rendering passes.
+  The walker is not drawn for the eyes. The game's camera behind a machine is the walker's,
   so a driver is told apart by its lean: in the headset tests the walker leaned 0.0000 degrees, a parked loader's driver
   0.26, 9 to 13 m ahead, and the rider of the dirt bike 0.14 and more; the rider has a way of its own, below. Until it
   is found, the log says every 10 seconds what the search saw. Whether the player walks or sits in a machine is read
@@ -846,8 +854,8 @@ as each part is built:
   in a machine with a cab, not the dirt bike, and the game shows its chase view (`src/stereo/cab_entry.cpp`): at once by
   the game's memory, which has the cab view the game remembers from the first frame; else after 0.1 seconds by the
   camera; the mod then sets the game's own record of its view to the cab, as its key does
-  (`src/gamedata/player_machine.cpp`), or, where that record is not found or not as expected, presses the game's key to
-  change the view, C, once. Behind a machine the renderer is not asked for anything: seated, the walker is not looked
+  (`src/gamedata/player_machine.cpp`). If the record is unavailable, the player can use Change View.
+  Behind a machine the renderer is not asked for anything: seated, the walker is not looked
   for, and the seat only in the cab view.
 - **Crouching** on foot in first person, while its key is held (`KeyAction::crouch`, Left Ctrl by default, `key_crouch`;
   no gamepad button by default, `pad_crouch`): the eyes go 0.85 m down on a spring of 0.2 s, and up again once it is let
@@ -1138,7 +1146,7 @@ as each part is built:
   with is made at start for the mode played first, VR, or the desktop when launched flat, and VR's then as a headset
   first connects. The sizes the game draws at are each mode's own (`sceneSize` VR's, `flatSceneSize` the desktop's),
   also in a frame whose start has not yet noted a new mode. DLSS's finer textures are set at start from VR's choice, as
-  before. The keys (F4, F6, F7) change the mode played. **Cost:** on a change of mode, a division for the mirrors' width
+  before. F4, F6 and Change View affect the active mode. **Cost:** on a change of mode, a division for the mirrors' width
   and a log line; otherwise reads through one more index; nothing on the graphics card but what the mode's own choices
   cost. The settings' tabs show them in two columns (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a
   setting of one mode shows in the other's column what it is there, greyed (`GreyedOut` in `src/settings_ui/style.cpp`,
@@ -1595,7 +1603,6 @@ as each part is built:
 | `src/mod/hotkey.h`, `src/mod/hotkey.cpp` | a press of one of the mod's actions, and whether the game's window has the keyboard |
 | `src/mod/controllers.h`, `src/mod/controllers.cpp` | the gamepad's and the joysticks' buttons for the mod's actions, and which of them the game must not see |
 | `src/mod/pad_buttons.h`, `src/mod/pad_buttons.cpp` | the buttons of the gamepad the game plays with, for the mod's actions |
-| `src/mod/key_press.h`, `src/mod/key_press.cpp` | pressing a key of the keyboard for the player |
 | `src/mod/input_hiding.h`, `src/mod/input_hiding.cpp` | the game's other readings of the player's input (the mouse's state and motion, the modifiers, joysticks), at rest while the menu is open; and a joystick's button up while it is the second of a combo |
 | `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownAugmented.log`: timestamped, flushed per line, any thread |
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |

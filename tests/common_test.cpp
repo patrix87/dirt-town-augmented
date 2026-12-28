@@ -37,12 +37,12 @@ TEST(sdl_version_from_packed_number) {
 
 TEST(settings_survive_their_file) {
     constexpr int kResolution = 70;  // percent
-    dtvr::Settings changed{.viewKey = 'V', .resolution = kResolution, .debug = !dtvr::kDebugBuild};
+    dtvr::Settings changed{.resolution = kResolution, .debug = !dtvr::kDebugBuild};
     changed.modes[dtvr::PlayMode::vr] = {
         .firstPerson = false, .levelHorizon = true, .mouseLook = false, .hideDriver = false, .seatTravel = true};
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
     CHECK(inVr(read).levelHorizon && inVr(read).seatTravel && !inVr(read).mouseLook);
-    CHECK(!inVr(read).hideDriver && !inVr(read).firstPerson && read.viewKey == 'V' && read.resolution == kResolution);
+    CHECK(!inVr(read).hideDriver && !inVr(read).firstPerson && read.resolution == kResolution);
     CHECK(read.debug == !dtvr::kDebugBuild);
 }
 
@@ -189,17 +189,17 @@ TEST(key_and_pad_combos_have_names_both_ways) {
 
 TEST(actions_down_from_keys_and_buttons) {
     dtvr::ModKeys keys;  // F5 recenters, F6 levels the horizon
-    keys.set(dtvr::KeyAction::firstPerson, dtvr::KeyCombo{.key = dtvr::key::kF5, .modifiers = dtvr::modifier::kCtrl});
+    keys.set(dtvr::KeyAction::smoothing, dtvr::KeyCombo{.key = dtvr::key::kF5, .modifiers = dtvr::modifier::kCtrl});
     std::array<bool, 512> state{};
     const auto down = [&](std::uint32_t buttons = 0) {
         return dtvr::actionsDown(keys, {.keys = state.data(), .buttons = {buttons}});
     };
     state[dtvr::key::kF5] = true;
-    CHECK(down().has(dtvr::KeyAction::recenter) && !down().has(dtvr::KeyAction::firstPerson));
+    CHECK(down().has(dtvr::KeyAction::recenter) && !down().has(dtvr::KeyAction::smoothing));
     state[dtvr::key::kLeftShift] = true;  // held to run: F5 still recenters
     CHECK(down().has(dtvr::KeyAction::recenter));
     state[dtvr::key::kRightCtrl] = true;  // Ctrl+F5 has an action of its own: only that one
-    CHECK(down().has(dtvr::KeyAction::firstPerson) && !down().has(dtvr::KeyAction::recenter));
+    CHECK(down().has(dtvr::KeyAction::smoothing) && !down().has(dtvr::KeyAction::recenter));
     state = {};
     using namespace dtvr::pad;
     keys.set(dtvr::KeyAction::horizon, dtvr::PadCombo{.held = {kNone}, .button = {kDPadUp}});
@@ -477,7 +477,8 @@ TEST(outline_widths_survive_their_file_and_older_ones) {
     CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);     // not a value: the default
     // An unknown name keeps the key it had; a file of an older version has none and keeps the defaults.
     CHECK(dtvr::parseSettings("key_horizon = Escape").keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);
-    CHECK(dtvr::parseSettings("").keys.of(dtvr::KeyAction::firstPerson).key == dtvr::key::kF7);
+    const auto legacy = dtvr::parseSettings("key_first_person = F7\npad_first_person = A\nview_key = C\n");
+    CHECK(dtvr::formatSettings(legacy) == dtvr::formatSettings(dtvr::parseSettings("")));
     CHECK(dtvr::parseSettings("pad_horizon = B+B").keys.padOf(dtvr::KeyAction::horizon) == dtvr::PadCombo{});
 }
 

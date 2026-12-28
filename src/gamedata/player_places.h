@@ -235,6 +235,14 @@ struct MirrorDrawPlaces {
 // another build of the game.
 std::optional<MirrorDrawPlaces> findMirrorDraws(const Program &program);
 
+// The game's digital action dispatcher and player.camera number, found together at startup.
+struct ChangeView {
+    std::size_t dispatch = 0;
+    std::uint8_t action = 0;
+};
+
+std::optional<ChangeView> findChangeView(const Program &program);
+
 // What the game's play screen keeps in its own stack frame, not in the world: the function runs as long as the player
 // is on a site, and its local variables are the state of the play. Its action wheel, the circular menu of the key
 // "Action wheel", is one of them: an object whose first byte is 1 while the wheel is open. The mouse and the right

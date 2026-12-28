@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -966,6 +967,52 @@ std::optional<MirrorDrawPlaces> findMirrorDraws(const Program &program) {
         return std::nullopt;
     }
     return MirrorDrawPlaces{.draw = *draw, .select = *select};
+}
+
+// Build 27535554: the loop that passes each resolved digital action to the play screen, one byte at a time.
+// The action table stores relocated name pointers. Check the adjacent Look Behind row to distinguish other
+// references to the name. These are table offsets, independent of the player's assigned devices.
+std::optional<ChangeView> findChangeView(const Program &program) {
+    constexpr std::array<unsigned, 27> kLoop{0x0F, 0xB6, 0x13, 0x49, 0x8B, 0x4F, 0x28, 0x41, 0xB8,
+                                             1,    0,    0,    0,    0xE8, kAny, kAny, kAny, kAny,
+                                             0x48, 0x83, 0xC3, 1,    0x48, 0x39, 0xDE, 0x75, 0xE5};
+    constexpr std::size_t kDistance = 14;
+    const auto loop = onlyMatch(program, kLoop);
+    if (!loop) {
+        return std::nullopt;
+    }
+    const auto dispatch = reachedFrom(program, *loop + kDistance);
+    if (!isLongFunction(program, dispatch)) {
+        return std::nullopt;
+    }
+    constexpr std::size_t kRow = 0x70;
+    constexpr std::size_t kAction = 0x28;
+    const auto base = reinterpret_cast<std::uintptr_t>(program.bytes.data());
+    const auto named = [&](std::size_t row, std::string_view name) {
+        std::uintptr_t pointer = 0;
+        std::memcpy(&pointer, &program.bytes[row], sizeof pointer);
+        return pointer >= base && pointer - base < program.bytes.size() && textIsAt(program, pointer - base, name);
+    };
+    std::optional<ChangeView> found;
+    for (const Section &section : program.sections) {
+        if (section.code || section.begin > program.bytes.size() ||
+            section.size > program.bytes.size() - section.begin) {
+            continue;
+        }
+        for (std::size_t offset = 0; offset + kRow + sizeof base <= section.size; offset += sizeof base) {
+            const auto row = section.begin + offset;
+            if (program.bytes[row + kAction + 1] != std::byte{1} || !named(row, "player.camera") ||
+                !named(row + kRow, "player.camera_behind")) {
+                continue;
+            }
+            const auto action = std::to_integer<std::uint8_t>(program.bytes[row + kAction]);
+            if (found || action == 0) {
+                return std::nullopt;
+            }
+            found = ChangeView{.dispatch = dispatch, .action = action};
+        }
+    }
+    return found;
 }
 
 std::optional<PlayScreenPlaces> findActionWheel(const Program &program) {

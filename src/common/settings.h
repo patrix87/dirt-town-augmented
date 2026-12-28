@@ -310,7 +310,6 @@ constexpr Damping thirdPersonDamping(const ModeSettings &mode, bool drives) {
 
 struct Settings {
     PerMode<ModeSettings> modes{ModeSettings{}, kDesktopDefaults};
-    char viewKey = 'C';  // the game's key to change the view, to get into the cab view
     // VR only, the rest of this block: percent of the pixels the headset asks for.
     int resolution = 100;
     // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
@@ -453,7 +452,6 @@ constexpr std::string_view kFsrQuality = "fsr_quality";
 constexpr std::string_view kFsrBalanced = "fsr_balanced";
 constexpr std::string_view kFsrPerformance = "fsr_performance";
 constexpr std::string_view kFirstPerson = "first_person";
-constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
@@ -623,15 +621,6 @@ inline void readVrSoftware(std::string_view value, std::string &setting) {
         setting.clear();
     } else if (isPath) {
         setting = value;
-    }
-}
-
-// A letter or a digit: their codes are those of their keys in Windows.
-inline void readKey(std::string_view value, char &setting) {
-    const bool isKey =
-        value.size() == 1 && ((value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= '0' && value[0] <= '9'));
-    if (isKey) {
-        setting = value[0];
     }
 }
 
@@ -913,9 +902,7 @@ inline Settings parseSettings(const std::string &text) {
         if (settings_text::readPicture(name, value, settings)) {
             continue;
         }
-        if (name == settings_text::kViewKey) {
-            settings_text::readKey(value, settings.viewKey);
-        } else if (name == settings_text::kResolution) {
+        if (name == settings_text::kResolution) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
             settings_text::readSwitch(value, settings.debug);
@@ -950,7 +937,6 @@ inline std::string formatSettings(const Settings &settings) {
     };
     return settings_text::modeText(settings.modes[PlayMode::vr], settings_text::kModeEnds.at(0)) +
            settings_text::modeText(settings.modes[PlayMode::desktop], settings_text::kModeEnds.at(1)) +
-           text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +

@@ -3,8 +3,8 @@
 What the mod reads from Dirt Town's memory, how each place was found, and how to find it again when a game update
 moves it. The mod never uses a fixed address: it finds each place at start in the shape of the game's code, so most
 updates need nothing. When an update changes that code, the mod says so once in its log and goes back to what it did
-before it read the game's memory: guesses from the camera and the figures, and the view key pressed;
-this page is the checklist to bring it back.
+before it read the game's memory: guesses from the camera and the figures.
+This page is the checklist to bring it back.
 
 ## Tools
 
@@ -484,6 +484,15 @@ What is sure: the code above. What is not, and what the log's `walk:` line with 
 screen reads the two controls once in every frame on foot, and on which thread; that reading a control twice in a
 frame changes nothing (the reader's own writes seen are into its caller's buffers; the functions below it were not
 all read); and, for a player's feet only, that left is left.
+
+### Change View
+
+On Steam build 27535554, the two 112-byte rows at 0x1d30b80 and 0x1d30bf0 point to the names
+`player.camera` and `player.camera_behind`. The first has digital action 19 at +40 and flag 1 at +41.
+The loop at 0x9695c8 passes each resolved action byte to 0x9669f0. Both jump tables there take 19 to
+0x9675eb, which checks the target and updates the game's view record. To check a new build, find the two
+name pointers, follow the loop's call and verify the corresponding switch case. Verified in the executable
+only. The mod reads the action number and call target at startup and leaves the original call intact.
 
 ### The action wheel
 

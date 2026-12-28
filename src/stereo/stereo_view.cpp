@@ -310,6 +310,20 @@ bool StereoView::stickLooksAhead() const {
     return viewIsFixed_ || walkView_.rides() || playerMachine_.cabView().value_or(false);
 }
 
+// The game switches cab views itself. Consume the press in every mode so it cannot carry over to a walk.
+void StereoView::handleChangeView(double now) {
+    if (gamedata::takeChangeView() && !menu_.isOpen() && (onFoot_ || (seated_ && !hasCab_) || isRiding())) {
+        mode().firstPerson = !mode().firstPerson;
+        if (mode().firstPerson && onFoot_ && !isRiding()) {
+            askAgainAt_ = now;  // A fresh press need not wait for a previous search's retry timer.
+        }
+        wanted_.modes[playMode_].firstPerson = mode().firstPerson;
+        log::write(mode().firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
+        message_.show(texts_.of(mode().firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
+        save();
+    }
+}
+
 // Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then
 // only brings the view back ahead.
 void StereoView::handleKeys(const xr::EyeViews *views) {
@@ -342,13 +356,7 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
         switchVr(now);
     }
     // The keys switch the setting of the mode played now.
-    if (firstPersonKey_.pressed(held_.has(KeyAction::firstPerson))) {
-        mode().firstPerson = !mode().firstPerson;
-        wanted_.modes[playMode_].firstPerson = mode().firstPerson;
-        log::write(mode().firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
-        message_.show(texts_.of(mode().firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
-        save();
-    }
+    handleChangeView(now);
     if (smoothingKey_.pressed(held_.has(KeyAction::smoothing))) {
         switchSmoothing(now);
     }
@@ -1572,7 +1580,7 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
 }
 
 // A frame without the headset's views: launched flat, or the headset off. The game's renderer runs once, for the
-// game's window, from the mod's camera: first person on foot (F7) and in the cab, with the mouse and the stick looking
+// game's window, from the mod's camera: first person on foot and in the cab, with the mouse and the stick looking
 // around, up and down too as there is no head to do it, at the game's own field of view; and the mod's choices of
 // outlines go into the picture as into an eye's. The keys were handled as the frame began. Costs what the game's own
 // frame does, and the mod's camera (microseconds).
@@ -2063,7 +2071,6 @@ double StereoView::playerTilt(float gameYaw, double seconds) {
 // The camera on foot, and for a machine seen from outside. Also gets the player into the cab view, when the view is to
 // be from the figure's head all the time.
 GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now) {
-    viewKey_.update(now);
     const bool walked = walkView_.walker().has_value();
     // Not from a menu: the main menu has figures too. A menu during the walk changes nothing.
     const bool byWalker = mode().firstPerson && !inMachine && !seated_ && !isRiding();
@@ -2092,9 +2099,6 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
         cabEntry_.update(walks, inMachine || behindMachine, viewIsFixed_, playerMachine_.cabView(), now) && inPlay()) {
         if (playerMachine_.showCab(call.world)) {
             log::write("stereo: the player got into a machine; the mod sets the game's cab view");
-        } else {
-            log::write("stereo: the player got into a machine; the mod presses the game's key for the cab view");
-            viewKey_.press(settings_.viewKey, now);
         }
     }
     if (!onFeet()) {
@@ -2267,7 +2271,10 @@ std::optional<Pose> StereoView::readFigure(const RenderCall &call, Role role) {
 // The figure from the game's renderer, run once more in this frame.
 std::optional<Pose> StereoView::askFigure(RenderFunction original, const RenderCall &call, Role role, double now) {
     FigureMemory &memory = role == Role::driver ? seatMemory_ : walkerMemory_;
-    const std::optional<Pose> last = role == Role::walker ? walkView_.walker() : std::nullopt;
+    // On entry there is no previous walker. The chase camera can put the chest just beyond the 7 m search
+    // limit (2026-12-28 log). Follow the current player's table entry, still requiring a drawn upright figure.
+    const auto &last = walkView_.walker();
+    const auto reference = role == Role::walker && !walkView_.rides() && last ? last : memory.listedWalker();
     GameCamera from = *call.camera;
     if (role == Role::driver) {
         if (!isCabCamera(from) && !viewIsFixed_) {
@@ -2279,7 +2286,7 @@ std::optional<Pose> StereoView::askFigure(RenderFunction original, const RenderC
         from.roll = 0.0f;
         from.fovDegrees = kFovDegrees;
     }
-    figures_.started(gameCamera_.place, role, gameCamera_, last);
+    figures_.started(gameCamera_.place, role, gameCamera_, reference);
     const double before = timingNow();
     mark(call.commands, GraphicsMark::beforeSeat);
     asking_ = true;
