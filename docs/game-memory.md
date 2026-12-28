@@ -723,3 +723,22 @@ the address in the mod's log. Failing that, searching the draw list alone (the c
 dirttown-vr-mod keeps every place it reads in a table for each build, with its functions known by their hash
 (`vr/game_builds.cpp`). Its table is a good check of an offset found here: for build 27366926 it has the equipped tool
 at world `+0xa58`, loaders at `+0x11800` and `+0x11808`, dozers at `+0x117e0`.
+
+## Vehicle entry with the chain or a winch hook
+
+On build 27535554, the play screen rebuilds nearby actions at `0x1250420`. It calls `0x124e200` with the result
+and the world, then replaces the list at world +0x11398 and restores the selection. The result holds a pointer,
+count and capacity, each eight bytes. Use at `0x96736a` indexes 24-byte records and dispatches on the first byte.
+The names at `0x1e45f40` (see `0x124974d`) identify 8 as enter, 9 as board and 10 as locked. Exit is 1.
+
+`src/gamedata/chain_entry.cpp` checks the builder, caller, walking test, tool load and winch reads before hooking.
+On foot (`0xd14640`), either tool 3 at world +0xa88 or a held winch hook removes seats. The game still selects
+from the remaining actions in their original order.
+
+The chain prompt at `0xe50d10` checks for the winch mount at `0xe50fb5` before choosing the winch wording.
+The winch interaction at `0xe50564` reads a pointer at world +0x10f70 and count at +0x10f78. Each 0x420-byte
+line starts with a machine end (2) for a winch, mount 4 at +8. At `0xe50706` its other end must be in a hand
+(byte 0 at +0x60) and its holder (+0x64) must match the local player (world +0x15c14), both signed 32-bit.
+
+No GPU work. When enabled the CPU checks the tool and nearby actions. Only when a seat is offered without the
+chain equipped does it scan the lines, stopping at the first match. Filtering is in place. Off disables the detour.

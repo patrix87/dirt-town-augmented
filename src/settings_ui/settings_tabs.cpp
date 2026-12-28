@@ -960,6 +960,9 @@ bool drawCamera(SettingsView &view) {
     drawColumnHeads(view);
     bool changed = drawVrSwitch(view, texts.of(Text::lookUpOnFoot), {}, view.settings.lookUpOnFoot, true,
                                 texts.of(Text::desktopLooksUpTip));
+    changed = drawModeSwitch(view, texts.of(Text::blockChainEntry), &ModeSettings::blockChainEntry, false,
+                             texts.of(Text::blockChainEntryTip)) ||
+              changed;
     changed = drawModeSwitch(view, texts.of(Text::mouseLook), &ModeSettings::mouseLook, true) || changed;
     changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver, true,
                              texts.of(Text::hideDriverTip)) ||

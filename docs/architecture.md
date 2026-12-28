@@ -1666,6 +1666,7 @@ as each part is built:
 | `src/gamedata/aim_hook.h`, `src/gamedata/aim_hook.cpp` | a hook on the game's function that sets the ray its tools on foot aim along: the player's line of sight in its place |
 | `src/gamedata/aim_work.h`, `src/gamedata/aim_work.cpp` | the game's function that works out what its aim on foot meets, asked for the chain as for the spray can (unit tested) |
 | `src/gamedata/aim_spot_hook.h`, `src/gamedata/aim_spot_hook.cpp` | a hook on the game's function that says where its renderer draws the drill's spot: a spot where the other tools on foot aim |
+| `src/gamedata/chain_entry.h`, `src/gamedata/chain_entry.cpp` | Filter seats before the game selects an action on foot with the chain or a held winch hook. The Camera switches are independent. Changing play mode applies its switch. |
 | `src/gamedata/walk_hook.h`, `src/gamedata/walk_hook.cpp` | a hook on the game's function that reads a control: the two walk controls turned by the head's turn, so the walker walks where the player looks |
 | `src/gamedata/player_machine.h`, `src/gamedata/player_machine.cpp` | the name of the machine the player controls, read from the game's world |
 | `src/gamedata/view_record.h`, `src/gamedata/view_record.cpp` | what the game's record of its view says: what its camera follows, and its arm behind the player (unit tested) |

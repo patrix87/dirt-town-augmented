@@ -85,7 +85,8 @@ inline int resetAdvanced(Settings &settings, AdvancedGroup group) {
     using advanced_settings::putBackModes;
     const Settings defaults;
     if (group == AdvancedGroup::camera) {
-        int changed = putBack(settings.lookUpOnFoot, defaults.lookUpOnFoot) +
+        int changed = putBackModes(settings, &ModeSettings::blockChainEntry) +
+                      putBack(settings.lookUpOnFoot, defaults.lookUpOnFoot) +
                       putBackModes(settings, &ModeSettings::mouseLook) +
                       putBackModes(settings, &ModeSettings::hideDriver);
         for (const DampingSetting &damping : kDampings) {

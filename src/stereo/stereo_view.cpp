@@ -26,6 +26,7 @@
 #include "gamedata/reader_hook.h"
 #include "gamedata/shadow_hook.h"
 #include "gamedata/step_hook.h"
+#include "gamedata/chain_entry.h"
 #include "gamedata/walk_hook.h"
 #include "mod/mod_texts.h"
 #include "mod/module_paths.h"
@@ -106,6 +107,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     windowMessage_.start(device, sdl);
     menu_.start(device, sdl);         // nothing is made until it first opens
     performance_.start(device, sdl);  // nor until it is first shown
+    gamedata::blockChainEntry(mode().blockChainEntry);
     hookOnFoot();
     static_cast<void>(gamedata::hookShadows());  // the log says how it went
     if (settings_.improvedMirrors) {
@@ -272,6 +274,7 @@ void StereoView::notePlayMode() {
     if (now == std::exchange(playMode_, now)) {
         return;
     }
+    gamedata::blockChainEntry(mode().blockChainEntry);
     if (now == PlayMode::desktop) {
         playWatch_.save();  // the headset was taken off: a moment that no frame in it is late for
     }
@@ -445,6 +448,7 @@ void StereoView::applySettings(const Settings &wanted) {
     wanted_.mirrors = settings_.mirrors;
     wanted_.modes[playMode_].smoothing = mode().smoothing;
     settings_ = runningSettings(started_, wanted_);
+    gamedata::blockChainEntry(mode().blockChainEntry);
     // The Mirror Field of View of the moment: the mirrors' next pictures are drawn with it.
     mirrorTurns_.percent = mode().mirrorView;
     mirrorKeeper_.forget();
