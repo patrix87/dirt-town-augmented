@@ -284,8 +284,8 @@ bool drawViewOptions(SettingsView &view) {
     const Settings &settings = view.settings;
     const Texts &texts = view.texts;
     const KeyLabels &labels = view.keyLabels;
-    bool changed = drawModeSwitch(view, withKey(texts, Text::firstPersonView, settings, labels, KeyAction::firstPerson),
-                                  &ModeSettings::firstPerson, false, texts.of(Text::firstPersonViewTip));
+    bool changed = drawModeSwitch(view, texts.of(Text::firstPersonView), &ModeSettings::firstPerson, false,
+                                  texts.of(Text::firstPersonViewTip));
     changed = drawModeSwitch(view, withKey(texts, Text::horizonLock, settings, labels, KeyAction::horizon),
                              &ModeSettings::levelHorizon, false, texts.of(Text::horizonLockTip)) ||
               changed;

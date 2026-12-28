@@ -49,7 +49,7 @@ inline std::uint8_t modifiersDown(const bool *keys) {
 }
 
 // The key is down with at least the combo's modifiers, and no other action's combo of that key fits better: so Shift,
-// held to run, does not stop F7, but Ctrl+F5 does not recenter when it has an action of its own.
+// held to run, does not stop F6, but Ctrl+F5 does not recenter when it has an action of its own.
 inline bool keyDown(const ModKeys &keys, const KeyCombo &combo, const bool *state, std::uint8_t modifiers) {
     const auto fits = [modifiers](const KeyCombo &one) {
         return (static_cast<unsigned>(one.modifiers) & ~static_cast<unsigned>(modifiers)) == 0U;

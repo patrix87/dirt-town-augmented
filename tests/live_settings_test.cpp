@@ -32,8 +32,7 @@ dtvr::Settings everyOther() {
     constexpr int kFrameRateLimit = 90;              // frames a second
     constexpr dtvr::Vector3 kEyes{0.1, 0.2, 0.3};    // metres
     constexpr dtvr::Vector3 kMirror{5.0, 1.0, 0.0};  // degrees
-    dtvr::Settings other{.viewKey = 'V',
-                         .resolution = kResolution,
+    dtvr::Settings other{.resolution = kResolution,
                          .debug = !dtvr::kDebugBuild,
                          .lookUpOnFoot = true,
                          .launcherStaysOpen = false,

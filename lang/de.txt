@@ -187,7 +187,6 @@ same_as_windows = Wie das Betriebssystem
 tab_keybinds = Tastenbelegung
 key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
 key_horizon = Horizont fixieren an/aus
-key_first_person = Ego-Perspektive an/aus
 key_crouch = Ducken zu Fuß (halten)
 key_smoothing = Kantenglättung wechseln
 key_menu = Einstellungsmenü ein- oder ausblenden

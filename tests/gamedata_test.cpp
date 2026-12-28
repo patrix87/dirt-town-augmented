@@ -781,3 +781,38 @@ TEST(action_wheel_is_found_where_the_play_screen_names_it) {
     // Texts outside the program.
     CHECK(!findActionWheel(wheelSections(wheelProgram(""sv), true)));
 }
+
+TEST(change_view_uses_the_games_digital_action_number) {
+    using dtvr::gamedata::findChangeView;
+    constexpr std::size_t kData = 64;
+    constexpr std::size_t kRow = 112;
+    constexpr std::size_t kAction = kData + 40;
+    constexpr std::size_t kFunction = 32;
+    constexpr std::size_t kName = kData + 2 * kRow;
+    constexpr char kNames[] = "player.camera\0player.camera_behind";
+    constexpr unsigned char kCode[] = {0x0F, 0xB6, 0x13, 0x49, 0x8B, 0x4F, 0x28, 0x41, 0xB8,
+                                       1,    0,    0,    0,    0xE8, 14,   0,    0,    0,
+                                       0x48, 0x83, 0xC3, 1,    0x48, 0x39, 0xDE, 0x75, 0xE5};
+    constexpr unsigned char kStart[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
+                                        0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xEC};
+    std::array<std::byte, kName + sizeof kNames> bytes{};
+    std::memcpy(bytes.data(), kCode, sizeof kCode);
+    std::memcpy(&bytes[kFunction], kStart, sizeof kStart);
+    std::memcpy(&bytes[kName], kNames, sizeof kNames);
+    const auto camera = reinterpret_cast<std::uintptr_t>(&bytes[kName]);
+    const auto behind = reinterpret_cast<std::uintptr_t>(&bytes[kName + sizeof "player.camera"]);
+    std::memcpy(&bytes[kData], &camera, sizeof camera);
+    std::memcpy(&bytes[kData + kRow], &behind, sizeof behind);
+    const Program program{.bytes = bytes, .sections = {{0, kData, true}, {kData, bytes.size() - kData, false}}};
+    constexpr std::uint8_t kMoved = 37;
+    bytes[kAction] = std::byte{kMoved};
+    CHECK(!findChangeView(program));
+    bytes[kAction + 1] = std::byte{1};
+    const auto view = findChangeView(program);
+    CHECK(view && view->dispatch == kFunction && view->action == kMoved);
+    bytes[kName] = std::byte{};
+    CHECK(!findChangeView(program));
+    bytes[kName] = std::byte{'p'};
+    bytes[kFunction] = std::byte{};
+    CHECK(!findChangeView(program));
+}

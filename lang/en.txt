@@ -190,7 +190,6 @@ same_as_windows = System Default
 tab_keybinds = Controls
 key_recenter = Recenter View (hold: reset camera offset)
 key_horizon = Toggle Horizon Lock
-key_first_person = Toggle First Person
 key_crouch = Crouch on Foot (hold)
 key_smoothing = Cycle Anti-Aliasing
 key_menu = Toggle Settings Menu

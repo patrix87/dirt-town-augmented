@@ -7,6 +7,9 @@
 
 namespace dtvr::gamedata {
 
+// Render thread, once per frame. Consume even in a cab, where Dirt Town handles the change itself.
+bool takeChangeView();
+
 class PlayScreen {
   public:
     // Once, before the first frame: finds the wheel in the game's code, and says in the log when it is not found; then

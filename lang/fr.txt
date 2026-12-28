@@ -188,7 +188,6 @@ same_as_windows = Comme le système d'exploitation
 tab_keybinds = Touches
 key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)
 key_horizon = Horizon fixe (activer ou désactiver)
-key_first_person = Première personne (activer ou désactiver)
 key_crouch = S'accroupir à pied (maintenir)
 key_smoothing = Changer le lissage des contours
 key_menu = Ouvrir ou fermer le menu des réglages

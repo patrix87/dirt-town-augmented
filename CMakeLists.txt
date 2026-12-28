@@ -435,8 +435,6 @@ if(WIN32)
         "${SRC}/mod/real_sdl.cpp"
         "${SRC}/mod/hotkey.h"
         "${SRC}/mod/hotkey.cpp"
-        "${SRC}/mod/key_press.h"
-        "${SRC}/mod/key_press.cpp"
         "${SRC}/mod/controllers.h"
         "${SRC}/mod/controllers.cpp"
         "${SRC}/mod/pad_buttons.h"

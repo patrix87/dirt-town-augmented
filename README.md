@@ -91,7 +91,9 @@ Started from Steam, the game runs without the mod.
 
 ## Controls
 
-You can change every key in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a wheel
+On foot, Change View uses your character's current position even when the chase camera pulls back beyond 7 m.
+
+You can change the mod's keys in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a wheel
 or a button box. Hold one button and press another for a combo: the game does not see the second.
 
 | Key | What it does |
@@ -101,7 +103,7 @@ or a button box. Hold one button and press another for a combo: the game does no
 | **F4** | Next anti-aliasing, to compare |
 | **F5** | Recenter the view. Hold: reset the camera offset. |
 | **F6** | Horizon Lock on or off |
-| **F7** | First or third person, on foot and on the dirt bike |
+| **Change View** (Dirt Town controls) | Switch between first and third person on foot or riding, and cab and chase views in machines. Rebind in the game. |
 | **F10** | Switch between VR and the desktop, or look for the headset again |
 | **Left Ctrl** | Hold: crouch, on foot in first person |
 | **Home**, **End** | Camera offset: forward, back |
@@ -296,7 +298,6 @@ The defaults suit most PCs. Change these only to compare.
   LB and RB.
 - **Broken pictures of modded machines** come from version 1.0, which could spoil them in VR. Close the game, delete
   the `mod-pictures` folder in `%APPDATA%\Dirt Town`, inside the folder with your number, and the game makes them again.
-- **If your key for changing the view is not C,** set it as `view_key` in `DirtTownAugmented.ini`.
 
 </details>
 
