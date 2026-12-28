@@ -21,6 +21,7 @@
 #include "gamedata/driver_seat.h"
 #include "mod/game_clock.h"
 #include "mod/game_gpu.h"
+#include "mod/graphics_loss.h"
 #include "mod/input_hiding.h"
 #include "mod/log.h"
 #include "mod/module_paths.h"
@@ -48,7 +49,8 @@ struct HookState {
     SDL_GPUDevice *device = nullptr;  // the device the mod works on, with the headset or flat; nullptr: none
     DWORD thread = 0;                 // the one that created it, and draws
     ui::InterfaceMirror interfaceMirror;
-    stereo::StereoView view{interfaceMirror};
+    GraphicsLoss graphicsLoss;
+    stereo::StereoView view{interfaceMirror, graphicsLoss};
 
     // The game's pixel shaders of things whose black ink has a width of its own, by what they draw: the game makes
     // some 135 shaders as it loads, on any thread.
@@ -98,6 +100,16 @@ void chooseSeat(bool headset) {
     gamedata::setDriverSeat(state().settings.modes[headset ? PlayMode::vr : PlayMode::desktop].seatTravel);
 }
 
+// For whoever reads a player's log: what the game draws with.
+void logGraphicsCard(SDL_GPUDevice *device) {
+    const SdlTable &sdl = state().realSdl;
+    const SDL_PropertiesID properties = sdl.SDL_GetGPUDeviceProperties(device);
+    const char *const name = sdl.SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_NAME_STRING, "of no name");
+    const char *const driver =
+        sdl.SDL_GetStringProperty(properties, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "of no version");
+    log::info("graphics card: {}, driver {}", name, driver);
+}
+
 void startHeadset(SDL_GPUDevice *device) {
     HookState &hooks = state();
     if (device == nullptr || hooks.device != nullptr) {
@@ -109,9 +121,13 @@ void startHeadset(SDL_GPUDevice *device) {
         chooseSeat(false);
         return;
     }
+    logGraphicsCard(device);
+    hooks.graphicsLoss.start(queue.Get());
     if (hooks.view.start(device, queue.Get(), hooks.realSdl, hooks.settings, playsFlat())) {
         hooks.thread = GetCurrentThreadId();
         hooks.device = device;
+    } else {
+        hooks.graphicsLoss.stop();  // destroyDevice() would not, as the mod does nothing with this device
     }
     chooseSeat(hooks.view.hasHeadset());
 }
@@ -310,6 +326,7 @@ void SDLCALL destroyDevice(SDL_GPUDevice *device) {
     if (device != nullptr && device == hooks.device) {
         log::write("game: the game releases its graphics device");
         hooks.view.stop();
+        hooks.graphicsLoss.stop();
         hooks.device = nullptr;
     }
     hooks.sdl.SDL_DestroyGPUDevice(device);
@@ -376,6 +393,9 @@ bool windowImage(Function get, SDL_GPUCommandBuffer *commands, SDL_Window *windo
     Uint32 imageWidth = 0;
     Uint32 imageHeight = 0;
     const bool result = get(commands, window, texture, &imageWidth, &imageHeight);
+    if (!result) {
+        state().graphicsLoss.look();
+    }
     view->windowWaited(static_cast<double>(state().realSdl.SDL_GetTicksNS() - before) / SDL_NS_PER_MS);
     view->windowAcquired(commands, window, result && texture != nullptr ? *texture : nullptr, imageWidth, imageHeight);
     if (width != nullptr) {
@@ -403,6 +423,9 @@ bool SDLCALL submit(SDL_GPUCommandBuffer *commands) {
         view->submitting(commands);
     }
     const bool result = state().sdl.SDL_SubmitGPUCommandBuffer(commands);
+    if (!result) {
+        state().graphicsLoss.look();  // before the game or the mod goes on with a device that may be gone
+    }
     if (view != nullptr) {
         view->submitted(commands);
     }
@@ -415,6 +438,9 @@ SDL_GPUFence *SDLCALL submitWithFence(SDL_GPUCommandBuffer *commands) {
         view->submitting(commands);
     }
     SDL_GPUFence *fence = state().sdl.SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
+    if (fence == nullptr) {
+        state().graphicsLoss.look();
+    }
     if (view != nullptr) {
         view->submitted(commands);
     }

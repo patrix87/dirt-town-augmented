@@ -95,6 +95,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/frame_pace.h"
     "${SRC}/common/frame_times.h"
     "${SRC}/common/geometry.h"
+    "${SRC}/common/graphics_loss.h"
     "${SRC}/common/graphics_parts.h"
     "${SRC}/common/log_line.h"
     "${SRC}/common/live_settings.h"
@@ -448,6 +449,8 @@ if(WIN32)
         "${SRC}/mod/record_hooks.cpp"
         "${SRC}/mod/game_gpu.h"
         "${SRC}/mod/game_gpu.cpp"
+        "${SRC}/mod/graphics_loss.h"
+        "${SRC}/mod/graphics_loss.cpp"
         "${SRC}/mod/hook_clock.h"
         "${SRC}/mod/hook_clock.cpp"
         "${SRC}/mod/game_clock.h"
@@ -680,9 +683,11 @@ if(DTVR_BUILD_TESTS)
                        "${CMAKE_SOURCE_DIR}/tests/windows/slider_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/frame_thread_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/joystick_reader_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/graphics_loss_thread_test.cpp"
+                       "${SRC}/mod/graphics_loss.h" "${SRC}/mod/graphics_loss.cpp" "${SRC}/mod/log.h" "${SRC}/mod/log.cpp"
                        "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp"
                        "${SRC}/xr/frame_thread.h" "${SRC}/xr/frame_thread.cpp")
-        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui dtvr_joysticks OpenXR::headers)
+        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui dtvr_joysticks OpenXR::headers d3d12 dxgi)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
     endif()
     set_target_properties(dtvr_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
@@ -721,7 +726,8 @@ if(DTVR_BUILD_TESTS)
         file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/tests/fake_headset_$<CONFIG>.json" CONTENT
              "{\"file_format_version\": \"1.0.0\", \"runtime\": {\"library_path\": \"$<TARGET_FILE:dtvr_fake_headset>\"}}\n")
 
-        add_executable(dtvr_fake_game "${CMAKE_SOURCE_DIR}/tests/fake_game/fake_game.cpp")
+        add_executable(dtvr_fake_game "${CMAKE_SOURCE_DIR}/tests/fake_game/fake_game.cpp"
+                       "${SRC}/mod/game_gpu.h" "${SRC}/mod/game_gpu.cpp")
         set_target_properties(dtvr_fake_game PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_game PRIVATE "${CMAKE_SOURCE_DIR}/tests")
         target_link_libraries(dtvr_fake_game PRIVATE dtvr_stereo_math dtvr_ui_layout imgui sdl3_dll d3d12 dxgi)
@@ -790,9 +796,11 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_streamertaa "${DTVR_RUNTIME_vr}")
         # With the fake headset, and pictures the game makes of its modded machines.
         set(DTVR_RUNTIME_vrpictures "${DTVR_RUNTIME_vr}")
+        # With the fake headset, and the graphics card taken away while it plays.
+        set(DTVR_RUNTIME_gpulost "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait
                 vradvice pair samecam onerun flatcap vrcap late lost switch canted cantedrun
-                mirrorpair mirrorrun streamer streamerrun streamersmaa streamertaa vrpictures)
+                mirrorpair mirrorrun streamer streamerrun streamersmaa streamertaa vrpictures gpulost)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"

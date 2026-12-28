@@ -7,7 +7,7 @@
 // mod's smoothing of edges. Usage:
 // dtvr_fake_game flat|vr|smooth|dlaa|dlss|taa|flattaa|fsr|menu|vrmenu|perf|vrperf|vrclock|vrwait|vradvice|
 //                pair|samecam|onerun|flatcap|vrcap|late|lost|switch|
-//                canted|cantedrun|mirrorpair|mirrorrun|vrpictures <the mod's log>
+//                canted|cantedrun|mirrorpair|mirrorrun|vrpictures|gpulost <the mod's log>
 //   flat    without an OpenXR runtime: the mod must say so and leave the game alone
 //   vr      with the fake headset: each eye must get its own picture, as the game drew it
 //   smooth  the same with the mod's setting to smooth edges: the slanted edge of the hidden part, the line and the
@@ -92,6 +92,11 @@
 //   vrpictures the vr run, but for some frames the game draws no scene and makes pictures of modded machines, larger
 //           than the eyes, with a renderer of its own: each must be drawn once, by the game's own camera for it, and
 //           the headset be shown the scene again as before
+//   gpulost with the fake headset, settings other than the mod's defaults and the smoothing switched by F4 in play: the
+//           graphics card is then taken away (ID3D12Device5::RemoveDevice), as a driver that hangs does, and nothing
+//           more is drawn. The mod's log must say so before the game goes on, once, with the settings of that moment;
+//           and the game must close all the same. In every other run the log must have the graphics card's name and
+//           not a word of a loss. Skipped where Direct3D 12 cannot be told to do that
 // The pair, samecam and onerun runs also have a row of clods of dirt, which a compute shader leaves out where its view
 // does not see them, as Dirt Town's does: each eye must have those that only it sees, at its outer edge.
 // The pair runs' renderer draws a shared depth of its own first (as the game's shadows), then the scene into an image
@@ -144,6 +149,7 @@
 #include "fake_game/fake_scene_shaders.h"
 #include "fake_headset/fake_headset.h"
 #include "menu/performance_window.h"
+#include "mod/game_gpu.h"
 #include "stereo/game_camera.h"
 #include "stereo/mirror_turn.h"
 #include "ui/panel_layout.h"
@@ -208,6 +214,7 @@ enum class Mode : std::uint8_t {
     streamerSmaa,  // the streamer run with the Streamer View's edges smoothed with SMAA
     streamerTaa,   // and the streamerrun run with them smoothed over frames
     vrPictures,    // with the fake headset, and pictures made of modded machines
+    gpuLost,       // with the fake headset, and the graphics card taken away while it plays
 };
 
 // Whether the fake headset's eyes are turned outwards, and by how much.
@@ -2888,12 +2895,8 @@ std::string streamerSettings(Mode mode) {
                        isOneRun(mode) ? "eye_drawing = one_run\ndebug = on\n" : "");
 }
 
-// The mod reads its settings beside its log, at the game's first SDL call: those of every run, then the run's own,
-// which count after them.
-void writeSettings(const char *logFile, Mode mode) {
-    const std::filesystem::path file = std::filesystem::path(logFile).parent_path() / "DirtTownAugmented.ini";
-    std::error_code ignored;
-    std::filesystem::remove(file, ignored);
+// The settings of what a run tests.
+std::string testedSettings(Mode mode) {
     std::string settings;
     if (isStreamer(mode)) {
         settings = streamerSettings(mode);
@@ -2927,6 +2930,20 @@ void writeSettings(const char *logFile, Mode mode) {
         settings = std::format("frame_rate_limit = {}\ncab_camera_desktop = game\nseat_travel_desktop = {}\n",
                                capFrames(mode).limit, mode == Mode::flatCap ? "off" : "on");
     }
+    if (mode == Mode::gpuLost) {
+        // Each other than the mod's default, for the lines on the loss.
+        settings = "eye_drawing = same_camera\nresolution = 81\nsharper_shadows = on\nmonitor_view = full\n";
+    }
+    return settings;
+}
+
+// The mod reads its settings beside its log, at the game's first SDL call: those of every run, then the run's own,
+// which count after them.
+void writeSettings(const char *logFile, Mode mode) {
+    const std::filesystem::path file = std::filesystem::path(logFile).parent_path() / "DirtTownAugmented.ini";
+    std::error_code ignored;
+    std::filesystem::remove(file, ignored);
+    std::string settings = testedSettings(mode);
     if (hasSharperShadows(mode)) {
         settings += "sharper_shadows = on\n";
     }
@@ -3155,11 +3172,43 @@ bool handOverLogIsRight(const std::string &log, Mode mode) {
     return sessions >= 1 && timesIn(log, wanted) == sessions;
 }
 
+// Whether the log tells of eyes of the size the headset wants, or of the smaller ones DLSS enlarges.
+bool eyeSizeLogIsRight(const std::string &log, Mode mode, bool dlssRuns) {
+    const auto times = [&log](std::string_view text) {
+        return timesIn(log, text);
+    };
+    // With DLSS the game draws two thirds of each side of the fake headset's 100 x 110 pixels, which DLSS enlarges,
+    // and the one sampler the game makes, its interface's, reads its texture finer by the logarithm of two thirds.
+    const bool enlarges = mode == Mode::dlss && dlssRuns;
+    const bool enlarged =
+        times("stereo: 68 x 74 pixels per eye") > 0 && times("stereo: 100 x 110 pixels per eye") == 0 &&
+        times("dlss: each eye's 68 x 74 pixels are enlarged to 100 x 110 and smoothed over frames with DLSS Quality, "
+              "with 18 shifts") == 1 &&
+        times("the first of the game's texture samplers gets -0.56 added to its mip bias") == 1;
+    return enlarges ? enlarged : times("stereo: 100 x 110 pixels per eye") > 0 && times("added to its mip bias") == 0;
+}
+
+// Whether the log tells of the lenses' hidden area of each session.
+bool hiddenAreaLogIsRight(const std::string &log, Mode mode) {
+    const auto times = [&log](std::string_view text) {
+        return timesIn(log, text);
+    };
+    // As each session begins, and once as it is put on; and the part left out, once. The plain runtime tells none.
+    const int areas = times("headset: the lenses hide 1 and 1 triangles");
+    const int leftOut = times("the lenses' hidden area is left out, at depth 1 (reversed depth)");
+    const int sessions = mode == Mode::lost ? 4 : mode == Mode::switched ? 3 : 1;
+    return mode == Mode::late ? areas == 0 && leftOut == 0 : areas == sessions + 1 && leftOut == 1;
+}
+
 // Whether the mod's log tells what a run should have done. dlssRuns: in the dlaa run, DLSS runs here.
 bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     const auto times = [&log](std::string_view text) {
         return timesIn(log, text);
     };
+    if (times("graphics card: ") != 1 || times("graphics card: lost") != 0) {
+        std::puts("fake_game: FAILED: the log does not name the graphics card once, or says that it was lost");
+        return false;
+    }
     // The game ended as a game does, with SDL_Quit, and the log's last lines say so.
     if (times("game: the game releases its graphics device") != 1 || times("game: the game ends normally") != 1) {
         return false;
@@ -3193,32 +3242,18 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     // are few before the headset is put on: by where Windows puts the game's memory, a third of its runs found it late.
     const bool seatIsLate = dlssRuns || mode == Mode::vrCap;
     const int seatReads = times("stereo: the seat is read from the game's memory");
-    // With DLSS the game draws two thirds of each side of the fake headset's 100 x 110 pixels, which DLSS enlarges,
-    // and the one sampler the game makes, its interface's, reads its texture finer by the logarithm of two thirds.
-    const bool enlarges = mode == Mode::dlss && dlssRuns;
-    const bool enlarged =
-        times("stereo: 68 x 74 pixels per eye") > 0 && times("stereo: 100 x 110 pixels per eye") == 0 &&
-        times("dlss: each eye's 68 x 74 pixels are enlarged to 100 x 110 and smoothed over frames with DLSS Quality, "
-              "with 18 shifts") == 1 &&
-        times("the first of the game's texture samplers gets -0.56 added to its mip bias") == 1;
-    const bool sized =
-        enlarges ? enlarged : times("stereo: 100 x 110 pixels per eye") > 0 && times("added to its mip bias") == 0;
     // The eye drawn first is drawn into the mod's image, but in the first frame and in the frame of the swap. The
     // frames before the headset shows the game are flat, with the mod's choices: their smoothing has the window's
     // size, so the eyes' is told by theirs.
     // The eye drawn first is played into the mod's own image in One Run, but in the first frame.
     const bool oneRun = isOneRun(mode);
-    // As each session begins, and once as it is put on; and the part left out, once. The plain runtime tells none.
-    const int areas = times("headset: the lenses hide 1 and 1 triangles");
-    const int leftOut = times("the lenses' hidden area is left out, at depth 1 (reversed depth)");
-    const int sessions = mode == Mode::lost ? 4 : mode == Mode::switched ? 3 : 1;
-    const bool hides = mode == Mode::late ? areas == 0 && leftOut == 0 : areas == sessions + 1 && leftOut == 1;
     const int sharper = times("sharper shadows: the game's shadow maps drawn at 6144 x 4096 instead of 3072 x 2048");
     if (sharper != (hasSharperShadows(mode) ? 1 : 0) || times("the shadow maps keep the game's size") != 0) {
         std::puts("fake_game: FAILED: the shadow maps are not of the size chosen");
         return false;
     }
-    return menu && sized && oneRunLogIsRight(log, mode) && (seatIsLate ? seatReads >= 1 : seatReads == 2) && hides &&
+    return menu && eyeSizeLogIsRight(log, mode, dlssRuns) && oneRunLogIsRight(log, mode) &&
+           (seatIsLate ? seatReads >= 1 : seatReads == 2) && hiddenAreaLogIsRight(log, mode) &&
            times("stereo: the eye drawn first is drawn into the mod's own image") >= 2 &&
            times("stereo: the eye drawn first is copied from the game's image") >= (oneRun ? 1 : 2) &&
            smoothingLogIsRight(log, mode, dlssRuns);
@@ -3815,15 +3850,64 @@ int judge(const Game &game, Mode mode, const char *name, const char *logFile) {
     return right ? 0 : 1;
 }
 
-int play(Mode mode, const char *name, const char *logFile) {
-    writeSettings(logFile, mode);
+// The gpulost run, from the frame the fake headset is on: F4 switches the smoothing, from none to SMAA, and some frames
+// later the graphics card is taken away between two frames. The run's exit code.
+int playGpuLost(Game &game, const char *logFile) {
+    constexpr int kSwitch = 230;
+    constexpr int kLost = 260;
+    constexpr unsigned kF4Place = 0x3E;  // set 1
+    while (game.frame < kLost) {
+        if (game.frame == kSwitch || game.frame == kSwitch + 2) {
+            sendKey(game.window, VK_F4, kF4Place, false, game.frame == kSwitch);
+        }
+        for (SDL_Event event; SDL_PollEvent(&event);) {
+        }
+        if (!drawFrame(game)) {
+            return fail("frame");
+        }
+    }
+    Microsoft::WRL::ComPtr<ID3D12Device5> device;
+    if (const auto queue = dtvr::gameQueue(game.device, SDL_GetVersion(), SDL_GetGPUDeviceDriver(game.device));
+        !queue || FAILED(queue->GetDevice(IID_PPV_ARGS(&device)))) {
+        close(game);
+        std::puts("fake_game: skipped, Direct3D 12 cannot take the graphics card away here");
+        return kSkipped;
+    }
+    device->RemoveDevice();
+    const Uint64 lostAt = SDL_GetTicksNS();
+    // The mod's thread is woken by the loss, whatever the game does: here nothing.
+    constexpr std::string_view kSettings = "graphics card: as it was lost, the game was played ";
+    constexpr Uint64 kMostWait = 2 * SDL_NS_PER_SECOND;
+    while (logText(logFile).find(kSettings) == std::string::npos && SDL_GetTicksNS() - lostAt < kMostWait) {
+        SDL_Delay(1);
+    }
+    std::printf("fake_game: the log had the loss %.1f ms after it\n",
+                static_cast<double>(SDL_GetTicksNS() - lostAt) / SDL_NS_PER_MS);
+    device.Reset();
+    close(game);
+    const std::string log = logText(logFile);
+    std::printf("%s", log.c_str());
+    // The eyes' 100 x 110 pixels at 81 % are 90 x 100; what every run has and what this one has, the smoothing by F4.
+    const bool right =
+        timesIn(log, "graphics card: ") == 3 && timesIn(log, "graphics card: lost: it was ") == 1 &&
+        timesIn(log, std::string(kSettings) +
+                         "in VR, each eye 90 x 100 pixels, with smoothing_vr = smaa, sharper_shadows_vr = on, "
+                         "mirror_view_vr = 100, resolution = 81, eye_drawing = same_camera, own_headset_queue = on, "
+                         "improved_mirrors = on, monitor_view = full, ") == 1 &&
+        timesIn(log, "game: the game releases its graphics device") == 1 &&
+        timesIn(log, "game: the game ends normally") == 1;
+    std::puts(right ? "fake_game: ok" : "fake_game: FAILED: the log does not tell of the loss as it should");
+    return right ? 0 : 1;
+}
+
+// What the fake headset and the mod read of a run in the environment, both in this process.
+void setEnvironment(Mode mode) {
     if (hasClods(mode)) {
         SetEnvironmentVariableA("DTVR_FAKE_MIRRORED", "1");  // read by the fake headset, in this process
     }
     if (mode == Mode::vrPerf) {
         SetEnvironmentVariableA("DTVR_FAKE_DROPS", "1");  // read by the fake headset, in this process
     }
-    writePlayed(logFile, mode);
     if (mode == Mode::vrAdvice) {
         SetEnvironmentVariableA("DTVR_LEAST_PLAY_MS", "500");  // read by the mod
     }
@@ -3855,6 +3939,12 @@ int play(Mode mode, const char *name, const char *logFile) {
     } else if (isCanted(mode)) {
         SetEnvironmentVariableA("DTVR_FAKE_CANT", std::to_string(kCantDegrees).c_str());
     }
+}
+
+int play(Mode mode, const char *name, const char *logFile) {
+    writeSettings(logFile, mode);
+    writePlayed(logFile, mode);
+    setEnvironment(mode);
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return fail("SDL_Init");
     }
@@ -3868,6 +3958,9 @@ int play(Mode mode, const char *name, const char *logFile) {
     game.mode = mode;
     if (!open(game)) {
         return fail("window");
+    }
+    if (mode == Mode::gpuLost) {
+        return playGpuLost(game, logFile);
     }
     const Microsoft::WRL::ComPtr<ID3D12Device> stable = stableClock();  // until the last frame
     const int frames = framesToDraw();
@@ -3902,12 +3995,12 @@ int main(int argc, char **argv) {
     constexpr int kArguments = 3;
     try {
         const std::string_view name = argc == kArguments ? argv[1] : "";
-        constexpr std::array<std::string_view, 32> kModes{
-            "flat",        "vr",           "smooth",      "dlaa",      "dlss",       "taa",       "flattaa",
-            "fsr",         "menu",         "vrmenu",      "perf",      "vrperf",     "vrclock",   "vrwait",
-            "vradvice",    "pair",         "samecam",     "onerun",    "flatcap",    "vrcap",     "late",
-            "lost",        "switch",       "canted",      "cantedrun", "mirrorpair", "mirrorrun", "streamer",
-            "streamerrun", "streamersmaa", "streamertaa", "vrpictures"};  // as Mode
+        constexpr std::array<std::string_view, 33> kModes{
+            "flat",        "vr",           "smooth",      "dlaa",       "dlss",       "taa",       "flattaa",
+            "fsr",         "menu",         "vrmenu",      "perf",       "vrperf",     "vrclock",   "vrwait",
+            "vradvice",    "pair",         "samecam",     "onerun",     "flatcap",    "vrcap",     "late",
+            "lost",        "switch",       "canted",      "cantedrun",  "mirrorpair", "mirrorrun", "streamer",
+            "streamerrun", "streamersmaa", "streamertaa", "vrpictures", "gpulost"};  // as Mode
         const auto mode = std::ranges::find(kModes, name);
         return mode != kModes.end() ? play(static_cast<Mode>(mode - kModes.begin()), argv[1], argv[2]) : 1;
     } catch (const std::exception &error) {

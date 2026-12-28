@@ -22,6 +22,22 @@ as each part is built:
   The log's last lines say when the game ends as it should: it releases its graphics device, then calls `SDL_Quit`
   (hooked for that line alone, in `src/mod/sdl_hooks.cpp`), and a quit asked of the game by Windows (its window closed,
   Alt+F4) is said once as the game reads it; a log that stops without them was cut short.
+- **A lost graphics card:** when the card hangs, is reset or goes away, the game ends moments later, often in SDL, which
+  goes on with a device that is gone. The mod does not try to survive that; it says so in the log first
+  (`src/mod/graphics_loss.cpp`): why, with Windows' number, and how the game was played at that moment, in VR with
+  which size of picture or on the desktop, with the settings that change what the card is given, as the mod runs with
+  them, not as the file had them (`src/common/graphics_loss.h`, unit tested). *How it knows:* Direct3D 12 sets every
+  fence of a lost device to its highest value. A fence of the mod's own, which nothing else signals, has an event set
+  at that value, and a thread sleeps on it; it is ready from the start and ahead of the game's threads, as it has to
+  write before they go on. And when a call of the game's to send its commands or to get its window's image fails, the
+  same is looked at right there, before the game or the mod goes on; whoever comes second waits until the lines are
+  written, and they are written once for each device. *What it shares:* `StereoView` hands it the line's text as the
+  mode played or a setting changes (`noteForLoss`), under a lock held only for that or for writing the lines. *Its end:*
+  as the game releases its device, after the headset and all of the mod's work on it and before SDL destroys it, the
+  thread is woken by a second event and waited for, then the fence and the device are let go: a normal end, and going
+  from VR to the desktop, write nothing. Nothing runs in a frame but a branch on the result of each of those calls. The
+  card's name and its driver's version are in the log from the start, as the game makes its device. A VR session's own
+  queue is on the same device, so one fence tells for both. Neither DRED nor the debug layer is on.
 - **Connecting the headset:** a headset that is not there as the game starts, or drops out later, connects while the
   game runs, in a game started for VR; and a key of the mod (F10 by default, `KeyAction::switchVr`,
   `StereoView::switchVr`) goes from VR to the desktop and back, in a game launched either way. *What is done next* is
@@ -1587,6 +1603,7 @@ as each part is built:
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |
 | `src/mod/record_hooks.h`, `src/mod/record_hooks.cpp` | the game's calls inside its renderer only the census of a run and One Run need: the end of a pass, every call that sets its state, compute passes, copies and mipmaps; in the game's table only when needed |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
+| `src/mod/graphics_loss.h`, `src/mod/graphics_loss.cpp` | says in the log that the graphics card was lost, why, and how the game was played then: a thread that sleeps until it happens |
 | `src/mod/frame_limiter.h`, `src/mod/frame_limiter.cpp` | the Frame Rate Limit's wait at the end of each frame, on a high-resolution waitable timer and a short spin, while the headset does not pace the game |
 | `src/mod/monitor_rate.h`, `src/mod/monitor_rate.cpp` | the refresh rate of the monitor the game's window is on, read again only when SDL says it may have changed, for the Frame Rate Limit's choice "Monitor" and its name in the menu |
 | `src/mod/game_clock.h`, `src/mod/game_clock.cpp` | the Steady Game Clock: the game's three SDL clocks hooked in its table while the setting is on, moved on by the headset's display step at each frame's start, and what the log says of them |
@@ -1722,6 +1739,7 @@ as each part is built:
 | `src/common/menu_input.h` | what the game still gets of the player's input while the menu is open, and the menu's pointer (unit tested) |
 | `src/common/mod_input.h` | which actions are down from the keyboard and the controllers, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
+| `src/common/graphics_loss.h` | the log's words for why the graphics card was lost, and the settings that change what it is given (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, each part's time from the marks, the time it stood idle, and which parts are the mod's (unit tested) |
 | `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how evenly a machine turns, how each fares, the frames kept for its graph (unit tested) |
 | `src/common/display_period.h` | how often the headset wants a frame: its software's word, checked against the display times it predicts (unit tested) |
@@ -1791,6 +1809,7 @@ as each part is built:
 | `tests/windows/update_file_test.cpp` | that only the released file passes, that nobody can change it then, and that nothing is left behind |
 | `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers, the VR software registered on the PC, and that starting the game leaves the launcher's environment as it was |
 | `tests/windows/frame_thread_test.cpp` | the thread that hands the headset its frames: the order of its calls, and a runtime that does not answer |
+| `tests/windows/graphics_loss_thread_test.cpp` | that a lost graphics card is told once, by itself and before a failed call returns, and one let go of never, on Windows' software card |
 | `tests/windows/joystick_reader_test.cpp` | the reading of joysticks, over made-up ones: no call without a bound button, only the bound model open, joysticks that come and go, switches that stay on |
 | `tests/windows/slider_test.cpp` | the settings' sliders under the mouse and the keyboard, in the Camera tab |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
@@ -1823,10 +1842,11 @@ as each part is built:
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
+| `tests/graphics_loss_test.cpp` | the unit tests of the log's words for a lost graphics card, and of the settings beside them |
 | `tests/live_settings_test.cpp` | the unit tests of which settings the running mod takes at once: every line of the settings file |
 | `tests/advanced_settings_test.cpp` | the unit tests of the settings counted and put back in the Camera tab and under Advanced |
 | `tests/menu_test.cpp` | the unit tests of the settings menu: what the game still gets while it is open, its pointer and its place |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card), flat with that smoothing, in VR with AMD's FSR Native AA and the wall (skipped where FSR cannot run), flat and in VR with the mod's settings menu opened, used and closed by keys sent to its window, and flat and in VR with the performance view, its legend shown and both hidden by its key, in VR counting the frames the fake headset drops, in VR with a session's measurements kept for the recommendations, with a headset that comes while the game runs, with one that drops out, comes back and whose runtime closes, launched flat and switched to VR and back by the key, also with a runtime that never ends the session, with eyes turned outwards, each pixel checked against a ray cast from the eye, with mirrors to look into, drawn in turn, and with the Streamer View, smoothed in each way; `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card), flat with that smoothing, in VR with AMD's FSR Native AA and the wall (skipped where FSR cannot run), flat and in VR with the mod's settings menu opened, used and closed by keys sent to its window, and flat and in VR with the performance view, its legend shown and both hidden by its key, in VR counting the frames the fake headset drops, in VR with a session's measurements kept for the recommendations, with a headset that comes while the game runs, with one that drops out, comes back and whose runtime closes, launched flat and switched to VR and back by the key, also with a runtime that never ends the session, with eyes turned outwards, each pixel checked against a ray cast from the eye, with mirrors to look into, drawn in turn, with the Streamer View, smoothed in each way, and with the graphics card taken away while it plays, which the log must tell; `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, the wall of the DLAA and DLSS runs, drawn through the game's view, and the check that the shadow maps are read where they were drawn; and their compiled code |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, of 90 Hz, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown, the eyes' and the panels'; its eyes can have a real headset's size, by hand, it can skip display periods, as if frames were dropped, not be there at first, drop out or end its session as a test asks, end it as the game asks or never answer that, take as long as SteamVR to be handed a frame, or never come back from it, hold the session's queue as SteamVR does, turn its eyes outwards and be a plain runtime (another name, no hidden area, no pictures with blue first); it counts the instances and sessions created, the calls made beside each other, and the frames handed over on another thread |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |
