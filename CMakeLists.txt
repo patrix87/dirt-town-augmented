@@ -83,6 +83,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/chase_math.h"
     "${SRC}/common/even_turn.h"
     "${SRC}/common/direction_words.h"
+    "${SRC}/common/display_period.h"
     "${SRC}/common/eye_angles.h"
     "${SRC}/common/eye_view.h"
     "${SRC}/common/machine_values.h"
@@ -103,6 +104,9 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/play_record.h"
     "${SRC}/common/steady_clock.h"
     "${SRC}/common/steady_feet.h"
+    "${SRC}/common/shadow_fit.h"
+    "${SRC}/common/slider_steps.h"
+    "${SRC}/common/soft_ride.h"
     "${SRC}/common/soft_turn.h"
     "${SRC}/common/ride_fall.h"
     "${SRC}/common/steamvr_settings.h"
@@ -159,6 +163,12 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/enlarging.cpp"
     "${SRC}/stereo/taa_maths.h"
     "${SRC}/stereo/mirror_seat.h"
+    "${SRC}/stereo/mirror_cone.h"
+    "${SRC}/stereo/mirror_cone.cpp"
+    "${SRC}/stereo/mirror_fit.h"
+    "${SRC}/stereo/mirror_fit.cpp"
+    "${SRC}/stereo/mirror_rota.h"
+    "${SRC}/stereo/mirror_rota.cpp"
     "${SRC}/stereo/mirror_turn.h"
     "${SRC}/stereo/mirror_turn.cpp"
     "${SRC}/stereo/mirror_pass.h"
@@ -443,8 +453,10 @@ if(WIN32)
         "${SRC}/gamedata/caller_frame.cpp"
         "${SRC}/gamedata/play_screen.h"
         "${SRC}/gamedata/play_screen.cpp"
-        "${SRC}/gamedata/mirror_view.h"
-        "${SRC}/gamedata/mirror_view.cpp"
+        "${SRC}/gamedata/mirror_hook.h"
+        "${SRC}/gamedata/mirror_hook.cpp"
+        "${SRC}/gamedata/mirror_draw_hook.h"
+        "${SRC}/gamedata/mirror_draw_hook.cpp"
         "${SRC}/gamedata/bucket_follow.h"
         "${SRC}/gamedata/bucket_follow.cpp"
         "${SRC}/gamedata/driver_seat.h"
@@ -452,12 +464,20 @@ if(WIN32)
         "${SRC}/gamedata/aim_hook.cpp"
         "${SRC}/gamedata/aim_spot_hook.h"
         "${SRC}/gamedata/aim_spot_hook.cpp"
+        "${SRC}/gamedata/shadow_hook.h"
+        "${SRC}/gamedata/shadow_hook.cpp"
+        "${SRC}/gamedata/step_hook.h"
+        "${SRC}/gamedata/step_hook.cpp"
+        "${SRC}/stereo/shadow_atlas.h"
+        "${SRC}/stereo/shadow_atlas.cpp"
         "${SRC}/gamedata/walk_hook.h"
         "${SRC}/gamedata/walk_hook.cpp"
         "${SRC}/stereo/eye_mover.h"
         "${SRC}/stereo/eye_mover.cpp"
         "${SRC}/stereo/mirror_pictures.h"
         "${SRC}/stereo/mirror_pictures.cpp"
+        "${SRC}/stereo/mirror_keeper.h"
+        "${SRC}/stereo/mirror_keeper.cpp"
         "${SRC}/stereo/figure_memory.h"
         "${SRC}/stereo/figure_memory.cpp"
         "${SRC}/gamedata/driver_seat.cpp"
@@ -474,6 +494,8 @@ if(WIN32)
         "${SRC}/xr/headset.cpp"
         "${SRC}/xr/headset_frame.cpp"
         "${SRC}/xr/headset_mask.cpp"
+        "${SRC}/xr/frame_thread.h"
+        "${SRC}/xr/frame_thread.cpp"
         "${SRC}/xr/graphics_marks.h"
         "${SRC}/xr/graphics_marks.cpp"
         "${SRC}/xr/image_copier.h"
@@ -640,8 +662,11 @@ if(DTVR_BUILD_TESTS)
                        "${CMAKE_SOURCE_DIR}/tests/windows/caller_frame_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/adapters_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/update_file_test.cpp"
-                       "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp")
-        target_link_libraries(dtvr_tests PRIVATE minhook)
+                       "${CMAKE_SOURCE_DIR}/tests/windows/slider_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/frame_thread_test.cpp"
+                       "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp"
+                       "${SRC}/xr/frame_thread.h" "${SRC}/xr/frame_thread.cpp")
+        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui OpenXR::headers)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
     endif()
     set_target_properties(dtvr_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
@@ -744,11 +769,14 @@ if(DTVR_BUILD_TESTS)
         # The pair run with the Streamer View on the monitor, then with both eyes from one run of the renderer.
         set(DTVR_RUNTIME_streamer "${DTVR_RUNTIME_vr}")
         set(DTVR_RUNTIME_streamerrun "${DTVR_RUNTIME_vr}")
+        # The two with that view's edges smoothed: with SMAA, and over frames.
+        set(DTVR_RUNTIME_streamersmaa "${DTVR_RUNTIME_vr}")
+        set(DTVR_RUNTIME_streamertaa "${DTVR_RUNTIME_vr}")
         # With the fake headset, and pictures the game makes of its modded machines.
         set(DTVR_RUNTIME_vrpictures "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait
                 vradvice pair samecam onerun flatcap vrcap late lost switch canted cantedrun
-                mirrorpair mirrorrun streamer streamerrun vrpictures)
+                mirrorpair mirrorrun streamer streamerrun streamersmaa streamertaa vrpictures)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"
@@ -766,7 +794,8 @@ if(DTVR_BUILD_TESTS)
         # The pair run's pictures are what the other ways of drawing the eyes are compared with.
         set_tests_properties(dtvr_fake_game_pair PROPERTIES FIXTURES_SETUP pair_pictures)
         set_tests_properties(dtvr_fake_game_samecam dtvr_fake_game_onerun dtvr_fake_game_streamer
-                             dtvr_fake_game_streamerrun PROPERTIES FIXTURES_REQUIRED pair_pictures)
+                             dtvr_fake_game_streamerrun dtvr_fake_game_streamersmaa dtvr_fake_game_streamertaa
+                             PROPERTIES FIXTURES_REQUIRED pair_pictures)
         set_tests_properties(dtvr_fake_game_canted PROPERTIES FIXTURES_SETUP canted_pictures)
         set_tests_properties(dtvr_fake_game_cantedrun PROPERTIES FIXTURES_REQUIRED canted_pictures)
         set_tests_properties(dtvr_fake_game_mirrorpair PROPERTIES FIXTURES_SETUP mirror_pictures)

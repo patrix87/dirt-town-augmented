@@ -32,8 +32,8 @@ class MenuInput {
         pointer_ = {.x = width * 0.5, .y = height * 0.5};
     }
 
-    // The event into the current Dear ImGui context. keyPressed: a key pressed, by where it is, with the modifiers
-    // held, for choosing an action's key.
+    // The event into the current Dear ImGui context. keyPressed: the key combo the player pressed, for
+    // choosing an action's.
     void feed(const SDL_Event &event, const PointerArea &area, std::optional<KeyCombo> &keyPressed);
 
     // The gamepad's buttons the mod knows that are down now (a bit for each of SDL's numbers), into the current Dear
@@ -56,6 +56,7 @@ class MenuInput {
     void movePointer(const SDL_Event &event, const PointerArea &area);
 
     menu_input::Pointer pointer_;
+    KeyChooser chooser_;
     std::uint32_t padDown_ = 0;  // the gamepad's buttons, as last fed
     int tabSteps_ = 0;
     bool back_ = false;

@@ -1,6 +1,10 @@
-// headset.h - the headset: an OpenXR session on the game's Direct3D 12 queue.
-// Everything here runs on the game's render thread. Any failure is logged once and ends the session; the game goes on,
-// flat, until another is opened (src/xr/headset_link.h).
+// headset.h - the headset: an OpenXR session on a Direct3D 12 queue of the mod's own, on the game's device, so that
+// what the VR software puts on "the session's queue" (waits, signals, commands of its own) never holds the game's
+// work; or on the game's queue (the Separate Headset Queue setting).
+// Everything here runs on the game's render thread, but for the handing over of each frame, which a thread of the
+// session's own makes where the session has a queue of its own (src/xr/frame_thread.h): settle() waits for it before
+// anything else is asked of the headset. Any failure is logged once and ends the session; the game goes on, flat, until
+// another is opened (src/xr/headset_link.h).
 #pragma once
 #include <array>
 #include <chrono>
@@ -11,9 +15,12 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <wrl/client.h>
+#include "common/display_period.h"
 #include "common/eye_view.h"
 #include "common/panel.h"
 #include "xr/connection_state.h"
+#include "xr/frame_thread.h"
 #include "xr/graphics_marks.h"
 #include "xr/headset_finder.h"
 #include "xr/image_copier.h"
@@ -75,6 +82,12 @@ class Headset {
         return std::exchange(runtime_, {});
     }
 
+    // Whether each session from the next one on gets a queue of the mod's own, not the game's, and with it a thread of
+    // its own that hands its frames over.
+    void useOwnQueue(bool own) {
+        ownQueue_ = own;
+    }
+
     // What is measured of the frames.
     enum class Measuring : std::uint8_t {
         nothing,
@@ -122,7 +135,8 @@ class Headset {
 
     // Waits for the headset's next frame now, at the end of the game's frame, and begins it (the Wait for the Headset
     // at Frame End setting): the next beginFrame() then only says where the eyes will be, as late as it is called, for
-    // the display time this wait predicted. Nothing when the headset does not run, or a frame was waited for already.
+    // the display time this wait predicted. The wait runs beside the handing over of the frame before, which goes on
+    // when this returns. Nothing when the headset does not run, or a frame was waited for already.
     void waitAhead();
 
     // Whether the frame the next beginFrame() begins has been waited for already.
@@ -134,12 +148,13 @@ class Headset {
     // the others; at most kMostPanels.
     void endFrame(const EyeImages *images, std::span<const PanelImage> panels);
 
-    // The interface, the cursor, the mod's menu, the performance view, the same with its legend, a message.
-    static constexpr std::size_t kMostPanels = 6;
+    static constexpr std::size_t kMostPanels = xr::kMostPanels;
 
-    // Commands of the game are about to go to the graphics card: the frame's first ones start its time.
+    // Commands of the game are about to go to the graphics card: the frame's first ones start its time, and later ones
+    // end an idle gap in it. They go beside the handing over of the frame before, which has a thread only where the
+    // headset has a queue of its own.
     void workStarts() {
-        marks_.markNow(GraphicsMark::frameBegin);  // nothing outside a frame's marks
+        marks_.workBegins();  // nothing outside a frame's marks
     }
 
     // Where the marks of time in a frame's commands go while measuring; else nowhere.
@@ -150,14 +165,19 @@ class Headset {
     // What the render thread spent in the last endFrame(), while measuring; milliseconds.
     struct EndTimes {
         double copies = 0.0;  // the headset's images acquired, the copies recorded and sent, the images released
-        double submit = 0.0;  // the frame handed to the headset, xrEndFrame
+        double submit = 0.0;  // the frame handed to the headset: xrEndFrame, or its thread told of it
+        // Of the frame before: how long before its predicted display time xrEndFrame returned, where the VR software
+        // can tell (XR_KHR_win32_convert_performance_counter_time). Below about one period it comes too late.
+        std::optional<double> lead;
     };
 
     EndTimes endTimes() const {
         return endTimes_;
     }
 
-    // How often the headset wants a frame, milliseconds; 0 before the first one.
+    // How often the headset wants a frame, milliseconds; 0 before the first one. As OpenXR reports it (xrWaitFrame's
+    // predictedDisplayPeriod) once that is steady, or as the display times say where it is not true
+    // (src/common/display_period.h).
     double periodMs() const {
         return periodMs_;
     }
@@ -191,21 +211,27 @@ class Headset {
 
   private:
     void findHiddenAreaFunction();
+    void findClockFunction();
     void fetchHiddenAreas();
     bool fetchHiddenArea(std::size_t eye);
     SessionResult checkGraphicsCard(ID3D12Device *device);
     bool findEyeSize();
     bool findFormats();
     bool createSession(ID3D12Device *device, ID3D12CommandQueue *queue);
+    void createQueue(ID3D12Device *device);
+    void startHandingOver();
     bool startCopier(ID3D12Device *device, ID3D12CommandQueue *queue);
     bool startMarks(ID3D12CommandQueue *queue);
     bool createSpace(XrReferenceSpaceType type, SpaceHandle &space);
     void handleEvents();
     void handleState(XrSessionState sessionState);
-    bool waitFrame();
+    bool waitFrame(bool ahead);
     bool locateEyes();
     bool copyPictures(const EyeImages *images, std::span<const PanelImage> panels);
-    bool endWithLayers(bool eyes, std::span<const PanelImage> panels);
+    FinishedFrame finishedFrame(bool eyes, std::span<const PanelImage> panels) const;
+    bool settle();
+    bool take(const FrameCalls &calls);
+    void letGo();
     bool openWith(ID3D12Device *device, ID3D12CommandQueue *queue);
     void describeEyes() const;
     void end(Ending why);
@@ -216,6 +242,7 @@ class Headset {
 
     // In the order they are created; destroyed in reverse.
     VrRuntime runtime_;
+    Microsoft::WRL::ComPtr<ID3D12CommandQueue> sessionQueue_;  // the session's own; none: the game's
     SessionHandle session_;
     SpaceHandle room_;  // OpenXR's LOCAL space: origin at the head's starting place, metres, y up
     SpaceHandle head_;  // OpenXR's VIEW space: the head, metres, x right, y up, -z ahead
@@ -224,9 +251,13 @@ class Headset {
     GraphicsMarks marks_;
     bool timed_ = false;
     EndTimes endTimes_;
+    std::optional<double> lead_;  // of the last frame handed over
+    PFN_xrConvertWin32PerformanceCounterToTimeKHR toTime_ = nullptr;
     std::array<Swapchain, 2> eyes_;
     std::array<Swapchain, kMostPanels> panels_;
     std::vector<std::int64_t> formats_;  // the runtime's, for its images: DXGI_FORMAT
+    bool ownQueue_ = true;
+    FrameThread thread_{&xrEndFrame, &xrBeginFrame};
     bool running_ = false;
     bool ran_ = false;            // a frame ended well in this session
     std::optional<Ended> ended_;  // the last session, until takeEnded()
@@ -242,6 +273,7 @@ class Headset {
     bool inFrame_ = false;
     bool waitedAhead_ = false;  // waitAhead() waited for the frame the next beginFrame() begins
     XrTime displayTime_ = 0;
+    DisplayPeriod period_;
     double periodMs_ = 0.0;
     std::array<XrView, 2> located_{};  // as OpenXR gave them
     EyeViews views_{};

@@ -19,17 +19,19 @@ namespace dtvr {
 struct DampedSpring {
     double off = 0.0;    // from what it goes after, metres
     double speed = 0.0;  // of what is shown, metres a second
+    double rate = 0.0;   // how stiff it was in the last frame, per second
 
     // Draws it in for a frame. time: a steady motion is trailed by the way made in this time, seconds. stiffer:
     // trailing by this much, the spring is twice as stiff; more, stiffer still, metres.
     void pull(double time, double stiffer, double seconds) {
         constexpr double kStiffest = 60.0;  // per second
         const double farOff = off / stiffer;
-        const double rate = std::min(2.0 / time * (1.0 + farOff * farOff), kStiffest);
-        // Slackening as it comes near, it would arrive too fast and swing past: never faster than it can stop.
-        if ((speed + rate * off) * off < 0.0) {
-            speed = -rate * off;
-        }
+        const double wanted = std::min(2.0 / time * (1.0 + farOff * farOff), kStiffest);
+        // Slackening as it comes near, it would arrive too fast and swing past: under the feet by 0.4 m after a fall
+        // of 4 m, at 1.5 s. So it slackens no faster than its own swing dies out. Cutting its speed instead, as until
+        // 1.2.2, was a jolt of its own: three times this one's over rough ground, at 0.25 s.
+        constexpr double kSlackens = 0.25;
+        rate = std::max(wanted, rate / (1.0 + kSlackens * rate * seconds));
         const double drawn = speed + rate * off;
         const double kept = std::exp(-rate * seconds);
         off = (off + drawn * seconds) * kept;
@@ -37,13 +39,28 @@ struct DampedSpring {
     }
 };
 
+// A place that goes at the speed learned from the steps made, older ones counting less: the steps are evened out, and a
+// steady motion is not trailed.
+struct PacedSpring {
+    double off = 0.0;    // of the place shown from the one followed, metres
+    double speed = 0.0;  // as learned, metres a second
+
+    // moved: the step of the place followed, metres, made in so many seconds. time: how long the past counts, seconds.
+    void follow(double moved, double seconds, double time) {
+        const double expected = off - moved + speed * seconds;
+        const double kept = std::exp(-seconds / time);
+        off = expected * kept * kept;
+        speed -= (1.0 - kept) * (1.0 - kept) * expected / seconds;
+    }
+};
+
 class SteadyFeet {
   public:
-    // The height's spring, seconds and metres.
-    static constexpr double kHeightTime = 0.25;
+    // Trailing the height by this much, metres, its spring is twice as stiff.
     static constexpr double kFarBehind = 0.40;
-    // The sideways steps are evened out over about twice this time.
-    static constexpr double kSideTime = 0.05;
+    // The sideways steps are evened out over the player's time, but at most this one, seconds: longer, a stop would
+    // carry the view past the feet.
+    static constexpr double kMostSideTime = 0.10;
     // Farther than this in one frame from where the last speed leads is no step: the game put the player somewhere
     // else.
     static constexpr double kJump = 1.2;
@@ -55,7 +72,7 @@ class SteadyFeet {
     Vector3 update(const Vector3 &feet, double seconds) {
         const Vector3 moved = last_ ? feet - *last_ : Vector3{};
         const Vector3 jumped = moved - Vector3{east_.speed, 0.0, south_.speed} * seconds;
-        if (!last_ || !(strength_ > 0.0) || dot(jumped, jumped) > kJump * kJump || !(seconds >= 0.0) ||
+        if (!last_ || !(time_ > 0.0) || dot(jumped, jumped) > kJump * kJump || !(seconds >= 0.0) ||
             seconds > kLongest) {
             reset();
             last_ = feet;
@@ -63,9 +80,10 @@ class SteadyFeet {
         }
         if (seconds > 0.0) {
             height_.off -= moved.y;
-            height_.pull(kHeightTime * strength_, kFarBehind, seconds);
-            followSide(moved.x, seconds, kSideTime * strength_, east_);
-            followSide(moved.z, seconds, kSideTime * strength_, south_);
+            height_.pull(time_, kFarBehind, seconds);
+            const double sideTime = std::min(time_, kMostSideTime) * 0.5;
+            east_.follow(moved.x, seconds, sideTime);
+            south_.follow(moved.z, seconds, sideTime);
         } else {  // the same moment again: the view stays where it is
             height_.off -= moved.y;
             east_.off -= moved.x;
@@ -75,9 +93,10 @@ class SteadyFeet {
         return feet + Vector3{east_.off, height_.off, south_.off};
     }
 
-    // How softly it follows: 1 as above, 2 over twice the time; 0 shows the feet as they are.
-    void setStrength(double strength) {
-        strength_ = strength;
+    // How softly it follows, seconds: a slow climb is trailed by the way made in this time; 0 shows the feet as they
+    // are.
+    void setTime(double seconds) {
+        time_ = seconds;
     }
 
     // The next place is shown as it is.
@@ -89,25 +108,11 @@ class SteadyFeet {
     }
 
   private:
-    // One axis of the ground plane.
-    struct Side {
-        double off = 0.0;    // of the place shown from the feet, metres
-        double speed = 0.0;  // of the feet as learned, metres a second
-    };
-
-    // A place and a speed learned from the steps, older ones counting less.
-    static void followSide(double moved, double seconds, double time, Side &axis) {
-        const double expected = axis.off - moved + axis.speed * seconds;
-        const double kept = std::exp(-seconds / time);
-        axis.off = expected * kept * kept;
-        axis.speed -= (1.0 - kept) * (1.0 - kept) * expected / seconds;
-    }
-
     std::optional<Vector3> last_;  // the feet in the last frame
-    double strength_ = 1.0;
+    double time_ = 0.0;            // seconds
     DampedSpring height_;
-    Side east_;
-    Side south_;
+    PacedSpring east_;  // the two axes of the ground plane
+    PacedSpring south_;
 };
 
 }  // namespace dtvr

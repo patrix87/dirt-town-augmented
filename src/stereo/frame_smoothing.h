@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <d3d12.h>
 #include <wrl/client.h>
 #include "mod/sdl_table.h"
@@ -48,10 +49,20 @@ struct FrameMode {
     friend bool operator==(const FrameMode &, const FrameMode &) = default;
 };
 
+// Whose pictures are smoothed.
+enum class SmoothedPictures : std::uint8_t {
+    eyes,      // both eyes', or the flat game's one, kept as an eye's
+    streamer,  // the Streamer View's one, kept as eye 0: with the mod's own pass only
+};
+
 class FrameSmoothing {
   public:
-    void start(SDL_GPUDevice *device, const SdlTable &sdl, ID3D12CommandQueue *queue);
+    void start(SDL_GPUDevice *device, const SdlTable &sdl, ID3D12CommandQueue *queue,
+               SmoothedPictures whose = SmoothedPictures::eyes);
     void stop();
+
+    // The textures let go, until the next picture. Waits for the graphics card when there are any.
+    void release();
 
     // Whether it can smooth with this: the mod's own pass was made, or DLSS runs on the game's graphics card. The
     // first call for DLSS starts NGX, which takes two to three seconds (it loads and checks the 59 MB of
@@ -138,10 +149,14 @@ class FrameSmoothing {
     bool record(std::size_t first, std::size_t count, const std::array<ID3D12Resource *, 2> &pictures,
                 std::array<ID3D12Resource *, 2> &smoothed, xr::GraphicsMarks &marks);
     void turnOff(const char *why);
+    std::span<Eye> pictures();
+    void markMotion(xr::GraphicsMarks &marks, ID3D12GraphicsCommandList *list, std::size_t index) const;
+    void markSmoothed(xr::GraphicsMarks &marks, ID3D12GraphicsCommandList *list, std::size_t index) const;
 
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> queue_;
+    SmoothedPictures whose_ = SmoothedPictures::eyes;
     State inputs_ = State::untried;     // what both need: the depth copies and the mod's commands
     std::array<State, 3> resolvers_{};  // and each, by Resolver
     bool motionMade_ = false;           // the motion pass DLSS and FSR share

@@ -46,6 +46,19 @@ class GraphicsMarks {
     // gets there. One query written into the list; nothing without a list or outside a frame.
     void mark(ID3D12GraphicsCommandList *list, GraphicsMark which);
 
+    // Whether a frame gets marks now.
+    bool isOpen() const {
+        return open_;
+    }
+
+    // Commands of the game are about to go on the queue: before the frame's first ones its first mark, and before the
+    // ones after workEnds() the end of the idle gap. In a list of its own each; else nothing.
+    void workBegins();
+
+    // At the end of commands of the game that go on the queue before the frame's drawing: the graphics card may have
+    // nothing to do from there until the game's next ones, which is no work (GraphicsTimes::idle). One query.
+    void workEnds(ID3D12GraphicsCommandList *list);
+
     // A mark after everything that is on the queue now, in a list of its own. Once in a frame for each mark: a
     // second call for the same one does nothing.
     void markNow(GraphicsMark which);
@@ -72,6 +85,7 @@ class GraphicsMarks {
 
     bool isSet(GraphicsMark which) const;
     bool record(GraphicsMark which, bool last);
+    void recordNow(GraphicsMark which);
     bool fillOnce();
     void matchClocks();
     double queuedMs(std::uint64_t began, std::int64_t beganAt) const;
@@ -86,6 +100,8 @@ class GraphicsMarks {
     UINT64 last_ = 0;
     std::size_t next_ = 0;    // the frame to mark
     std::size_t oldest_ = 0;  // the next one to read
+    std::size_t gaps_ = 0;    // the idle gaps begun in the frame, at most kIdleGaps
+    bool gapOpen_ = false;    // the last of them has no end yet
     bool open_ = false;       // a frame's marks are being set
     bool failed_ = false;     // a list could not be recorded: no more times
     bool paused_ = false;

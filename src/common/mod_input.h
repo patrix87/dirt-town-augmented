@@ -82,15 +82,15 @@ inline bool padDown(const ModKeys &keys, const PadCombo &combo, std::uint32_t bu
 }  // namespace mod_input
 
 // When the game's own button to look ahead, the left stick pushed in, recenters the mod's view too: in the one frame it
-// goes in, and only in a cab with the mod's view, where the game looks ahead with it. Held, it does nothing more,
+// goes in, and only where the game looks ahead with it (StereoView::stickLooksAhead). Held, it does nothing more,
 // unlike the key: a stick is easily held in by accident, and would lose the player's camera offset. Pushed in
 // elsewhere, it does not count on getting into a cab either.
 class StickClick {
   public:
     // Once a frame. buttons: those down, a bit for each.
-    constexpr bool clicked(std::uint32_t buttons, bool inCab) {
+    constexpr bool clicked(std::uint32_t buttons, bool looksAhead) {
         const bool down = (buttons & mod_input::bit(kGameRecenter.button)) != 0;
-        return !std::exchange(wasDown_, down) && down && inCab;
+        return !std::exchange(wasDown_, down) && down && looksAhead;
     }
 
   private:

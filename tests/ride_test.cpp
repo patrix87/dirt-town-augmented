@@ -9,6 +9,7 @@
 #include "stereo/walk_view.h"
 #include "test.h"
 
+using dtvr::PlayMode;
 using dtvr::Pose;
 using dtvr::RideFall;
 using dtvr::Vector3;
@@ -23,12 +24,12 @@ constexpr std::array<double, 4> kRates{72.0, 90.0, 120.0, 144.0};  // frames a s
 constexpr double kDegree = 3.14159265358979323846 / 180.0;
 constexpr double kExact = 1e-6;
 constexpr double kFrame = 1.0 / 90.0;  // seconds
-constexpr Vector3 kEyes = WalkView::kRiderEyes;
+const Vector3 kEyes = WalkView::kRiderEyes[PlayMode::vr];
 
 // The rider's eyes above the wheels, straight up from the ground, metres.
 double eyesUp(double lean) {
     WalkView view;
-    return view.ride(GameCamera{}, {.place = {}, .turn = dtvr::aboutBack(lean)}).position[1];
+    return view.ride(GameCamera{}, {.rider = {.place = {}, .turn = dtvr::aboutBack(lean)}}).position[1];
 }
 
 }  // namespace
@@ -42,7 +43,7 @@ TEST(the_riders_view_is_level_and_leans_in_place_only) {
     game.roll = kGamesRoll;
     game.pitch = kGamesPitch;
     const Pose rider{.place = {10.0, 2.0, 5.0}, .turn = dtvr::aboutBack(30.0 * kDegree)};
-    const GameCamera eyes = view.ride(game, rider);
+    const GameCamera eyes = view.ride(game, {.rider = rider});
     CHECK(view.rides());
     CHECK(eyes.roll == 0.0F && eyes.pitch == 0.0F);
     CHECK_NEAR(eyes.yaw, game.yaw, kExact);  // turned by the player, as on foot
@@ -58,7 +59,7 @@ TEST(the_riders_view_does_not_shake_against_the_bike) {
     constexpr int kFrames = 100;
     for (int i = 0; i < kFrames; i++) {
         const Pose rider{.place = {0.0, i % 3 * 0.1, -0.2 * i}, .turn = dtvr::aboutBack((i % 5 - 2) * 0.1)};
-        const GameCamera eyes = view.ride(GameCamera{}, rider);
+        const GameCamera eyes = view.ride(GameCamera{}, {.rider = rider});
         const Vector3 fromBike =
             rotate(inverse(rider.turn), Vector3{eyes.position[0], eyes.position[1], eyes.position[2]} - rider.place);
         CHECK_NEAR(fromBike.x, 0.0, kExact);
@@ -67,13 +68,67 @@ TEST(the_riders_view_does_not_shake_against_the_bike) {
     }
 }
 
+// Level Horizon off: the view leans, climbs and dips with the bike, wherever the player looks, and turns with the
+// player only.
+TEST(the_riders_view_leans_with_the_bike_when_the_horizon_is_not_level) {
+    constexpr double kLean = 30.0 * kDegree;
+    constexpr double kClimb = 20.0 * kDegree;
+    constexpr double kBikeTurned = 1.0;  // radians
+    for (const PlayMode mode : {PlayMode::vr, PlayMode::desktop}) {
+        const auto seen = [mode](const dtvr::Rotation &bike, double yaw) {
+            WalkView view;
+            GameCamera game{};
+            game.yaw = static_cast<float>(yaw);
+            return view.ride(game, {.rider = {.place = {}, .turn = bike}, .mode = mode, .level = false});
+        };
+        const dtvr::Rotation turned = dtvr::aboutUp(-kBikeTurned);
+        const GameCamera ahead = seen(turned * dtvr::aboutBack(kLean), kBikeTurned);
+        CHECK_NEAR(ahead.yaw, kBikeTurned, kExact);
+        CHECK_NEAR(ahead.roll, kLean, kExact);
+        CHECK_NEAR(ahead.pitch, 0.0, kExact);
+        const GameCamera climbs = seen(turned * dtvr::aboutRight(kClimb), kBikeTurned);
+        CHECK_NEAR(climbs.pitch, kClimb, kExact);
+        CHECK_NEAR(climbs.roll, 0.0, kExact);
+        // Looking to the right as the bike leans: the lean is a tilt up or down there.
+        const GameCamera aside = seen(turned * dtvr::aboutBack(kLean), kBikeTurned + 90.0 * kDegree);
+        CHECK_NEAR(aside.pitch, kLean, kExact);
+        CHECK_NEAR(aside.roll, 0.0, kExact);
+        CHECK_NEAR(ahead.position[1], WalkView::kRiderEyes[mode].y * std::cos(kLean), kExact);
+    }
+}
+
+// With damping the bike's jolts are softened, its lean only when the view leans too, and the eyes stay on the bike.
+TEST(the_riders_view_is_damped_against_the_bikes_jolts) {
+    constexpr double kLean = 0.2;     // radians, from one frame to the next
+    constexpr double kBump = 0.05;    // metres
+    constexpr double kDamped = 0.15;  // seconds
+    constexpr double kHalf = 0.5;
+    constexpr double kSome = 0.25;  // of the bump, at least, is left out of the first frame
+    WalkView view;
+    view.setSmoothing(kDamped, 0.0);
+    static_cast<void>(view.ride({}, {.rider = {}, .level = false}, 0.0, std::nullopt, kFrame));
+    const Pose jolted{.place = {0.0, kBump, 0.0}, .turn = dtvr::aboutBack(kLean)};
+    const GameCamera eyes = view.ride({}, {.rider = jolted, .level = false}, 0.0, std::nullopt, kFrame);
+    CHECK(eyes.roll > 0.0F && eyes.roll < kLean * kHalf);
+    const double onBike = kBump + kEyes.y * std::cos(kLean);
+    CHECK(eyes.position[1] < onBike - kBump * kSome && eyes.position[1] > onBike - dtvr::SoftRide::kMostOff);
+    constexpr int kSecond = 90;  // frames
+    GameCamera settled{};
+    for (int i = 0; i < kSecond; i++) {
+        settled = view.ride({}, {.rider = jolted, .level = false}, 0.0, std::nullopt, kFrame);
+    }
+    constexpr double kNear = 1e-3;
+    CHECK_NEAR(settled.roll, kLean, kNear);
+    CHECK_NEAR(settled.position[1], onBike, kNear);
+}
+
 TEST(on_and_off_the_bike) {
     WalkView view;
     const Pose feet{.place = {1.0, 0.0, 0.0}, .turn = {}};
     const Pose rider{.place = {2.0, 0.2, 0.0}, .turn = {}};
     static_cast<void>(view.camera(GameCamera{}, feet, 0.0, std::nullopt, kFrame));
     CHECK(!view.rides());
-    CHECK_NEAR(view.ride(GameCamera{}, rider).position[0], 2.0, kExact);
+    CHECK_NEAR(view.ride(GameCamera{}, {.rider = rider}).position[0], 2.0, kExact);
     CHECK(view.rides() && view.walker() &&
           dtvr::stereo::isSame(view.walker().value_or(feet), rider));  // the figure left out
     // Off it, the walker's eyes are at once above the feet.

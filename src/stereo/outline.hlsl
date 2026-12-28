@@ -22,7 +22,7 @@
 // The types the player sets (src/common/settings.h): the black ink, with a width of its own for machines, for the
 // ground and nature, around grade sticks (kind 4) and for everything else; the white edge (kind 1) and the coloured
 // highlights (kinds 2 and 3). With the game's width for all of them, this shader draws what the game's does, but for
-// the ring's diagonals.
+// the ring's diagonals and the spot of the chain on machines (showsAimDot).
 
 // How far across and up the ring's 4 diagonal places are, as a share of its 4 straight ones. The game's is 0.7071:
 // between pixels at a width of one pixel, where a stick a pixel or two wide is missed by the pixel next to it, which
@@ -35,7 +35,8 @@
 // The game's view block (cbuffer V_0, 2128 bytes): only the rows this shader reads, at the game's places.
 cbuffer View : register(b0, space3) {
     float4 invViewProj0 : packoffset(c4);  // columns of the matrix from the picture to the world around the camera:
-    float4 invViewProj1 : packoffset(c5);  // x, y (z is not used) and w
+    float4 invViewProj1 : packoffset(c5);  // x, y, z (for the chain's spot only) and w
+    float4 invViewProj2 : packoffset(c6);
     float4 invViewProj3 : packoffset(c7);
     float4 view0 : packoffset(c12);        // columns of the view matrix: their z, negated, is the way the camera looks
     float4 view1 : packoffset(c13);
@@ -48,6 +49,8 @@ cbuffer View : register(b0, space3) {
     float4 grainD : packoffset(c91);       // z: where depth edges start on things with a normal shorter than 0.92
     float4 toolRing : packoffset(c117);    // rgb: the edge of kind 2; w: no shader of the game reads it: kChoices
     float4 gateRing : packoffset(c118);    // rgb: the edge of kind 3; w: no shader of the game reads it: kStrengths
+    float4 aimDot : packoffset(c131);      // where the chain would hook on: xyz: from the camera; w: metres around it
+    float4 aimDotColor : packoffset(c132); // rgb
 };
 
 // The player's choices, which the mod writes where no shader of the game reads (src/stereo/outline_choices.h, which
@@ -197,6 +200,18 @@ float inkLeft(float2 ndc, float depth) {
     return exp(-lengthOf(to) * ground.x);
 }
 
+// Whether this pixel shows the spot where the chain would hook on. The game's shaders of the ground, the grass, trees
+// and rocks paint it on what they draw, and that of the machines on things of kind 4 only, so on a truck, which the
+// chain does hook on, there was none (product owner, 2026-12-27). Here it is on everything with a depth: where the
+// game has painted it too, it is the same disc in the same colour. The place in the world is found by the depth alone,
+// so it is right for an eye drawn beside the camera as well.
+bool showsAimDot(float2 ndc, float depth) {
+    const float4 middle = mad(invViewProj1, ndc.y, invViewProj0 * ndc.x) + invViewProj3;
+    const float along = (1.0 / depth - middle.w) / invViewProj2.w;
+    const float3 place = (middle.xyz + invViewProj2.xyz * along) * depth;
+    return lengthOf(place - aimDot.xyz) < aimDot.w;
+}
+
 float4 inked(float3 lit, float amount) {
     const float3 dark = (ink.rgb + lit) * 0.35;
     return float4((dark - lit) * amount + lit, 1.0);
@@ -294,6 +309,13 @@ float4 outline_fs(float4 position : SV_Position, float2 uv : TEXCOORD0, float2 n
     const Choices choices = choicesOf();
     uint type;
     const float4 nd = ndAt(uv, choices.tagged, type);
+#ifndef GAME_CHOICES
+    [branch] if (aimDot.w > 0.0 && nd.w < kSky) {
+        if (showsAimDot(ndc, nd.w)) {
+            return float4(aimDotColor.rgb, 1.0);
+        }
+    }
+#endif
     const float normalLength = lengthOf(nd.xyz);
     const bool marked = normalLength > kMarked;
     float kind = 0.0;

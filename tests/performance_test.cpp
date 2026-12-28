@@ -102,6 +102,22 @@ TEST(performance_dropped_frames_come_from_the_headset_display_times) {
     CHECK(stats.droppedTotal() == 3U);
 }
 
+// Loading stands still for a quarter of a second or more: no stutter, so neither counted nor red; the graph marks it.
+TEST(performance_loading_is_no_stutter) {
+    constexpr std::int64_t kLoading = 300;  // periods: 2 s
+    constexpr std::int64_t kHitch = 11;
+    HeadsetFrames frames;
+    frames.add(1, kPeriodMs);
+    frames.add(kLoading, kPeriodMs * static_cast<double>(kLoading));
+    const PerformanceStats &stats = frames.stats;
+    CHECK(stats.back(0).dropped == kLoading - 1);
+    CHECK(stats.droppedTotal() == 0U);
+    CHECK(dtvr::rateDropped(stats.msSinceLastDrop(), kGraphMs) == Rating::good);
+    frames.add(kHitch, kPeriodMs * static_cast<double>(kHitch));
+    CHECK(stats.droppedTotal() == static_cast<std::uint64_t>(kHitch - 1));
+    CHECK(dtvr::rateDropped(stats.msSinceLastDrop(), kGraphMs) == Rating::poor);
+}
+
 TEST(performance_dropped_frames_on_the_desktop_come_from_the_interval) {
     constexpr double kMonitorHz = 60.0;
     constexpr double kLate = 2.1;  // periods

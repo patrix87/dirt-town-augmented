@@ -104,7 +104,7 @@ class PassRecorder {
   private:
     struct Slot {
         std::vector<std::byte> given;
-        std::vector<std::byte> sent;
+        std::vector<std::byte> sent;  // only when not the same for both
         bool pushed = false;
         bool sameForBoth = false;
     };

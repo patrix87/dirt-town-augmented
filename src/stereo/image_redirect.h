@@ -1,6 +1,6 @@
 // image_redirect.h - one of the game's images, or several, replaced by the mod's in the game's SDL calls, for a while.
 // The game draws the eye drawn first straight into the mod's image with it, which saves copying it out of the game's,
-// and the Streamer View's whole picture into images of the window's size.
+// the Streamer View's whole picture into images of the window's size, and its shadow maps into a larger one.
 #pragma once
 #include <span>
 #include "mod/sdl_table.h"
@@ -45,5 +45,9 @@ void redirectImages(ImageStandIns &standIns);
 
 // The game's calls get the textures they name again, after either. On the game's render thread.
 void endImageRedirect();
+
+// The same for the game's shadow maps (src/stereo/shadow_atlas.h), beside either of the above and on its own.
+void redirectShadows(ImageStandIns &standIns);
+void endShadowRedirect();
 
 }  // namespace dtvr::stereo

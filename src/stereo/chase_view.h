@@ -17,12 +17,12 @@ class ChaseSteadier {
     // made for.
     GameCamera camera(const GameCamera &game, const std::optional<ChaseView> &view, double seconds);
 
-    // How softly the camera goes after the character, and how softly the player turns it around the character: 1 is
-    // normal, 0 not at all.
+    // How softly the camera goes after the character, and how softly the player turns it around the character:
+    // seconds that it trails by (SteadyFeet, SoftTurn), 0 not at all.
     void setSmoothing(double movement, double turning) {
         movement_ = movement;
         turning_ = turning;
-        feet_.setStrength(movement);
+        feet_.setTime(movement);
     }
 
     // The next camera is the game's.
@@ -47,8 +47,9 @@ class ChaseSteadier {
     SoftTurn yaw_;
     SoftTurn elevation_;
     SoftTurn lookUp_;
-    double movement_ = 1.0;
+    double movement_ = 0.0;  // seconds
     double turning_ = 0.0;
+    double ground_ = 0.0;  // the height the game last raised its camera to (raiseFor)
     bool steadies_ = false;
     double wait_ = 0.0;  // seconds, before the camera is steadied again
 };

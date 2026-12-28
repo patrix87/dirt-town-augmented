@@ -24,6 +24,7 @@ struct VrRuntime {
     XrSystemId system = XR_NULL_SYSTEM_ID;
     std::string name;          // as it names itself, such as "SteamVR/OpenXR"
     bool hiddenAreas = false;  // it tells the lenses' hidden areas (XR_KHR_visibility_mask)
+    bool clockTimes = false;   // and the processor's clock in its own (XR_KHR_win32_convert_performance_counter_time)
 };
 
 class HeadsetFinder {

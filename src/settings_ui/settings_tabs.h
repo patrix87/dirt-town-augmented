@@ -21,6 +21,7 @@ namespace dtvr::settings_ui {
 
 enum class SettingsTab : std::uint8_t {
     comfort,   // how the player sits, looks and walks
+    camera,    // what else the view does in first person, and its damping
     graphics,  // what the picture is made of, and the frame timing
     keybinds,  // the mod's keys and gamepad buttons
 };
@@ -31,7 +32,7 @@ using KeyLabels = std::map<int, std::string>;
 
 // The tab so many steps after this one, round: -1 the one before, 1 the one after.
 constexpr SettingsTab tabAfter(SettingsTab tab, int steps) {
-    constexpr int kTabs = 3;
+    constexpr int kTabs = 4;
     return static_cast<SettingsTab>(((static_cast<int>(tab) + steps) % kTabs + kTabs) % kTabs);
 }
 

@@ -12,21 +12,24 @@ namespace dtvr::stereo {
 
 class EdgeSmoothing {
   public:
-    void start(SDL_GPUDevice *device, const SdlTable &sdl);
+    // whose: the pictures it is for, in the log.
+    void start(SDL_GPUDevice *device, const SdlTable &sdl, const char *whose = "each eye's");
     void stop();
+
+    // The textures let go, until the next picture.
+    void release();
 
     // Whether it smooths: false before start() and after a failure, which the log tells once.
     bool works() const {
         return device_ != nullptr && !off_;
     }
 
-    // An eye's picture (0 left, 1 right) is whole in `picture`, a texture that can be sampled, whose bytes are sRGB
-    // values: draws it with its edges smoothed, in these commands, into a texture of the mod made like it, which is
-    // returned and stays as it is until the same eye's next call. `picture` is only read. nullptr: nothing was
-    // drawn, and the picture is to be shown as it is.
-    // Three passes, and no copy of the picture.
-    // The textures are made at the first call and when the picture's size or format changes; a frame allocates
-    // nothing.
+    // An eye's picture (0 left, 1 right; one that is no eye's is 0) is whole in `picture`, a texture that can be
+    // sampled, whose bytes are sRGB values: draws it with its edges smoothed, in these commands, into a texture of the
+    // mod made like it, which is returned and stays as it is until the same eye's next call. `picture` is only read.
+    // nullptr: nothing was drawn, and the picture is to be shown as it is. Three passes, and no copy of the picture.
+    // The textures are made at each eye's first call and when the picture's size or format changes; a frame
+    // allocates nothing.
     SDL_GPUTexture *smooth(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture, std::size_t eye);
 
   private:
@@ -37,7 +40,7 @@ class EdgeSmoothing {
         bool cleared = false;  // to nothing first, as the pass leaves pixels out
     };
 
-    bool prepare(const SDL_GPUTextureCreateInfo &picture);
+    bool prepare(const SDL_GPUTextureCreateInfo &picture, std::size_t eye);
     bool createSamplers();
     bool createTables();
     bool upload(SDL_GPUTexture *table, std::span<const unsigned char> bytes, Uint32 width, Uint32 height);
@@ -47,12 +50,12 @@ class EdgeSmoothing {
                                             const char *entry, Uint32 textures, SDL_GPUTextureFormat format);
     bool createTextures(const SDL_GPUTextureCreateInfo &picture);
     bool draw(SDL_GPUCommandBuffer *commands, const Pass &pass, std::span<const SDL_GPUTextureSamplerBinding> textures);
-    void releaseTextures();
     void releasePipelines();
     void turnOff(const char *why);
 
     SDL_GPUDevice *device_ = nullptr;
     SdlTable sdl_;
+    const char *whose_ = "";
     bool off_ = false;                       // after a failure, until the game ends
     SDL_GPUSampler *mixing_ = nullptr;       // gives a mix of the pixels around a place
     SDL_GPUSampler *single_ = nullptr;       // gives the pixel at a place

@@ -18,7 +18,6 @@ double mostUnder(double raise) {
 }  // namespace
 
 GameCamera ChaseSteadier::camera(const GameCamera &game, const std::optional<ChaseView> &view, double seconds) {
-    constexpr double kMostRaise = 2.0;  // out of the ground in time, however soft the rest
     constexpr double kAgain = 0.5;  // seconds of the game's own camera once it was not the view's: no going to and fro
     const bool isView = view && isCameraOf(*view, placeOf(game), game.yaw, game.pitch);
     wait_ = isView ? std::max(wait_ - seconds, 0.0) : (steadies_ ? kAgain : wait_);
@@ -29,6 +28,7 @@ GameCamera ChaseSteadier::camera(const GameCamera &game, const std::optional<Cha
         yaw_.reset();
         elevation_.reset();
         lookUp_.reset();
+        ground_ = placeOf(game).y;
         return game;
     }
     const Vector3 pivot = feet_.update(view->pivot, seconds);
@@ -38,15 +38,17 @@ GameCamera ChaseSteadier::camera(const GameCamera &game, const std::optional<Cha
     steady.yaw = yaw_.update(view->yaw, seconds, turning_);
     steady.elevation = elevation_.update(view->elevation, seconds, turning_);
     steady.lookUp = lookUp_.update(view->lookUp, seconds, turning_);
-    // Where the game's camera would be with those angles: what the steady one stays near, to stay out of the ground.
+    // Where the game's camera would be with those angles, and how much the game would raise it there: what the steady
+    // one stays near, to stay out of the ground.
     ChaseView turned = steady;
     turned.pivot = view->pivot;
-    const double gameHeight = chasePlace(turned).y + view->raise;
+    const double turnedHeight = chasePlace(turned).y;
+    const double raise = raiseFor(turnedHeight, chasePlace(*view).y, view->raise, ground_);
     steady.pivot = pivot;
     steady.lookAt = view->lookAt + (pivot - view->pivot);
     const Vector3 unraised = chasePlace(steady);
-    const double height = std::max(unraised.y + raise_.update(view->raise, seconds, std::min(movement_, kMostRaise)),
-                                   gameHeight - mostUnder(view->raise));
+    const double height =
+        std::max(unraised.y + raise_.update(raise, seconds, movement_), turnedHeight + raise - mostUnder(raise));
     GameCamera camera = game;
     camera.position = {unraised.x, height, unraised.z, game.position[3]};
     camera.yaw = game.yaw + static_cast<float>(steady.yaw - view->yaw);

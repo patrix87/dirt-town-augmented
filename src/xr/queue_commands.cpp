@@ -57,8 +57,11 @@ bool QueueCommands::keep(ID3D12Resource *resource) {
     return true;
 }
 
-HRESULT QueueCommands::submit() {
-    const HRESULT result = list_->Close();
+HRESULT QueueCommands::submit(ID3D12Fence *after, UINT64 value) {
+    HRESULT result = list_->Close();
+    if (SUCCEEDED(result) && after != nullptr) {
+        result = queue_->Wait(after, value);
+    }
     if (FAILED(result)) {
         return result;
     }

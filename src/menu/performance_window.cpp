@@ -145,9 +145,9 @@ void drawTopLine(const PerformanceLines &lines) {
     separator();
     ImGui::TextColored(colourOf(lines.framesRating), "%s", lines.frames.c_str());
     separator();
-    ImGui::TextColored(colourOf(lines.lateRating), "%s", lines.late.c_str());
+    ImGui::TextColored(colourOf(lines.droppedRating), "%s", lines.dropped.c_str());  // what is seen, then its warning
     separator();
-    ImGui::TextColored(colourOf(lines.droppedRating), "%s", lines.dropped.c_str());
+    ImGui::TextColored(colourOf(lines.lateRating), "%s", lines.late.c_str());
 }
 
 // The legend's left column: a text's line high, with these colours as squares in it. Next on the line comes what they
@@ -208,8 +208,8 @@ void drawLegend(const Texts &texts) {
     };
 
     constexpr std::array<Number, 5> kNumbers{{{Text::perfNameRates, Text::perfMeansRates},
-                                              {Text::perfNameLate, Text::perfMeansLate},
                                               {Text::perfNameDropped, Text::perfMeansDropped},
+                                              {Text::perfNameLate, Text::perfMeansLate},
                                               {Text::perfNameTimes, Text::perfMeansTimes},
                                               {Text::perfNameTurn, Text::perfMeansTurn}}};
     ImGui::PushStyleColor(ImGuiCol_Text, settings_ui::kText);

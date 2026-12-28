@@ -35,14 +35,14 @@ struct PlaySetup {
     EyeDrawing eyeDrawing = EyeDrawing::twoRuns;
     bool lensMask = false;
     bool improvedMirrors = false;
-    int mirrorPercent = 0;      // how wide the game draws them (mirrorDrawnPercent); 0 without the enhanced mirrors
+    int mirrorPercent = 0;      // the Mirror Field of View; 0 without the enhanced mirrors
     bool streamerView = false;  // the game drawn once more for the monitor
 
     bool operator==(const PlaySetup &) const = default;
 };
 
-// From the player's settings, in VR. mirrorStart: the mirrors' width the game started with (mirrorStartPercent).
-inline PlaySetup setupOf(const Settings &settings, int mirrorStart, int steamVrScale) {
+// From the player's settings, in VR.
+inline PlaySetup setupOf(const Settings &settings, int steamVrScale) {
     return {.eyeWidth = 0,
             .eyeHeight = 0,
             .steamVrScale = steamVrScale,
@@ -51,7 +51,7 @@ inline PlaySetup setupOf(const Settings &settings, int mirrorStart, int steamVrS
             .eyeDrawing = settings.eyeDrawing,
             .lensMask = settings.lensMask,
             .improvedMirrors = settings.improvedMirrors,
-            .mirrorPercent = settings.improvedMirrors ? mirrorDrawnPercent(mirrorStart) : 0,
+            .mirrorPercent = settings.improvedMirrors ? settings.modes[PlayMode::vr].mirrorView : 0,
             .streamerView = settings.monitorView == MonitorView::streamer};
 }
 

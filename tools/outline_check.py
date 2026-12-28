@@ -18,6 +18,8 @@ into float pictures, with the game's own vertex shader:
   must all fail that comparison.
 - **One width:** what the mod ships, given one width for every type and the ink around grade sticks, or the game's
   own constants, draws what that shader does with the mod's ring (GAME_CHOICES alone).
+- **The chain's spot:** the pixels whose place in the world is within it have its colour, on things of every kind, and
+  every other pixel is as without it; the pixel's place is worked out here from the same matrix.
 - **The choices:** for the black ink, the white edge and the coloured highlights each: it is on the pixels beside a
   stick and not on the stick, with a width of 0 nowhere, and then every pixel of the other types is as it was; with a
   width each, each type is where that width puts it; without the ink around grade sticks nothing is drawn beside them
@@ -76,6 +78,8 @@ ROW_MARKS = 57
 ROW_FAINT = 91
 ROW_TOOL = 117
 ROW_GATE = 118
+ROW_DOT = 131
+ROW_DOT_COLOUR = 132
 
 # One number changed in a copy of outline.hlsl, for every part of the shader: each must fail the comparison.
 FAULTS = (
@@ -783,6 +787,7 @@ def view_block(generator: random.Random, width: float, marks: bool, size: tuple[
 
     row(ROW_INVERSE, (1.3 + jitter(), jitter(), jitter(), jitter()))
     row(ROW_INVERSE + 1, (jitter(), 0.8 + jitter(), jitter(), jitter()))
+    row(ROW_INVERSE + 2, (jitter(), jitter(), jitter(), generator.uniform(5.0, 10.0)))
     row(ROW_INVERSE + 3, (jitter(), jitter(), 1.0 + jitter(), 1.0 + jitter()))
     for column, ahead in enumerate((0.1, -0.15, 0.98)):
         view[(ROW_VIEW + column) * 4 + 2] = -ahead + jitter()
@@ -794,6 +799,7 @@ def view_block(generator: random.Random, width: float, marks: bool, size: tuple[
     view[ROW_FAINT * 4 + 2] = generator.uniform(0.002, 0.03)
     row(ROW_TOOL, (0.9, 0.6, 0.1))
     row(ROW_GATE, (0.1, 0.5, 0.9))
+    view[ROW_DOT * 4 + 3] = 0.0  # no spot of the chain
     return view
 
 
@@ -1286,6 +1292,60 @@ class Choices:
         return self.no_sticks(scenes) and good
 
 
+DOT_COLOUR = (0.2, 0.7, 0.3)
+
+
+def world_at(view: array.array, scene: Scene, x: int, y: int) -> tuple[float, float, float]:
+    """Where what a pixel shows is, from the camera, by the matrix from the picture to the world: the place on the
+    pixel's ray whose fourth number is 1 over the depth, as a projection has it."""
+    depth = scene.marks[(y * scene.width + x) * 4 + 3]
+    across = (x + 0.5) / scene.width * 2.0 - 1.0
+    up = 1.0 - (y + 0.5) / scene.height * 2.0
+    rows = [view[(ROW_INVERSE + row) * 4 : (ROW_INVERSE + row) * 4 + 4] for row in range(4)]
+    middle = [rows[0][part] * across + rows[1][part] * up + rows[3][part] for part in range(4)]
+    along = (1.0 / depth - middle[3]) / rows[2][3]
+    place = [(middle[part] + rows[2][part] * along) * depth for part in range(3)]
+    return (place[0], place[1], place[2])
+
+
+def dot_drawn(gpu: Gpu, scene: Scene, view: array.array, shader: str, at: tuple[int, int]) -> int | None:
+    """How many pixels have the chain's spot, put where the pixel there is; none when one has it that should not, one
+    lacks it that should have it, or another pixel is not as without the spot."""
+    middle = world_at(view, scene, *at)
+    depth = scene.marks[(at[1] * scene.width + at[0]) * 4 + 3]
+    radius = 0.06 * depth  # some pixels wide
+    dotted = array.array("f", view)
+    dotted[ROW_DOT * 4 : ROW_DOT * 4 + 4] = array.array("f", (*middle, radius))
+    dotted[ROW_DOT_COLOUR * 4 : ROW_DOT_COLOUR * 4 + 3] = array.array("f", DOT_COLOUR)
+    show(gpu, scene)
+    without = gpu.draw(shader, "nearest", view)
+    drawn = gpu.draw(shader, "nearest", dotted)
+    count = 0
+    for x, y in everywhere():
+        away = math.dist(world_at(view, scene, x, y), middle)
+        sky = scene.marks[(y * scene.width + x) * 4 + 3] >= SKY
+        if abs(away - radius) < radius * 1e-3 and not sky:
+            continue  # on the rim, where rounding decides
+        inside = away < radius and not sky
+        is_dot = all(abs(a - b) <= TOLERANCE for a, b in zip(colour_at(drawn, x, y), DOT_COLOUR, strict=True))
+        if inside != is_dot or (not inside and differs(drawn, without, x, y)):
+            return None
+        count += inside
+    return count
+
+
+def check_dot(gpu: Gpu, scenes: list[Scene], view: array.array) -> bool:
+    """The spot where the chain would hook on is on everything near enough to it, of every kind, and nowhere else."""
+    counts = [
+        dot_drawn(gpu, scene, view, SHIPPED, at)
+        for scene in scenes[:1]
+        for at in ((5, 15), (25, 15), (45, 30), (60, 60), (90, 29))
+    ]
+    good = all(count is not None and count > 1 for count in counts)
+    print(f"the chain's spot: {'the pixels near it and no other' if good else 'WRONG'} ({counts} pixels at 5 places)")
+    return good
+
+
 def check_choices(gpu: Gpu, scenes: list[Scene], view: array.array, faults: dict[str, bytes]) -> bool:
     print("the choices:")
     good = Choices(gpu, SHIPPED, view, tell=True).good(scenes)
@@ -1413,6 +1473,7 @@ def main() -> int:
     good = check_faults(gpu, scenes, views, faults) and good
     good = check_unchosen(gpu, scenes, views) and good
     good = check_choices(gpu, scenes, views[0][1], choice_faults) and good
+    good = check_dot(gpu, scenes, views[0][1]) and good
     gpu.close()
     good = check_shipped(fresh) and good
     if args.time:

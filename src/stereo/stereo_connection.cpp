@@ -1,6 +1,7 @@
 // stereo_connection.cpp - the headset coming and going while the game runs, and the key that switches between VR and
 // the desktop: what is set up as a headset connects, at the start or later, and what the player is told on the game's
 // window when there is none. On the game's render thread.
+#include <limits>
 #include "mod/log.h"
 #include "stereo/stereo_view.h"
 #include "xr/connection_words.h"
@@ -104,6 +105,31 @@ void StereoView::switchVr(double now) {
     connectionNotice_.reset();
     if (const std::optional<xr::Notice> notice = link_.takeNotice()) {
         tellConnection(*notice);
+    }
+}
+
+// Once a frame: a notice at the top of the game's window while VR runs and the headset does not show the game, as it is
+// off the head or on standby: the VR software then slows the game down (45 frames a second with SteamVR; product owner,
+// 2026-12-27). Not for a moment without a picture, and not over the menu, after which its words may be others. Its
+// picture is made once each time; else two comparisons a frame.
+void StereoView::followVrNotice(double now) {
+    constexpr double kLasting = 2.0;  // seconds
+    if (!headset_.connected() || worn() || sceneRenderer_ == nullptr || menu_.isOpen()) {
+        unwornSince_.reset();
+        if (std::exchange(vrNoticeShown_, false)) {
+            vrNotice_.hide();
+        }
+        return;
+    }
+    if (!unwornSince_) {
+        unwornSince_ = now;
+    }
+    if (!vrNoticeShown_ && now - *unwornSince_ >= kLasting) {
+        vrNoticeShown_ = true;
+        const std::string words =
+            texts_.of(Text::messageHeadsetOff, {{"key", comboText(settings_.keys.of(KeyAction::switchVr))}});
+        vrNotice_.show(words, now, std::numeric_limits<double>::infinity());
+        log::info("stereo: the player is told: {}", words);
     }
 }
 

@@ -1,5 +1,5 @@
 // performance_window.h - what the performance view shows, with Dear ImGui in the current context: a top line of the
-// refresh rate, the frames a second, the late and the dropped frames, each in the colour of how it fares; the
+// refresh rate, the frames a second, the dropped and the late frames, each in the colour of how it fares; the
 // processor's and the graphics card's times, the game's and the mod's; while a machine turns, how evenly; and a graph
 // of each time over the last seconds, a bar for each frame. Under them, when asked for, a legend that says what each
 // line, colour and number means. On the game's render thread.

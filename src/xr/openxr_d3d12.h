@@ -23,4 +23,11 @@ using InstanceHandle = std::unique_ptr<std::remove_pointer_t<XrInstance>, Destro
 using SessionHandle = std::unique_ptr<std::remove_pointer_t<XrSession>, Destroyer<&xrDestroySession>>;
 using SpaceHandle = std::unique_ptr<std::remove_pointer_t<XrSpace>, Destroyer<&xrDestroySpace>>;
 
+// The object is left to the VR software for good, which does not answer and may still use it.
+template <class Handle>
+void neverDestroy(Handle &handle) {
+    // NOLINTNEXTLINE(bugprone-unused-return-value): it leaks on purpose, destroying it would wait for that software
+    static_cast<void>(handle.release());
+}
+
 }  // namespace dtvr::xr

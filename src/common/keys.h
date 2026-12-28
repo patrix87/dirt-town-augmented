@@ -102,6 +102,7 @@ enum class KeyAction : std::uint8_t {
     recenter,     // pressed: the view ahead again; held for a second in a cab: the eyes back at their place
     horizon,      // the level horizon on or off
     firstPerson,  // first person on foot on or off
+    crouch,       // held: the eyes lower, on foot in first person
     smoothing,    // the mod's smoothing of edges on or off, to see what it does
     menu,         // the mod's settings menu in the game, open or closed
     performance,  // the performance view shown or hidden
@@ -127,8 +128,8 @@ enum class KeyAction : std::uint8_t {
     rightMirrorUp,
     rightMirrorDown,
 };
-constexpr std::size_t kKeyActions = 25;
-constexpr std::size_t kFirstMirrorAction = 13;  // the mirrors' twelve, the last ones, by mirror then way
+constexpr std::size_t kKeyActions = 26;
+constexpr std::size_t kFirstMirrorAction = 14;  // the mirrors' twelve, the last ones, by mirror then way
 constexpr std::size_t kMirrorWays = 4;          // left, right, up, down
 
 struct KeyActionInfo {
@@ -140,9 +141,9 @@ struct KeyActionInfo {
     int defaultButton = pad::kNone;  // one button alone; most actions have none
 };
 
-// The game's own gamepad button to look ahead again in its cab camera, pushing in the left stick: Recenter View's by
-// default, so that one press does both. On foot and outside a machine the game uses it for something else, so there it
-// does not recenter (StickClick in common/mod_input.h).
+// The game's own gamepad button to look ahead again in a cab and on the dirt bike, pushing in the left stick: Recenter
+// View's by default, so that one press does both. On foot and outside a machine the game uses it for something else, so
+// there it does not recenter (StickClick in common/mod_input.h).
 constexpr PadCombo kGameRecenter{.button = pad::kLeftStick};
 
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
@@ -156,6 +157,8 @@ constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
      .padSetting = "pad_first_person",
      .title = Text::keyFirstPerson,
      .defaultKey = key::kF7},
+    // Left Ctrl: not one of the game's own keys (its table of them, read from the game, 2026-12-27).
+    {.setting = "key_crouch", .padSetting = "pad_crouch", .title = Text::keyCrouch, .defaultKey = key::kLeftCtrl},
     {.setting = "key_smoothing", .padSetting = "pad_smoothing", .title = Text::keySmoothing, .defaultKey = key::kF4},
     // F3: free in the game as far as is known (gameUses), beside the mod's F4 to F7; to be checked in the game.
     {.setting = "key_menu", .padSetting = "pad_menu", .title = Text::keyMenu, .defaultKey = key::kF3},
@@ -288,7 +291,7 @@ struct Named {
 // keyboard's, but a key is the same key on every layout (the ISO keyboards' extra key beside the left Shift is
 // NonUSBackslash, the one beside Enter NonUSHash; Japanese and Korean keys are International and Lang). Escape is
 // not one: it cancels the choice. Names never change once released: the settings file keeps them.
-constexpr std::array<Named, 63> kOthers{{
+constexpr std::array<Named, 69> kOthers{{
     {.name = "Enter", .code = 40},
     {.name = "Backspace", .code = 42},
     {.name = "Tab", .code = 43},
@@ -352,6 +355,12 @@ constexpr std::array<Named, 63> kOthers{{
     {.name = "Lang3", .code = 146},
     {.name = "Lang4", .code = 147},
     {.name = "Lang5", .code = 148},
+    {.name = "LeftCtrl", .code = key::kLeftCtrl},  // the modifiers, as keys of their own
+    {.name = "LeftShift", .code = key::kLeftShift},
+    {.name = "LeftAlt", .code = key::kLeftAlt},
+    {.name = "RightCtrl", .code = key::kRightCtrl},
+    {.name = "RightShift", .code = key::kRightShift},
+    {.name = "RightAlt", .code = key::kRightAlt},
 }};
 
 constexpr std::string_view kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -455,15 +464,40 @@ constexpr std::optional<KeyCombo> keyCombo(std::string_view text) {
     return combo;
 }
 
-// The combo a key pressed in the launcher chooses, with the modifiers held: nothing for a modifier key alone (the key
-// with it is waited for), Escape (it cancels) or a key the mod has no name for.
-constexpr std::optional<KeyCombo> chosenKey(int code, std::uint8_t modifiers) {
-    constexpr int kEscape = 41;
-    if (code == kEscape || (code >= key::kLeftCtrl && code <= key::kRightAlt + 1) || keyName(code).empty()) {
-        return std::nullopt;
+// A key that went down or came up, by where it is, with the modifiers held.
+struct KeyStroke {
+    int key = 0;
+    bool down = false;
+    std::uint8_t modifiers = 0;
+};
+
+// The combo the player chooses with the keys they press, in the launcher and in the game's menu: a key as it goes
+// down, with the modifiers held, and a modifier alone, such as the one to crouch, as it comes up with no other key
+// pressed since it went down. Nothing for Escape (it cancels) or a key the mod has no name for.
+class KeyChooser {
+  public:
+    constexpr std::optional<KeyCombo> stroke(const KeyStroke &stroke) {
+        constexpr int kEscape = 41;
+        const int alone = alone_;
+        alone_ = 0;
+        const bool isModifier = stroke.key >= key::kLeftCtrl && stroke.key <= key::kRightAlt + 1;  // and Windows' two
+        if (stroke.key == kEscape || keyName(stroke.key).empty()) {
+            return std::nullopt;
+        }
+        if (!isModifier) {
+            return stroke.down ? std::optional(KeyCombo{.key = stroke.key, .modifiers = stroke.modifiers})
+                               : std::nullopt;
+        }
+        if (stroke.down) {
+            alone_ = stroke.key;
+            return std::nullopt;
+        }
+        return alone == stroke.key ? std::optional(KeyCombo{.key = stroke.key}) : std::nullopt;
     }
-    return KeyCombo{.key = code, .modifiers = modifiers};
-}
+
+  private:
+    int alone_ = 0;  // the modifier that went down last, with nothing after it; 0: none
+};
 
 namespace pad_names {
 

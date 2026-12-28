@@ -91,6 +91,25 @@ TEST(a_message_is_below_the_middle_of_the_view_ahead) {
     CHECK_NEAR(facing.z, -1.0, kTolerance);  // turned to the player, who looks along -z
 }
 
+// That VR runs with the headset off: at the top, where a key's message never is, and under the performance view.
+TEST(a_notice_on_the_window_is_at_its_top) {
+    constexpr double kAspect = 8.0;
+    constexpr double kWidth = 1920.0;
+    constexpr double kHeight = 1080.0;
+    const dtvr::ui::WindowRect message = dtvr::ui::windowMessagePlace(kWidth, kHeight, kAspect);
+    const dtvr::ui::WindowRect notice = dtvr::ui::windowNoticePlace(kWidth, kHeight, kAspect, 0.0);
+    CHECK(notice.width == message.width && notice.height == message.height && notice.x == message.x);
+    constexpr double kTop = 0.05;
+    CHECK(notice.y > 0.0 && notice.y < kTop * kHeight);
+    constexpr double kBelow = 300.0;
+    const dtvr::ui::WindowRect under = dtvr::ui::windowNoticePlace(kWidth, kHeight, kAspect, kBelow);
+    CHECK(under.y > kBelow && under.y + under.height < message.y);
+    // Never outside a window too low for both.
+    constexpr double kLow = 200.0;
+    const dtvr::ui::WindowRect low = dtvr::ui::windowNoticePlace(kWidth, kLow, kAspect, kLow - 1.0);
+    CHECK(low.y >= 0.0 && low.y + low.height <= kLow);
+}
+
 TEST(a_message_on_the_window_is_in_its_lower_middle_whole_and_in_shape) {
     constexpr double kAspect = 8.0;  // a message's picture, 1024 x 128
     constexpr double kWidth = 1920.0;

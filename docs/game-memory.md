@@ -144,15 +144,93 @@ the code, and the unit tests hold their bytes.
 ### Setting readers
 
 `src/gamedata/named_reader.cpp` finds the functions the game reads its settings with, by the setting names they are
-given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`), the
-cab's following of the bucket (`src/gamedata/bucket_follow.cpp`) and the mirrors' widths (`machine.mirror_wide`,
-`machine.cab_mirror_wide`, `src/gamedata/mirror_view.cpp`). `docs/architecture.md` explains it.
+given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`) and the
+cab's following of the bucket (`src/gamedata/bucket_follow.cpp`). `docs/architecture.md` explains it.
 
-The machines' look, with the mirrors' widths, is read as the game loads, not in every frame: in the logs of the
-product owner's tests (2026-12-23) at the start and then each time the player took another machine, just before the
-log names it (three times in a session of 90 seconds). Whether each machine keeps the width it was made with is not
-known (from the logs only, not the game's code): the mod sets it once, from the start's choice, and shows the player's
-own width itself.
+### The machines' mirrors
+
+Read in the exe of build 27535554 on 2026-12-27, and used in the running game since. With Enhanced Mirrors only: without
+the setting the mod looks for none of it.
+
+**A mirror's camera** is made by one function, `0x128510`: `void *f(void *camera (rcx), const float *glass (rdx), float
+reach (xmm2), float gap (xmm3), float wide (stack))`, called once for each mirror in sight, by `0xca2410` at `0xca2a5f`.
+The glass is 20 floats, aligned to 32 bytes: its middle from the camera the scene is drawn from, at 0; its normal, at 4;
+its two axes, at 8 and 12; half its size along each, at 16 and 17; and whether it is in a cab. `reach` is how far the
+mirror draws, `gap` how far in front of the glass it begins, metres, and `wide` how many times as wide as a flat mirror
+it shows (the settings `machine.mirror_reach`, `machine.mirror_wide` and `machine.cab_mirror_wide`). It writes and
+returns the camera: the view, the projection and their product, 16 floats each, column by column (the product at float
+32), and its place at float 48. With `wide` 1 the camera is at the reflection of the eye in the glass, which is how the
+mod gets the camera it wants out of it (`src/gamedata/mirror_hook.cpp`): it moves the glass so that this reflection
+falls there, and the matrices back.
+
+`findMirrorCamera` in `src/gamedata/player_places.cpp` finds it by its first 130 bytes, once in the code: `48 81 EC 68
+01 00 00`, the saving of `xmm6` to `xmm15`, a load of the constant 0.25, `movups xmm8, [rdx]` (the glass), and `reach`
+and `wide` taken from their places.
+
+**The list of the mirrors in sight** is in the renderer's object, the first argument of its functions: a pointer to the
+entries at +0xae8, their count at +0xaf0 (three at most, those that look largest, in an order that may change from frame
+to frame), the side of a mirror's picture in pixels as a float at +0x65c (the setting `machine.mirror_px`, held between
+16 and 1024; 256 in play), and the image with the pictures side by side at +0xb58. An entry is 0x170 bytes: the glass as
+above, its normal at +0x10, then its camera, the view-projection at +0xd0.
+
+**The mirrors are drawn** by `0xca4460`: `void f(renderer, SDL command buffer, draws, view block, camera's place, int,
+int, int)`, called by the renderer (`0xcb3b30`) at three places, one for each of its ways of drawing (`0xcb9f48`,
+`0xcbaf11`, `0xcbc100`). It draws all of the list in one loop, each mirror in passes of its own, which begins at +0x3a0:
+`imul r10, r13, 0x170`, then the pointer at +0xae8 added. Called with a count of 1 and the pointer on one entry, it
+draws that mirror alone (`src/gamedata/mirror_draw_hook.cpp`).
+
+**The parts of the machines a camera sees** are picked before that by `0xc80c90`: `uint32 f(renderer, const float
+*viewProjection, const double *camera, uint32 kind, float least, draws, firsts, float reach, counts, uint32 shadows)`,
+for each mirror with the view-projection of its entry, and for the scene and the shadow maps too. It returns the place
+of the first part in the list they go into. Returning 0 at once, with the counts left as they are, picks nothing. Which
+mirror it is asked for is known by the pointer it gets, into that mirror's entry.
+
+`findMirrorDraws` finds both by their beginnings, 144 and 146 bytes, each once in the code, and checks the loop and the
+places in the renderer's object against them. The unit tests hold the bytes of all three.
+
+### The sun's shadow maps
+
+Read in the exe of build 27535554 on 2026-12-27, and used in the running game since. The game draws three maps
+(`docs/architecture.md`, "The sun's shadows"): a sharp one, `shadow.extent` across, 120 m by what the function is given,
+of 2048 texels; a coarse one, 600 m and 1024 texels (`shadow.far_extent`); and one around the machine the player is in,
+2048 texels (`shadow.cab_extent`). One function makes the matrix of each, `0xc63de0`: `void *f(void *matrix (rcx), const
+float *light (rdx), const double *centre (r8), const double *camera (r9), float extent, float back, float reach, int
+texels)`, called by the renderer at `0xcb4545`, `0xcb7a39` and `0xcbe1ef`. `centre` is the middle of the map in the
+world, which the function moves to a whole texel; `back` how far the light's camera is from there, and `reach` how far
+it sees. The sharp map is the one of 2048 texels with `back` twice its `extent`; the machine's has its camera 30 m back.
+Its centre, as the game has it, is half its width ahead of where the camera looks.
+
+`findShadowMatrix` in `src/gamedata/player_places.cpp` finds it by its first 100 bytes, once in the code: `48 81 EC 08
+01 00 00`, the saving of `xmm6` to `xmm13`, the load of `extent` from the stack, `vmovq xmm9, [rdx]`, and `extent` times
+0.5. The mod changes `centre`, `extent` and `texels` of the sharp map (`src/gamedata/shadow_hook.cpp`); without the
+function the shadows stay the game's own, and the log says so.
+
+### The world's steps
+
+Read in the exe of build 27535554 on 2026-12-27. The game moves its world on in steps, 60 a second, whatever the frame
+rate, and draws for a moment between the last two. Each function takes the world in `rcx` and nothing else:
+
+- **The first half**, `0x11b3e80`: calls the second half first, moves the world on, hands the ground to the graphics
+  card and marks the step as begun, a byte at world +0x17588 (set at `0x11b9cf9`). Called by the play screen at
+  `0x977bac`.
+- **The second half**, `0x11ae400`: returns at once when that byte is 0 (read at `0x11ae464`), else takes it away, reads
+  the ground back from the graphics card and counts the step. It may run in the frame after, so a frame can end one step
+  and begin another.
+- **The moment between two steps**, `0xe85e30`, called by the play screen in each frame drawn at `0x973f38` ("The camera
+  behind the player", above).
+
+The loose dirt, the grains in the air and in the bucket, is simulated on the graphics card: its compute passes go in
+command buffers the game sends with the step, before the frame's drawing, and the game then waits for them on its main
+thread with `SDL_WaitForGPUFences`. That was seen in the calls it makes, not in the code: where it does so in the exe
+was not looked for further. The work is about 1 ms on the graphics card, with up to 11 000 grains; the game's own
+performance log has it under `grains_ms`, with the wait in it (`grains_wait_ms`). Anything else that holds the same
+queue makes that wait longer, which is why the headset has a queue of its own (`docs/architecture.md`, "The headset's
+own queue").
+
+`findStepFunctions` in `src/gamedata/player_places.cpp` finds the second half by how it reads the mark, `0F B6 81
+[begun] 49 89 CC 88 84 24 ?? ?? ?? ?? 84 C0 75`; the first by its call of it, `49 89 CE 48 83 E0 E0 48 89 C3 E8
+[second]` (`0x11b3ef5`); and the third by the play screen's call, `48 8B 05 ?? ?? ?? ?? 4C 89 F1 C5 FA 11 00 E8
+[between]` (`0x973f2a`). Only their time is taken, and only with the debug setting (`src/gamedata/step_hook.cpp`).
 
 ### The aim on foot
 

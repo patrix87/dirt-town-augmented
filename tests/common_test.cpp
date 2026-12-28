@@ -4,12 +4,15 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <string_view>
 #include "common/machine_values.h"
 #include "common/frame_times.h"
 #include "common/settings.h"
+#include "common/slider_steps.h"
 #include "common/log_line.h"
 #include "common/mod_input.h"
+#include "common/performance_stats.h"
 #include "common/sdl_version.h"
 
 namespace {
@@ -83,10 +86,6 @@ TEST(settings_are_kept_for_each_mode) {
     CHECK(!older.modes[PlayMode::vr].levelHorizon && older.modes[PlayMode::desktop].levelHorizon);
     constexpr int kHalf = 50;  // percent, as the older line has it
     CHECK(older.modes[PlayMode::vr].outlineMachines == kHalf && older.modes[PlayMode::desktop].outlineNature == kHalf);
-    // The game draws its mirrors for the wider of the two: either mode may be played.
-    CHECK(dtvr::mirrorStartPercent(changed) == kMirrors);
-    changed.modes[PlayMode::desktop].mirrorView = dtvr::kMostMirrorView;
-    CHECK(dtvr::mirrorStartPercent(changed) == dtvr::kMostMirrorView);
 }
 
 TEST(keys_have_names_both_ways) {
@@ -135,15 +134,41 @@ TEST(every_key_of_a_european_keyboard_has_a_name) {
     CHECK(dtvr::keyName(kF24) == "F24" && !dtvr::keyName(kLang5).empty());
     // The names of the first release stay.
     CHECK(dtvr::keyCode("KeypadEnter") == std::optional<int>(88) && dtvr::keyCode("Up") == std::optional<int>(82));
-    // The launcher chooses a key with the modifiers held; not a modifier alone, Escape or a key without a name.
-    const std::optional<dtvr::KeyCombo> chosen = dtvr::chosenKey(kIsoKey, dtvr::modifier::kAlt);
-    CHECK(chosen && chosen->key == kIsoKey && chosen->modifiers == dtvr::modifier::kAlt);
-    CHECK(!dtvr::chosenKey(dtvr::key::kLeftCtrl, 0) && !dtvr::chosenKey(dtvr::key::kRightAlt, dtvr::modifier::kAlt));
-    constexpr int kEscape = 41;
-    constexpr int kNoName = 200;
-    CHECK(!dtvr::chosenKey(kEscape, 0) && !dtvr::chosenKey(kNoName, 0));
     CHECK(dtvr::keyCombo(dtvr::comboText({.key = kIsoKey, .modifiers = dtvr::modifier::kCtrl})) ==
           std::optional<dtvr::KeyCombo>(dtvr::KeyCombo{.key = kIsoKey, .modifiers = dtvr::modifier::kCtrl}));
+}
+
+// A key is chosen as it goes down, with the modifiers held; a modifier alone, as for Crouch, as it comes up.
+TEST(the_player_chooses_a_key_with_its_modifiers_or_a_modifier_alone) {
+    using dtvr::key::kF5;
+    using dtvr::key::kLeftCtrl;
+    using dtvr::modifier::kCtrl;
+    dtvr::KeyChooser chooser;
+    CHECK(!chooser.stroke({.key = kLeftCtrl, .down = true, .modifiers = kCtrl}));
+    CHECK(chooser.stroke({.key = kF5, .down = true, .modifiers = kCtrl}) ==
+          std::optional(dtvr::KeyCombo{.key = kF5, .modifiers = kCtrl}));
+    CHECK(!chooser.stroke({.key = kF5, .modifiers = kCtrl}));
+    CHECK(!chooser.stroke({.key = kLeftCtrl}));  // it was F5's
+    CHECK(!chooser.stroke({.key = kLeftCtrl, .down = true, .modifiers = kCtrl}));
+    CHECK(chooser.stroke({.key = kLeftCtrl}) == std::optional(dtvr::KeyCombo{.key = kLeftCtrl}));
+    CHECK(!chooser.stroke({.key = kLeftCtrl}));
+    constexpr int kEscape = 41;
+    constexpr int kNoName = 200;
+    constexpr int kWindows = 227;  // Windows' own key
+    for (const int code : {kEscape, kNoName, kWindows}) {
+        CHECK(!chooser.stroke({.key = code, .down = true}) && !chooser.stroke({.key = code}));
+    }
+}
+
+TEST(crouch_is_held_with_a_key_of_its_own) {
+    const dtvr::ModKeys keys;
+    const dtvr::KeyCombo &combo = keys.of(dtvr::KeyAction::crouch);
+    CHECK(dtvr::comboText(combo) == "LeftCtrl" && dtvr::keyCombo("LeftCtrl") == combo && !dtvr::gameUses(combo));
+    std::array<bool, 512> state{};
+    state[dtvr::key::kLeftCtrl] = true;
+    CHECK(dtvr::actionsDown(keys, {.keys = state.data()}).has(dtvr::KeyAction::crouch));
+    state[dtvr::key::kLeftShift] = true;  // held to run
+    CHECK(dtvr::actionsDown(keys, {.keys = state.data()}).has(dtvr::KeyAction::crouch));
 }
 
 TEST(key_and_pad_combos_have_names_both_ways) {
@@ -192,13 +217,13 @@ TEST(actions_down_from_keys_and_buttons) {
 
 // Recenter View's button by default is the game's own to look ahead, the left stick pushed in: it recenters where the
 // game looks ahead with it, once a push, and the game always sees it.
-TEST(the_left_stick_recenters_in_a_cab_once_for_each_push) {
+TEST(the_left_stick_recenters_where_the_game_looks_ahead_with_it_once_for_each_push) {
     constexpr std::uint32_t kStick = dtvr::mod_input::bit(dtvr::pad::kLeftStick);
     const dtvr::ModKeys keys;
     CHECK(keys.padOf(dtvr::KeyAction::recenter) == dtvr::kGameRecenter);
     dtvr::StickClick click;
-    const auto recenters = [&](std::uint32_t buttons, bool inCab) {
-        return dtvr::actionsDown(keys, {.buttons = buttons, .stickClicked = click.clicked(buttons, inCab)})
+    const auto recenters = [&](std::uint32_t buttons, bool looksAhead) {
+        return dtvr::actionsDown(keys, {.buttons = buttons, .stickClicked = click.clicked(buttons, looksAhead)})
             .has(dtvr::KeyAction::recenter);
     };
     CHECK(recenters(kStick, true));
@@ -377,7 +402,21 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(dtvr::parseSettings("monitor_view = streamer").monitorView == dtvr::MonitorView::streamer);
     CHECK(dtvr::parseSettings("monitor_view = none").monitorView == dtvr::MonitorView::none);
     CHECK(dtvr::parseSettings("monitor_view = sideways").monitorView == dtvr::MonitorView::eye);
+    CHECK(!inVr(dtvr::parseSettings("")).sharperShadows);  // memory and time of the graphics card
+    CHECK(inVr(dtvr::parseSettings("sharper_shadows_vr = on")).sharperShadows);
+    CHECK(!dtvr::parseSettings("sharper_shadows_vr = on").modes[dtvr::PlayMode::desktop].sharperShadows);
     CHECK(!dtvr::parseSettings("").improvedMirrors);  // heavy, so the player's to turn on
+}
+
+TEST(the_streamer_views_smoothing_is_its_own) {
+    dtvr::Settings changed;
+    changed.streamerSmoothing = dtvr::Smoothing::smaa;
+    changed.modes[dtvr::PlayMode::vr].smoothing = dtvr::Smoothing::dlaa;
+    const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
+    CHECK(read.streamerSmoothing == dtvr::Smoothing::smaa && inVr(read).smoothing == dtvr::Smoothing::dlaa);
+    CHECK(dtvr::parseSettings("streamer_smoothing = off").streamerSmoothing == dtvr::Smoothing::off);
+    // A vendor's is for the eyes only: the default stays.
+    CHECK(dtvr::parseSettings("streamer_smoothing = dlaa").streamerSmoothing == dtvr::Smoothing::taa);
 }
 
 TEST(outline_widths_survive_their_file_and_older_ones) {
@@ -482,7 +521,7 @@ TEST(mirror_turns_are_kept_for_each_machine_and_mode) {
     CHECK_NEAR(read.mirrors[PlayMode::desktop].at("large_loader_left").x, kOnDesktop.x, 1e-9);
     CHECK_NEAR(read.mirrors[PlayMode::desktop].at("truck_right").y, kTurned.y, 1e-9);
     CHECK(!read.mirrors[PlayMode::vr].has("truck_right"));  // turned on the desktop only
-    CHECK(read.eyes.at("large_loader_left").x == 0.0);
+    CHECK(read.eyes[PlayMode::vr].at("large_loader_left").x == 0.0);
     CHECK(dtvr::formatSettings(read) == text);
     const dtvr::Settings far = dtvr::parseSettings("mirrors_vr large_loader_left = 90 0 0");
     CHECK(!far.mirrors[PlayMode::vr].has("large_loader_left"));  // too far
@@ -579,11 +618,13 @@ TEST(frame_times_keep_each_frame_as_a_row) {
         static_cast<void>(times.endFrame(i * kPeriod, kPeriod, kDay + i * kPeriod));
     }
     const std::string rows = times.takeRows();
-    // The day, the frame, the processor's share, 16 parts of the processor, the graphics card's whole time and its
-    // wait, and its 19 parts, the headset's rate, and no display time nor headings.
+    // The day, the frame, the processor's share, 16 parts of the processor, the graphics card's whole time, its
+    // wait and its idle time, and its 20 parts, the headset's rate, and no display time, headings, lead nor steps, and
+    // no wait for the graphics card.
     const std::string zeros =
-        ",0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000,0.000") +
-        ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,100.0,nan,nan,nan,nan\n";
+        ",0.000,0.000,0.000,0.000" + std::string(",0.000,0.000,0.000,0.000,0.000,0.000,0.000") +
+        ",0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,100.0,nan,nan,nan,nan,nan" +
+        ",nan,nan,nan,nan,nan,0.000\n";
     const std::string parts =
         ",3.000,0.000,1.000,0.000,1.500,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000";
     CHECK(rows == "1700000000010,10.000,6.000" + parts + zeros + "1700000000020,10.000,6.000" + parts + zeros);
@@ -591,8 +632,29 @@ TEST(frame_times_keep_each_frame_as_a_row) {
     const std::string header = dtvr::FrameTimes::rowsHeader();
     CHECK(header.starts_with(
         "day_ms,frame_ms,processor_ms,headset_ms,window_ms,limit_ms,drawing_ms,seat_ms,uniforms_ms"));
-    CHECK(header.ends_with(",headset_hz,display_ms,game_heading_deg,shown_heading_deg,seat_heading_deg\n"));
+    CHECK(header.ends_with(",lead_ms,ticks,ticks_begun,step_first_ms,step_second_ms,step_between_ms,fence_ms\n"));
     CHECK(std::ranges::count(header, ',') == std::ranges::count(rows, ',') / 2);
+}
+
+// The game's steps in the frames' table: told for the frame they were set in only.
+TEST(frame_times_rows_end_with_the_worlds_steps) {
+    constexpr double kPeriod = 10.0;  // milliseconds
+    dtvr::FrameTimes times;
+    times.keepRows();
+    static_cast<void>(times.endFrame(0.0, kPeriod));
+    constexpr dtvr::FrameTimes::Steps kSteps{
+        .ended = 1, .begun = 2, .firstMs = 1.5, .secondMs = 0.25, .betweenMs = 0.125};
+    constexpr double kSecondWait = 0.25;  // milliseconds
+    times.setSteps(kSteps);
+    times.addFenceWait(0.5);
+    times.addFenceWait(kSecondWait);
+    static_cast<void>(times.endFrame(kPeriod, kPeriod));
+    static_cast<void>(times.endFrame(2 * kPeriod, kPeriod));
+    const std::string rows = times.takeRows();
+    const std::size_t firstEnd = rows.find('\n');
+    CHECK(firstEnd != std::string::npos &&
+          std::string_view(rows).substr(0, firstEnd).ends_with(",nan,1,2,1.500,0.250,0.125,0.750"));
+    CHECK(rows.ends_with(",nan,nan,nan,nan,nan,nan,0.000\n"));
 }
 
 // The log's lines on the parts: each part's average and what 95 of 100 frames stay under.
@@ -604,7 +666,7 @@ TEST(frame_times_tell_each_part) {
     constexpr double kSlowSmoothing = 1.0;
     constexpr int kSlowEvery = 10;  // frames
     constexpr double kDlss = 1.25;
-    constexpr dtvr::GraphicsTimes kWhole{.parts = {}, .whole = 3.0, .queued = 0.5};
+    constexpr dtvr::GraphicsTimes kWhole{.parts = {}, .whole = 3.0, .queued = 0.5, .idle = 0.0};
     dtvr::FrameTimes times;
     dtvr::FrameTimes::Report lines;
     for (int i = 0; i <= kFrames; i++) {
@@ -683,6 +745,80 @@ TEST(graphics_times_are_between_the_marks) {
     }
     CHECK_NEAR(sum, times.whole, kExact);
     CHECK(dtvr::ofLastEye(GraphicsMark::firstEyeDepth) == GraphicsMark::lastEyeDepth);
+    CHECK_NEAR(times.idle, 0.0, kExact);
+}
+
+// The game's loose dirt, as in the product owner's session of 2026-12-27: a small compute job at the frame's start and
+// the eyes' drawing milliseconds later. The job counts, the wait after it does not, and the frame is not late.
+TEST(graphics_times_leave_out_the_idle_gaps) {
+    using dtvr::GraphicsMark;
+    using dtvr::GraphicsPart;
+    constexpr double kTicksPerMs = 1000.0;
+    constexpr double kExact = 1e-9;
+    constexpr double kBudget = 1000.0 / 90.0;
+    // On the graphics card's clock.
+    constexpr std::uint64_t kBegin = 10'000;
+    constexpr std::uint64_t kFirstDone = 10'300;   // a job of 0.3 ms
+    constexpr std::uint64_t kSecondSent = 12'000;  // another, of 0.2 ms
+    constexpr std::uint64_t kSecondDone = 12'200;
+    constexpr std::uint64_t kDrawingSent = 15'100;
+    constexpr std::uint64_t kEyes = 15'110;
+    constexpr std::uint64_t kEyesDone = 21'000;
+    constexpr std::uint64_t kEnd = 21'880;
+    constexpr std::uint64_t kOlder = 5'000;
+    const auto msOf = [](std::uint64_t ticks) {
+        return static_cast<double>(ticks) / kTicksPerMs;
+    };
+    std::array<std::uint64_t, dtvr::kGraphicsMarks> ticks{};
+    std::uint64_t set = 0;
+    const auto mark = [&](GraphicsMark which, std::uint64_t tick) {
+        ticks.at(static_cast<std::size_t>(which)) = tick;
+        set |= std::uint64_t{1} << static_cast<unsigned>(which);
+    };
+    // The idle time is so much, and the game's own before the eyes and the whole are the rest.
+    const auto idleIs = [&](double idle) {
+        const dtvr::GraphicsTimes times = dtvr::graphicsTimes(ticks, set, kTicksPerMs).value_or(dtvr::GraphicsTimes{});
+        CHECK_NEAR(times.idle, idle, kExact);
+        CHECK_NEAR(times.parts.at(static_cast<std::size_t>(GraphicsPart::gameBefore)), msOf(kEyes - kBegin) - idle,
+                   kExact);
+        CHECK_NEAR(times.whole, msOf(kEnd - kBegin) - idle, kExact);
+        return dtvr::isLate(0.0, dtvr::workOf(times), kBudget);
+    };
+    mark(GraphicsMark::frameBegin, kBegin);
+    mark(GraphicsMark::beforeFirstEye, kEyes);
+    mark(GraphicsMark::firstEye, kEyesDone);
+    mark(GraphicsMark::frameEnd, kEnd);
+    CHECK(idleIs(0.0));  // nothing told of the gap: 11.88 ms from the first commands to the last
+    mark(dtvr::idleBeginOf(0), kFirstDone);
+    mark(dtvr::idleEndOf(0), kDrawingSent);
+    CHECK(!idleIs(msOf(kDrawingSent - kFirstDone)));  // 7.08 ms
+    mark(dtvr::idleEndOf(0), kSecondSent);
+    mark(dtvr::idleBeginOf(1), kSecondDone);
+    mark(dtvr::idleEndOf(1), kDrawingSent);
+    CHECK(!idleIs(msOf(kSecondSent - kFirstDone + kDrawingSent - kSecondDone)));
+    // The second job was on the queue before the first was done: no gap between them.
+    mark(dtvr::idleEndOf(0), kFirstDone);
+    CHECK(!idleIs(msOf(kDrawingSent - kSecondDone)));
+    // A begin that never ran, with an older frame's time: nothing says that the card had nothing to do.
+    mark(dtvr::idleBeginOf(1), kOlder);
+    CHECK(idleIs(0.0));
+    CHECK(dtvr::idleEndOf(dtvr::kIdleGaps - 1) < GraphicsMark::beforeSeat);
+}
+
+// The idle time is in the frames' table and in none of the frame's times.
+TEST(frame_times_tell_the_idle_time_apart) {
+    constexpr double kPeriod = 10.0;  // milliseconds
+    constexpr dtvr::GraphicsTimes kCard{.parts = {}, .whole = 7.0, .queued = 0.5, .idle = 4.5};
+    dtvr::FrameTimes times;
+    times.keepRows();
+    static_cast<void>(times.endFrame(0.0, kPeriod));
+    times.addGraphics(kCard);
+    times.addGraphics(kCard);  // two frames' times came together: their average
+    static_cast<void>(times.endFrame(kPeriod, kPeriod));
+    CHECK(times.takeRows().find(",7.000,0.500,4.500,") != std::string::npos);
+    CHECK(dtvr::FrameTimes::rowsHeader().find(",graphics_ms,queue_ms,gpu_idle_ms,gpu_game_before_ms,") !=
+          std::string::npos);
+    CHECK_NEAR(times.last().value_or(dtvr::FrameTimes::Last{}).graphics.value_or(0.0), kCard.whole, 1e-9);
 }
 
 TEST(view_is_moved_in_each_cab_apart) {
@@ -690,17 +826,59 @@ TEST(view_is_moved_in_each_cab_apart) {
     constexpr std::string_view kExcavator = "excavator";
     constexpr dtvr::Vector3 kMoved{0.05, 0.0, -0.1};
     dtvr::Settings settings;
-    settings.eyes.set(kLoader, kMoved);
-    settings.eyes.set("walker", kMoved);
+    dtvr::MachineValues &inVr = settings.eyes[dtvr::PlayMode::vr];
+    inVr.set(kLoader, kMoved);
+    inVr.set("walker", kMoved);
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(settings));
-    CHECK(read.eyes.at(kLoader).x == kMoved.x && read.eyes.at(kLoader).z == kMoved.z);
-    CHECK(read.eyes.at("walker").z == kMoved.z);
-    CHECK(read.eyes.at(kExcavator).x == 0.0);
-    settings.eyes.set(kLoader, {});
-    settings.eyes.set("walker", {});
-    CHECK(settings.eyes.text().empty());  // back at the driver's eyes
+    const dtvr::MachineValues &readInVr = read.eyes[dtvr::PlayMode::vr];
+    CHECK(readInVr.at(kLoader).x == kMoved.x && readInVr.at(kLoader).z == kMoved.z);
+    CHECK(readInVr.at("walker").z == kMoved.z);
+    CHECK(readInVr.at(kExcavator).x == 0.0);
+    CHECK(read.eyes[dtvr::PlayMode::desktop].text().empty());  // moved in VR only
+    inVr.set(kLoader, {});
+    inVr.set("walker", {});
+    CHECK(inVr.text().empty());  // back at the driver's eyes
     // An older version's lines, a key that is no key, and an offset that is no place in a cab.
     const std::string kOthers =
         "eyes 0.000 1.097 0.039 = 0 0.1 0\neyes 4932 4932 600 = 0 0.1 0\neyes A = 1 2 3\neyes walker = 0 99 0\n";
-    CHECK(dtvr::parseSettings(kOthers).eyes.text().empty());
+    CHECK(dtvr::parseSettings(kOthers).eyes[dtvr::PlayMode::vr].text().empty());
+}
+
+// Before 1.2.3 a view had one place for both modes. Each mode takes it where it has none of its own; not the dirt
+// bike's, whose eyes were elsewhere then.
+TEST(older_places_of_the_view_start_both_modes) {
+    using dtvr::PlayMode;
+    constexpr double kOwn = 0.2;     // metres
+    constexpr double kOlder = -0.1;  // metres
+    const dtvr::Settings read = dtvr::parseSettings("eyes_vr truck = 0 0.2 0\neyes truck = 0 -0.1 0\n"
+                                                    "eyes dirtbike = 0 0.24 -0.09\neyes_desktop dirtbike = 0 0.2 0\n");
+    CHECK_NEAR(read.eyes[PlayMode::vr].at("truck").y, kOwn, 1e-9);
+    CHECK_NEAR(read.eyes[PlayMode::desktop].at("truck").y, kOlder, 1e-9);
+    CHECK(!read.eyes[PlayMode::vr].has("dirtbike"));
+    CHECK_NEAR(read.eyes[PlayMode::desktop].at("dirtbike").y, kOwn, 1e-9);
+}
+
+// A slider left at 500 can be put back to 500 (product owner, 2026-12-27).
+TEST(a_slider_stops_at_round_values) {
+    constexpr std::pair<int, int> kTime{0, 1500};
+    constexpr std::pair<int, int> kShare{40, 150};
+    constexpr int kStep = 25;
+    constexpr int kFive = 5;
+    CHECK(dtvr::nearestStop(503, kStep, kTime) == 500 && dtvr::nearestStop(489, kStep, kTime) == 500);
+    CHECK(dtvr::nearestStop(4, kStep, kTime) == 0 && dtvr::nearestStop(1498, kStep, kTime) == 1500);
+    CHECK(dtvr::nearestStop(101, kFive, kShare) == 100 && dtvr::nearestStop(41, kFive, kShare) == 40);
+    // By the arrow keys: always on to the next stop, also from a typed value, and not past the ends.
+    CHECK(dtvr::nextStop(500, true, kStep, kTime) == 525 && dtvr::nextStop(500, false, kStep, kTime) == 475);
+    CHECK(dtvr::nextStop(503, true, kStep, kTime) == 525 && dtvr::nextStop(503, false, kStep, kTime) == 500);
+    CHECK(dtvr::nextStop(1500, true, kStep, kTime) == 1500 && dtvr::nextStop(0, false, kStep, kTime) == 0);
+    // Every default can be dragged to.
+    for (const dtvr::ModeSettings &mode : {dtvr::ModeSettings{}, dtvr::kDesktopDefaults}) {
+        for (std::size_t i = 0; i < dtvr::kDampings.size(); i++) {
+            const dtvr::DampingSetting &damping = dtvr::kDampings.at(i);
+            const int value = mode.*damping.field;
+            CHECK(dtvr::nearestStop(value, i % 2 == 0 ? 10 : kStep, {0, damping.most}) == value);
+        }
+        CHECK(dtvr::nearestStop(mode.mirrorView, kFive, {dtvr::kLeastMirrorView, dtvr::kMostMirrorView}) ==
+              mode.mirrorView);
+    }
 }

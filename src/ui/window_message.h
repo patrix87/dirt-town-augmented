@@ -2,7 +2,9 @@
 // headset shows (src/ui/key_message.h), put over everything the game drew, its interface too, in the lower middle of
 // the window. Everything runs on the game's render thread.
 #pragma once
+#include <span>
 #include "mod/sdl_table.h"
+#include "ui/panel_layout.h"
 
 namespace dtvr::ui {
 
@@ -22,10 +24,24 @@ class WindowMessage {
         return commands != nullptr && commands == commands_ && image_ != nullptr && !off_;
     }
 
-    // Puts this picture of a message (kMessageWidth x kMessageHeight, premultiplied) over the window's image, in those
-    // commands, after all the game drew: one pass with one triangle over the message's place. The pipeline is made the
-    // first time, and again for another format of window. picture nullptr: no message now, nothing is drawn.
-    void draw(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *picture);
+    // Puts these pictures of messages (kMessageWidth x kMessageHeight, premultiplied) over the window's image, in those
+    // commands, after all the game drew: one pass with one triangle over each message's place. The pipeline is made the
+    // first time, and again for another format of window. Nothing is drawn without a picture.
+    struct Shown {
+        SDL_GPUTexture *picture = nullptr;  // none: no such message now
+        WindowRect place;
+    };
+
+    void draw(SDL_GPUCommandBuffer *commands, std::span<const Shown> messages);
+
+    // The window's pixels this frame.
+    double width() const {
+        return width_;
+    }
+
+    double height() const {
+        return height_;
+    }
 
   private:
     bool prepare(SDL_GPUTextureFormat format);

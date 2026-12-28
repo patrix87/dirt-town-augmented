@@ -24,6 +24,7 @@
 #include "common/performance_stats.h"
 #include "common/ride_fall.h"
 #include "common/settings.h"
+#include "common/soft_ride.h"
 #include "common/turn_evenness.h"
 #include "gamedata/play_screen.h"
 #include "gamedata/player_machine.h"
@@ -49,6 +50,7 @@
 #include "stereo/look_around.h"
 #include "stereo/look_input.h"
 #include "stereo/mirror_crop.h"
+#include "stereo/mirror_keeper.h"
 #include "stereo/mirror_pictures.h"
 #include "stereo/mirror_seat.h"
 #include "stereo/mirror_turn.h"
@@ -61,6 +63,7 @@
 #include "stereo/resize_finder.h"
 #include "stereo/figure_memory.h"
 #include "stereo/seat_view.h"
+#include "stereo/shadow_atlas.h"
 #include "stereo/shadow_probe.h"
 #include "stereo/sized_images.h"
 #include "stereo/steady_camera.h"
@@ -177,6 +180,14 @@ class StereoView {
         return menu_.takes(event);
     }
 
+    // With the debug setting: how long the game waited for the graphics card to end commands of its own
+    // (SDL_WaitForGPUFences), milliseconds. For the table of frames, where it stays in the times it fell in.
+    void fencesWaited(double time) {
+        if (measuring_) {
+            times_.addFenceWait(time);
+        }
+    }
+
     // The game is about to submit commands.
     void submitting(SDL_GPUCommandBuffer *commands);
 
@@ -227,6 +238,7 @@ class StereoView {
     void textureReleased(const SDL_GPUTexture *texture) {
         replay_.textureReleased(texture);
         streamer_.images.textureReleased(texture);
+        shadows_.textureReleased(texture);
         finalImage_.compare_exchange_strong(texture, nullptr);
     }
 
@@ -317,6 +329,7 @@ class StereoView {
     bool drawsPlayer() const;
     void endFrame();
     void handleKeys(const xr::EyeViews *views);
+    bool stickLooksAhead() const;
     void writeOutlines(std::span<float> copy, double scale);
 
     // How a block of constants is made an eye's.
@@ -358,6 +371,10 @@ class StereoView {
             return view_.otherConstants(given, forPixels);
         }
 
+        SDL_GPUTexture *shared(SDL_GPUTexture *texture) override {
+            return view_.shadows_.read(texture);
+        }
+
         void passBegun(SDL_GPURenderPass *pass, std::span<const SDL_GPUColorTargetInfo> targets,
                        const SDL_GPUDepthStencilTargetInfo *depth) override {
             view_.otherPassBegun(pass, targets, depth);
@@ -375,7 +392,11 @@ class StereoView {
     PictureSize flatShown() const;
     void renderFlat(RenderFunction original, const RenderCall &call);
     void drawStreamer(RenderFunction original, const RenderCall &call, const xr::EyeViews &views);
-    void keepStreamer();
+    Smoothing streamerSmoothing();
+    void keepStreamer(SDL_GPUCommandBuffer *commands, const EyeCamera &eye);
+    void smoothStreamer(SDL_GPUCommandBuffer *commands, const EyeCamera &eye);
+    void mixStreamer();
+    void releaseStreamer();
     bool blitStreamer(SDL_GPUBlitInfo &info);
     void aimFlat(const RenderCall &call, const GameCamera &steady);
     bool drawPicture(RenderFunction original, const RenderCall &call, const EyeCamera &eye, std::size_t index);
@@ -386,6 +407,7 @@ class StereoView {
     void learnMachine(std::string_view name);
     std::optional<Vector3> driverEyes() const;
     void rememberDriverEyes();
+    GameCamera dampedCab(const GameCamera &camera, const RideTimes &times);
     GameCamera cabCamera(const GameCamera &game, const GameCamera &seat, double now);
     GameCamera outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now);
     std::optional<Pose> figureNow(RenderFunction original, const RenderCall &call, Role role, double now);
@@ -409,6 +431,7 @@ class StereoView {
                  const EyeCamera &eye);
     void smoothEye(SDL_GPUCommandBuffer *commands, std::size_t index);
     void keepForFrames(SDL_GPUCommandBuffer *commands, std::size_t index, const EyeCamera &eye);
+    DrawnEye drawnNow(const EyeCamera &eye) const;
     void switchSmoothing(double now);
     void handleMenu(const xr::EyeViews *views, double now);
     void openMenu(const xr::EyeViews *views);
@@ -451,6 +474,8 @@ class StereoView {
     void nextPerformance();
     void notePerformance();
     void drawOnWindow(SDL_GPUCommandBuffer *commands);
+    void drawMessages(SDL_GPUCommandBuffer *commands);
+    void followVrNotice(double now);
     void reportScan();
     void startFrameTable();
 
@@ -496,6 +521,7 @@ class StereoView {
     void timeTurn();
     void leaveTurnTimes();
     void noteTurn(const GameCamera &camera);
+    void noteSteps();
     void reportTurns();
     void findDrawList();
     void countLaterPass(std::span<const SDL_GPUColorTargetInfo> targets);
@@ -503,9 +529,12 @@ class StereoView {
     void noteFound(std::span<const float> block, std::span<const float> changed, bool forPixels);
     void watchShadows(std::span<const float> block, bool forPixels, const std::optional<ViewMatrices> &view);
     void reportShadows();
+    // mirrorEyes: the eyes the run's mirrors are for, from its camera; as a rule the camera is the eye.
+    static constexpr std::array<Vector3, 1> kFromTheCamera{};
+    void runRenderer(RenderFunction original, const RenderCall &call, const GameCamera &camera,
+                     std::span<const Vector3> mirrorEyes = kFromTheCamera);
     void moveEyes(double now);
     void readMirrorTurns();
-    void seeGlasses(std::span<const float> block);
     void turnMirrorsByKeys(double now);
     std::span<const std::byte> inMirror(std::span<const std::byte> data, bool forPixels, const EyeBlock &eye);
     void save();
@@ -524,6 +553,8 @@ class StereoView {
     xr::HeadsetLink link_{headset_};              // connects it, at the start and while the game runs
     std::optional<xr::Notice> connectionNotice_;  // to be told once the game shows a scene
     ui::KeyMessage message_;
+    ui::KeyMessage vrNotice_;                  // lasting, at the top of the window: VR runs with the headset off
+    std::optional<double> unwornSince_;        // seconds; nothing while the headset shows the game, or without one
     ui::WindowMessage windowMessage_;          // the same message on the flat game's window
     menu::Menu menu_;                          // the mod's settings in the running game
     menu::PerformanceView performance_;        // its rates and times, while shown
@@ -554,6 +585,7 @@ class StereoView {
     SeatView seatView_;
     EyeMover eyeMover_;
     MirrorPictures mirrors_;
+    MirrorKeeper mirrorKeeper_;   // whose turn it is to be drawn, and the others' last pictures
     double mirrorsKeysAt_ = 0.0;  // the last frame's time, for the mirrors' keys; seconds
     MirrorTurns mirrorTurns_;     // this frame's, for the mirrors' passes
     MirrorSeat mirrorSeat_;       // where they are placed from, with the improved mirrors
@@ -568,6 +600,8 @@ class StereoView {
     std::optional<double> riderSoughtAt_;        // since when what is drawn is watched for the rider, seconds
     RideFall rideFall_;
     ChaseSteadier chase_;
+    SoftRide softCab_;            // the machine's motion, in its cab
+    double figureSeconds_ = 0.0;  // that this frame's motion was made for (footSeconds)
     KeyPress viewKey_;
     double askAgainAt_ = 0.0;       // the renderer for the walker, seconds
     std::optional<double> footAt_;  // the last frame's time, for the stick's tilt; seconds
@@ -620,6 +654,8 @@ class StereoView {
     // The times of each frame are measured: with the debug setting, and while the performance view is shown.
     bool measuring_ = false;
     bool hookClockStarted_ = false;
+    bool stepsTimed_ = false;              // the debug setting's hooks on the game's steps of its world are in
+    bool stepsElsewhere_ = false;          // and the log was told that another thread makes steps too
     bool rtxCard_ = false;                 // the graphics card is an NVIDIA RTX, by its name
     bool waitsAtEnd_ = false;              // the headset is waited for at the end of each frame, as the log said
     bool drawsPaired_ = false;             // both eyes are drawn from one camera, as the log said
@@ -685,17 +721,23 @@ class StereoView {
 
     // The Streamer View's picture (src/stereo/stereo_streamer.cpp).
     struct Streamer {
-        SizedImages images;                 // the game's images of an eye, of the window's size
-        SDL_GPUTexture *picture = nullptr;  // the final one of them, when it was drawn in this frame
-        ImageSize window;                   // by the last copy into the window; none yet: 0
-        ImageSize logged;                   // the last one the log said
-        std::size_t notes = 0;              // how often it did
-        bool held = false;                  // the images are made, or some of them
-        bool drawing = false;               // now
-        bool givenUp = false;               // a run could not be drawn so, until the choice is made again
+        SizedImages images;                    // the game's images of an eye, of the window's size
+        SDL_GPUTexture *picture = nullptr;     // for the window in this frame: the final one of them, or that smoothed
+        EdgeSmoothing edges;                   // with SMAA,
+        FrameSmoothing overFrames;             // or with TAA,
+        Smoothing smoothing = Smoothing::off;  // as the player chose for the last frame,
+        bool smooths = false;                  // and whether it does so in this one
+        Microsoft::WRL::ComPtr<ID3D12Resource> toMix;  // with TAA: this frame's, until it is mixed with the last ones
+        ImageSize window;                              // by the last copy into the window; none yet: 0
+        ImageSize logged;                              // the last one the log said
+        std::size_t notes = 0;                         // how often it did
+        bool held = false;                             // the images are made, or some of them
+        bool drawing = false;                          // now
+        bool givenUp = false;                          // a run could not be drawn so, until the choice is made again
     };
 
     Streamer streamer_;
+    ShadowAtlas shadows_;
     static constexpr std::size_t kStreamerPicture = 2;  // eyeIndex_ while it is drawn, for the mirrors
 
     double pictureScale_ = 1.0;      // of the eye being drawn
@@ -708,6 +750,7 @@ class StereoView {
         std::size_t floats = 0;       // in them
         std::size_t changed = 0;      // of the blocks
         std::size_t laterPasses = 0;  // the game's, into the eyes' image after its renderer
+        double submitMs = 0.0;        // in the calls that hand the game's commands over
         std::size_t eyeCopies = 0;    // of the eye drawn first, out of the game's image
 
         struct Found {
@@ -743,6 +786,7 @@ class StereoView {
     // and the dominant eye's smoothed picture, which the game's window shows.
     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, 2> smoothedImages_;
     SDL_GPUTexture *smoothedWindow_ = nullptr;
+    std::optional<double> submitAt_;        // while measuring: when the game's commands were handed over, ms
     std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
     std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
     std::uint32_t padButtons_ = 0;          // the buttons of the actions' combos; none: no gamepad is read
@@ -781,6 +825,7 @@ class StereoView {
     bool pairMirrorsDescribed_ = false;                 // and of the mirrors
     bool pairUnplayedLogged_ = false;                   // and that a frame's picture was in no image of the eye
     bool pairTwinsHeld_ = false;                        // One Run has drawn, and its twins are kept
+    bool vrNoticeShown_ = false;                        // that VR runs with the headset off
 };
 
 }  // namespace dtvr::stereo

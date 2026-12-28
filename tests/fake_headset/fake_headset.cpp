@@ -14,6 +14,7 @@
 #include <queue>
 #include <span>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 #include <windows.h>
@@ -67,6 +68,8 @@ struct Swapchain {
 struct Runtime {
     ComPtr<ID3D12Device> device;
     ComPtr<ID3D12CommandQueue> queue;
+    ComPtr<ID3D12Fence> hold;  // with DTVR_FAKE_HOLD_US: what the session's queue waits for after each frame
+    UINT64 held = 0;
     std::queue<XrSessionState> states;
     std::vector<Swapchain> swapchains;  // handles are their places, counted from 1
     std::array<XrSwapchain, 2> shown{};
@@ -78,9 +81,15 @@ struct Runtime {
     bool hiddenAreaChanged = false;  // said so, once it was put on
     // A frame's calls go xrWaitFrame, xrBeginFrame, xrEndFrame: a frame waited for and not yet begun, and one begun and
     // not yet ended; and the calls that came out of that order.
+    // located: the frame begun last is being drawn, so that its end is the next call to come. On two threads.
     bool waited = false;
     bool begun = false;
+    bool located = false;
     int outOfOrder = 0;
+    DWORD waitThread = 0;             // xrWaitFrame's
+    std::atomic<int> frameCalls = 0;  // xrBeginFrame and xrEndFrame that are running
+    bool waiting = false;             // xrWaitFrame is running
+    bool ending = false;              // xrEndFrame is
 
     // Asked for on the thread that looks for the headset and changed by the test on the game's.
     std::mutex lock;
@@ -124,6 +133,36 @@ class InstanceCall {
     Runtime &runtime_ = runtime();
 };
 
+// A call that makes, ends or changes something of the session, or that the mod makes on the game's thread only: never
+// beside xrBeginFrame or xrEndFrame, which the mod makes on another one.
+void noteChange() {
+    if (runtime().frameCalls.load() != 0) {
+        const std::scoped_lock lock(runtime().lock);
+        runtime().calls.together++;
+    }
+}
+
+// xrBeginFrame or xrEndFrame: one at a time.
+class FrameCall {
+  public:
+    FrameCall() {
+        noteChange();
+        runtime_.frameCalls.fetch_add(1);
+    }
+
+    ~FrameCall() {
+        runtime_.frameCalls.fetch_sub(1);
+    }
+
+    FrameCall(const FrameCall &) = delete;
+    FrameCall &operator=(const FrameCall &) = delete;
+    FrameCall(FrameCall &&) = delete;
+    FrameCall &operator=(FrameCall &&) = delete;
+
+  private:
+    Runtime &runtime_ = runtime();  // here, as making it may throw, which the destructor must not
+};
+
 // Any value that is not null does as a handle.
 template <class Handle>
 Handle handle(std::uintptr_t number) {
@@ -151,12 +190,14 @@ void setText(char (&out)[Size], std::string_view text) {
 
 XrResult XRAPI_CALL enumerateExtensions(const char * /*layer*/, std::uint32_t room, std::uint32_t *count,
                                         XrExtensionProperties *out) {
-    std::array<XrExtensionProperties, 2> extensions{{{XR_TYPE_EXTENSION_PROPERTIES}, {XR_TYPE_EXTENSION_PROPERTIES}}};
+    std::array<XrExtensionProperties, 3> extensions{
+        {{XR_TYPE_EXTENSION_PROPERTIES}, {XR_TYPE_EXTENSION_PROPERTIES}, {XR_TYPE_EXTENSION_PROPERTIES}}};
     setText(extensions[0].extensionName, XR_KHR_D3D12_ENABLE_EXTENSION_NAME);
     if (isPlain()) {
         return giveList(std::array{extensions[0]}, room, count, out);
     }
     setText(extensions[1].extensionName, XR_KHR_VISIBILITY_MASK_EXTENSION_NAME);
+    setText(extensions[2].extensionName, XR_KHR_WIN32_CONVERT_PERFORMANCE_COUNTER_TIME_EXTENSION_NAME);
     return giveList(extensions, room, count, out);
 }
 
@@ -171,6 +212,7 @@ XrResult XRAPI_CALL createInstance(const XrInstanceCreateInfo * /*info*/, XrInst
 
 XrResult XRAPI_CALL destroyInstance(XrInstance /*instance*/) {
     const InstanceCall call;
+    noteChange();
     return XR_SUCCESS;
 }
 
@@ -214,6 +256,7 @@ XrResult XRAPI_CALL viewSizes(XrInstance /*instance*/, XrSystemId /*system*/, Xr
 
 XrResult XRAPI_CALL createSession(XrInstance /*instance*/, const XrSessionCreateInfo *info, XrSession *session) {
     const InstanceCall call;
+    noteChange();
     const std::scoped_lock lock(runtime().lock);
     if (runtime().sessionOpen) {
         return XR_ERROR_LIMIT_REACHED;
@@ -239,7 +282,10 @@ XrResult XRAPI_CALL createSession(XrInstance /*instance*/, const XrSessionCreate
 
 XrResult XRAPI_CALL destroySession(XrSession /*session*/) {
     const InstanceCall call;
+    noteChange();
     const std::scoped_lock lock(runtime().lock);
+    runtime().waited = false;
+    runtime().begun = false;
     runtime().sessionOpen = false;
     runtime().device.Reset();
     runtime().queue.Reset();
@@ -295,6 +341,7 @@ XrResult XRAPI_CALL pollEvent(XrInstance /*instance*/, XrEventDataBuffer *buffer
 }
 
 XrResult XRAPI_CALL beginSession(XrSession /*session*/, const XrSessionBeginInfo * /*info*/) {
+    noteChange();
     const std::scoped_lock lock(runtime().lock);
     runtime().sessionRuns = true;
     return XR_SUCCESS;
@@ -317,6 +364,7 @@ XrResult XRAPI_CALL requestExit(XrSession /*session*/) {
 }
 
 XrResult XRAPI_CALL endSession(XrSession /*session*/) {
+    noteChange();
     const std::scoped_lock lock(runtime().lock);
     if (!std::exchange(runtime().stopping, false)) {
         runtime().outOfOrder++;
@@ -335,15 +383,31 @@ XrResult XRAPI_CALL createSpace(XrSession /*session*/, const XrReferenceSpaceCre
     return XR_SUCCESS;
 }
 
-// The processor's clock, nanoseconds.
-XrTime clockNs() {
+XrTime nsOf(const LARGE_INTEGER &ticks) {
     constexpr std::int64_t kNsPerSecond = 1'000'000'000;
-    LARGE_INTEGER ticks{};
     LARGE_INTEGER perSecond{};
-    QueryPerformanceCounter(&ticks);
     QueryPerformanceFrequency(&perSecond);
     return static_cast<XrTime>(static_cast<double>(ticks.QuadPart) * kNsPerSecond /
                                static_cast<double>(perSecond.QuadPart));
+}
+
+// The processor's clock, nanoseconds.
+XrTime clockNs() {
+    LARGE_INTEGER ticks{};
+    QueryPerformanceCounter(&ticks);
+    return nsOf(ticks);
+}
+
+// Until the calls of the game's last frame have come: xrEndFrame for one that was drawn, xrBeginFrame for one that was
+// waited for. Half a second at most.
+void awaitCalls() {
+    constexpr XrTime kMost = 500'000'000;  // nanoseconds
+    for (const XrTime until = clockNs() + kMost; clockNs() < until; SwitchToThread()) {
+        const std::scoped_lock lock(runtime().lock);
+        if (!runtime().waited && !(runtime().begun && runtime().located)) {
+            return;
+        }
+    }
 }
 
 // Until the processor's clock says `when`: a timer of Windows' that wakes within a fraction of a millisecond, then
@@ -367,9 +431,15 @@ void waitUntil(XrTime when) {
 }
 
 XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*info*/, XrFrameState *frame) {
-    // Twice without xrBeginFrame between: a runtime would hold the second call until the frame is begun, which here
-    // never comes.
-    runtime().outOfOrder += std::exchange(runtime().waited, true) ? 1 : 0;
+    {
+        // Twice without xrBeginFrame between: a runtime would hold the second call until the frame is begun, which here
+        // never comes.
+        const std::scoped_lock lock(runtime().lock);
+        runtime().outOfOrder += std::exchange(runtime().waited, true) ? 1 : 0;
+        runtime().waitThread = GetCurrentThreadId();
+        runtime().calls.waitsBeside += runtime().ending ? 1 : 0;
+        runtime().waiting = true;
+    }
     // With DTVR_FAKE_DROPS in the environment, once it is put on, every 40th frame comes three periods after the one
     // before, as if two were dropped: for the performance view's count.
     constexpr XrTime kDropEvery = 40;
@@ -393,12 +463,19 @@ XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*i
         frame->predictedDisplayTime = runtime().time++ * kPeriod;
     }
     frame->predictedDisplayPeriod = kPeriod;
+    {
+        const std::scoped_lock lock(runtime().lock);
+        runtime().waiting = false;
+    }
     frame->shouldRender = runtime().time > putOnAt() ? XR_TRUE : XR_FALSE;
     runtime().wanted += frame->shouldRender == XR_TRUE ? 1 : 0;
     return XR_SUCCESS;
 }
 
 XrResult XRAPI_CALL beginFrame(XrSession /*session*/, const XrFrameBeginInfo * /*info*/) {
+    const FrameCall call;
+    const std::scoped_lock lock(runtime().lock);
+    runtime().located = false;
     if (!std::exchange(runtime().waited, false)) {
         runtime().outOfOrder++;
         return XR_ERROR_CALL_ORDER_INVALID;
@@ -414,6 +491,11 @@ XrResult XRAPI_CALL beginFrame(XrSession /*session*/, const XrFrameBeginInfo * /
 XrResult XRAPI_CALL locateViews(XrSession /*session*/, const XrViewLocateInfo * /*info*/, XrViewState *state,
                                 std::uint32_t /*room*/, std::uint32_t *count, XrView *views) {
     constexpr float kHalfEyeDistance = 0.032f;
+    noteChange();
+    {
+        const std::scoped_lock lock(runtime().lock);
+        runtime().located = true;
+    }
     *count = 2;
     if (runtime().time > putOnAt() + kLostAfter && runtime().time <= putOnAt() + kLostAfter + kLostFor) {
         state->viewStateFlags = 0;  // and the views mean nothing
@@ -447,6 +529,7 @@ XrResult XRAPI_CALL swapchainFormats(XrSession /*session*/, std::uint32_t room, 
 }
 
 XrResult XRAPI_CALL createSwapchain(XrSession /*session*/, const XrSwapchainCreateInfo *info, XrSwapchain *swapchain) {
+    noteChange();
     const D3D12_HEAP_PROPERTIES heap{.Type = D3D12_HEAP_TYPE_DEFAULT,
                                      .CPUPageProperty = D3D12_CPU_PAGE_PROPERTY_UNKNOWN,
                                      .MemoryPoolPreference = D3D12_MEMORY_POOL_UNKNOWN,
@@ -486,6 +569,7 @@ XrResult XRAPI_CALL swapchainImages(XrSwapchain swapchain, std::uint32_t room, s
 
 XrResult XRAPI_CALL acquireImage(XrSwapchain swapchain, const XrSwapchainImageAcquireInfo * /*info*/,
                                  std::uint32_t *index) {
+    noteChange();
     *index = swapchainOf(swapchain).next;
     return XR_SUCCESS;
 }
@@ -495,6 +579,7 @@ XrResult XRAPI_CALL waitImage(XrSwapchain /*swapchain*/, const XrSwapchainImageW
 }
 
 XrResult XRAPI_CALL releaseImage(XrSwapchain swapchain, const XrSwapchainImageReleaseInfo * /*info*/) {
+    noteChange();
     Swapchain &images = swapchainOf(swapchain);
     images.released = std::exchange(images.next, (images.next + 1) % kImages);
     return XR_SUCCESS;
@@ -512,7 +597,60 @@ bool showEyes(const XrCompositionLayerProjection &layer) {
     return true;
 }
 
+// The time SteamVR's takes, held, as it works for it.
+void takeTimeToEnd() {
+    constexpr XrTime kNsPerMicrosecond = 1000;
+    static const XrTime takes = numberFrom("DTVR_FAKE_END_US", 0) * kNsPerMicrosecond;
+    static const int hangsFrom = numberFrom("DTVR_FAKE_HANGS", 0);
+    if (hangsFrom != 0 && runtime().time >= hangsFrom) {
+        Sleep(INFINITE);
+    }
+    if (takes == 0) {
+        return;
+    }
+    for (const XrTime until = clockNs() + takes; clockNs() < until;) {
+        YieldProcessor();
+    }
+}
+
+// By hand, with DTVR_FAKE_HOLD_US=3000: as SteamVR's, it puts a wait on the session's queue with each frame it is
+// given, which the graphics card ends so many microseconds later, when the processor signals the fence: whatever comes
+// on that queue meanwhile is held. Under the runtime's lock.
+void holdQueue() {
+    constexpr XrTime kNsPerMicrosecond = 1000;
+    static const XrTime holds = numberFrom("DTVR_FAKE_HOLD_US", 0) * kNsPerMicrosecond;
+    Runtime &headset = runtime();
+    if (holds == 0 || !headset.queue || !headset.device) {
+        return;
+    }
+    if (!headset.hold &&
+        FAILED(headset.device->CreateFence(headset.held, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&headset.hold)))) {
+        return;
+    }
+    const UINT64 value = headset.held + 1;
+    if (FAILED(headset.queue->Wait(headset.hold.Get(), value))) {
+        return;
+    }
+    headset.held = value;
+    std::thread([fence = headset.hold, value, until = clockNs() + holds] {
+        while (clockNs() < until) {
+            YieldProcessor();
+        }
+        static_cast<void>(fence->Signal(value));
+    }).detach();
+}
+
 XrResult XRAPI_CALL endFrame(XrSession /*session*/, const XrFrameEndInfo *info) {
+    const FrameCall call;
+    {
+        const std::scoped_lock lock(runtime().lock);
+        runtime().calls.waitsBeside += runtime().waiting ? 1 : 0;
+        runtime().ending = true;
+    }
+    takeTimeToEnd();
+    const std::scoped_lock lock(runtime().lock);
+    runtime().ending = false;
+    runtime().calls.handedOver += GetCurrentThreadId() != runtime().waitThread ? 1 : 0;
     if (!std::exchange(runtime().begun, false)) {
         runtime().outOfOrder++;
         return XR_ERROR_CALL_ORDER_INVALID;
@@ -528,11 +666,19 @@ XrResult XRAPI_CALL endFrame(XrSession /*session*/, const XrFrameEndInfo *info) 
             return XR_ERROR_LAYER_INVALID;
         }
     }
+    holdQueue();
+    return XR_SUCCESS;
+}
+
+// The processor's clock is the headset's.
+XrResult XRAPI_CALL clockToTime(XrInstance /*instance*/, const LARGE_INTEGER *ticks, XrTime *time) {
+    *time = nsOf(*ticks);
     return XR_SUCCESS;
 }
 
 // For every function that destroys or ends something and has nothing to say.
 XrResult XRAPI_CALL finish(void * /*object*/) {
+    noteChange();
     return XR_SUCCESS;
 }
 
@@ -562,6 +708,7 @@ const auto &functions() {
         std::pair{std::string_view("xrCreateSession"), any(&createSession)},
         std::pair{std::string_view("xrDestroySession"), any(&destroySession)},
         std::pair{std::string_view("xrGetVisibilityMaskKHR"), any(&visibilityMask)},
+        std::pair{std::string_view("xrConvertWin32PerformanceCounterToTimeKHR"), any(&clockToTime)},
         std::pair{std::string_view("xrPollEvent"), any(&pollEvent)},
         std::pair{std::string_view("xrBeginSession"), any(&beginSession)},
         std::pair{std::string_view("xrRequestExitSession"), any(&requestExit)},
@@ -727,22 +874,27 @@ void fakeHeadsetCalls(FakeCalls *calls) {
 }
 
 int fakeHeadsetPictures() {
+    awaitCalls();
     return runtime().pictures;
 }
 
 extern "C" int fakeHeadsetMissed() {
+    awaitCalls();
     return runtime().wanted - runtime().pictures;
 }
 
 std::uint32_t fakeHeadsetPixel(int eye) {
+    awaitCalls();
     return shownPixel(swapchainOf(runtime().shown.at(static_cast<std::size_t>(eye))));
 }
 
 std::uint32_t fakeHeadsetMiddlePixel(int eye) {
+    awaitCalls();
     return shownPixel(swapchainOf(runtime().shown.at(static_cast<std::size_t>(eye))), true);
 }
 
 int fakeHeadsetPicture(int eye, std::uint32_t *pixels, int room) {
+    awaitCalls();
     const Picture picture = shownPicture(swapchainOf(runtime().shown.at(static_cast<std::size_t>(eye))));
     if (picture.pixels.size() <= static_cast<std::size_t>(room)) {
         std::ranges::copy(picture.pixels, pixels);
@@ -751,6 +903,7 @@ int fakeHeadsetPicture(int eye, std::uint32_t *pixels, int room) {
 }
 
 int fakeHeadsetPanelPicture(int index, std::uint32_t *pixels, int room, int *width) {
+    awaitCalls();
     const XrCompositionLayerQuad &shown = runtime().panels.at(static_cast<std::size_t>(index));
     const Picture picture = shownPicture(swapchainOf(shown.subImage.swapchain));
     if (picture.pixels.size() <= static_cast<std::size_t>(room)) {
@@ -765,18 +918,23 @@ int fakeHeadsetDropped() {
 }
 
 int fakeHeadsetOutOfOrder() {
+    awaitCalls();
     return runtime().outOfOrder;
 }
 
 int fakeHeadsetFrameState() {
+    awaitCalls();
+    const std::scoped_lock lock(runtime().lock);
     return runtime().begun ? 2 : (runtime().waited ? 1 : 0);
 }
 
 int fakeHeadsetPanels() {
+    awaitCalls();
     return static_cast<int>(runtime().panels.size());
 }
 
 void fakeHeadsetPanel(int index, FakePanel *panel) {
+    awaitCalls();
     const XrCompositionLayerQuad &shown = runtime().panels.at(static_cast<std::size_t>(index));
     *panel = {.x = shown.pose.position.x,
               .y = shown.pose.position.y,

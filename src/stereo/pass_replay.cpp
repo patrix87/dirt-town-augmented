@@ -559,12 +559,13 @@ void PassReplay::play(const RecordedCall &call, OtherEye &eye) {
             return;
         }
         default:
-            playList(call.code, bytes);
+            playList(call.code, bytes, eye);
     }
 }
 
-// The binds of lists: each texture the eyes differ in is given its twin, the other eye's image.
-void PassReplay::playList(std::uint16_t code, std::span<const std::byte> bytes) {
+// The binds of lists: each texture the eyes differ in is given its twin, the other eye's image, and each they share
+// what the eye drawn first read, as these calls do not go through the hooks that put it there (image_redirect.h).
+void PassReplay::playList(std::uint16_t code, std::span<const std::byte> bytes, OtherEye &eye) {
     const auto head = valueOf<ListHead>(bytes);
     const std::span<const std::byte> items = bytes.subspan(std::min(sizeof head, bytes.size()));
     const auto list = [&]<class Item>(std::array<Item, kMostList> &into) {
@@ -572,10 +573,10 @@ void PassReplay::playList(std::uint16_t code, std::span<const std::byte> bytes) 
         std::memcpy(static_cast<void *>(into.data()), items.data(), count * sizeof(Item));
         return std::span(into).first(count);
     };
-    const auto twinned = [this](auto *texture) {
+    const auto twinned = [this, &eye](SDL_GPUTexture *texture) {
         SDL_GPUTexture *const ofEye = twins_.existing(texture);
         SDL_GPUTexture *const twin = ofEye != nullptr ? ofEye : mirrors_.existing(texture);
-        return twin != nullptr ? twin : texture;
+        return twin != nullptr ? twin : eye.shared(texture);
     };
     switch (static_cast<Call>(code)) {
         case Call::vertexBuffers: {

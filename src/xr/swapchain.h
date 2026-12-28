@@ -26,6 +26,11 @@ class Swapchain {
     XrResult acquire(ID3D12Resource *&image);
     XrResult release();
 
+    // Its images are the VR software's from here on, and are never destroyed: it does not answer.
+    void letGo() {
+        neverDestroy(swapchain_);
+    }
+
     // The whole of the last released image.
     XrSwapchainSubImage shown() const;
 
