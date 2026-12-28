@@ -1963,7 +1963,7 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
     const bool mirrorKeys = placeMirrors(original, call, inMachine, seat, now);
     const bool looks = !mirrorKeys && !menu_.isOpen();  // the menu's arrows do not turn the view
-    input_.sideButton(looks && (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_RIGHT]));
+    input_.arrows(looks && keys[SDL_SCANCODE_LEFT], looks && keys[SDL_SCANCODE_RIGHT]);
     input_.upDownButton(looks && (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]));
     leaveInputToWheel(call);
     const GameCamera outside = outsideCamera(original, call, inMachine, now);
@@ -2042,14 +2042,6 @@ double StereoView::footSeconds(double now) {
     return turnFrame_ ? turnFrame_->game : seconds;
 }
 
-// On foot, each frame, also when it is not used, so no counts wait for the next walk: the player's own tilt with the
-// mouse and the stick, radians up. The stick tilts by the time the game's own turn is made for, so that both are
-// evened out alike.
-double StereoView::playerTilt(float gameYaw, double seconds) {
-    const LookInput::Foot foot = input_.takeFoot();
-    return footLook_.tilt(foot.mouseRight, foot.mouseDown, foot.stickDown, gameYaw, seconds);
-}
-
 // The camera on foot, and for a machine seen from outside. Also gets the player into the cab view, when the view is to
 // be from the figure's head all the time.
 GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now) {
@@ -2059,15 +2051,21 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     const bool byWalker = mode().firstPerson && !inMachine && !seated_ && !isRiding();
     const double seconds = footSeconds(now);
     figureSeconds_ = seconds;
-    const double tilt = playerTilt(call.camera->yaw, seconds);
+    const LookInput::Foot foot = input_.takeFoot();
     walkView_.crouch(held_.has(KeyAction::crouch));
     const std::optional<Pose> rider = ridingFigure(seconds);
+    // A chase camera turning with the vehicle would distort the learned mouse sensitivity.
+    const double tilt =
+        footLook_.tilt(rider ? 0.0 : foot.mouseRight, foot.mouseDown, foot.stickDown, call.camera->yaw, seconds);
+    const double turn =
+        rider ? footLook_.movement(foot.mouseRight, foot.arrows != 0.0 ? foot.arrows : foot.stickRight, seconds) : 0.0;
     const Damping damping = firstPersonDamping(mode(), rider.has_value());
     walkView_.setSmoothing(damping.bump, damping.turn);
     const std::optional<Pose> walker =
         !rider && byWalker && (walked || inPlay()) ? figureNow(original, call, Role::walker, now) : std::nullopt;
     const GameCamera eyes =
-        rider ? walkView_.ride(*call.camera, {.rider = *rider, .mode = playMode_, .level = mode().levelHorizon}, tilt,
+        rider ? walkView_.ride(*call.camera,
+                               {.turn = turn, .rider = *rider, .mode = playMode_, .level = mode().levelHorizon}, tilt,
                                turnFrame_, seconds)
               : walkView_.camera(*call.camera, walker, tilt, turnFrame_, seconds);
     const bool walks = walkView_.walker().has_value();

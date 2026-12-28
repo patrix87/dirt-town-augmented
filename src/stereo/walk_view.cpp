@@ -45,6 +45,7 @@ GameCamera WalkView::camera(const GameCamera &game, const std::optional<Pose> &w
                             const std::optional<TurnFrame> &evenly, double seconds) {
     walker_ = walker;
     rides_ = false;
+    riderYaw_ = 0.0;
     softRide_.reset();
     if (!walker) {
         level();
@@ -69,8 +70,13 @@ GameCamera WalkView::ride(const GameCamera &game, const RiderNow &now, double pl
     feet_.reset();
     crouched_ = 0.0;
     crouch_ = {};
-    GameCamera eyes = look(game, playerTilt, evenly, seconds);
     const Rotation ahead = headingOnly(now.rider.turn);
+    GameCamera target = game;
+    // The chase camera may already include the vehicle's turn. Use only the rider and the player's input.
+    constexpr double kCircle = 2.0 * std::numbers::pi;
+    riderYaw_ = std::remainder(riderYaw_ + now.turn, kCircle);
+    target.yaw = static_cast<float>(std::remainder(riderYaw_ - 2.0 * std::atan2(ahead.y, ahead.w), kCircle));
+    GameCamera eyes = look(target, playerTilt, evenly, seconds);
     RideMotion bike = tiltOf(inverse(ahead) * now.rider.turn);
     bike.height = now.rider.place.y;
     const RideMotion shown =

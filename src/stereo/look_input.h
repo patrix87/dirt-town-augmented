@@ -31,6 +31,7 @@ class LookInput {
     // used counts, here and below.
     void stickRight(double value) {
         stickRight_.read(value);
+        foot_.stickRight = value;
     }
 
     void stickDown(double value) {
@@ -60,8 +61,15 @@ class LookInput {
     struct Foot {
         double mouseRight = 0.0;  // counts, right positive
         double mouseDown = 0.0;   // counts, down positive
-        double stickDown = 0.0;   // -1 to 1, down positive
+        double stickRight = 0.0;
+        double arrows = 0.0;
+        double stickDown = 0.0;  // -1 to 1, down positive
     };
+
+    void arrows(bool left, bool right) {
+        foot_.arrows = static_cast<double>(right) - static_cast<double>(left);
+        sideButton(left || right);
+    }
 
     Foot takeFoot() {
         const Foot foot = foot_;
