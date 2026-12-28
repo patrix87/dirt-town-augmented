@@ -1,8 +1,8 @@
 // walk_view.h - first person on foot and on the dirt bike, which the game does not have: the view from the
 // player's eyes.
-// It looks where the game's camera does, to the side; up and down is for the player's own head, and as an option also
-// for the mouse and the stick. The walk goes that way too, as the game steers it by its camera, or where the head
-// looks, as an option (src/gamedata/walk_hook.h).
+// On foot it looks where the game's camera does, to the side; up and down is for the player's own head, and as an
+// option also for the mouse and the stick. The walk goes that way too, as the game steers it by its camera, or where
+// the head looks, as an option (src/gamedata/walk_hook.h).
 #pragma once
 #include <optional>
 #include "common/even_turn.h"
@@ -17,6 +17,7 @@ namespace dtvr::stereo {
 
 // A rider on the dirt bike or the snowmobile, in a frame.
 struct RiderNow {
+    double turn = 0.0;             // free look, radians right this frame
     Pose rider;                    // where the game draws the rider
     PlayMode mode = PlayMode::vr;  // played now: where the eyes are by default
     bool level = true;             // the view stays level; else it leans, climbs and dips with the bike
@@ -85,6 +86,7 @@ class WalkView {
 
     // The view level again.
     void level() {
+        riderYaw_ = 0.0;
         pitch_ = 0.0;
         even_.reset();
         heading_.reset();
@@ -105,6 +107,7 @@ class WalkView {
     bool rides_ = false;
     Vector3 offset_;
     bool looksUp_ = false;
+    double riderYaw_ = 0.0;  // free look relative to the bike, radians right
     double pitch_ = 0.0;     // the player's tilt of the view, radians, up positive
     EvenView even_;          // the turn in even steps, then softly
     double movement_ = 0.0;  // seconds

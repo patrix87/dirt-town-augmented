@@ -34,6 +34,20 @@ double eyesUp(double lean) {
 
 }  // namespace
 
+TEST(rider_turns_once_with_or_without_the_chase_camera) {
+    constexpr float kLookRight = 0.25F;  // radians relative to the rider
+    for (const bool follows : {false, true}) {
+        WalkView view;
+        GameCamera game{};
+        const Pose rider{.place = {}, .turn = dtvr::aboutUp(-0.75)};
+        static_cast<void>(view.ride(game, {.turn = kLookRight, .rider = {}}));
+        game.yaw = follows ? 1.0F : kLookRight;
+        CHECK_NEAR(view.ride(game, {.turn = 0.0, .rider = rider}).yaw, 1.0, kExact);
+        view.level();
+        CHECK_NEAR(view.ride(game, {.turn = 0.0, .rider = rider}).yaw, 0.75, kExact);
+    }
+}
+
 TEST(the_riders_view_is_level_and_leans_in_place_only) {
     WalkView view;
     GameCamera game{};
@@ -46,7 +60,7 @@ TEST(the_riders_view_is_level_and_leans_in_place_only) {
     const GameCamera eyes = view.ride(game, {.rider = rider});
     CHECK(view.rides());
     CHECK(eyes.roll == 0.0F && eyes.pitch == 0.0F);
-    CHECK_NEAR(eyes.yaw, game.yaw, kExact);  // turned by the player, as on foot
+    CHECK_NEAR(eyes.yaw, 0.0, kExact);  // faces ahead on entry
     CHECK_NEAR(eyes.position[1], 2.0 + kEyes.y * std::cos(30.0 * kDegree), kExact);
     CHECK_NEAR(std::fabs(eyes.position[0] - 10.0), kEyes.y * std::sin(30.0 * kDegree), kExact);
     CHECK_NEAR(eyes.position[2], 5.0 + kEyes.z, kExact);  // behind the rider's middle
@@ -68,8 +82,7 @@ TEST(the_riders_view_does_not_shake_against_the_bike) {
     }
 }
 
-// Level Horizon off: the view leans, climbs and dips with the bike, wherever the player looks, and turns with the
-// player only.
+// Level Horizon off: the view leans, climbs and dips with the bike, wherever the player looks, and turns with it.
 TEST(the_riders_view_leans_with_the_bike_when_the_horizon_is_not_level) {
     constexpr double kLean = 30.0 * kDegree;
     constexpr double kClimb = 20.0 * kDegree;
@@ -78,8 +91,9 @@ TEST(the_riders_view_leans_with_the_bike_when_the_horizon_is_not_level) {
         const auto seen = [mode](const dtvr::Rotation &bike, double yaw) {
             WalkView view;
             GameCamera game{};
-            game.yaw = static_cast<float>(yaw);
-            return view.ride(game, {.rider = {.place = {}, .turn = bike}, .mode = mode, .level = false});
+            game.yaw = 0.0F;
+            return view.ride(
+                game, {.turn = yaw - kBikeTurned, .rider = {.place = {}, .turn = bike}, .mode = mode, .level = false});
         };
         const dtvr::Rotation turned = dtvr::aboutUp(-kBikeTurned);
         const GameCamera ahead = seen(turned * dtvr::aboutBack(kLean), kBikeTurned);

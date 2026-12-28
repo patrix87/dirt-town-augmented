@@ -18,6 +18,9 @@ class FootLook {
     // its camera for a count sideways, learned while the mouse moves sideways only: the player's speed in the game.
     double tilt(double mouseRight, double mouseDown, double stickDown, double gameYaw, double seconds);
 
+    // Signed radians for one axis, from mouse counts and a stick deflection in [-1, 1].
+    double movement(double counts, double axis, double seconds) const;
+
     // Radians a mouse count turns, as learned so far.
     double perCount() const {
         return perCount_;

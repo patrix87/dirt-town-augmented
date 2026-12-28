@@ -892,7 +892,9 @@ as each part is built:
   eyes, along the rider's own axis: in VR 1.69 m up and 0.21 m behind it, on the desktop 1.38 m up and 0.48 m behind, as
   a monitor's narrow view needs more of the handlebars (`kRiderEyes`, `WalkView::ride`; product owner, 2026-12-27). So
   it goes aside and down with the lean as the head does. With Horizon Lock its horizon is level; without, it leans,
-  climbs and dips with the bike. It looks where the player turns it, as on foot. Which machine the game's camera follows
+  climbs and dips with the bike. The heading comes from the rider plus mouse, arrow key and stick turns since entry or
+  recentering. The chase camera can turn with the vehicle, so its yaw is ignored even for mouse calibration while
+  riding. Which machine the game's camera follows
   is read from the game's record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table
   of dirt bikes and snowmobiles: the record itself says so only while the player gets on or off. The rider is read from
   that table (`findRides`, `rideOn`; `docs/game-memory.md`, "The rider"), the very entry of the draw list the game then
