@@ -68,7 +68,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     playScreen_.find();
     findDrawList();
     figures_.noteSearches(settings_.debug);
-    padButtons_ = padButtonsUsed(settings_.keys);
+    controllers_.start(sdl_, settings_.keys);
     walkView_.lookUpAndDown(settings_.lookUpOnFoot);
     if (settings_.debug) {
         startFrameTable();
@@ -195,6 +195,7 @@ void StereoView::stop() {
     }
     performance_.stop();
     menu_.stop();
+    controllers_.stop();
     message_.stop();
     vrNotice_.stop();
     windowMessage_.stop();
@@ -298,10 +299,10 @@ bool StereoView::stickLooksAhead() const {
 // Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then
 // only brings the view back ahead.
 void StereoView::handleKeys(const xr::EyeViews *views) {
-    const std::uint32_t buttons = pad_.down(sdl_, padButtons_);
+    const ControllersDown buttons = controllers_.read(menu_.joystickUse());
     held_ = actionsDown(settings_.keys, {.keys = sdl_.SDL_GetKeyboardState(nullptr),
                                          .buttons = buttons,
-                                         .stickClicked = stickClick_.clicked(buttons, stickLooksAhead())});
+                                         .stickClicked = stickClick_.clicked(buttons.gamepad, stickLooksAhead())});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     handleMenu(views, now);
     followVrNotice(now);
@@ -454,7 +455,7 @@ void StereoView::applySettings(const Settings &wanted) {
     if (settings_.performanceView != performance_.shown()) {
         showPerformance(settings_.performanceView);
     }
-    padButtons_ = padButtonsUsed(settings_.keys);
+    controllers_.setKeys(settings_.keys);
     {
         const std::scoped_lock lock(keysLock_);
         sharedKeys_ = settings_.keys;
@@ -490,10 +491,10 @@ void StereoView::handleMenu(const xr::EyeViews *views, double now) {
     if (views != nullptr && !menuPlace_) {
         menuPlace_ = originAt(views->at(0), views->at(1));
     }
-    constexpr std::uint32_t kEveryButton = (1U << static_cast<unsigned>(pad::kButtons)) - 1U;
     menu_.showPlace(currentPlace());
+    menu_.showJoysticks(controllers_.joystickNames());
     showAdvice(now);
-    const menu::Menu::Frame frame = menu_.frame(now, worn(), pad_.down(sdl_, kEveryButton));
+    const menu::Menu::Frame frame = menu_.frame(now, worn(), controllers_.forMenu());
     resetPlace(menu_.takeResets());
     if (frame.changed) {
         const Smoothing chosen = menu_.settings().modes[playMode_].smoothing;
@@ -537,14 +538,6 @@ void StereoView::closeMenu() {
     if (std::exchange(menuChanged_, false)) {
         save();
     }
-}
-
-bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
-    pad_.seen(sdl_, gamepad);
-    if (button < 0 || button >= pad::kButtons || (padButtons_ & (1U << static_cast<unsigned>(button))) == 0) {
-        return false;  // in none of the player's combos: at once, for every other button the game reads
-    }
-    return hiddenFromGame(settings_.keys, button, pad_.down(sdl_, padButtons_));
 }
 
 // The settings the player wants into the file, with the places of the eyes and the mirrors the keys moved in play.

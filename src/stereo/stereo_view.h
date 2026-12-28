@@ -31,11 +31,11 @@
 #include "gamedata/view_record.h"
 #include "menu/menu.h"
 #include "menu/performance_view.h"
+#include "mod/controllers.h"
 #include "mod/frame_limiter.h"
 #include "mod/hook_clock.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
-#include "mod/pad_buttons.h"
 #include "mod/sdl_table.h"
 #include "stereo/figure_finder.h"
 #include "stereo/cab_entry.h"
@@ -144,9 +144,11 @@ class StereoView {
         return input_;
     }
 
-    // The game reads a button of its gamepad: whether to tell it the button is up, as the player presses it with a
-    // held one for one of the mod's actions.
-    bool hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button);
+    // The player's controllers, for the hooks on the game's readings of them: on the render thread, but that a joystick
+    // came or went.
+    Controllers &controllers() {
+        return controllers_;
+    }
 
     // The game asks for its next window image, with the command buffer that will show it.
     void windowRequested(SDL_GPUCommandBuffer *commands);
@@ -580,7 +582,7 @@ class StereoView {
     Settings settings_;
     mutable std::mutex keysLock_;  // for sharedKeys_
     ModKeys sharedKeys_;           // settings_.keys, for the keyboard's readers on other threads
-    PadButtons pad_;
+    Controllers controllers_;
     CabView cabView_;
     SeatView seatView_;
     EyeMover eyeMover_;
@@ -789,7 +791,6 @@ class StereoView {
     std::optional<double> submitAt_;        // while measuring: when the game's commands were handed over, ms
     std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
     std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
-    std::uint32_t padButtons_ = 0;          // the buttons of the actions' combos; none: no gamepad is read
     ActionsDown held_;                      // the mod's actions held in this frame
     Hotkey recenterKey_;
     Hotkey switchVrKey_;

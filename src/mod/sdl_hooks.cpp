@@ -193,12 +193,40 @@ bool menuTakes(const SDL_Event &event) {
     return view->menuTakes(event);
 }
 
+// A joystick coming or going, for the mod's own reading of them: two comparisons for any other event.
+void noteJoysticks(const SDL_Event &event) {
+    if (event.type == SDL_EVENT_JOYSTICK_ADDED || event.type == SDL_EVENT_JOYSTICK_REMOVED) {
+        state().view.controllers().devicesChanged();
+    }
+}
+
+// A controller's button going down, which the player presses with a held one for one of the mod's actions. The game
+// acts on this event too, not only on the button's state (its code, 2026-12-28). Its release always goes to the game,
+// and so does a hat's event, which the game uses only where the player chooses its own bindings, and which may be a
+// release. SDL sends a gamepad's press as a joystick's too: that one may pass, as the game keeps no gamepad among its
+// joysticks and looks the event's up there.
+bool isHiddenPress(const SDL_Event &event) {
+    if (event.type != SDL_EVENT_JOYSTICK_BUTTON_DOWN && event.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+        return false;
+    }
+    stereo::StereoView *view = activeView();
+    if (view == nullptr) {
+        return false;
+    }
+    return event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN
+               ? view->controllers().hidesPadPress(event.gbutton.which, event.gbutton.button)
+               : view->controllers().hidesJoystickPress(event.jbutton.which, event.jbutton.button);
+}
+
 bool SDLCALL pollEvent(SDL_Event *event) {
     bool got = state().sdl.SDL_PollEvent(event);
     // A mirror's key going down with its modifiers is left out, and the next event is given in its place; so is what
-    // the menu takes.
-    while (got && event != nullptr && (menuTakes(*event) || isMirrorKeyDown(*event))) {
+    // the menu takes, and a controller's button that is a combo's second.
+    while (got && event != nullptr && (menuTakes(*event) || isMirrorKeyDown(*event) || isHiddenPress(*event))) {
         got = state().sdl.SDL_PollEvent(event);
+    }
+    if (got && event != nullptr) {
+        noteJoysticks(*event);
     }
     if (got && event != nullptr && event->type == SDL_EVENT_MOUSE_MOTION) {
         if (stereo::StereoView *view = activeView(); view != nullptr && isLook(state().realSdl, event->motion)) {
@@ -232,7 +260,8 @@ bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
     bool down = state().sdl.SDL_GetGamepadButton(gamepad, button);
     stereo::StereoView *view = activeView();
     if (view != nullptr) {
-        down = !view->hidesButton(gamepad, button) && down;  // asked for every button: it notes the gamepad too
+        down = !view->controllers().hidesPadButton(gamepad, button) &&
+               down;  // asked for every button: it notes the gamepad too
     }
     down = down && !state().view.menuOpen();  // up while the menu is open: it has the gamepad
     if (view != nullptr) {
@@ -243,6 +272,17 @@ bool SDLCALL getGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
         }
     }
     return down;
+}
+
+// For a joystick's button that is down, as the game reads it: whether to tell it the button is up.
+bool hidesJoystickButton(const SDL_Joystick *joystick, int button) {
+    stereo::StereoView *view = activeView();
+    return view != nullptr && view->controllers().hidesJoystickButton(joystick, button);
+}
+
+std::uint8_t hatForGame(const SDL_Joystick *joystick, int hat, std::uint8_t value) {
+    stereo::StereoView *view = activeView();
+    return view != nullptr ? view->controllers().hatForGame(joystick, hat, value) : value;
 }
 
 SDL_GPUDevice *SDLCALL createDevice(SDL_GPUShaderFormat formats, bool debug, const char *name) {
@@ -775,7 +815,9 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
     ui::installInterfaceHooks(game, hooks.interfaceMirror);
     // Below the hooks of this file, which so see the textures the game names.
     stereo::installImageRedirect(game);
-    installInputHiding(game, [] { return state().view.menuOpen(); });
+    installInputHiding(game, {.menuOpen = [] { return state().view.menuOpen(); },
+                              .hidesButton = &hidesJoystickButton,
+                              .hatForGame = &hatForGame});
     hooks.sdl = game;
     game_clock::prepare(game);  // its hooks go in only with the Steady Game Clock setting, in the headset
     game.SDL_PollEvent = &pollEvent;

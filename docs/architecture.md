@@ -1148,18 +1148,40 @@ as each part is built:
   knows some keys by what they type on the layout and has no names for others (`src/launcher/launcher_window.cpp`), and
   shows a letter or sign as printed on the player's own layout, from SDL's keymap (`keyLabels` in
   `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod reads them from SDL's
-  keyboard state, which the game's window fills, with no call to Windows in a frame. Each action can also have gamepad
-  buttons: one, or one held and another pressed. Only Recenter View has one by default, the left stick pushed in
-  (`kGameRecenter`), which the game looks ahead with in its cab camera and does something else with on foot and outside
-  a machine: alone, it recenters only in the frame it goes in, and only where the game looks ahead with it, in a cab
-  with either camera and on the dirt bike and the snowmobile, and never counts as held, which would reset the camera
-  offset (`StickClick` in `src/common/mod_input.h`, unit tested); the game always sees it. Any other button of that
-  action acts as its key does. In the file, a default button taken away is `off`; `none`, which files from before that
-  default had without the player's choice, is read as the default. The mod reads the buttons on the gamepad the game
-  reads (`src/mod/pad_buttons.cpp`), only those the actions have: by default one SDL call for the gamepad and one for
-  the button in each frame, none without a gamepad or a button; and tells the game a combo's second button is up while
-  its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the most modifiers
-  or a held button wins, so a plain key still works with Shift held to run.
+  keyboard state, which the game's window fills, with no call to Windows in a frame. Each action can also have a
+  controller's buttons: one, or one held and another pressed, on one controller or on two. Only Recenter View has one by
+  default, the left stick pushed in (`kGameRecenter`), which the game looks ahead with in its cab camera and does
+  something else with on foot and outside a machine: alone, it recenters only in the frame it goes in, and only where
+  the game looks ahead with it, in a cab with either camera and on the dirt bike and the snowmobile, and never counts as
+  held, which would reset the camera offset (`StickClick` in `src/common/mod_input.h`, unit tested); the game always
+  sees it. Any other button of that action acts as its key does. In the file, a default button taken away is `off`;
+  `none`, which files from before that default had without the player's choice, is read as the default. The mod reads
+  the buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the actions have: by default one SDL
+  call for the gamepad and one for the button in each frame, none without a gamepad or a button. **Any other joystick**
+  (a flight stick, a wheel, a button box, a pad SDL does not know as a gamepad) gives its buttons and the four
+  directions of its hats too (`src/common/controller_button.h`): in the file by the model, USB's vendor and product, and
+  the number from 1, as `231D:0200/Button5` or `231D:0200/Hat1Up`, joined by `+` as the gamepad's. Two joysticks of one
+  model are not told apart: either one's button counts. Axes are not read. A joystick that SDL also calls a gamepad is
+  read as the gamepad only, so one press is never two buttons. `JoystickReader` (`src/joysticks`) reads them for the mod
+  and the launcher, each with its own of SDL's functions. In play only the models with a bound button are open and only
+  the bound buttons are read, through SDL's own functions, below the mod's hooks; the connected joysticks are listed
+  anew only when SDL says that one came or went, when the actions' buttons change, or when the player starts or ends
+  choosing one. While the player chooses, every joystick is open and read; the launcher closes them again after, as each
+  tremble of an open one's axes would wake its window. A switch of a flight stick may stay on: what is on as its
+  joystick is opened, or as the choice starts, counts as pressed only once it has been let go, and the choice does not
+  wait for it (`PadCapture`); in play the held one of a combo counts as it is, so a switch can give the other buttons a
+  second use. **Cost** (two VKB sticks, SDL 3.4.16, 2026-12-28): without a bound joystick button no call to SDL; with
+  one, 35 ns a frame, a call for each button; 10 us a frame while the player chooses, for 256 buttons; opening a
+  joystick takes SDL 50 ms, once, and nothing where the game has it open already. Nothing on the graphics card. The game
+  is told a combo's second button is up while its first is held (`Controllers` in `src/mod/controllers.cpp`), the
+  gamepad's and the joysticks' as it asks for them (`src/mod/input_hiding.cpp`: it reads 8 axes, 128 buttons and 4 hats
+  of each joystick), and it does not get the event of such a button going down, on which it acts too
+  (`src/mod/sdl_hooks.cpp`); its release always goes to it. A hat's event does too: the game takes it only where the
+  player chooses its own bindings. So does the joystick's event that SDL sends beside a gamepad's: the game looks its
+  joystick up among those it opened, where it keeps no gamepad (all read from the game's code, 2026-12-28). Without a
+  combo that has a held button, an event costs a few comparisons and no call to SDL. Which actions are down is pure code
+  (`src/common/mod_input.h`): the combo with the most modifiers or a held button wins, so a plain key still works with
+  Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
   opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The
   mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy of Dear
@@ -1172,19 +1194,20 @@ as each part is built:
   read each frame while the menu is open, through SDL's own functions (`PadButtons::down`), and its buttons fed to Dear
   ImGui as they change. Escape or B closes a list first, then the menu. While the player chooses an action's key or
   buttons, the navigation is off, so that each key or button is only that, and the button that started the choice counts
-  once let go (`PadCapture`). Its renderer is the mod's own (`MenuDrawing`, with `menu.hlsl` compiled to DXIL), through
-  SDL's functions, as Dear ImGui's SDL_GPU backend calls SDL's exports, which the mod never links: the textures Dear
-  ImGui asks for (`ImGuiBackendFlags_RendererHasTextures`: its letters' atlas, made as it draws new sizes), the vertices
-  and indices through one transfer buffer SDL cycles, grown by doubling, and one render pass with Dear ImGui's scissors.
-  Flat it is drawn straight onto the game's window image, after the game's interface and before a key's message,
-  centred, 0.9 of the window's height (`windowMenuPlace` in `src/ui/panel_layout.cpp`), its layout (900 x 800,
-  `kMenuWidth` and `kMenuHeight`) scaled to it with its letters drawn at their size. The menu is dark glass
-  (`setGlass` in `src/settings_ui/style.cpp`), so that what a setting changes is seen through it: clear, not blurred, as
-  a blur would hide just that, and cost a pass; its tooltips and lists are opaque. In the headset it is drawn into a
-  picture of its own (1125 x 1000 pixels, the layout 1.25 times as large, `R8G8B8A8_UNORM`, cleared to transparent, its
-  colours premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a third
-  panel (`xr::Headset::kMostPanels`), between the interface's cursor and the performance view: fixed in the room where
-  the player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
+  once let go (`PadCapture`); joysticks do not go through the menu, they only give buttons to choose. Its renderer is
+  the mod's own (`MenuDrawing`, with `menu.hlsl` compiled to DXIL), through SDL's functions, as Dear ImGui's SDL_GPU
+  backend calls SDL's exports, which the mod never links: the textures Dear ImGui asks for
+  (`ImGuiBackendFlags_RendererHasTextures`: its letters' atlas, made as it draws new sizes), the vertices and indices
+  through one transfer buffer SDL cycles, grown by doubling, and one render pass with Dear ImGui's scissors. Flat it is
+  drawn straight onto the game's window image, after the game's interface and before a key's message, centred, 0.9 of
+  the window's height (`windowMenuPlace` in `src/ui/panel_layout.cpp`), its layout (900 x 800, `kMenuWidth` and
+  `kMenuHeight`) scaled to it with its letters drawn at their size. The menu is dark glass (`setGlass` in
+  `src/settings_ui/style.cpp`), so that what a setting changes is seen through it: clear, not blurred, as a blur would
+  hide just that, and cost a pass; its tooltips and lists are opaque. In the headset it is drawn into a picture of its
+  own (1125 x 1000 pixels, the layout 1.25 times as large, `R8G8B8A8_UNORM`, cleared to transparent, its colours
+  premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a third panel
+  (`xr::Headset::kMostPanels`), between the interface's cursor and the performance view: fixed in the room where the
+  player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
   (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the game's cursor panel is not shown while it is open. The
   same picture's triangles are drawn again onto the window, over the spectator view, at the window's place for the menu,
   scaled to it (the scissors with it), without sending them twice: someone watching, or the player lifting the headset,
@@ -1196,22 +1219,21 @@ as each part is built:
   state reads every key up, its gamepad's axes at rest and its buttons up (`src/mod/sdl_hooks.cpp`), and its other
   readings tell it the player does nothing: the mouse's buttons and relative motion, the keyboard's modifiers,
   joysticks' buttons and hats, and their axes where they rest, such as a pedal let go (`src/mod/input_hiding.cpp`; the
-  log says once which of them the game reads while the menu is open, as none is known to be read). The mod's other keys
-  wait while it is open. What the player changes the mod takes at once (`applySettings`, Settings above); the file is
-  written when it closes, if anything changed. The launcher's tabs are read-only while the game it started runs, with a
-  line saying to change them in the game, and read the file again every second; its own options are written into the
-  file as the game left it. **Cost:** closed, one relaxed atomic load in each of the game's input hooks
-  (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`, and the other readings above,
-  if the game makes them), nothing on the graphics card, and nothing is made before it first opens: then its context,
-  Windows' font and its bold one read from their files, and their atlas, some tens of milliseconds once (measured with
-  the first alone); about 6 MB of graphics memory stay until the game ends. Open, a Dear ImGui frame on the render
-  thread and one copy pass and one render pass on the graphics card, and in the headset its panel's copy: in the bench
-  0.04 ms of the processor and 0.035 ms of the graphics card while it changes; once it has settled, four frames after
-  the player's last input, no new frame is made: on the window the last triangles are drawn again without a copy pass,
-  and in the headset its panel is kept as it is, not copied (`unchanged`), next to nothing (`docs/performance.md`). In
-  play the Comfort tab also shows where the player is (`CurrentPlace`): the kind of machine or on foot, its camera
-  offset and the player's own turn of each mirror, each with a button that puts them back (`StereoView::currentPlace`
-  and `resetPlace`).
+  log says once which of them the game reads while the menu is open). The mod's other keys wait while it is open. What
+  the player changes the mod takes at once (`applySettings`, Settings above); the file is written when it closes, if
+  anything changed. The launcher's tabs are read-only while the game it started runs, with a line saying to change them
+  in the game, and read the file again every second; its own options are written into the file as the game left it.
+  **Cost:** closed, one relaxed atomic load in each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`,
+  `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`, and the other readings above, if the game makes them), nothing on the
+  graphics card, and nothing is made before it first opens: then its context, Windows' font and its bold one read from
+  their files, and their atlas, some tens of milliseconds once (measured with the first alone); about 6 MB of graphics
+  memory stay until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and one render pass
+  on the graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and 0.035 ms of the
+  graphics card while it changes; once it has settled, four frames after the player's last input, no new frame is made:
+  on the window the last triangles are drawn again without a copy pass, and in the headset its panel is kept as it is,
+  not copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows where the player
+  is (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of each mirror, each
+  with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
 - **Performance view** (`src/menu/performance_view.h`): for the product owner's tests and for players, the refresh rate
   against the frames a second, the dropped and the late frames, the processor's and the graphics card's times and a
   graph of the last four seconds. Its key (F2 by default, `KeyAction::performance`, free in the game as far as is known)
@@ -1555,9 +1577,10 @@ as each part is built:
 | `src/mod/sdl_entry.cpp` | `SDL_DYNAPI_entry`: where the game loads the mod; starts the log, has the real SDL fill the table |
 | `src/mod/real_sdl.h`, `src/mod/real_sdl.cpp` | loading the real SDL and its two functions the mod needs |
 | `src/mod/hotkey.h`, `src/mod/hotkey.cpp` | a press of one of the mod's actions, and whether the game's window has the keyboard |
+| `src/mod/controllers.h`, `src/mod/controllers.cpp` | the gamepad's and the joysticks' buttons for the mod's actions, and which of them the game must not see |
 | `src/mod/pad_buttons.h`, `src/mod/pad_buttons.cpp` | the buttons of the gamepad the game plays with, for the mod's actions |
 | `src/mod/key_press.h`, `src/mod/key_press.cpp` | pressing a key of the keyboard for the player |
-| `src/mod/input_hiding.h`, `src/mod/input_hiding.cpp` | the game's other readings of the player's input (the mouse's state and motion, the modifiers, joysticks), at rest while the menu is open |
+| `src/mod/input_hiding.h`, `src/mod/input_hiding.cpp` | the game's other readings of the player's input (the mouse's state and motion, the modifiers, joysticks), at rest while the menu is open; and a joystick's button up while it is the second of a combo |
 | `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownAugmented.log`: timestamped, flushed per line, any thread |
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
 | `src/mod/sdl_table.h` | the game's table of SDL functions |
@@ -1686,16 +1709,18 @@ as each part is built:
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/direction_words.h` | how far a mirror is turned or the camera moved, each direction a word (unit tested) |
 | `src/common/eye_angles.h` | an eye's turn and field of view in degrees, and the angle between the eyes, for the log (unit tested) |
-| `src/common/pad_capture.h` | a gamepad combo from the buttons pressed and let go (unit tested) |
+| `src/common/pad_capture.h` | the combo the player chooses, from the buttons pressed and let go on any controller, beside switches that stay on (unit tested) |
+| `src/common/controller_button.h` | a gamepad's button, or a joystick's button or hat direction by its model and number, and its name in the settings file (unit tested) |
+| `src/common/button_words.h` | an action's buttons in the player's words, short and with the controllers' names (unit tested) |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab, how far its mirrors are turned (unit tested) |
 | `src/common/play_mode.h` | VR or the desktop, and a value the player keeps for each of them (unit tested) |
-| `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
+| `src/common/keys.h` | the mod's actions, their key combos and controllers' buttons, and their names in the settings file (unit tested) |
 | `src/common/live_settings.h` | which settings the running mod takes at once and which at the next start, and what the mod and the launcher each write to the settings file (unit tested) |
 | `src/common/advanced_settings.h` | the settings of the Camera tab, and those of the Graphics tab under Advanced: how many are not at their defaults, all of them put back, and the one Outline Width for three types of outline (unit tested) |
 | `src/common/slider_steps.h` | the round values the settings' sliders stop at (unit tested) |
 | `src/common/menu_input.h` | what the game still gets of the player's input while the menu is open, and the menu's pointer (unit tested) |
-| `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
+| `src/common/mod_input.h` | which actions are down from the keyboard and the controllers, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, each part's time from the marks, the time it stood idle, and which parts are the mod's (unit tested) |
 | `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how evenly a machine turns, how each fares, the frames kept for its graph (unit tested) |
@@ -1735,6 +1760,7 @@ as each part is built:
 | `src/menu/performance_window.h`, `src/menu/performance_window.cpp` | what the performance view shows: its lines in colour, its two graphs and its legend, with Dear ImGui |
 | `src/advice/play_watch.h`, `src/advice/play_watch.cpp` | follows a VR session's frames for the recommendations, and writes their file out of the frames' way |
 | `src/menu/menu.hlsl`, `src/menu/menu_shaders.h`, `src/menu/menu_shaders.cpp` | the shaders that draw the menu, and their compiled DXIL code |
+| `src/joysticks/joystick_reader.h`, `src/joysticks/joystick_reader.cpp` | which joysticks are open and which of their buttons are down, for the mod in play and for the player's choice in the launcher and the menu (unit tested) |
 | `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the fonts, the colours, and the small widgets both draw (a switch's box, a tooltip, a link, a heading) |
 | `src/settings_ui/key_labels.h` | what is printed on the keys of the player's layout, from SDL's keymap, for the launcher and the menu |
 | `src/settings_ui/key_capture.h`, `src/settings_ui/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
@@ -1765,6 +1791,7 @@ as each part is built:
 | `tests/windows/update_file_test.cpp` | that only the released file passes, that nobody can change it then, and that nothing is left behind |
 | `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers, the VR software registered on the PC, and that starting the game leaves the launcher's environment as it was |
 | `tests/windows/frame_thread_test.cpp` | the thread that hands the headset its frames: the order of its calls, and a runtime that does not answer |
+| `tests/windows/joystick_reader_test.cpp` | the reading of joysticks, over made-up ones: no call without a bound button, only the bound model open, joysticks that come and go, switches that stay on |
 | `tests/windows/slider_test.cpp` | the settings' sliders under the mouse and the keyboard, in the Camera tab |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |

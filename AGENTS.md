@@ -190,6 +190,7 @@ build.
 | `src/ui` | the game's interface and the mouse cursor in the headset |
 | `src/common` | pure code shared by the mod, the launcher and the tests: headers, no platform calls |
 | `src/advice` | the measuring of a VR session for the recommendations |
+| `src/joysticks` | the buttons of joysticks, read for the mod and for the launcher |
 | `src/steam` | where Steam is, and SteamVR's settings, only read |
 | `src/launcher` | the launcher: finds the game, checks that everything is ready, starts the game with the mod |
 | `src/settings_ui` | the settings' tabs, drawn by the launcher and by the mod's in-game menu, with Dear ImGui |

@@ -8,6 +8,8 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
+#include "common/controller_button.h"
 #include "common/geometry.h"
 #include "common/keys.h"
 #include "common/pad_capture.h"
@@ -23,7 +25,7 @@ enum class SettingsTab : std::uint8_t {
     comfort,   // how the player sits, looks and walks
     camera,    // what else the view does in first person, and its damping
     graphics,  // what the picture is made of, and the frame timing
-    keybinds,  // the mod's keys and gamepad buttons
+    keybinds,  // the mod's keys and controllers' buttons
 };
 
 // What is printed on keys of the player's keyboard, by the mod's code of the key (where it is): the letters, digits and
@@ -51,11 +53,13 @@ struct CurrentPlace {
 
 struct SettingsView {
     Settings settings;                     // the player changes them here
-    std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for
-    bool choosingPad = false;              // gamepad buttons
+    std::optional<KeyAction> choosingKey;  // the action the player is choosing keys or buttons for
+    bool choosingPad = false;              // a controller's buttons
     PadCapture padCapture;
-    std::optional<KeyCombo> keyPressed;  // in this frame, by where the key is, with the modifiers held
-    KeyLabels keyLabels;                 // empty: the names of the settings file
+    std::vector<ControllerButton> joysticksDown;  // now, while the player chooses buttons
+    std::vector<JoystickName> joystickNames;      // of those connected
+    std::optional<KeyCombo> keyPressed;           // in this frame, by where the key is, with the modifiers held
+    KeyLabels keyLabels;                          // empty: the names of the settings file
     // Why DLAA and DLSS, and AMD FSR, cannot run on this PC; nothing until that is known, when every choice can be
     // picked.
     std::optional<UpscalerSupport> upscalers;
@@ -69,6 +73,11 @@ struct SettingsView {
     std::optional<PlayMode> playing;    // in the mod's menu: the mode played now, whose column is marked
     int monitorHz = 0;                  // in the mod's menu: the refresh rate of the window's monitor; 0: not known
     Advice advice;                      // the recommendations, under the Comfort tab's settings
+
+    // Whether every joystick is to be read, for the player to choose a button of any.
+    bool choosingButtons() const {
+        return choosingKey.has_value() && choosingPad;
+    }
 };
 
 // The size of the mod's in-game menu, in pixels of its layout: the launcher's width, and the tallest tab with the tabs'

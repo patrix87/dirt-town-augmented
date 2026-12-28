@@ -80,7 +80,9 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/advice_words.h"
     "${SRC}/common/aim_ray.h"
     "${SRC}/common/aim_spot.h"
+    "${SRC}/common/button_words.h"
     "${SRC}/common/chase_math.h"
+    "${SRC}/common/controller_button.h"
     "${SRC}/common/even_turn.h"
     "${SRC}/common/direction_words.h"
     "${SRC}/common/display_period.h"
@@ -412,6 +414,15 @@ if(WIN32)
     target_link_libraries(dtvr_settings_ui PUBLIC dtvr_common imgui_core)
     dtvr_defaults(dtvr_settings_ui)
 
+    # The joysticks' buttons (src/joysticks), for the mod and the launcher: SDL's headers only, as each brings the
+    # functions of SDL to call.
+    add_library(dtvr_joysticks STATIC
+        "${SRC}/joysticks/joystick_reader.h"
+        "${SRC}/joysticks/joystick_reader.cpp")
+    target_include_directories(dtvr_joysticks SYSTEM PUBLIC "${sdl3_SOURCE_DIR}/include")
+    target_link_libraries(dtvr_joysticks PUBLIC dtvr_common)
+    dtvr_defaults(dtvr_joysticks)
+
     # The mod (src/mod): DirtTownAugmented.dll, with SDL3.dll beside it, in build/<config>/mod/.
     add_library(dtvr_mod SHARED
         "${SRC}/mod/dllmain.cpp"
@@ -422,6 +433,8 @@ if(WIN32)
         "${SRC}/mod/hotkey.cpp"
         "${SRC}/mod/key_press.h"
         "${SRC}/mod/key_press.cpp"
+        "${SRC}/mod/controllers.h"
+        "${SRC}/mod/controllers.cpp"
         "${SRC}/mod/pad_buttons.h"
         "${SRC}/mod/pad_buttons.cpp"
         "${SRC}/mod/log.h"
@@ -597,7 +610,7 @@ if(WIN32)
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}"
                                "${SMAA_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
-                          dtvr_settings_ui dtvr_steam openxr_loader minhook ngx ffx_api d3d12 dxgi)
+                          dtvr_settings_ui dtvr_joysticks dtvr_steam openxr_loader minhook ngx ffx_api d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} "$<TARGET_FILE_DIR:dtvr_mod>")
@@ -622,7 +635,7 @@ if(WIN32)
         OUTPUT_NAME "${DTVR_PRODUCT_NAME}"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
     target_include_directories(dtvr_launcher PRIVATE "${CMAKE_BINARY_DIR}/generated")
-    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view dtvr_steam)
+    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view dtvr_joysticks dtvr_steam)
     dtvr_defaults(dtvr_launcher)
     add_dependencies(dtvr_launcher dtvr_mod)
     add_custom_command(TARGET dtvr_launcher POST_BUILD
@@ -666,9 +679,10 @@ if(DTVR_BUILD_TESTS)
                        "${CMAKE_SOURCE_DIR}/tests/windows/update_file_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/slider_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/frame_thread_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/joystick_reader_test.cpp"
                        "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp"
                        "${SRC}/xr/frame_thread.h" "${SRC}/xr/frame_thread.cpp")
-        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui OpenXR::headers)
+        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui dtvr_joysticks OpenXR::headers)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
     endif()
     set_target_properties(dtvr_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")

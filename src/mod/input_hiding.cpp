@@ -1,6 +1,7 @@
 // input_hiding.cpp - each reading as SDL gives it, or at rest while the menu is open: no motion, no button, no
 // modifier, each joystick's axes where they rest. The log says once which of them the game reads while the menu is
-// open, to know which matter (none is known to: the game is not seen to call them yet).
+// open, to know which matter. The game reads its joysticks this way: 8 axes, 128 buttons and 4 hats of each (its code,
+// 2026-12-28).
 #include "mod/input_hiding.h"
 #include <array>
 #include <atomic>
@@ -28,7 +29,7 @@ constexpr std::array<const char *, 7> kNames{
 
 struct HookState {
     SdlTable sdl;  // as it was before these hooks
-    bool (*menuOpen)() = nullptr;
+    InputHiding hiding;
     std::array<std::atomic<bool>, kNames.size()> told{};  // the log says the game read it while the menu was open
 };
 
@@ -41,7 +42,7 @@ HookState &state() {
 // Whether the game must be told the player does nothing now: the menu is open. Logged once for each reading.
 bool hidden(Reading reading) {
     HookState &hooks = state();
-    if (!hooks.menuOpen()) {
+    if (!hooks.hiding.menuOpen()) {
         return false;
     }
     const auto index = static_cast<std::size_t>(reading);
@@ -95,20 +96,23 @@ Sint16 SDLCALL joystickAxis(SDL_Joystick *joystick, int axis) {
 
 bool SDLCALL joystickButton(SDL_Joystick *joystick, int button) {
     const bool down = state().sdl.SDL_GetJoystickButton(joystick, button);
-    return down && !hidden(Reading::joystickButton);
+    return down && !hidden(Reading::joystickButton) && !state().hiding.hidesButton(joystick, button);
 }
 
 Uint8 SDLCALL joystickHat(SDL_Joystick *joystick, int hat) {
     const Uint8 value = state().sdl.SDL_GetJoystickHat(joystick, hat);
-    return hidden(Reading::joystickHat) ? static_cast<Uint8>(SDL_HAT_CENTERED) : value;
+    if (value == SDL_HAT_CENTERED || hidden(Reading::joystickHat)) {
+        return SDL_HAT_CENTERED;
+    }
+    return state().hiding.hatForGame(joystick, hat, value);
 }
 
 }  // namespace
 
-void installInputHiding(SdlTable &game, bool (*menuOpen)()) {
+void installInputHiding(SdlTable &game, const InputHiding &hiding) {
     HookState &hooks = state();
     hooks.sdl = game;
-    hooks.menuOpen = menuOpen;
+    hooks.hiding = hiding;
     game.SDL_GetMouseState = &mouseState;
     game.SDL_GetRelativeMouseState = &relativeMouseState;
     game.SDL_GetGlobalMouseState = &globalMouseState;
