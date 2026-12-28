@@ -867,8 +867,9 @@ void drawListed(const RendererBlock *renderer, SDL_GPUCommandBuffer *commands, c
     }
 }
 
-// The two as the mod looks for them, by how the game's own begin (as kMirrorCameraCode): what they keep is put back,
-// and the functions above go on in their place.
+// The two as the mod looks for them: the first by how the game's own begins and by its loop, the second by the
+// renderer's call of it. Each begins as the game's; what it keeps is put back (as in kMirrorCameraCode), and the
+// function above goes on in its place.
 template <class Function, std::size_t kBytes>
 struct BeginningCode {
     std::array<unsigned char, kBytes> code;
@@ -887,21 +888,24 @@ constexpr std::array<unsigned char, 144> kDrawBeginning{
 constexpr std::array<unsigned char, 31> kDrawLoop{0x4d, 0x69, 0xd5, 0x70, 0x01, 0x00, 0x00, 0x48, 0x8b, 0x94, 0x24,
                                                   0x28, 0x0a, 0x00, 0x00, 0x41, 0xb8, 0x50, 0x08, 0x00, 0x00, 0x4c,
                                                   0x89, 0xe1, 0x4c, 0x03, 0x93, 0xe8, 0x0a, 0x00, 0x00};
-constexpr std::array<unsigned char, 146> kSelectBeginning{
-    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec, 0x38, 0x08, 0x00, 0x00,
-    0xc5, 0xf8, 0x11, 0xb4, 0x24, 0x90, 0x07, 0x00, 0x00, 0xc5, 0xf8, 0x11, 0xbc, 0x24, 0xa0, 0x07, 0x00, 0x00, 0xc5,
-    0x78, 0x11, 0x84, 0x24, 0xb0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x8c, 0x24, 0xc0, 0x07, 0x00, 0x00, 0xc5, 0x78,
-    0x11, 0x94, 0x24, 0xd0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x9c, 0x24, 0xe0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11,
-    0xa4, 0x24, 0xf0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xac, 0x24, 0x00, 0x08, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xb4,
-    0x24, 0x10, 0x08, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xbc, 0x24, 0x20, 0x08, 0x00, 0x00, 0xc5, 0xf9, 0xef, 0xc0, 0x4c,
-    0x8b, 0xb4, 0x24, 0xa8, 0x08, 0x00, 0x00, 0x44, 0x8b, 0xa4, 0x24, 0xc8, 0x08, 0x00, 0x00, 0xc5, 0xfa, 0x10, 0xb4,
-    0x24, 0xa0, 0x08, 0x00, 0x00, 0x4c, 0x89, 0x84, 0x24, 0x90, 0x08, 0x00, 0x00};
+// Eight registers kept; sub rsp, how many bytes, in 32 bits.
+constexpr std::array<unsigned char, 15> kSelectBeginning{0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
+                                                         0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec};
+// The renderer's call of the second for a mirror, from the first of its arguments (build 27535554, 0xcb5805): the
+// counts, the shadows, the firsts, the view-projection, the kind, the reach and the least; call; the next entry; how
+// many parts, in this one. The call's distance, 0 here, is put in below.
+constexpr std::array<unsigned char, 108> kSelectCall{
+    0x48, 0x8d, 0x87, 0x44, 0x01, 0x00, 0x00, 0x48, 0x89, 0xd9, 0xc7, 0x44, 0x24, 0x48, 0x00, 0x00, 0x00, 0x00,
+    0x48, 0x89, 0x44, 0x24, 0x40, 0x48, 0x8d, 0x87, 0x24, 0x01, 0x00, 0x00, 0x48, 0x8d, 0x97, 0xd0, 0x00, 0x00,
+    0x00, 0x41, 0xb9, 0x01, 0x00, 0x00, 0x00, 0xc5, 0xfe, 0x7f, 0x84, 0x24, 0x50, 0x02, 0x00, 0x00, 0xc5, 0xfa,
+    0x10, 0x83, 0x60, 0x06, 0x00, 0x00, 0x4c, 0x8d, 0x84, 0x24, 0x50, 0x02, 0x00, 0x00, 0x48, 0x89, 0x44, 0x24,
+    0x30, 0x48, 0x89, 0x6c, 0x24, 0x28, 0xc5, 0xfa, 0x11, 0x44, 0x24, 0x38, 0xc5, 0xfa, 0x11, 0x74, 0x24, 0x20,
+    0xc5, 0xf8, 0x77, 0xe8, 0x00, 0x00, 0x00, 0x00, 0x48, 0x81, 0xc7, 0x70, 0x01, 0x00, 0x00, 0x89, 0x47, 0xb0};
+constexpr std::size_t kSelectDistanceAt = 94;
 // mov rdx, rsi: the first function read over it; and the registers both keep, put back.
 constexpr std::array<unsigned char, 3> kSecondBack{0x48, 0x89, 0xf2};
 constexpr std::array<unsigned char, 12> kRegistersBack{0x5b, 0x5e, 0x5f, 0x5d, 0x41, 0x5c,
                                                        0x41, 0x5d, 0x41, 0x5e, 0x41, 0x5f};
-// vmovups xmm6, [rsp + 0x790]
-constexpr std::array<unsigned char, 9> kSixthBack{0xc5, 0xf8, 0x10, 0xb4, 0x24, 0x90, 0x07, 0x00, 0x00};
 constexpr std::array<unsigned char, 2> kJump{0xff, 0x25};              // jmp [rip + how far], in 32 bits
 constexpr std::array<unsigned char, 3> kAddToStack{0x48, 0x81, 0xc4};  // add rsp, how many bytes, in 32 bits
 
@@ -927,8 +931,9 @@ constexpr std::array<unsigned char, kBytes> codeOf(const Pieces &...pieces) {
 }
 
 constexpr std::size_t kDrawLoopAt = 0x3a0;
-constexpr std::size_t kDrawBytes = 0x3c0;
-constexpr std::size_t kSelectBytes = 0xc0;
+// The mod looks for the loop in so many bytes of the function: the game's own is longer (0xdc2 in build 27535554).
+constexpr std::size_t kDrawBytes = 0x600;
+constexpr std::size_t kSelectBytes = 0x30;
 constexpr std::uint32_t kDrawStack = 0x9c8;  // bytes each takes of the stack as it begins
 constexpr std::uint32_t kSelectStack = 0x838;
 
@@ -939,11 +944,29 @@ constexpr std::array<unsigned char, kDrawBytes> drawCode() {
     return code;
 }
 
-__declspec(allocate(".mirror")) constinit const BeginningCode<decltype(drawListed), kDrawBytes> kDrawCode{
-    .code = drawCode(), .next = &drawListed};
-__declspec(allocate(".mirror")) constinit const BeginningCode<decltype(selectParts), kSelectBytes> kSelectCode{
-    .code = codeOf<kSelectBytes>(kSelectBeginning, kSixthBack, kAddToStack, inCode(kSelectStack), kRegistersBack),
-    .next = &selectParts};
+// All in one, so that how far the call is from what it calls is known.
+struct MirrorDrawCode {
+    BeginningCode<decltype(drawListed), kDrawBytes> draw;
+    BeginningCode<decltype(selectParts), kSelectBytes> select;
+    std::array<unsigned char, kSelectCall.size()> selectCall;  // only looked at, never run
+};
+
+constexpr std::array<unsigned char, kSelectCall.size()> selectCall() {
+    std::array<unsigned char, kSelectCall.size()> code = kSelectCall;
+    constexpr std::size_t kCallEnd =
+        offsetof(MirrorDrawCode, selectCall) + kSelectDistanceAt + sizeof(std::uint32_t);  // what it is counted from
+    // Backwards: the 32 bits wrap, as the processor's do.
+    std::ranges::copy(inCode(static_cast<std::uint32_t>(offsetof(MirrorDrawCode, select) - kCallEnd)),
+                      code.begin() + kSelectDistanceAt);
+    return code;
+}
+
+__declspec(allocate(".mirror")) constinit const MirrorDrawCode kMirrorDrawCode{
+    .draw = {.code = drawCode(), .next = &drawListed},
+    .select = {.code = codeOf<kSelectBytes>(kSelectBeginning, inCode(kSelectStack), kAddToStack, inCode(kSelectStack),
+                                            kRegistersBack),
+               .next = &selectParts},
+    .selectCall = selectCall()};
 
 // The mirrors' pictures, before the scene, as the game's renderer has them drawn: by its two functions, which the mod
 // has hooked. In the cap runs, which have no image of them all, each by itself.
@@ -970,12 +993,12 @@ void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCam
     renderer.listed = listed.data();
     renderer.count = listed.size();
     renderer.pictures = game.mirrorPictures;
-    const auto select = functionIn<decltype(selectParts)>(kSelectCode.code);
+    const auto select = functionIn<decltype(selectParts)>(kMirrorDrawCode.select.code);
     for (ListedGlass &entry : listed) {
         entry.parts =
             select(&renderer, &entry.camera.at(kMadeViewProjectionAt), nullptr, 1, 0.0f, &game, &eye, 0.0f, nullptr, 0);
     }
-    const auto draw = functionIn<decltype(drawListed)>(kDrawCode.code);
+    const auto draw = functionIn<decltype(drawListed)>(kMirrorDrawCode.draw.code);
     draw(&renderer, commands, &game, nullptr, nullptr, 0, 0, 0);
 }
 

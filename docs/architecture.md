@@ -662,8 +662,9 @@ as each part is built:
     (`StereoView::stickLooksAhead`), where it recenters as the key does.
   - *The bucket:* the game's cab camera also follows it up and down, seen in the large loader by up to 19 degrees, just
     when the stick works it. The mod changes `cab.follow_share` to 0 as the game reads it
-    (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod. The large loader's half
-    turn to the side is in the game's code and stays, but the view does not follow it.
+    (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod: with a hook on the
+    function that reads one setting, or, in a build of the game without one, on the function that reads them all. The
+    large loader's half turn to the side is in the game's code and stays, but the view does not follow it.
   - *The player* can move the view from there with the six keys above the arrows, and put it back by holding F5
     (`src/stereo/eye_mover.cpp`). It is kept for each kind of machine (`src/common/machine_values.h`), apart in VR and
     on the desktop, known by the name of the machine the player controls in the game's world
@@ -1654,14 +1655,15 @@ as each part is built:
 | `src/stereo/seat_view.h`, `src/stereo/seat_view.cpp` | the view from a fixed place above the driver's seat (unit tested) |
 | `src/stereo/look_input.h`, `src/stereo/look_input.cpp` | whether the player is looking around, or the game moves its camera by itself (unit tested) |
 | `src/stereo/look_around.h`, `src/stereo/look_around.cpp` | looking around in a cab with the mouse, the gamepad or the arrow keys, damped (unit tested) |
-| `src/gamedata/reader_hook.h`, `src/gamedata/reader_hook.cpp` | a hook on the function the game reads some of its settings with |
+| `src/gamedata/reader_hook.h`, `src/gamedata/reader_hook.cpp` | a hook on the function the game reads some of its settings with, one or all of them |
 | `src/gamedata/bucket_follow.h`, `src/gamedata/bucket_follow.cpp` | a cab camera that does not follow the bucket |
 | `src/gamedata/mirror_hook.h`, `src/gamedata/mirror_hook.cpp` | the game's function that makes a mirror's camera, given the camera the mod wants, with Enhanced Mirrors only |
 | `src/gamedata/mirror_draw_hook.h`, `src/gamedata/mirror_draw_hook.cpp` | the game's functions that draw its mirrors and pick the machines' parts for each, so that only the mirrors whose turn it is are drawn, with Enhanced Mirrors only |
 | `src/gamedata/shadow_hook.h`, `src/gamedata/shadow_hook.cpp` | the game's function that makes the matrices of its shadow maps, so that the sharp one lies around the player in VR |
 | `src/gamedata/step_hook.h`, `src/gamedata/step_hook.cpp` | the time the game's steps of its world take, with the debug setting only |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | the driver's seat still or bouncing, as chosen for the mode the game started in |
-| `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
+| `src/gamedata/code_search.h`, `src/gamedata/code_search.cpp` | looking for short pieces of machine code in the game's program, with the bits of a register left open: what the searches below are made of (unit tested through them) |
+| `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, or keeps it in an object, by the settings' names (unit tested) |
 | `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, the function that sets the aim on foot, the one for the drill's spot, the one that reads the walk's controls, the play screen's action wheel, the functions that make and draw the mirrors, the shadow maps' and the world's steps, found in the game's code (unit tested) |
 | `src/gamedata/aim_hook.h`, `src/gamedata/aim_hook.cpp` | a hook on the game's function that sets the ray its tools on foot aim along: the player's line of sight in its place |
 | `src/gamedata/aim_work.h`, `src/gamedata/aim_work.cpp` | the game's function that works out what its aim on foot meets, asked for the chain as for the spray can (unit tested) |

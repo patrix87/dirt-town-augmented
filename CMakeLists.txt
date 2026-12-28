@@ -195,6 +195,8 @@ dtvr_defaults(dtvr_ui_layout)
 add_library(dtvr_gamedata_search STATIC
     "${SRC}/gamedata/aim_work.h"
     "${SRC}/gamedata/aim_work.cpp"
+    "${SRC}/gamedata/code_search.h"
+    "${SRC}/gamedata/code_search.cpp"
     "${SRC}/gamedata/named_reader.h"
     "${SRC}/gamedata/named_reader.cpp"
     "${SRC}/gamedata/player_places.h"
