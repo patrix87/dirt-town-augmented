@@ -53,7 +53,7 @@
 //           the game's own cab camera on the desktop, the view must never be fixed to the seat; and the cab has two
 //           mirrors, the driver's head turned 57 degrees aside: the mod must find the seat and tell the left one from
 //           the right one all the same
-//   vrcap   with the fake headset and the Frame Rate Limit at 72: while the headset is off (its first 200 frames), the
+//   vrcap   with the fake headset and the Frame Rate Limit at 72: while the headset is off (its first 240 frames), the
 //           game must make no more frames a second than the limit and 5 % (over 75 of them); once it is put on, the
 //           limit must stop, and the log must say it, and that the mod plays in VR from then on, with VR's mirror
 //           turns; in every run the game's window must never wait for the monitor; and with the game's own cab camera
@@ -3825,6 +3825,10 @@ int play(Mode mode, const char *name, const char *logFile) {
     } else if (mode == Mode::lost) {
         SetEnvironmentVariableA("DTVR_FAKE_PUT_ON", "130");
         SetEnvironmentVariableA("DTVR_LOOK_EVERY_MS", kLookEveryMs);
+    } else if (mode == Mode::vrCap) {
+        // The window's notice comes when the headset is off for two seconds, counted once the mod has found the game's
+        // renderer, some 60 frames in. At 72 frames a second 200 frames missed it by 0.04 s on CI's machine.
+        SetEnvironmentVariableA("DTVR_FAKE_PUT_ON", "240");
     } else if (isCanted(mode)) {
         SetEnvironmentVariableA("DTVR_FAKE_CANT", std::to_string(kCantDegrees).c_str());
     }

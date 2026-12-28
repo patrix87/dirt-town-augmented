@@ -461,7 +461,7 @@ TEST(step_functions_found_by_how_they_begin) {
     CHECK(alone.has_value() && alone->first == first && alone->second == second && !alone->between);
     // The first part calls another function than the one that reads the mark: not the game as it is known.
     std::vector<std::byte> other = parts;
-    other.back() ^= std::byte{1};  // of the call's distance
+    other.at(withoutBetween - 1) ^= std::byte{1};  // of the call's distance
     CHECK(!findStepFunctions(programOf(other, true)));
     // The mark read in two places: not known which.
     std::vector<std::byte> twice = parts;
