@@ -43,10 +43,10 @@ vr_software_none = Aucun trouvé
 # The Comfort tab
 tab_comfort = Confort
 first_person_view = Vue à la première personne
-first_person_view_tip = Voyez par les yeux de votre personnage, à pied et dans les machines. Désactivé : la caméra du jeu, derrière vous. À pied et sur la moto, la commande du jeu « Change view » la change aussi.
+first_person_view_tip = Voyez par les yeux de votre personnage, à pied et dans les machines. Désactivé : la caméra du jeu, derrière vous. À pied et sur la moto, la commande « Change view » du jeu passe aussi d'une vue à l'autre.
 look_up_on_foot = Regard vertical à pied
 sound_follows_head = Le son suit votre tête
-sound_follows_head_tip = Vous entendez le jeu depuis vos yeux, et la gauche et la droite tournent avec votre tête. Désactivez-le si vous jouez avec des enceintes dans la pièce : vous l'entendez alors depuis la caméra du jeu.
+sound_follows_head_tip = Vous entendez le jeu de l'endroit où sont vos yeux, et la gauche et la droite tournent avec votre tête. Désactivez-le si vous jouez avec des haut-parleurs dans la pièce : vous entendez alors le jeu depuis sa propre caméra.
 horizon_lock = Horizon fixe ({key})
 horizon_lock_tip = Garde la vue de niveau quand la machine ou le sol penche. Aide contre le mal des transports.
 mouse_look = Regard libre en cabine
@@ -186,15 +186,15 @@ same_as_windows = Comme le système d'exploitation
 
 # The Quality of Life tab
 tab_quality_of_life = Qualité de vie
-quality_of_life_note = De petites aides pour le jeu lui-même, en VR et sans casque. Elles pourront disparaître quand le jeu aura les siennes.
+quality_of_life_note = De petites aides pour le jeu lui-même, en VR et sans casque. Elles pourraient disparaître quand le jeu aura les siennes.
 no_getting_in_with_chain = Ne pas monter avec la chaîne en main
-no_getting_in_with_chain_tip = À pied, avec la chaîne de remorquage ou un crochet de treuil en main, le jeu ne propose pas de monter dans un véhicule : vous n'y montez pas par erreur. Pour accrocher, c'est toujours la commande du jeu « Tool ». Pour monter, rangez d'abord ce que vous tenez.
+no_getting_in_with_chain_tip = À pied, avec la chaîne de remorquage ou un crochet de treuil en main, le jeu ne propose pas de monter dans un véhicule : vous n'y montez pas par erreur. Pour accrocher, utilisez comme toujours la commande « Tool » du jeu. Pour monter, rangez d'abord ce que vous tenez.
 
 # The Controls tab
 tab_keybinds = Touches
 key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)
-recenter_headset_with_game = Recentrer aussi le casque avec le jeu
-recenter_headset_with_game_tip = Pour recentrer dans le jeu, on appuie brièvement sur sa commande « regarder derrière ». Activé : la position actuelle de votre tête devient aussi le centre, comme avec Recentrer. Désactivé : la vue revient seulement vers l'avant. VR seulement.
+recenter_headset_with_game = Recentrer le casque en même temps que le jeu
+recenter_headset_with_game_tip = Le jeu recentre la vue quand vous appuyez brièvement sur sa commande « Look behind ». Activé : la position actuelle de votre tête devient aussi le centre, comme avec « Recentrer ». Désactivé : la vue revient seulement vers l'avant. En VR seulement.
 key_horizon = Horizon fixe (activer ou désactiver)
 key_crouch = S'accroupir à pied (maintenir)
 key_smoothing = Changer le lissage des contours
