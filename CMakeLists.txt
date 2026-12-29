@@ -455,6 +455,8 @@ if(WIN32)
         "${SRC}/mod/game_gpu.cpp"
         "${SRC}/mod/graphics_loss.h"
         "${SRC}/mod/graphics_loss.cpp"
+        "${SRC}/mod/missing_texture.h"
+        "${SRC}/mod/missing_texture.cpp"
         "${SRC}/mod/hook_clock.h"
         "${SRC}/mod/hook_clock.cpp"
         "${SRC}/mod/game_clock.h"

@@ -119,6 +119,11 @@ class StereoView {
 
     void stop();
 
+    // How the game is played in this frame: in VR while the headset shows it. On the render thread.
+    PlayMode playMode() const {
+        return playMode_;
+    }
+
     // The settings the player wants now: those the mod runs with, and those it takes at the next start
     // (src/common/live_settings.h). What the file gets.
     const Settings &wanted() const {

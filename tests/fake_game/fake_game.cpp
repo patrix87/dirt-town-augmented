@@ -103,30 +103,33 @@
 // of the eye with a pole from a vertex buffer it uploads anew before that pass and again with other places after it (a
 // pass played again later than right after it would draw the pole elsewhere), and last a pass that reads that image
 // into the final picture, as the game's last passes read its scene.
-// In every run the game updates its sound before it draws a frame of the map, with its camera: in the headset the sound
-// must be heard from midway between the eyes of the frame before, turned as they are between them, flat and in the
-// smooth run, whose setting is off, from the game's own camera; and a clip's sound always from the clip's.
-// In every run the player once presses the control to change the view, which the game has a function and a row in its
-// table of controls for, as the game's own: the mod must find both, and pass the press on. In the flat and the vr run
-// the player then taps the control to look behind, and holds it: flat the game must see both as they are; in the
-// headset one frame's press for the tap, and nothing of the hold; and the mod must recenter once in both. In every run
-// the game lists what the player can do nearby before each frame, by functions that begin as the game's own, with the
-// chain in hand in every other frame: then the vehicles must be left out and the rest be as it was, and nothing in the
-// smooth run, whose setting is off and which must not hook the function. In every other run the performance view is not
-// shown, and nothing of it is made. In every run with the fake headset, the mod's calls of each of its frames must come
-// in their order, which it checks as a runtime does. With the fake headset, the left eye's last picture is written to
-// fake_game_<mode>.png in the current folder, to look at. Exit code 77: no Direct3D 12 here, nothing tested; or, in the
-// dlaa and dlss runs, no DLSS here, in the fsr run no FSR. For a look at the mod's cost at a real headset's size, by
-// hand: with DTVR_FAKE_EYE=2848x3168 in the environment the fake headset's eyes have that size (the checks of the
-// pictures then fail, as they are made for 100 x 110), and with DTVR_FAKE_DEBUG=1 the mod runs with its debug setting,
-// which writes the graphics card's time of each frame to DirtTownAugmented-frames.csv beside its log. With
-// DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS in the place of Quality (its checks of the log then
-// fail, as they are made for Quality). For measuring, as tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the
-// game's window that size, and with it the interface and its panel (nothing is checked then either);
-// DTVR_FAKE_FRAMES=1500 has the game draw so many frames, and say how long each of those after the usual 400 took;
-// DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the end; DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80"
-// adds lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds the graphics card's clock still, as Direct3D 12 does
-// on a PC in Windows' developer mode, so that its times are the same from run to run.
+// In the flat and the onerun run the interface of the last ten frames also draws a square over the whole window with a
+// texture that does not exist, as Dirt Town's did as its menu with the map opened: the game must go on, the interface
+// be as without it, and the log say so once; in every other run nothing of it. In every run the game updates its sound
+// before it draws a frame of the map, with its camera: in the headset the sound must be heard from midway between the
+// eyes of the frame before, turned as they are between them, flat and in the smooth run, whose setting is off, from the
+// game's own camera; and a clip's sound always from the clip's. In every run the player once presses the control to
+// change the view, which the game has a function and a row in its table of controls for, as the game's own: the mod
+// must find both, and pass the press on. In the flat and the vr run the player then taps the control to look behind,
+// and holds it: flat the game must see both as they are; in the headset one frame's press for the tap, and nothing of
+// the hold; and the mod must recenter once in both. In every run the game lists what the player can do nearby before
+// each frame, by functions that begin as the game's own, with the chain in hand in every other frame: then the vehicles
+// must be left out and the rest be as it was, and nothing in the smooth run, whose setting is off and which must not
+// hook the function. In every other run the performance view is not shown, and nothing of it is made. In every run with
+// the fake headset, the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
+// With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to look
+// at. Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no
+// FSR. For a look at the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment
+// the fake headset's eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and
+// with DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
+// DirtTownAugmented-frames.csv beside its log. With DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS
+// in the place of Quality (its checks of the log then fail, as they are made for Quality). For measuring, as
+// tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the interface and its
+// panel (nothing is checked then either); DTVR_FAKE_FRAMES=1500 has the game draw so many frames, and say how long each
+// of those after the usual 400 took; DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the end;
+// DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80" adds lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds
+// the graphics card's clock still, as Direct3D 12 does on a PC in Windows' developer mode, so that its times are the
+// same from run to run.
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -289,6 +292,12 @@ bool showsPerformance(Mode mode) {
 // Whether a run opens the mod's settings menu.
 bool opensMenu(Mode mode) {
     return mode == Mode::menu || mode == Mode::vrMenu;
+}
+
+// Whether a run's interface draws with a texture that does not exist: flat, and in One Run with the debug setting,
+// where the bind goes through every hook the mod has on it.
+bool drawsMissingTexture(Mode mode) {
+    return mode == Mode::flat || mode == Mode::oneRun;
 }
 
 // Whether a run is without the headset: the mod works on the flat game.
@@ -2200,11 +2209,15 @@ __declspec(noinline) void drawMenu(Game &game, SDL_GPUCommandBuffer *commands, f
     game.frame++;  // last, so the renderer returns here and not to this function's caller
 }
 
-// As the game does: with Dear ImGui, onto the image of the window. A half transparent blue sheet.
-void drawInterface(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *window) {
+// As the game does: with Dear ImGui, onto the image of the window. A half transparent blue sheet; missing: and over it
+// a square with no texture, which must not be seen.
+void drawInterface(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *window, bool missing) {
     ImGui_ImplSDLGPU3_NewFrame();
     ImGui::NewFrame();
     ImGui::GetBackgroundDrawList()->AddRectFilled({0.0f, 0.0f}, ImGui::GetIO().DisplaySize, kSheet);
+    if (missing) {
+        ImGui::GetBackgroundDrawList()->AddImage(ImTextureID_Invalid, {0.0f, 0.0f}, ImGui::GetIO().DisplaySize);
+    }
     ImGui::Render();
     ImGui_ImplSDLGPU3_PrepareDrawData(ImGui::GetDrawData(), commands);
     SDL_GPUColorTargetInfo target{};
@@ -2878,7 +2891,8 @@ bool drawFrame(Game &game) {
     game.rendered = rendererRuns() - runsBefore;
     const MonitorCopy monitor = beginMonitorCopy(game, commands);
     if (window != nullptr) {
-        drawInterface(commands, window);
+        constexpr int kMissingFrom = kFrames - 10;
+        drawInterface(commands, window, drawsMissingTexture(game.mode) && game.frame > kMissingFrom);
     }
     const bool sent = SDL_SubmitGPUCommandBuffer(commands);
     endMonitorCopy(game, monitor);
@@ -3692,6 +3706,15 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     };
     if (times("graphics card: ") != 1 || times("graphics card: lost") != 0) {
         std::puts("fake_game: FAILED: the log does not name the graphics card once, or says that it was lost");
+        return false;
+    }
+    const int missing = drawsMissingTexture(mode) ? 1 : 0;
+    if (times("missing texture: ") != missing ||
+        times(isFlat(mode) ? "does not exist (pixel shader slot 0, on the desktop, the mod's menu closed); the mod "
+                             "put an empty one in its place"
+                           : "does not exist (pixel shader slot 0, in VR, the mod's menu closed); the mod put an "
+                             "empty one in its place") != missing) {
+        std::puts("fake_game: FAILED: the log does not say once that a texture was missing, or says it for nothing");
         return false;
     }
     // The game ended as a game does, with SDL_Quit, and the log's last lines say so.

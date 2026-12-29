@@ -38,6 +38,15 @@ as each part is built:
   from VR to the desktop, write nothing. Nothing runs in a frame but a branch on the result of each of those calls. The
   card's name and its driver's version are in the log from the start, as the game makes its device. A VR session's own
   queue is on the same device, so one fence tells for both. Neither DRED nor the debug layer is on.
+- **A missing texture:** the game's interface may draw with a texture that does not exist (a crash as its menu with the
+  map opened, 2026-12-28: the null texture was in the game's own call), and SDL, without its debug mode, reads through
+  the null pointer. The hook of `src/mod/missing_texture.cpp` on `SDL_BindGPUFragmentSamplers` puts a transparent
+  texture of 1 x 1 pixel in its place, so that the draw shows nothing, and the log says so once a session. *Where:* it
+  goes into the game's table before every other hook, and before the copies of the table the mod draws with: what the
+  game binds, what `src/ui/interface_hooks.cpp` repeats of it for the headset and what `src/stereo/pass_replay.cpp`
+  plays again all end in it. *The texture* is made as the game's device is, on the render thread and with commands of
+  its own, which clear it; it goes with the device. Without it the call is left out. *Cost:* one comparison for each
+  texture bound (computed), nothing on the graphics card but that one clear at the start.
 - **Connecting the headset:** a headset that is not there as the game starts, or drops out later, connects while the
   game runs, in a game started for VR; and a key of the mod (F10 by default, `KeyAction::switchVr`,
   `StereoView::switchVr`) goes from VR to the desktop and back, in a game launched either way. *What is done next* is
@@ -1688,6 +1697,7 @@ as each part is built:
 | `src/mod/record_hooks.h`, `src/mod/record_hooks.cpp` | the game's calls inside its renderer only the census of a run and One Run need: the end of a pass, every call that sets its state, compute passes, copies and mipmaps; in the game's table only when needed |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
 | `src/mod/graphics_loss.h`, `src/mod/graphics_loss.cpp` | says in the log that the graphics card was lost, why, and how the game was played then: a thread that sleeps until it happens |
+| `src/mod/missing_texture.h`, `src/mod/missing_texture.cpp` | an empty texture in the place of one the game draws with though it does not exist, which would crash SDL |
 | `src/mod/frame_limiter.h`, `src/mod/frame_limiter.cpp` | the Frame Rate Limit's wait at the end of each frame, on a high-resolution waitable timer and a short spin, while the headset does not pace the game |
 | `src/mod/monitor_rate.h`, `src/mod/monitor_rate.cpp` | the refresh rate of the monitor the game's window is on, read again only when SDL says it may have changed, for the Frame Rate Limit's choice "Monitor" and its name in the menu |
 | `src/mod/game_clock.h`, `src/mod/game_clock.cpp` | the Steady Game Clock: the game's three SDL clocks hooked in its table while the setting is on, moved on by the headset's display step at each frame's start, and what the log says of them |
