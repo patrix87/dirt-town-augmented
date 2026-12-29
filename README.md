@@ -204,7 +204,7 @@ Limit** to **Monitor**. If you had 1.0 before, yours is still **Off**.
 <details>
 <summary>Quality of Life</summary>
 
-Small helps for the game itself. They may go once the game has its own.
+Small improvements to the game itself. They may go once the game has its own.
 
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |

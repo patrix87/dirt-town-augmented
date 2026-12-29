@@ -1247,54 +1247,55 @@ as each part is built:
   for Turn Damping, 25 ms for Bump Damping), with the mouse, the arrows and the gamepad alike; Ctrl and a click type an
   exact value, in the launcher, where there is a keyboard to type with. **Camera** is a tab of its own: Vertical Look on
   Foot, Sound Follows Your Head, Free Look in Cab, Hide Driver Body and the dampings, with a button at its end that puts
-  them back, greyed when none is changed. **Quality of Life** is the last tab: small helps for the game itself, the same
-  in VR and on the desktop, that may go once the game has its own (product owner, 2026-12-28), so that nothing else
-  moves when they do; a line at its top says so. It has No Getting In with the Chain in Hand. In the launcher the tabs'
-  names leave the rest of their row to the list of the VR software, 300 pixels at most (`drawTabRow` in
-  `src/launcher/launcher_view.cpp`). **Advanced:** the Graphics tab shows what a player may want to change for their
-  experience, and keeps the rest, for special cases and for tinkering, under a fold at its end, closed at first (product
-  owner, 2026-12-25; `drawAdvanced`, `drawFold` in `src/settings_ui/style.cpp`). Open or closed is a setting,
-  `show_advanced`, which the launcher and the game's menu both change. Closed, its heading says how many of the settings
-  in it are not at the defaults of their mode's column, and a button in it puts those back
-  (`src/common/advanced_settings.h`, which has the Camera tab's list too, unit tested). The Outline Width in sight sets
-  three types at once, vehicles, terrain and foliage, and everything else, and says "Mixed" where their own sliders
-  under Advanced made them differ; only then do the three count as changed there and are put back. The file has the
-  mod's keys by their place on the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same
-  on every layout, each with the Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard
-  has a name, US-style by its place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key
-  pressed from SDL's events by its scancode, not from Dear ImGui, which knows some keys by what they type on the layout
-  and has no names for others (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the
-  player's own layout, from SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name).
-  AltGr is the right Alt; the mod reads them from SDL's keyboard state, which the game's window fills, with no call to
-  Windows in a frame. Each action can also have a controller's buttons: one, or one held and another pressed, on one
-  controller or on two. None has one by default. Recenter View had the left stick pushed in until the game's Look behind
-  recentered (above), and every file said so without the player's choice: its buttons are now `pad_recenter_view`, and
-  an older file's `pad_recenter` is read too, but for the left stick alone, which would recenter twice in a cab and do
-  two things at once on foot. A player who wants that very button chooses it again, and it is kept. The mod reads the
-  buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the actions have: one SDL call for the
-  gamepad and one for each button in a frame, none without a gamepad or a button. **Any other joystick** (a flight
-  stick, a wheel, a button box, a pad SDL does not know as a gamepad) gives its buttons and the four directions of its
-  hats too (`src/common/controller_button.h`): in the file by the model, USB's vendor and product, and the number from
-  1, as `231D:0200/Button5` or `231D:0200/Hat1Up`, joined by `+` as the gamepad's. Two joysticks of one model are not
-  told apart: either one's button counts. Axes are not read. A joystick that SDL also calls a gamepad is read as the
-  gamepad only, so one press is never two buttons. `JoystickReader` (`src/joysticks`) reads them for the mod and the
-  launcher, each with its own of SDL's functions. In play only the models with a bound button are open and only the
-  bound buttons are read, through SDL's own functions, below the mod's hooks; the connected joysticks are listed anew
-  only when SDL says that one came or went, when the actions' buttons change, or when the player starts or ends choosing
-  one. While the player chooses, every joystick is open and read; the launcher closes them again after, as each tremble
-  of an open one's axes would wake its window. A switch of a flight stick may stay on: what is on as its joystick is
-  opened, or as the choice starts, counts as pressed only once it has been let go, and the choice does not wait for it
-  (`PadCapture`); in play the held one of a combo counts as it is, so a switch can give the other buttons a second use.
-  **Cost** (two VKB sticks, SDL 3.4.16, 2026-12-28): without a bound joystick button no call to SDL; with one, 35 ns a
-  frame, a call for each button; 10 us a frame while the player chooses, for 256 buttons; opening a joystick takes SDL
-  50 ms, once, and nothing where the game has it open already. Nothing on the graphics card. The game is told a combo's
-  second button is up while its first is held (`Controllers` in `src/mod/controllers.cpp`), the gamepad's and the
-  joysticks' as it asks for them (`src/mod/input_hiding.cpp`: it reads 8 axes, 128 buttons and 4 hats of each joystick),
-  and it does not get the event of such a button going down, on which it acts too (`src/mod/sdl_hooks.cpp`); its release
-  always goes to it. A hat's event does too: the game takes it only where the player chooses its own bindings. So does
-  the joystick's event that SDL sends beside a gamepad's: the game looks its joystick up among those it opened, where it
-  keeps no gamepad (all read from the game's code, 2026-12-28). Without a combo that has a held button, an event costs a
-  few comparisons and no call to SDL. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the
+  them back, greyed when none is changed. **Quality of Life** is the last tab: small improvements to the game itself,
+  the same in VR and on the desktop, that may go once the game has its own (product owner, 2026-12-28), so that
+  nothing else moves when they do; a line at its top says so. It has No Getting In with the Chain in Hand. In the
+  launcher the tabs' names leave the rest of their row to the list of the VR software, 300 pixels at most
+  (`drawTabRow` in `src/launcher/launcher_view.cpp`). **Advanced:** the Graphics tab shows what a player may want to
+  change for their experience, and keeps the rest, for special cases and for tinkering, under a fold at its end,
+  closed at first (product owner, 2026-12-25; `drawAdvanced`, `drawFold` in `src/settings_ui/style.cpp`). Open or
+  closed is a setting, `show_advanced`, which the launcher and the game's menu both change. Closed, its heading says
+  how many of the settings in it are not at the defaults of their mode's column, and a button in it puts those back
+  (`src/common/advanced_settings.h`, which has the Camera tab's list too, unit tested). The Outline Width in sight
+  sets three types at once, vehicles, terrain and foliage, and everything else, and says "Mixed" where their own
+  sliders under Advanced made them differ; only then do the three count as changed there and are put back. The file
+  has the mod's keys by their place on the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean
+  the same on every layout, each with the Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or
+  Japanese keyboard has a name, US-style by its place (`NonUSBackslash` is the ISO key beside the left Shift); the
+  launcher takes the key pressed from SDL's events by its scancode, not from Dear ImGui, which knows some keys by what
+  they type on the layout and has no names for others (`src/launcher/launcher_window.cpp`), and shows a letter or sign
+  as printed on the player's own layout, from SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the
+  place's name). AltGr is the right Alt; the mod reads them from SDL's keyboard state, which the game's window fills,
+  with no call to Windows in a frame. Each action can also have a controller's buttons: one, or one held and another
+  pressed, on one controller or on two. None has one by default. Recenter View had the left stick pushed in until the
+  game's Look behind recentered (above), and every file said so without the player's choice: its buttons are now
+  `pad_recenter_view`, and an older file's `pad_recenter` is read too, but for the left stick alone, which would
+  recenter twice in a cab and do two things at once on foot. A player who wants that very button chooses it again, and
+  it is kept. The mod reads the buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the
+  actions have: one SDL call for the gamepad and one for each button in a frame, none without a gamepad or a button.
+  **Any other joystick** (a flight stick, a wheel, a button box, a pad SDL does not know as a gamepad) gives its
+  buttons and the four directions of its hats too (`src/common/controller_button.h`): in the file by the model, USB's
+  vendor and product, and the number from 1, as `231D:0200/Button5` or `231D:0200/Hat1Up`, joined by `+` as the
+  gamepad's. Two joysticks of one model are not told apart: either one's button counts. Axes are not read. A joystick
+  that SDL also calls a gamepad is read as the gamepad only, so one press is never two buttons. `JoystickReader`
+  (`src/joysticks`) reads them for the mod and the launcher, each with its own of SDL's functions. In play only the
+  models with a bound button are open and only the bound buttons are read, through SDL's own functions, below the
+  mod's hooks; the connected joysticks are listed anew only when SDL says that one came or went, when the actions'
+  buttons change, or when the player starts or ends choosing one. While the player chooses, every joystick is open and
+  read; the launcher closes them again after, as each tremble of an open one's axes would wake its window. A switch of
+  a flight stick may stay on: what is on as its joystick is opened, or as the choice starts, counts as pressed only
+  once it has been let go, and the choice does not wait for it (`PadCapture`); in play the held one of a combo counts
+  as it is, so a switch can give the other buttons a second use. **Cost** (two VKB sticks, SDL 3.4.16, 2026-12-28):
+  without a bound joystick button no call to SDL; with one, 35 ns a frame, a call for each button; 10 us a frame while
+  the player chooses, for 256 buttons; opening a joystick takes SDL 50 ms, once, and nothing where the game has it
+  open already. Nothing on the graphics card. The game is told a combo's second button is up while its first is held
+  (`Controllers` in `src/mod/controllers.cpp`), the gamepad's and the joysticks' as it asks for them
+  (`src/mod/input_hiding.cpp`: it reads 8 axes, 128 buttons and 4 hats of each joystick), and it does not get the
+  event of such a button going down, on which it acts too (`src/mod/sdl_hooks.cpp`); its release always goes to it. A
+  hat's event does too: the game takes it only where the player chooses its own bindings. So does the joystick's event
+  that SDL sends beside a gamepad's: the game looks its joystick up among those it opened, where it keeps no gamepad
+  (all read from the game's code, 2026-12-28). Without a combo that has a held button, an event costs a few
+  comparisons and no call to SDL. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the
   most modifiers or a held button wins, so a plain key still works with Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
   opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The

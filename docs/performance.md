@@ -271,6 +271,10 @@ comparison in each hook, and flat the graphics card's marks, once made for the v
   ms where the marks said 7.9; with the setting off, on the game's queue, 6.3 against 6.0 (medians, 2026-12-28). The
   game's own log agreed with the marks. So believe `graphics_ms`, or the performance view; or turn the setting off to
   compare. Whether SteamVR does anything with its too short time is not known.
+- **The parts added in 1.4.0** (the game's Change view and Look behind, the missing texture, the sound from the head):
+  too small for the bench. The same fake game with 1.3.1's mod and with 1.4.0's, in turn, four runs each of two runs a
+  frame and of One Run (2026-12-29, eyes of 1024 x 1024): every median within 0.006 ms, less than the runs of one mod
+  are apart (up to 0.02 ms), and nothing on the graphics card. The fake game has no vehicles and binds few textures.
 - **Other hooks on the processor:** the texture replaced while the eye drawn first is drawn (a read and a comparison
   in each SDL call that names a texture), the mouse and the gamepad, and the hooks on the game's own thread (the aim,
   the walk, the settings the game reads). All a few instructions a call; none is timed.
