@@ -26,6 +26,7 @@
 #include "gamedata/mirror_hook.h"
 #include "gamedata/reader_hook.h"
 #include "gamedata/shadow_hook.h"
+#include "gamedata/sound_hook.h"
 #include "gamedata/step_hook.h"
 #include "gamedata/walk_hook.h"
 #include "mod/mod_texts.h"
@@ -35,7 +36,6 @@
 #include "stereo/mirror_crop.h"
 #include "stereo/outline_tags.h"
 #include "stereo/render_hook.h"
-#include "stereo/spatial_audio.h"
 #include "ui/message_image.h"
 #include "ui/panel_layout.h"
 
@@ -111,6 +111,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     performance_.start(device, sdl);  // nor until it is first shown
     hookOnFoot();
     static_cast<void>(gamedata::hookShadows());  // the log says how it went
+    gamedata::soundFollowsHead(settings_.soundFollowsHead);
     if (settings_.improvedMirrors) {
         static_cast<void>(gamedata::hookMirrors());
         static_cast<void>(gamedata::hookMirrorDraws());
@@ -514,6 +515,7 @@ void StereoView::applySettings(const Settings &wanted) {
     if (settings_.performanceView != performance_.shown()) {
         showPerformance(settings_.performanceView);
     }
+    gamedata::soundFollowsHead(settings_.soundFollowsHead);
     controllers_.setKeys(settings_.keys);
     {
         const std::scoped_lock lock(keysLock_);
@@ -1565,7 +1567,6 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const xr::EyeViews *views = scene ? beginFrame() : nullptr;
     if (views == nullptr) {
         if (scene) {
-            spatialAudio(nullptr);
             renderFlat(original, call);  // launched flat, or the headset off
             return;
         }
@@ -1591,8 +1592,8 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     const std::size_t last = settings_.rightEyeDominant ? 1 : 0;
     const std::size_t first = 1 - last;
     const std::optional<std::array<EyeCamera, 2>> eyes = eyeCameras(camera, *views);
-    spatialAudio(settings_.spatialAudio && eyes ? &*eyes : nullptr);
     if (eyes) {
+        hearFromHead(*eyes);
         drawStreamer(original, steady, *views);
     }
     std::array<bool, 2> drawn{};
@@ -1614,6 +1615,22 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     if (firstDrawn && lastDrawn) {
         sceneCommands_ = static_cast<SDL_GPUCommandBuffer *>(call.commands);
         described_ = true;
+    }
+}
+
+// The sound of the game's next frame is heard from where the player's head is in this one, whatever the view: a frame
+// late, as the game updates its sound before it draws. Without the headset's views nothing is told, and the game's own
+// camera counts again a moment later. A few sums a frame; nothing with the setting off.
+void StereoView::hearFromHead(const std::array<EyeCamera, 2> &eyes) const {
+    if (!settings_.soundFollowsHead) {
+        return;
+    }
+    const GameCamera head = headCamera(eyes[0], eyes[1]);
+    if (plausible(head)) {
+        gamedata::hearFrom({.place = {head.position[0], head.position[1], head.position[2]},
+                            .yaw = head.yaw,
+                            .pitch = head.pitch,
+                            .roll = head.roll});
     }
 }
 

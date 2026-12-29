@@ -136,20 +136,22 @@ the log must say so once, with the settings of that moment, and the game still c
 the graphics card once and not a word of a loss. `flattaa` is launched as Play on Desktop does, and must not call OpenXR
 at all. The runs set what they test themselves, so that the mod's defaults may change without changing what they cover.
 The runs that draw both eyes, but for `pair`, `mirrorpair` and `canted`, have Sharper Shadows on and must show the same
-as those without it: the scene looks its shadow maps up as the game's shaders do. In every run the game's window must
-never wait for the monitor. In every run with the fake headset, each frame's calls must come in their order, and none
-that creates or ends something beside another, which it checks as a runtime does. The session is on a queue of the mod's
-own and the frames are handed over on a thread of their own, but in `samecam` and `late`, with the setting off, where
-both must be the game's. The `smooth` run also has all of the eye on the monitor (Spectator View's Full View), copied
-into an image of another shape, which must hold the whole eye and black beside it (`fake_game_smooth_monitor.png`). The
-runs with the fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`,
-`fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`, `fake_game_dlss.png`, `fake_game_fsr.png`,
-`fake_game_vrmenu.png`, `fake_game_vrperf.png`, `fake_game_vrclock.png`, `fake_game_vrwait.png`,
-`fake_game_vradvice.png`, `fake_game_pair.png`, `fake_game_samecam.png`, `fake_game_onerun.png`, `fake_game_vrcap.png`,
-`fake_game_late.png`, `fake_game_lost.png`, `fake_game_switch.png`, `fake_game_canted.png`, `fake_game_cantedrun.png`,
-`fake_game_mirrorpair.png`, `fake_game_mirrorrun.png`, `fake_game_streamer.png`, `fake_game_streamerrun.png`,
-`fake_game_streamersmaa.png` and `fake_game_streamertaa.png`, the last four beside what the monitor showed,
-`fake_game_streamer_monitor.png`... (and `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`,
+as those without it: the scene looks its shadow maps up as the game's shaders do. In every run the game updates its
+sound as Dirt Town does, by a function that begins as the game's: in the headset the sound must be heard from midway
+between the eyes, flat and in the `smooth` run, with the setting off, from the game's own camera, and a clip's always
+from the clip's. In every run the game's window must never wait for the monitor. In every run with the fake headset,
+each frame's calls must come in their order, and none that creates or ends something beside another, which it checks as
+a runtime does. The session is on a queue of the mod's own and the frames are handed over on a thread of their own, but
+in `samecam` and `late`, with the setting off, where both must be the game's. The `smooth` run also has all of the eye
+on the monitor (Spectator View's Full View), copied into an image of another shape, which must hold the whole eye and
+black beside it (`fake_game_smooth_monitor.png`). The runs with the fake headset write what the left eye saw to
+`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
+`fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`, `fake_game_vrclock.png`,
+`fake_game_vrwait.png`, `fake_game_vradvice.png`, `fake_game_pair.png`, `fake_game_samecam.png`, `fake_game_onerun.png`,
+`fake_game_vrcap.png`, `fake_game_late.png`, `fake_game_lost.png`, `fake_game_switch.png`, `fake_game_canted.png`,
+`fake_game_cantedrun.png`, `fake_game_mirrorpair.png`, `fake_game_mirrorrun.png`, `fake_game_streamer.png`,
+`fake_game_streamerrun.png`, `fake_game_streamersmaa.png` and `fake_game_streamertaa.png`, the last four beside what the
+monitor showed, `fake_game_streamer_monitor.png`... (and `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`,
 `fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`, before the camera moves, and `fake_game_taa_slid.png`, while
 the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX graphics card: elsewhere, as on CI,
 they check that the eyes are as the game drew them and count as skipped; the FSR run runs FSR 3.1 on most graphics cards

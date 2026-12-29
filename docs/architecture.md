@@ -992,6 +992,23 @@ as each part is built:
   down, in third person, in a machine or in a menu's scene: there, and where the code is not found (the log says so
   once), the walker walks as it always does. With `debug = on` the log says every two seconds how often the game
   read the two controls, on which thread, and the last push and what was given for it.
+- **The sound is heard from the player's head** in the headset, with the setting `sound_follows_head`, on by default
+  (Camera tab, VR only; off is for loudspeakers that stand in the room). The game works out how loud each sound is and
+  how far to the left or the right from the camera its sound update is given, its own one: on foot in first person that
+  is metres behind the player, and it never turns with the head. It tells left from right only, not front from back. The
+  function is found by how it begins and reads the camera (`src/gamedata/sound_places.cpp`; `docs/game-memory.md`, "The
+  sound") and hooked (`src/gamedata/sound_hook.cpp`): it gets a copy of the camera, never the game's own changed, with
+  the place midway between the eyes and the turn midway between the ways their pictures face (`headCamera` in
+  `src/stereo/eye_camera.cpp`), whatever the view is. The game updates its sound before it draws, so these are the last
+  frame's: at 10 m/s and 90 Hz the sound is heard from 11 cm behind. The game's player of clips calls the same function
+  and gives its renderer the same camera, the clip's; so the two are told apart by where the call returns to, and a
+  clip is heard as in the game. A pose holds for half a second (`src/gamedata/head_listener.h`), through a slow frame
+  or a picture the headset misses; then, as with the headset off, on the desktop or as a site loads, the game's own
+  camera counts again. The place then jumps by as much as between the game's own two views: within 50 m the game takes
+  what it keeps of the surroundings along, and beyond starts it anew. All of it runs on the game's render thread, as
+  its play screen updates the sound and runs the renderer, so nothing is locked. The hook goes on or off as the player
+  changes the setting only, since MinHook stops the other threads for it; off from the start there is none. Where the
+  function is not found, the log says so once and the sound is the game's.
 - **In third person** the view is the game's camera, and in the headset it is locked to the character
   (`src/stereo/chase_view.cpp`). The game keeps its camera behind the player as an arm: a point at the player's feet, a
   heading and an elevation the player turns, a distance, and a raise straight up that takes the camera out of the ground
@@ -1668,7 +1685,6 @@ as each part is built:
 | `src/stereo/eye_textures.h` | how the mod's textures for a picture are made, like the game's image it is drawn into |
 | `src/stereo/image_redirect.h`, `src/stereo/image_redirect.cpp` | a texture of the mod in the place of one of the game's images in the game's SDL calls: the eye drawn first goes straight into it; or of several, for the Streamer View; or of the sun's shadow maps, for Sharper Shadows |
 | `src/stereo/shadow_atlas.h`, `src/stereo/shadow_atlas.cpp` | Sharper Shadows: the copy of the game's shadow maps at twice their size, and the two numbers of the view block that count its texels |
-| `src/stereo/spatial_audio.h`, `src/stereo/spatial_audio.cpp` | the sound camera follows the midpoint of the two eye rotations in VR |
 | `src/stereo/render_hook.h`, `src/stereo/render_hook.cpp` | the hooks on the game's renderer and its resize function |
 | `src/stereo/renderer_finder.h`, `src/stereo/renderer_finder.cpp` | finding the game's renderer while the game runs |
 | `src/stereo/resize_finder.h`, `src/stereo/resize_finder.cpp` | finding the game's function that sets the size of the scene |
@@ -1701,7 +1717,7 @@ as each part is built:
 | `src/stereo/mirror_rota.h`, `src/stereo/mirror_rota.cpp` | which of the mirrors in sight is drawn in this frame, in turn (unit tested) |
 | `src/stereo/mirror_keeper.h`, `src/stereo/mirror_keeper.cpp` | the mirrors' pictures kept for each viewer and put back where the game cleared them, for those not drawn in this frame |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
-| `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
+| `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, the player's head between the two, and the line of sight (unit tested) |
 | `src/stereo/outline_tags.h`, `src/stereo/outline_tags.cpp` | which of the game's draws are machines and which the ground and nature, by their pixel shader, for no black ink on either (unit tested) |
 | `src/stereo/outline_choices.h`, `src/stereo/outline_choices.cpp` | the width of each type of the game's outlines in the eye's picture, in whole pixels and a strength below them, and the player's other choices for them as the two numbers the mod's outline shader reads |
 | `src/stereo/outline.hlsl`, `src/stereo/outline_shaders.h`, `src/stereo/outline_shaders.cpp` | the mod's copy of the game's outline shader, with the steps of its ring on whole pixels, so distant grade sticks keep their outline, each type of outline as the player chooses: its width, and the black ink around grade sticks or not, and the chain's spot on machines and logs; its compiled code, with the command that makes it; and how the game's own file is known |
@@ -1722,6 +1738,9 @@ as each part is built:
 | `src/gamedata/mirror_hook.h`, `src/gamedata/mirror_hook.cpp` | the game's function that makes a mirror's camera, given the camera the mod wants, with Enhanced Mirrors only |
 | `src/gamedata/mirror_draw_hook.h`, `src/gamedata/mirror_draw_hook.cpp` | the game's functions that draw its mirrors and pick the machines' parts for each, so that only the mirrors whose turn it is are drawn, with Enhanced Mirrors only |
 | `src/gamedata/shadow_hook.h`, `src/gamedata/shadow_hook.cpp` | the game's function that makes the matrices of its shadow maps, so that the sharp one lies around the player in VR |
+| `src/gamedata/head_listener.h` | where the player's head is for the game's sound, how long that holds, and the game's camera with the head in its place (unit tested) |
+| `src/gamedata/sound_hook.h`, `src/gamedata/sound_hook.cpp` | a hook on the game's function that updates its sound: heard from the player's head in VR |
+| `src/gamedata/sound_places.h`, `src/gamedata/sound_places.cpp` | finding that function, and the play screen's call of it (unit tested) |
 | `src/gamedata/step_hook.h`, `src/gamedata/step_hook.cpp` | the time the game's steps of its world take, with the debug setting only |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | the driver's seat still or bouncing, as chosen for the mode the game started in |
 | `src/gamedata/code_search.h`, `src/gamedata/code_search.cpp` | looking for short pieces of machine code in the game's program, with the bits of a register left open: what the searches below are made of (unit tested through them) |

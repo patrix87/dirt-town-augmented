@@ -400,6 +400,7 @@ class StereoView {
     PictureSize flatShown() const;
     void renderFlat(RenderFunction original, const RenderCall &call);
     void drawStreamer(RenderFunction original, const RenderCall &call, const xr::EyeViews &views);
+    void hearFromHead(const std::array<EyeCamera, 2> &eyes) const;
     Smoothing streamerSmoothing();
     void keepStreamer(SDL_GPUCommandBuffer *commands, const EyeCamera &eye);
     void smoothStreamer(SDL_GPUCommandBuffer *commands, const EyeCamera &eye);

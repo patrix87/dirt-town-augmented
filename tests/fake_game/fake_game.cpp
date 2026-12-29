@@ -103,6 +103,9 @@
 // of the eye with a pole from a vertex buffer it uploads anew before that pass and again with other places after it (a
 // pass played again later than right after it would draw the pole elsewhere), and last a pass that reads that image
 // into the final picture, as the game's last passes read its scene.
+// In every run the game updates its sound before it draws a frame of the map, with its camera: in the headset the sound
+// must be heard from midway between the eyes of the frame before, turned as they are between them, flat and in the
+// smooth run, whose setting is off, from the game's own camera; and a clip's sound always from the clip's.
 // In every other run the performance view is not shown, and nothing of it is made. In every run with the fake headset,
 // the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
@@ -975,6 +978,77 @@ __declspec(allocate(".mirror")) constinit const MirrorDrawCode kMirrorDrawCode{
                .next = &selectParts},
     .selectCall = selectCall()};
 
+// What the sound update was last called with: which camera, and what was in it.
+struct HeardFrom {
+    std::array<double, 4> place{};
+    std::array<float, 3> angles{};  // yaw, pitch, roll
+    bool operator==(const HeardFrom &) const = default;
+};
+
+struct SoundCall {
+    const GameCamera *camera = nullptr;
+    HeardFrom from;
+};
+
+SoundCall &soundCall() {
+    static SoundCall call;
+    return call;
+}
+
+void updateSound(void * /*audio*/, const void * /*world*/, const GameCamera *camera, float /*seconds*/) {
+    soundCall() = {.camera = camera,
+                   .from = {.place = camera->position, .angles = {camera->yaw, camera->pitch, camera->roll}}};
+}
+
+// The function the mod looks for, by how the game's own begins and reads the camera (build 27535554, 0xbb2720, with
+// what is in between left out, and less of the stack taken); then what it keeps is put back, and the function above
+// goes on in its place. And the play screen's call of it, whose camera comes from its stack frame.
+constexpr std::array<unsigned char, 17> kSoundBeginning{0x41, 0x57, 0xb8, 0x28, 0x01, 0x00, 0x00, 0x41, 0x56,
+                                                        0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53};
+constexpr std::uint32_t kSoundStack = 0x128;  // as above
+constexpr std::array<unsigned char, 1> kCallTo{0xe8};
+// sub rsp, rax; mov r13, r8; the number 20 and two empty blocks beside it; the yaw, the roll and the pitch.
+constexpr std::array<unsigned char, 56> kSoundReads{
+    0x48, 0x29, 0xc4, 0x4d, 0x89, 0xc5, 0xc7, 0x84, 0x24, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0xa0, 0x41, 0xc5, 0xfe,
+    0x7f, 0x84, 0x24, 0x94, 0x00, 0x00, 0x00, 0xc5, 0xfe, 0x7f, 0x84, 0x24, 0xa8, 0x00, 0x00, 0x00, 0xc4, 0xc1, 0x7a,
+    0x10, 0x45, 0x20, 0xc4, 0xc1, 0x7a, 0x10, 0x45, 0x2c, 0xc4, 0xc1, 0x7a, 0x10, 0x45, 0x24, 0xc5, 0xf8, 0x77};
+constexpr std::size_t kSoundBytes = 0x80;
+constexpr unsigned char kReturn = 0xc3;
+
+constexpr std::array<unsigned char, kSoundBytes> soundCode() {
+    // The game's call there makes sure of the stack: here, to the code's last byte, which returns at once.
+    constexpr std::size_t kCallEnd = kSoundBeginning.size() + kCallTo.size() + sizeof(std::uint32_t);
+    std::array<unsigned char, kSoundBytes> code =
+        codeOf<kSoundBytes>(kSoundBeginning, kCallTo, inCode(kSoundBytes - 1 - kCallEnd), kSoundReads, kAddToStack,
+                            inCode(kSoundStack), kRegistersBack);
+    code.back() = kReturn;
+    return code;
+}
+
+// sub rsp, 0x38; the first and the third argument into the stack frame, and from there; call; add rsp, 0x38; ret.
+constexpr std::array<unsigned char, 40> kSoundCall{0x48, 0x83, 0xec, 0x38, 0x48, 0x89, 0x4c, 0x24, 0x20, 0x4c,
+                                                   0x89, 0x44, 0x24, 0x28, 0x4c, 0x8b, 0x84, 0x24, 0x28, 0x00,
+                                                   0x00, 0x00, 0x48, 0x8b, 0x8c, 0x24, 0x20, 0x00, 0x00, 0x00,
+                                                   0xe8, 0x00, 0x00, 0x00, 0x00, 0x48, 0x83, 0xc4, 0x38, 0xc3};
+constexpr std::size_t kSoundDistanceAt = 31;
+
+struct SoundCode {
+    BeginningCode<decltype(updateSound), kSoundBytes> update;
+    std::array<unsigned char, kSoundCall.size()> play;
+};
+
+constexpr std::array<unsigned char, kSoundCall.size()> soundCallCode() {
+    std::array<unsigned char, kSoundCall.size()> code = kSoundCall;
+    constexpr std::size_t kCallEnd = offsetof(SoundCode, play) + kSoundDistanceAt + sizeof(std::uint32_t);
+    std::ranges::copy(inCode(static_cast<std::uint32_t>(offsetof(SoundCode, update) - kCallEnd)),
+                      code.begin() + kSoundDistanceAt);
+    return code;
+}
+
+#pragma section(".sound", read, execute)
+__declspec(allocate(".sound")) constinit const SoundCode kSoundCode{
+    .update = {.code = soundCode(), .next = &updateSound}, .play = soundCallCode()};
+
 // The mirrors' pictures, before the scene, as the game's renderer has them drawn: by its two functions, which the mod
 // has hooked. In the cap runs, which have no image of them all, each by itself.
 void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye, const MirrorViews &views) {
@@ -1341,6 +1415,96 @@ void drawWall(const Game &game, SDL_GPUCommandBuffer *commands, SDL_GPURenderPas
     }
 }
 
+// The cameras the renderer drew the last frame of the map with: in the headset the eyes' last, after the Streamer
+// View's and the run in which the mod asks for the player's figure.
+std::vector<GameCamera> &lastCameras() {
+    static std::vector<GameCamera> cameras;
+    return cameras;
+}
+
+// Where the game's sound was heard from, over the frames of the map.
+struct SoundHeard {
+    int asGames = 0;          // from the game's own camera
+    int asHead = 0;           // from between the eyes of the frame before
+    int held = 0;             // from there still, in a frame after the headset's last
+    int wrong = 0;            // from elsewhere, or a clip's from another camera than its own
+    HeardFrom head;           // the last one from the head
+    Uint64 headAt = 0;        // SDL's clock then, nanoseconds
+    bool endsAsHead = false;  // in the last frame
+};
+
+SoundHeard &soundHeard() {
+    static SoundHeard heard;
+    return heard;
+}
+
+// Whether the camera is midway between those of the last frame, and looks and leans as they do between them. One Run
+// and Same Camera draw both eyes from a camera a little behind them.
+bool isBetweenEyes(const Game &game, const HeardFrom &heard) {
+    const std::size_t runs = isOneRun(game.mode) ? 1 : 2;
+    if (lastCameras().size() < runs) {
+        return false;
+    }
+    const std::span eyes = std::span(lastCameras()).last(runs);
+    dtvr::Vector3 middle;
+    std::array<float, 3> angles{};
+    const double share = 1.0 / static_cast<double>(runs);
+    for (const GameCamera &eye : eyes) {
+        middle = middle + dtvr::stereo::placeOf(eye) * share;
+        angles[0] += eye.yaw * static_cast<float>(share);
+        angles[1] += eye.pitch * static_cast<float>(share);
+        angles[2] += eye.roll * static_cast<float>(share);
+    }
+    constexpr double kFarthestBehindM = 0.1;
+    constexpr double kApartM = 1e-4;
+    constexpr float kApart = 1e-3F;  // radians
+    const bool oneCamera = isOneRun(game.mode) || game.mode == Mode::sameCam;
+    const dtvr::Vector3 apart = dtvr::Vector3{heard.place[0], heard.place[1], heard.place[2]} - middle;
+    return std::sqrt(dot(apart, apart)) < (oneCamera ? kFarthestBehindM : kApartM) &&
+           std::ranges::equal(
+               heard.angles, angles, [](float one, float other) { return std::fabs(one - other) < kApart; });
+}
+
+// Before the renderer, as the play screen does it: the sound of this frame, from the game's camera, which the mod may
+// put the player's head in the place of; and a clip's, called from elsewhere, which it must leave alone.
+void playSound(const Game &game, const GameCamera &camera) {
+    constexpr float kFrameSeconds = 1.0F / 60.0F;
+    SoundHeard &heard = soundHeard();
+    functionIn<decltype(updateSound)>(kSoundCode.play)(nullptr, nullptr, &camera, kFrameSeconds);
+    const SoundCall play = soundCall();
+    heard.endsAsHead = play.camera != &camera;
+    if (!heard.endsAsHead) {
+        heard.asGames++;
+    } else if (isBetweenEyes(game, play.from)) {
+        heard.asHead++;
+        heard.head = play.from;
+        heard.headAt = SDL_GetTicksNS();
+    } else {
+        constexpr Uint64 kLongest = SDL_NS_PER_SECOND;  // the mod holds it for half of that
+        const bool same = play.from == heard.head;
+        (same && SDL_GetTicksNS() - heard.headAt < kLongest ? heard.held : heard.wrong)++;
+    }
+    functionIn<decltype(updateSound)>(kSoundCode.update.code)(nullptr, nullptr, &camera, kFrameSeconds);
+    heard.wrong += soundCall().camera != &camera ? 1 : 0;
+    lastCameras().clear();
+}
+
+// Whether the sound is heard from the head in the headset, to the end; and flat, and in the smooth run, whose setting
+// is off, from the game's own camera only.
+bool soundIsRight(Mode mode) {
+    const SoundHeard &heard = soundHeard();
+    std::printf("fake_game: the sound heard from the game's camera in %d frames, from the head in %d and held in %d, "
+                "wrong in %d\n",
+                heard.asGames, heard.asHead, heard.held, heard.wrong);
+    const bool games = isFlat(mode) || mode == Mode::smooth;
+    const bool right =
+        heard.wrong == 0 && heard.asGames > 0 && heard.endsAsHead != games && (heard.asHead + heard.held == 0) == games;
+    if (!right) {
+        std::puts("fake_game: FAILED: the sound was not heard from where it should be");
+    }
+    return right;
+}
+
 // How many times the renderer ran, for the scene.
 int &rendererRuns() {
     static int runs = 0;
@@ -1357,6 +1521,8 @@ __declspec(noinline) void render(void *renderer, void *commandBuffer, void * /*w
     const double aspect = static_cast<double>(game->width) / game->height;
     if (game->pictures != nullptr) {
         notePicture(*game->pictures, *camera);
+    } else {
+        lastCameras().push_back(*camera);
     }
     rendererRuns()++;
     if (game->clodCull != nullptr) {
@@ -1800,6 +1966,7 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     driver.axes = dtvr::rotationMatrix(dtvr::aboutUp(std::numbers::pi));  // it looks along its own z
     driver.place = camera.position;
     driver.place[1] -= kSeatBelowHead;
+    playSound(game, camera);
     render(&game, commands, nullptr, &camera, time, nullptr);
     game.frame++;  // last, so the renderer returns here and not to this function's caller
 }
@@ -2880,13 +3047,14 @@ bool bucketIsLeftAlone() {
 
 // What every run is played with but for what it tests, whatever the mod's defaults are: each eye in a run of its own,
 // the improved mirrors as wide as the game's own, the view fixed to the seat in both modes, each type of outline
-// thinner than the game's, no Frame Rate Limit, and the headset on a queue of its own.
+// thinner than the game's, no Frame Rate Limit, the headset on a queue of its own, and the sound heard from the head.
 constexpr std::string_view kEveryRun = "eye_drawing = two_runs\nimproved_mirrors = on\nmirror_view = 100\n"
                                        "wait_at_frame_end = off\n"
                                        "cab_camera = seat\nmouse_look = on\nlevel_horizon = off\n"
                                        "outline_width = 80\noutline_sticks_width = 80\noutline_machines_width = 80\n"
                                        "outline_nature_width = 80\noutline_white_width = 80\n"
-                                       "outline_colour_width = 80\nframe_rate_limit = off\nown_headset_queue = on\n";
+                                       "outline_colour_width = 80\nframe_rate_limit = off\nown_headset_queue = on\n"
+                                       "sound_follows_head = on\n";
 
 // The streamer runs' settings.
 std::string streamerSettings(Mode mode) {
@@ -2901,9 +3069,11 @@ std::string testedSettings(Mode mode) {
     if (isStreamer(mode)) {
         settings = streamerSettings(mode);
     } else if (mode == Mode::smooth || mode == Mode::dlaa) {
-        // The smooth run also has the game's own mirrors, and all of the eye on the monitor (monitorIsRight).
-        settings = mode == Mode::smooth ? "smoothing = smaa\nimproved_mirrors = off\nmonitor_view = full\n"
-                                        : "smoothing = dlaa\n";
+        // The smooth run also has the game's own mirrors, all of the eye on the monitor (monitorIsRight), and the sound
+        // from the game's own camera.
+        settings = mode == Mode::smooth
+                       ? "smoothing = smaa\nimproved_mirrors = off\nmonitor_view = full\nsound_follows_head = off\n"
+                       : "smoothing = dlaa\n";
     } else if (mode == Mode::taa || mode == Mode::flatTaa) {
         settings = "smoothing = taa\n";
     } else if (mode == Mode::fsr) {
@@ -3807,7 +3977,7 @@ bool runWasRight(const Game &game, const char *logFile, bool dlssRuns) {
             return false;
         }
     }
-    return seatIsRight(mode) && bucketIsLeftAlone() && game.flatIsRight && monitorIsRight(game) &&
+    return seatIsRight(mode) && bucketIsLeftAlone() && soundIsRight(mode) && game.flatIsRight && monitorIsRight(game) &&
            streamerIsRight(game) && menuWasRight(game, logFile) && performanceWasRight(game, logFile) &&
            headsetOutOfOrder() == 0 && game.connectionWasRight && headsetCalls().together == 0;
 }
