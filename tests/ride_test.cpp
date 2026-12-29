@@ -182,6 +182,44 @@ TEST(the_bikes_turning_is_damped_as_the_players_is) {
     }
 }
 
+// TEMPORARY, with WalkView::switchBikeDamping: followed directly the bike is not trailed at all, the player's turning
+// is still damped, and switching in a bend is a cut.
+TEST(the_bikes_turning_can_be_followed_directly_to_compare) {
+    constexpr double kBendStep = 120.0 * kDegree * kFrame;  // radians a frame
+    constexpr double kDamped = 0.05;                        // seconds
+    constexpr dtvr::TurnFrame kTimes{.shown = kFrame, .game = kFrame};
+    constexpr double kFloat = 1e-5;
+    constexpr double kTrails = 8.0 * kDegree;
+    constexpr double kTurn = 0.3;  // radians
+    constexpr int kFrames = 400;   // more than once round
+    WalkView view;
+    view.setSmoothing(0.0, kDamped);
+    double bike = 0.0;
+    const auto next = [&](double turn) {
+        bike += kBendStep;
+        const Pose rider{.place = {}, .turn = dtvr::aboutUp(-bike)};
+        const double yaw = view.ride(GameCamera{}, {.rider = rider, .turn = turn}, 0.0, kTimes, kFrame).yaw;
+        return std::remainder(yaw - bike, 360.0 * kDegree);
+    };
+    double trail = 0.0;
+    for (int i = 0; i < kFrames; i++) {
+        trail = next(0.0);
+    }
+    CHECK(trail < -kTrails);
+    CHECK(!view.switchBikeDamping());
+    for (int i = 0; i < kFrames; i++) {
+        CHECK_NEAR(next(0.0), 0.0, kFloat);
+    }
+    const double first = next(kTurn);
+    CHECK(first >= 0.0 && first < kTurn);
+    for (int i = 0; i < kFrames; i++) {
+        trail = next(0.0);
+    }
+    CHECK_NEAR(trail, kTurn, kFloat);
+    CHECK(view.switchBikeDamping());
+    CHECK_NEAR(next(0.0), kTurn, kFloat);
+}
+
 // A flip that is a little aslant, slow or fast, with the damping: the level view does not spin round as the bike is
 // over, and the one that turns over with the bike stays with it.
 TEST(a_flip_does_not_spin_the_riders_view) {

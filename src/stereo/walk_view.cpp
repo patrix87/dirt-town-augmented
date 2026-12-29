@@ -82,7 +82,7 @@ GameCamera WalkView::ride(const GameCamera &game, const RiderNow &now, double pl
                {.gotOn = gotOn, .level = now.level});
     aside_ = std::remainder(aside_ + now.turn, kCircle);
     GameCamera turned = game;
-    turned.yaw = static_cast<float>(std::remainder(followed_ + aside_, kCircle));
+    turned.yaw = static_cast<float>(std::remainder((bikeDamped_ ? followed_ : 0.0) + aside_, kCircle));
     GameCamera eyes = look(turned, playerTilt, evenly, seconds);
     eyes.yaw = static_cast<float>(std::remainder(bikeYaw_ + aside_ - behind_.heading, kCircle));
     RideMotion bike = tiltOf(inverse(ahead) * now.rider.turn);
