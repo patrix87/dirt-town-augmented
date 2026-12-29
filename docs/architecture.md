@@ -1042,19 +1042,20 @@ as each part is built:
   its play screen updates the sound and runs the renderer, so nothing is locked. The hook goes on or off as the player
   changes the setting only, since MinHook stops the other threads for it; off from the start there is none. Where the
   function is not found, the log says so once and the sound is the game's.
-- **No getting in with the chain in hand** (`no_getting_in_with_chain`, off by default; one setting for VR and the
-  desktop; product owner, 2026-12-28: players who want to hook the chain press Use and get into the vehicle). In each
-  step of its world the game lists what the player can do with the things near them; it shows one, and Use does it. A
-  hook on the function that makes the list (`src/gamedata/nearby_hook.cpp`; found by `findNearbyActions`,
-  `docs/game-memory.md`, "The actions nearby") takes getting into a vehicle, boarding one and the word that it is locked
-  out of it while the game's own function says that this player has the chain, or a winch's hook, in hand. The rest
-  stays in its order, getting out above all, and the game finds its choice again in the shorter list as in any other.
-  Hooking the chain is the game's Tool control, before and after. The list is this player's alone. What is no list (no
-  memory, more actions than room, more than 1024) is left alone. The hook goes on the first time the setting is on, off
-  with it, and is never there when the setting is off from the start; where the functions are not found the log says so
-  once and the game offers what it does. Nothing is locked; two flags are atomic, as nothing says on which thread the
-  game loads a site. **Cost:** nothing in a frame; in each step, some 60 a second, the first byte of each action read,
-  and with a vehicle near the game's question, which goes through the chains and winch lines of the site at most.
+- **No getting in with the chain in hand** (`no_getting_in_with_chain`, in the Quality of Life tab, off by default; one
+  setting for VR and the desktop; product owner, 2026-12-28: players who want to hook the chain press Use and get into
+  the vehicle). In each step of its world the game lists what the player can do with the things near them; it shows one,
+  and Use does it. A hook on the function that makes the list (`src/gamedata/nearby_hook.cpp`; found by
+  `findNearbyActions`, `docs/game-memory.md`, "The actions nearby") takes getting into a vehicle, boarding one and the
+  word that it is locked out of it while the game's own function says that this player has the chain, or a winch's hook,
+  in hand. The rest stays in its order, getting out above all, and the game finds its choice again in the shorter list
+  as in any other. Hooking the chain is the game's Tool control, before and after. The list is this player's alone. What
+  is no list (no memory, more actions than room, more than 1024) is left alone. The hook goes on the first time the
+  setting is on, off with it, and is never there when the setting is off from the start; where the functions are not
+  found the log says so once and the game offers what it does. Nothing is locked; two flags are atomic, as nothing says
+  on which thread the game loads a site. **Cost:** nothing in a frame; in each step, some 60 a second, the first byte of
+  each action read, and with a vehicle near the game's question, which goes through the chains and winch lines of the
+  site at most.
 - **In third person** the view is the game's camera, and in the headset it is locked to the character
   (`src/stereo/chase_view.cpp`). The game keeps its camera behind the player as an arm: a point at the player's feet, a
   heading and an elevation the player turns, a distance, and a raise straight up that takes the camera out of the ground
@@ -1232,8 +1233,12 @@ as each part is built:
   "(now)" (`SettingsView::playing`). **Sliders** go in round steps (`src/common/slider_steps.h`: 5 % for shares, 10 ms
   for Turn Damping, 25 ms for Bump Damping), with the mouse, the arrows and the gamepad alike; Ctrl and a click type an
   exact value, in the launcher, where there is a keyboard to type with. **Camera** is a tab of its own: Vertical Look on
-  Foot, Free Look in Cab, Hide Driver Body and the dampings, with a button at its end that says how many are not at
-  their defaults and puts them back. **Advanced:** the Graphics tab shows what a player may want to change for their
+  Foot, Sound Follows Your Head, Free Look in Cab, Hide Driver Body and the dampings, with a button at its end that puts
+  them back, greyed when none is changed. **Quality of Life** is the last tab: small helps for the game itself, the same
+  in VR and on the desktop, that may go once the game has its own (product owner, 2026-12-28), so that nothing else
+  moves when they do; a line at its top says so. It has No Getting In with the Chain in Hand. In the launcher the tabs'
+  names leave the rest of their row to the list of the VR software, 300 pixels at most (`drawTabRow` in
+  `src/launcher/launcher_view.cpp`). **Advanced:** the Graphics tab shows what a player may want to change for their
   experience, and keeps the rest, for special cases and for tinkering, under a fold at its end, closed at first (product
   owner, 2026-12-25; `drawAdvanced`, `drawFold` in `src/settings_ui/style.cpp`). Open or closed is a setting,
   `show_advanced`, which the launcher and the game's menu both change. Closed, its heading says how many of the settings
@@ -1859,7 +1864,7 @@ as each part is built:
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, whether the game can start, on the desktop and in VR, and the checklist the player sees (unit tested) |
 | `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's window: title and version, the checklist in one line when ready, the settings' tabs, beside their names the list of the VR software, under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
-| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in four tabs, Comfort, Camera, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: the first three in a column for VR and one for the desktop, Graphics with what few players need to change in a fold at its end, Advanced; in the game, "(after restart)" after what the game takes only as it starts |
+| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in five tabs, Comfort, Camera, Graphics, Controls and Quality of Life, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: the first three in a column for VR and one for the desktop, Graphics with what few players need to change in a fold at its end, Advanced; in the game, "(after restart)" after what the game takes only as it starts |
 | `src/menu/menu.h`, `src/menu/menu.cpp` | the in-game menu: its Dear ImGui context, made when it first opens, its frames, where it is drawn |
 | `src/menu/menu_input.h`, `src/menu/menu_input.cpp` | the game's SDL events into the menu's Dear ImGui context: keys by where they are, the mouse and its pointer, the wheel, typed text |
 | `src/menu/menu_drawing.h`, `src/menu/menu_drawing.cpp` | the menu's renderer, and the performance view's: Dear ImGui's textures and triangles drawn through SDL's own functions, in a copy pass and a render pass |
@@ -1887,7 +1892,7 @@ as each part is built:
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
 | `tests/update_test.cpp` | those of its update: GitHub's answer, the notes, the addresses, the installed copy |
-| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll, or the VR software's name beside the tabs' names |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |

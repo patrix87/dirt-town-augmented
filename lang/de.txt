@@ -46,8 +46,6 @@ first_person_view_tip = Sehen Sie durch die Augen Ihrer Figur, zu Fuß und in Ma
 look_up_on_foot = Vertikaler Blick zu Fuß
 sound_follows_head = Ton folgt Ihrem Kopf
 sound_follows_head_tip = Sie hören das Spiel dort, wo Ihre Augen sind, und links und rechts drehen sich mit Ihrem Kopf. Schalten Sie es aus, wenn Sie mit Lautsprechern im Raum spielen: Dann hören Sie es von der Kamera des Spiels aus.
-no_getting_in_with_chain = Kein Einsteigen mit Kette in der Hand
-no_getting_in_with_chain_tip = Zu Fuß, mit der Abschleppkette oder einem Windenhaken in der Hand, bietet das Spiel das Einsteigen in Fahrzeuge nicht an: So steigen Sie nicht aus Versehen ein. Eingehakt wird wie immer mit „Tool“, der Steuerung des Spiels. Zum Einsteigen legen Sie erst weg, was Sie halten.
 horizon_lock = Horizont fixieren ({key})
 horizon_lock_tip = Hält die Sicht gerade, wenn die Maschine oder der Boden kippt. Hilft gegen Reisekrankheit.
 mouse_look = Freier Blick in der Kabine
@@ -184,6 +182,12 @@ keep_open = Launcher geöffnet lassen
 detailed_log = Ausführliches Protokoll
 language = Sprache:
 same_as_windows = Wie das Betriebssystem
+
+# The Quality of Life tab
+tab_quality_of_life = Spielhilfen
+quality_of_life_note = Kleine Hilfen für das Spiel selbst, in VR und ohne Headset. Sie können wegfallen, sobald das Spiel eigene hat.
+no_getting_in_with_chain = Kein Einsteigen mit Kette in der Hand
+no_getting_in_with_chain_tip = Zu Fuß, mit der Abschleppkette oder einem Windenhaken in der Hand, bietet das Spiel das Einsteigen in Fahrzeuge nicht an: So steigen Sie nicht aus Versehen ein. Eingehakt wird wie immer mit „Tool“, der Steuerung des Spiels. Zum Einsteigen legen Sie erst weg, was Sie halten.
 
 # The Controls tab
 tab_keybinds = Tastenbelegung

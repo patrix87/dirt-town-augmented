@@ -150,7 +150,6 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 | --- | --- | --- | --- |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
 | **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room. | On | |
-| **No Getting In with the Chain in Hand** | On foot with the tow chain or a winch hook in your hand, the game does not offer to get into a vehicle. You still hook up with the game's **Tool** control. | Off | Off |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |
 | *First Person Damping* | | | |
@@ -197,6 +196,17 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 
 **If the game's main menu glitches on the desktop,** it is running at hundreds of frames a second. Set **Frame Rate
 Limit** to **Monitor**. If you had 1.0 before, yours is still **Off**.
+
+</details>
+
+<details>
+<summary>Quality of Life</summary>
+
+Small helps for the game itself. They may go once the game has its own.
+
+| Setting | What it does | VR | Desktop |
+| --- | --- | --- | --- |
+| **No Getting In with the Chain in Hand** | On foot with the tow chain or a winch hook in your hand, the game does not offer to get into a vehicle. You still hook up with the game's **Tool** control. | Off | Off |
 
 </details>
 

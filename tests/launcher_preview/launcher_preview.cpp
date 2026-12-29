@@ -1,14 +1,14 @@
 // launcher_preview.cpp - draws the launcher's view into PNG files, without a window: to look at it, and for CI to check
 // that it draws. Writes launcher_ready.png (the Comfort tab), launcher_graphics.png, launcher_keys.png (the Controls
 // tab, with the game running: read-only), launcher_desktop.png (no VR software installed) and launcher_not_ready.png
-// into the current folder, the Camera tab (launcher_camera.png), the Graphics tab with Advanced open too
-// (launcher_graphics_advanced.png), and given the folder of the language files, each tab in each translation
-// (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png, launcher_choosing_fr.png...), to see that it
-// fits; and over it the panel about a newer version (launcher_update.png, launcher_update_fr.png..., and
-// launcher_update_zip.png for a copy the player unzipped); and the mod's in-game menu, each of its tabs at its layout's
-// size (menu_comfort.png, menu_graphics.png, menu_keys.png, menu_camera.png, menu_graphics_advanced.png, and
-// menu_comfort_fr.png...), and the performance view without and with its legend (performance.png,
-// performance_legend.png, performance_fr.png...).
+// into the current folder, the Camera and the Quality of Life tab (launcher_camera.png, launcher_quality.png), the
+// Graphics tab with Advanced open too (launcher_graphics_advanced.png), and given the folder of the language files,
+// each tab in each translation (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png,
+// launcher_choosing_fr.png...), to see that it fits; and over it the panel about a newer version (launcher_update.png,
+// launcher_update_fr.png..., and launcher_update_zip.png for a copy the player unzipped); and the mod's in-game menu,
+// each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png, menu_camera.png,
+// menu_quality.png, menu_graphics_advanced.png, and menu_comfort_fr.png...), and the performance view without and with
+// its legend (performance.png, performance_legend.png, performance_fr.png...).
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -108,11 +108,12 @@ bool saveDrawing(int layoutWidth, int layoutHeight, const char *file, bool overG
     return file == nullptr || SDL_SavePNG(surface.get(), file);
 }
 
-// Draws the view into the file; without a file, only draws it. Not when the tab shown does not fit in the window.
+// Draws the view into the file; without a file, only draws it. Not when the tab shown does not fit in the window, or
+// the name of the VR software in what the tabs' names leave of their row.
 bool savePreview(LauncherView view, const char *file) {
     return saveDrawing(dtvr::launcher::kViewWidth, dtvr::launcher::kViewHeight, file, false, [&view] {
         dtvr::launcher::drawLauncher(view);
-        return !view.tabs.tabScrolls;
+        return !view.tabs.tabScrolls && !view.vrSoftwareCut;
     });
 }
 
@@ -252,10 +253,11 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
         bool mayScroll;
     };
 
-    constexpr std::array<Picture, 5> kPictures{
+    constexpr std::array<Picture, 6> kPictures{
         {{.tab = SettingsTab::comfort, .name = "comfort", .advanced = false, .mayScroll = false},
          {.tab = SettingsTab::graphics, .name = "graphics", .advanced = false, .mayScroll = false},
          {.tab = SettingsTab::keybinds, .name = "keys", .advanced = false, .mayScroll = false},
+         {.tab = SettingsTab::qualityOfLife, .name = "quality", .advanced = false, .mayScroll = false},
          {.tab = SettingsTab::camera, .name = "camera", .advanced = true, .mayScroll = false},
          {.tab = SettingsTab::graphics, .name = "graphics_advanced", .advanced = true, .mayScroll = true}}};
     const dtvr::Settings closed = tabs.settings;
@@ -374,6 +376,8 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
     desktop.status.vr = {};
     LauncherView graphics = shown;
     graphics.tabs.texts = ready.tabs.texts;
+    LauncherView quality = ready;
+    quality.tabs.tab = SettingsTab::qualityOfLife;
     LauncherView clash = keys;
     clash.tabs.texts = ready.tabs.texts;
     LauncherView choosing = clash;
@@ -383,6 +387,7 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
            savePerformance(ready.tabs.texts, code) && savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
            savePreview(desktop, ("launcher_desktop_" + code + ".png").c_str()) &&
            savePreview(graphics, ("launcher_graphics_" + code + ".png").c_str()) &&
+           savePreview(quality, ("launcher_quality_" + code + ".png").c_str()) &&
            savePreview(clash, ("launcher_keys_" + code + ".png").c_str()) &&
            savePreview(choosing, ("launcher_choosing_" + code + ".png").c_str());
 }
@@ -429,14 +434,16 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
         .problem = {},
         .gameRunning = false,
         .update = {},
-        .languages = {{.code = "en", .name = "English"}}};
+        .languages = {{.code = "en", .name = "English"}},
+        .vrSoftwareCut = false};
     const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = false, .vr = {}},
                                 .tabs = comfortTab(),
                                 .version = "1.2.3",
                                 .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
                                 .gameRunning = false,
                                 .update = {},
-                                .languages = {}};
+                                .languages = {},
+                                .vrSoftwareCut = false};
     LauncherView keys = ready;
     keys.tabs.tab = SettingsTab::keybinds;
     // The longest of the choices in VR, to see that it fits, and another on the desktop.
@@ -466,6 +473,8 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     LauncherView camera = ready;
     camera.tabs.tab = SettingsTab::camera;
     camera.tabs.settings = withAdvanced(ready.tabs.settings);
+    LauncherView quality = ready;
+    quality.tabs.tab = SettingsTab::qualityOfLife;
     LauncherView graphicsOpen = graphics;
     graphicsOpen.tabs.settings = withAdvanced(graphics.tabs.settings);
     graphicsOpen.gameRunning = false;  // the player's to change
@@ -474,7 +483,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     if (!savePreview(ready, "launcher_ready.png") || !savePreview(desktop, "launcher_desktop.png") ||
         !savePreview(notReady, "launcher_not_ready.png") || !savePreview(graphics, "launcher_graphics.png") ||
         !savePreview(keys, "launcher_keys.png") || !savePreview(camera, "launcher_camera.png") ||
-        !savePreview(graphicsOpen, "launcher_graphics_advanced.png") ||
+        !savePreview(quality, "launcher_quality.png") || !savePreview(graphicsOpen, "launcher_graphics_advanced.png") ||
         !saveShort(graphicsOpen, "launcher_short.png") || !saveUpdate(ready, "launcher_update.png") ||
         !savePanel(ready, usualUpdate(false), dtvr::launcher::kViewHeight, "launcher_update_zip.png") ||
         !saveMenus(graphics.tabs, "") || !savePerformance(graphics.tabs.texts, "") ||

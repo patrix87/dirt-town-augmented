@@ -1,5 +1,5 @@
-// settings_tabs.cpp - the Comfort, Graphics and Controls tabs, drawn with Dear ImGui; the first two in a column for VR
-// and one for the desktop, with what few players need to change under Advanced.
+// settings_tabs.cpp - the settings' tabs, drawn with Dear ImGui: Comfort, Camera and Graphics in a column for VR and
+// one for the desktop, with what few players need to change under Advanced in Graphics; Controls; and Quality of Life.
 #include "settings_ui/settings_tabs.h"
 #include <algorithm>
 #include <array>
@@ -973,9 +973,6 @@ bool drawCamera(SettingsView &view) {
     changed = drawVrSwitch(view, texts.of(Text::soundFollowsHead), texts.of(Text::soundFollowsHeadTip),
                            view.settings.soundFollowsHead, false, texts.of(Text::vrOnlyTip)) ||
               changed;
-    changed = drawSharedSwitch(view, texts.of(Text::noGettingInWithChain), view.settings.noGettingInWithChain, false,
-                               Text::noGettingInWithChainTip) ||
-              changed;
     changed = drawModeSwitch(view, texts.of(Text::mouseLook), &ModeSettings::mouseLook, true) || changed;
     changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver, true,
                              texts.of(Text::hideDriverTip)) ||
@@ -999,17 +996,32 @@ bool drawComfort(SettingsView &view) {
     return changed;
 }
 
-constexpr std::array<std::pair<SettingsTab, Text>, 4> kTabs{{{SettingsTab::comfort, Text::tabComfort},
-                                                             {SettingsTab::camera, Text::tabCamera},
-                                                             {SettingsTab::graphics, Text::tabGraphics},
-                                                             {SettingsTab::keybinds, Text::tabKeybinds}}};
-constexpr float kTabPadding = 22.0f;  // pixels at 100 %, to the sides of a tab's name
-constexpr float kTabLine = 2.0f;      // under the tabs, yellow under the one shown
+// The Quality of Life tab: what it is for, then small helps for the game itself, not for VR or the desktop alone
+// (product owner, 2026-12-28: they "will probably go away at some point when the game fixes it"). Whether the player
+// changed one.
+bool drawQualityOfLife(SettingsView &view) {
+    const Texts &texts = view.texts;
+    ImGui::PushStyleColor(ImGuiCol_Text, kFaintText);
+    ImGui::TextWrapped("%s", texts.of(Text::qualityOfLifeNote).c_str());
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+    return drawSharedSwitch(view, texts.of(Text::noGettingInWithChain), view.settings.noGettingInWithChain, false,
+                            Text::noGettingInWithChainTip);
+}
 
-// The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it.
+constexpr std::array<std::pair<SettingsTab, Text>, kSettingsTabs> kTabs{
+    {{SettingsTab::comfort, Text::tabComfort},
+     {SettingsTab::camera, Text::tabCamera},
+     {SettingsTab::graphics, Text::tabGraphics},
+     {SettingsTab::keybinds, Text::tabKeybinds},
+     {SettingsTab::qualityOfLife, Text::tabQualityOfLife}}};
+// Pixels at 100 %, to the sides of a tab's name: the launcher has the list of the VR software in the same row.
+constexpr float kTabPadding = 16.0f;
+constexpr float kTabLine = 2.0f;  // under the tabs, yellow under the one shown
+
 }  // namespace
 
-void drawTabNames(SettingsView &view) {
+float drawTabNames(SettingsView &view) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {scaled(kTabPadding), scaled(kTallPadding)});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
     const ImVec2 corner = ImGui::GetCursorScreenPos();
@@ -1035,6 +1047,7 @@ void drawTabNames(SettingsView &view) {
     ImGui::NewLine();
     ImGui::PopStyleVar(2);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f)});
+    return after - corner.x;
 }
 
 // The tab shown. Whether the player changed an option.
@@ -1046,6 +1059,8 @@ bool drawTab(SettingsView &view) {
             return drawGraphics(view);
         case SettingsTab::keybinds:
             return drawKeys(view);
+        case SettingsTab::qualityOfLife:
+            return drawQualityOfLife(view);
         case SettingsTab::comfort:
             break;
     }

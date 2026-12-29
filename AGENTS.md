@@ -45,22 +45,23 @@ each with SDL's `SDL3.dll` beside it (downloaded at configure time, checked by i
 `nvngx_dlss.dll` (the same way, with the library the mod calls it through; 63 MB at the first configure) and AMD's
 `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` (the same way, with the headers; 58 MB more).
 The launcher's window is also drawn into `build/tests/Release` by the tests, to look at it without opening it, a picture
-for each tab (`launcher_ready.png`, `launcher_camera.png`, `launcher_graphics.png`, `launcher_keys.png`;
-`launcher_graphics_advanced.png` is the Graphics tab with Advanced open, `launcher_desktop.png` is the first without VR
-software installed, `launcher_short.png` the Graphics tab scrolling on a monitor too low for the window,
-`launcher_update.png` and `launcher_update_zip.png` the panel about a newer version, for an installed copy and an
-unzipped one), and in each translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
+for each tab (`launcher_ready.png`, `launcher_camera.png`, `launcher_graphics.png`, `launcher_keys.png`,
+`launcher_quality.png`; `launcher_graphics_advanced.png` is the Graphics tab with Advanced open, `launcher_desktop.png`
+is the first without VR software installed, `launcher_short.png` the Graphics tab scrolling on a monitor too low for the
+window, `launcher_update.png` and `launcher_update_zip.png` the panel about a newer version, for an installed copy and
+an unzipped one), and in each translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
 `launcher_choosing_fr.png`...), to see that its words fit, and so is the mod's in-game menu, each tab in each language
-(`menu_comfort.png`, `menu_camera.png`, `menu_graphics.png`, `menu_keys.png`, `menu_comfort_fr.png`...), and the
-performance view without and with its legend (`performance.png`, `performance_legend.png`,
-`performance_legend_fr.png`...); the test fails when a tab does not fit in the window or the menu, or the legend in the
-view. `cmake --install build --config Release --prefix dist/dirt-town-augmented` gives the release layout, defined once
-by the install rules in `CMakeLists.txt`. `python tools/build_installer.py` builds the Windows installer from that
-layout with Inno Setup 6 (`installer/setup.iss`), into `dist/dirt-town-augmented-setup-v0.0.0.exe`, and `python
-tools/installer_test.py dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs, updates and
-uninstalls it silently in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see is
-set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release
-workflow. The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
+(`menu_comfort.png`, `menu_camera.png`, `menu_graphics.png`, `menu_keys.png`, `menu_quality.png`,
+`menu_comfort_fr.png`...), and the performance view without and with its legend (`performance.png`,
+`performance_legend.png`, `performance_legend_fr.png`...); the test fails when a tab does not fit in the window or the
+menu, the VR software's name beside the tabs' names, or the legend in the view. `cmake --install build --config Release
+--prefix dist/dirt-town-augmented` gives the release layout, defined once by the install rules in `CMakeLists.txt`.
+`python tools/build_installer.py` builds the Windows installer from that layout with Inno Setup 6
+(`installer/setup.iss`), into `dist/dirt-town-augmented-setup-v0.0.0.exe`, and `python tools/installer_test.py
+dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs, updates and uninstalls it silently
+in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see is set once,
+`DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow.
+The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
 
