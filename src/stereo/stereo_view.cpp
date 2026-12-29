@@ -18,6 +18,7 @@
 #include "mod/record_hooks.h"
 #include "common/aim_ray.h"
 #include "common/direction_words.h"
+#include "common/graphics_loss.h"
 #include "common/walk_way.h"
 #include "gamedata/aim_hook.h"
 #include "gamedata/aim_spot_hook.h"
@@ -59,6 +60,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     started_ = settings;
     wanted_ = settings;
     settings_ = settings;
+    noteForLoss();
     mirrorTurns_.percent = mode().mirrorView;
     sharedKeys_ = settings.keys;
     device_ = device;
@@ -68,7 +70,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     playScreen_.find();
     findDrawList();
     figures_.noteSearches(settings_.debug);
-    padButtons_ = padButtonsUsed(settings_.keys);
+    controllers_.start(sdl_, settings_.keys);
     walkView_.lookUpAndDown(settings_.lookUpOnFoot);
     if (settings_.debug) {
         startFrameTable();
@@ -195,6 +197,7 @@ void StereoView::stop() {
     }
     performance_.stop();
     menu_.stop();
+    controllers_.stop();
     message_.stop();
     vrNotice_.stop();
     windowMessage_.stop();
@@ -279,6 +282,18 @@ void StereoView::notePlayMode() {
     mirrorKeeper_.forget();
     log::info("stereo: played {} now, with that mode's settings (smoothing {}) and its mirrors' turns",
               playModeWords(now), settings_text::smoothingText(mode().smoothing));
+    noteForLoss();
+}
+
+// How the game is played now, for the log should the graphics card be lost: as the mode or a setting changes, never in
+// every frame, as it writes the settings out (some tens of microseconds).
+void StereoView::noteForLoss() {
+    std::string how(playModeWords(playMode_));
+    if (playMode_ == PlayMode::vr) {
+        const PictureSize eye = shownSize();
+        how += std::format(", each eye {} x {} pixels", eye.width, eye.height);
+    }
+    graphicsLoss_.playedWith(how + ", with " + graphicsSettingsText(settings_, playMode_));
 }
 
 // Once a frame, right after the wait for the headset: with the Steady Game Clock setting, while the headset runs, the
@@ -295,13 +310,60 @@ bool StereoView::stickLooksAhead() const {
     return viewIsFixed_ || walkView_.rides() || playerMachine_.cabView().value_or(false);
 }
 
+// The view starts anew from where the player's head is and looks: ahead and level in a cab and on a bike, level on
+// foot, where ahead is the game's camera's. The camera offset stays. views: this frame's, before the eyes are placed by
+// them; nullptr flat, where there is no head. A few sums, once.
+void StereoView::recenter(const xr::EyeViews *views) {
+    if (views != nullptr) {
+        origin_ = originAt(views->at(0), views->at(1));
+    }
+    look_.center();
+    walkView_.level();
+}
+
+// Where the player is, for boarding_: the number of the vehicle they are in or on, or on foot. Nothing in the menus,
+// and while the game's memory does not say one thing: while the player rides, their name can be the walker's.
+std::optional<std::int32_t> StereoView::playerPlace() const {
+    if (isRiding()) {
+        return gameView_ ? std::optional(gameView_->machine) : std::nullopt;
+    }
+    if (seated_) {
+        return playerMachine_.index();
+    }
+    const bool walks = onFoot_ && (!gameView_ || gameView_->followed == gamedata::Followed::walker);
+    return walks ? std::optional(Boarding::kOnFoot) : std::nullopt;
+}
+
+// Whether the view is where it stays, now that the player is where they are: with first person at the figure's eyes,
+// and in a cab at the seat, or the game's own camera there when that is chosen. atEyes: at the walker's or the rider's
+// in this frame.
+bool StereoView::viewArrived(bool inMachine, bool atEyes) const {
+    if (inMachine) {
+        return viewIsFixed_ || !mode().seatCamera;
+    }
+    const bool hasEyes = !seated_ || hasCab_ || isRiding();  // else no view from them is known, and it stays behind
+    return atEyes || !mode().firstPerson || !hasEyes;
+}
+
+// Each frame of the scene, before its view is made: the recentering by itself as the player gets into or out of a
+// vehicle (product owner, 2026-12-28). In the headset only in a frame that has its views. A few comparisons.
+void StereoView::recenterOnBoarding(const void *world, bool arrived, double now) {
+    const bool ready = views_ != nullptr || !worn();
+    if (!boarding_.update({.site = world, .place = playerPlace(), .arrived = arrived, .ready = ready, .now = now})) {
+        return;
+    }
+    recenter(views_);
+    log::write(onFoot_ && !isRiding() ? "stereo: recentered, as the player got out of a vehicle"
+                                      : "stereo: recentered, as the player got into a vehicle");
+}
+
 // Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then
 // only brings the view back ahead.
 void StereoView::handleKeys(const xr::EyeViews *views) {
-    const std::uint32_t buttons = pad_.down(sdl_, padButtons_);
+    const ControllersDown buttons = controllers_.read(menu_.joystickUse());
     held_ = actionsDown(settings_.keys, {.keys = sdl_.SDL_GetKeyboardState(nullptr),
                                          .buttons = buttons,
-                                         .stickClicked = stickClick_.clicked(buttons, stickLooksAhead())});
+                                         .stickClicked = stickClick_.clicked(buttons.gamepad, stickLooksAhead())});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     handleMenu(views, now);
     followVrNotice(now);
@@ -316,11 +378,7 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
         if (origin_ || views == nullptr) {  // not the first frame's, which the player did not ask for
             message_.show(texts_.of(Text::messageRecentered), now);
         }
-        if (views != nullptr) {
-            origin_ = originAt(views->at(0), views->at(1));
-        }
-        look_.center();
-        walkView_.level();
+        recenter(views);
         log::write("stereo: recentered");
     }
     if (switchVrKey_.pressed(held_.has(KeyAction::switchVr))) {
@@ -395,6 +453,7 @@ void StereoView::switchSmoothing(double now) {
             break;
         }
     }
+    noteForLoss();
     save();
 }
 
@@ -454,11 +513,12 @@ void StereoView::applySettings(const Settings &wanted) {
     if (settings_.performanceView != performance_.shown()) {
         showPerformance(settings_.performanceView);
     }
-    padButtons_ = padButtonsUsed(settings_.keys);
+    controllers_.setKeys(settings_.keys);
     {
         const std::scoped_lock lock(keysLock_);
         sharedKeys_ = settings_.keys;
     }
+    noteForLoss();
 }
 
 // The game's aim and walk on foot are hooked as the game starts: in first person on foot they follow the head, always
@@ -490,10 +550,10 @@ void StereoView::handleMenu(const xr::EyeViews *views, double now) {
     if (views != nullptr && !menuPlace_) {
         menuPlace_ = originAt(views->at(0), views->at(1));
     }
-    constexpr std::uint32_t kEveryButton = (1U << static_cast<unsigned>(pad::kButtons)) - 1U;
     menu_.showPlace(currentPlace());
+    menu_.showJoysticks(controllers_.joystickNames());
     showAdvice(now);
-    const menu::Menu::Frame frame = menu_.frame(now, worn(), pad_.down(sdl_, kEveryButton));
+    const menu::Menu::Frame frame = menu_.frame(now, worn(), controllers_.forMenu());
     resetPlace(menu_.takeResets());
     if (frame.changed) {
         const Smoothing chosen = menu_.settings().modes[playMode_].smoothing;
@@ -537,14 +597,6 @@ void StereoView::closeMenu() {
     if (std::exchange(menuChanged_, false)) {
         save();
     }
-}
-
-bool StereoView::hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button) {
-    pad_.seen(sdl_, gamepad);
-    if (button < 0 || button >= pad::kButtons || (padButtons_ & (1U << static_cast<unsigned>(button))) == 0) {
-        return false;  // in none of the player's combos: at once, for every other button the game reads
-    }
-    return hiddenFromGame(settings_.keys, button, pad_.down(sdl_, padButtons_));
 }
 
 // The settings the player wants into the file, with the places of the eyes and the mirrors the keys moved in play.
@@ -837,6 +889,7 @@ void StereoView::nextPerformance() {
         return;
     }
     showPerformance(!performance_.shown());
+    noteForLoss();
     save();
 }
 
@@ -1963,7 +2016,7 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
     const bool mirrorKeys = placeMirrors(original, call, inMachine, seat, now);
     const bool looks = !mirrorKeys && !menu_.isOpen();  // the menu's arrows do not turn the view
-    input_.arrows(looks && keys[SDL_SCANCODE_LEFT], looks && keys[SDL_SCANCODE_RIGHT]);
+    input_.sideArrows(looks && keys[SDL_SCANCODE_LEFT], looks && keys[SDL_SCANCODE_RIGHT]);
     input_.upDownButton(looks && (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]));
     leaveInputToWheel(call);
     const GameCamera outside = outsideCamera(original, call, inMachine, now);
@@ -2042,6 +2095,25 @@ double StereoView::footSeconds(double now) {
     return turnFrame_ ? turnFrame_->game : seconds;
 }
 
+// The player's own turning of the view with the mouse, the stick and the arrow keys in this frame, radians: to the
+// side, which the view uses on the dirt bike and the snowmobile only, and up. Taken each frame, also when it is not
+// used, so that nothing waits for the next walk or ride. The stick turns by the time the game's own turn is made for,
+// so that both are evened out alike. On a bike not in the game's menus, where the same keys and stick choose; on foot
+// the game's camera stands still there by itself.
+ViewTurn StereoView::playerTurn(float gameYaw, double seconds) {
+    const LookInput::Foot foot = input_.takeFoot(seconds);
+    if (!isRiding()) {
+        footLook_.learn(foot.mouseRight, foot.mouseDown, gameYaw);
+    } else {
+        footLook_.pause();  // the game's camera may turn with the bike
+        if (!inPlay()) {
+            return {};
+        }
+    }
+    return {.heading = footLook_.turn(foot.mouseRight, foot.stickRight, seconds),
+            .elevation = -footLook_.turn(foot.mouseDown, foot.stickDown, seconds)};
+}
+
 // The camera on foot, and for a machine seen from outside. Also gets the player into the cab view, when the view is to
 // be from the figure's head all the time.
 GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now) {
@@ -2051,23 +2123,19 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     const bool byWalker = mode().firstPerson && !inMachine && !seated_ && !isRiding();
     const double seconds = footSeconds(now);
     figureSeconds_ = seconds;
-    const LookInput::Foot foot = input_.takeFoot();
+    const ViewTurn turn = playerTurn(call.camera->yaw, seconds);
     walkView_.crouch(held_.has(KeyAction::crouch));
     const std::optional<Pose> rider = ridingFigure(seconds);
-    // A chase camera turning with the vehicle would distort the learned mouse sensitivity.
-    const double tilt =
-        footLook_.tilt(rider ? 0.0 : foot.mouseRight, foot.mouseDown, foot.stickDown, call.camera->yaw, seconds);
-    const double turn =
-        rider ? footLook_.movement(foot.mouseRight, foot.arrows != 0.0 ? foot.arrows : foot.stickRight, seconds) : 0.0;
     const Damping damping = firstPersonDamping(mode(), rider.has_value());
     walkView_.setSmoothing(damping.bump, damping.turn);
     const std::optional<Pose> walker =
         !rider && byWalker && (walked || inPlay()) ? figureNow(original, call, Role::walker, now) : std::nullopt;
+    recenterOnBoarding(call.world, viewArrived(inMachine, rider || walker), now);
     const GameCamera eyes =
         rider ? walkView_.ride(*call.camera,
-                               {.turn = turn, .rider = *rider, .mode = playMode_, .level = mode().levelHorizon}, tilt,
-                               turnFrame_, seconds)
-              : walkView_.camera(*call.camera, walker, tilt, turnFrame_, seconds);
+                               {.rider = *rider, .mode = playMode_, .level = mode().levelHorizon, .turn = turn.heading},
+                               turn.elevation, turnFrame_, seconds)
+              : walkView_.camera(*call.camera, walker, turn.elevation, turnFrame_, seconds);
     const bool walks = walkView_.walker().has_value();
     if (byWalker && !walks) {
         reportNoWalker(now);

@@ -78,7 +78,10 @@ void LookInput::still() {
     upDownButtons_.drop();
     mouseRight_ = 0.0;
     mouseDown_ = 0.0;
-    foot_ = {};
+    footRight_.drop();
+    footDown_.drop();
+    arrows_ = 0.0;
+    mouse_ = {};
 }
 
 void LookInput::restart() {

@@ -25,13 +25,31 @@ std::uint8_t modifiersOf(SDL_Keymod held) {
     return static_cast<std::uint8_t>(bits);
 }
 
+// SDL's functions to read the joysticks with. Not constexpr: their addresses in SDL's DLL are known once it is loaded.
+const JoystickCalls kJoystickCalls{.SDL_GetJoysticks = &SDL_GetJoysticks,
+                                   .SDL_free = &SDL_free,
+                                   .SDL_IsGamepad = &SDL_IsGamepad,
+                                   .SDL_GetJoystickVendorForID = &SDL_GetJoystickVendorForID,
+                                   .SDL_GetJoystickProductForID = &SDL_GetJoystickProductForID,
+                                   .SDL_GetJoystickNameForID = &SDL_GetJoystickNameForID,
+                                   .SDL_OpenJoystick = &SDL_OpenJoystick,
+                                   .SDL_CloseJoystick = &SDL_CloseJoystick,
+                                   .SDL_GetNumJoystickButtons = &SDL_GetNumJoystickButtons,
+                                   .SDL_GetNumJoystickHats = &SDL_GetNumJoystickHats,
+                                   .SDL_GetJoystickButton = &SDL_GetJoystickButton,
+                                   .SDL_GetJoystickHat = &SDL_GetJoystickHat,
+                                   .SDL_GetTicksNS = &SDL_GetTicksNS};
+
 // Handles every waiting event; false when one of them closes the window.
-bool handleEvents(const std::function<void(const KeyStroke &)> &keyStroke) {
+bool handleEvents(JoystickReader &joysticks, const std::function<void(const KeyStroke &)> &keyStroke) {
     bool open = true;
     SDL_Event event;
     for (bool more = SDL_WaitEventTimeout(&event, kIdleWaitMs); more; more = SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
         open = open && event.type != SDL_EVENT_QUIT;
+        if (event.type == SDL_EVENT_JOYSTICK_ADDED || event.type == SDL_EVENT_JOYSTICK_REMOVED) {
+            joysticks.devicesChanged();
+        }
         if ((event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) || event.type == SDL_EVENT_KEY_UP) {
             keyStroke({.key = static_cast<int>(event.key.scancode),
                        .down = event.key.down,
@@ -57,6 +75,7 @@ LauncherWindow::~LauncherWindow() {
         ImGui_ImplSDL3_Shutdown();
         ImGui::DestroyContext();
     }
+    joysticks_.stop();
     renderer_.reset();
     window_.reset();
     SDL_Quit();
@@ -86,8 +105,10 @@ bool LauncherWindow::open(const char *title) {
     ImGui::GetIO().IniFilename = nullptr;  // nothing to remember between runs
     settings_ui::applyStyle(scale);
     ImGui_ImplSDL3_InitForSDLRenderer(window_.get(), renderer_.get());
+    ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll);  // not the first gamepad only
     ImGui_ImplSDLRenderer3_Init(renderer_.get());
     imguiReady_ = true;
+    joysticks_.start(kJoystickCalls);
     return true;
 }
 
@@ -111,6 +132,15 @@ void LauncherWindow::fitToMonitor() {
     }
 }
 
+// They are open only while the player chooses, as an open one wakes the window with each tremble of its axes.
+void LauncherWindow::readJoysticks(settings_ui::SettingsView &tabs) {
+    const JoystickUse use = tabs.choosingButtons() ? JoystickUse::choosing : JoystickUse::shown;
+    if (joysticks_.read(use)) {
+        tabs.joystickNames = joysticks_.names();
+    }
+    tabs.joysticksDown.assign(joysticks_.down().begin(), joysticks_.down().end());
+}
+
 void LauncherWindow::minimize() {
     SDL_MinimizeWindow(window_.get());
 }
@@ -121,7 +151,7 @@ void LauncherWindow::restore() {
 }
 
 bool LauncherWindow::frame(const std::function<void()> &draw, const std::function<void(const KeyStroke &)> &keyStroke) {
-    if (!handleEvents(keyStroke)) {
+    if (!handleEvents(joysticks_, keyStroke)) {
         return false;
     }
     ImGui_ImplSDLRenderer3_NewFrame();

@@ -111,6 +111,52 @@ TEST(reader_must_be_the_same_for_every_name) {
     CHECK(findReader(game.program(), {"cab.pitch"}) == kOtherReader);
 }
 
+// As in build 27700264, at 0x5534c: the function that reads all the camera's settings (0x53cc0) looks each name up
+// itself and keeps the value in the object it was given in rcx.
+TEST(a_setting_read_in_place_is_found_by_its_name) {
+    constexpr std::array<unsigned char, 22> kLoader{0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56,
+                                                    0x53, 0x48, 0x81, 0xec, 0x48, 0x01, 0x00, 0x00, 0x48, 0x89, 0xcb};
+    constexpr std::array<unsigned char, 73> kLookedUp{
+        0x48, 0x8d, 0x05, 0x00, 0x00, 0x00, 0x00, 0x48, 0xc7, 0x44, 0x24, 0x40, 0x10, 0x00, 0x00,
+        0x00, 0x48, 0x89, 0x44, 0x24, 0x48, 0xe8, 0xaa, 0x52, 0x22, 0x01, 0xc5, 0xfa, 0x10, 0x8b,
+        0x38, 0x01, 0x00, 0x00, 0x48, 0x8d, 0x8c, 0x24, 0xc0, 0x00, 0x00, 0x00, 0x48, 0x89, 0x84,
+        0x24, 0xc0, 0x00, 0x00, 0x00, 0xe8, 0x1d, 0x5c, 0x22, 0x01, 0x48, 0x8d, 0x54, 0x24, 0x40,
+        0x48, 0x8d, 0x4c, 0x24, 0x58, 0xc5, 0xfa, 0x11, 0x83, 0x38, 0x01, 0x00, 0x00};
+    constexpr std::size_t kLoaderAt = 32;
+    constexpr std::size_t kNameLoadedAt = 0x100;
+    constexpr std::size_t kNameAt = 0x201;  // after a zero
+    constexpr std::size_t kBytes = 0x240;
+    constexpr std::size_t kLoadBytes = 7;
+    std::vector<std::byte> bytes(kBytes);
+    const auto put = [&bytes](std::span<const unsigned char> code, std::size_t place) {
+        std::ranges::transform(code, bytes.begin() + static_cast<std::ptrdiff_t>(place),
+                               [](unsigned char value) { return std::byte{value}; });
+    };
+    const auto find = [&bytes](std::string_view name) {
+        return dtvr::gamedata::findKeptSetting(
+            {.bytes = bytes, .sections = {{.begin = 0, .size = bytes.size(), .code = true}}}, name);
+    };
+    constexpr std::string_view kName = "cab.share";
+    put(kLoader, kLoaderAt);
+    put(kLookedUp, kNameLoadedAt);
+    constexpr std::uint32_t kDistance = kNameAt - (kNameLoadedAt + kLoadBytes);
+    std::memcpy(&bytes.at(kNameLoadedAt + 3), &kDistance, sizeof kDistance);
+    std::memcpy(&bytes.at(kNameAt), kName.data(), kName.size());
+    const auto setting = find(kName);
+    CHECK(setting && setting->loader == kLoaderAt && setting->field == 0x138 && setting->kept == kNameLoadedAt + 65);
+    CHECK(!find("cab.pitch"));
+    constexpr std::size_t kKeptFieldAt = kNameLoadedAt + 69;
+    constexpr std::byte kOtherField{0x3c};
+    bytes.at(kKeptFieldAt) = kOtherField;  // kept elsewhere than its default is
+    CHECK(!find(kName));
+    constexpr std::byte kField{0x38};
+    bytes.at(kKeptFieldAt) = kField;
+    CHECK(find(kName));
+    constexpr std::byte kFromRdx{0xd3};
+    bytes.at(kLoaderAt + kLoader.size() - 1) = kFromRdx;  // rbx is not the first argument
+    CHECK(!find(kName));
+}
+
 namespace {
 
 // The game's check whether the player walks, build 27366926, at 0xcb9f80 in dirttown.exe.
@@ -220,6 +266,20 @@ TEST(view_place_is_read_where_the_player_gets_in) {
     CHECK(!findViewPlace(programOf(bytesOf(other), true), kControls));
 }
 
+// The same in build 27700264 (Steam's beta "staging5"), at 0xf79ec6: mov edi, [rdi + 0x11a60]; mov ecx, edi; mov [rsp +
+// 0x90], edi; sub ecx, 1; js.
+TEST(view_place_is_read_where_it_is_kept_first) {
+    constexpr std::array<unsigned char, 20> kKept{0x8b, 0xbf, 0x60, 0x1a, 0x01, 0x00, 0x89, 0xf9, 0x89, 0xbc,
+                                                  0x24, 0x90, 0x00, 0x00, 0x00, 0x83, 0xe9, 0x01, 0x0f, 0x88};
+    constexpr std::size_t kNewControls = 0x11a50;
+    CHECK(findViewPlace(programOf(bytesOf(kKept), true), kNewControls) == 0x11a60);
+    constexpr std::size_t kSubtracted = 16;
+    constexpr unsigned char kSubtractEdx = 0xea;  // sub edx, 1: not the copy
+    std::array<unsigned char, kKept.size()> other = kKept;
+    other.at(kSubtracted) = kSubtractEdx;
+    CHECK(!findViewPlace(programOf(bytesOf(other), true), kNewControls));
+}
+
 TEST(view_place_found_twice_must_agree) {
     std::vector<std::byte> bytes = bytesOf(kViewRead);
     const std::vector<std::byte> again = bytesOf(kViewRead);
@@ -326,7 +386,8 @@ TEST(the_mirror_cameras_function_is_found_by_how_it_begins) {
     CHECK(!find());
 }
 
-// The beginnings of the game's two functions (build 27535554, 0xca4460 and 0xc80c90), and the first one's loop.
+// The beginnings of the game's two functions (build 27535554, 0xca4460 and 0xc80c90), the first one's loop, and the
+// renderer's call of the second.
 TEST(the_functions_that_draw_the_mirrors_are_found_by_how_they_begin) {
     constexpr std::array<unsigned char, 144> kDraw{
         0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x09, 0x00,
@@ -340,20 +401,22 @@ TEST(the_functions_that_draw_the_mirrors_are_found_by_how_they_begin) {
     constexpr std::array<unsigned char, 31> kLoop{0x4d, 0x69, 0xd5, 0x70, 0x01, 0x00, 0x00, 0x48, 0x8b, 0x94, 0x24,
                                                   0x28, 0x0a, 0x00, 0x00, 0x41, 0xb8, 0x50, 0x08, 0x00, 0x00, 0x4c,
                                                   0x89, 0xe1, 0x4c, 0x03, 0x93, 0xe8, 0x0a, 0x00, 0x00};
-    constexpr std::array<unsigned char, 146> kSelect{
-        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec, 0x38, 0x08,
-        0x00, 0x00, 0xc5, 0xf8, 0x11, 0xb4, 0x24, 0x90, 0x07, 0x00, 0x00, 0xc5, 0xf8, 0x11, 0xbc, 0x24, 0xa0,
-        0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x84, 0x24, 0xb0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x8c, 0x24,
-        0xc0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x94, 0x24, 0xd0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0x9c,
-        0x24, 0xe0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xa4, 0x24, 0xf0, 0x07, 0x00, 0x00, 0xc5, 0x78, 0x11,
-        0xac, 0x24, 0x00, 0x08, 0x00, 0x00, 0xc5, 0x78, 0x11, 0xb4, 0x24, 0x10, 0x08, 0x00, 0x00, 0xc5, 0x78,
-        0x11, 0xbc, 0x24, 0x20, 0x08, 0x00, 0x00, 0xc5, 0xf9, 0xef, 0xc0, 0x4c, 0x8b, 0xb4, 0x24, 0xa8, 0x08,
-        0x00, 0x00, 0x44, 0x8b, 0xa4, 0x24, 0xc8, 0x08, 0x00, 0x00, 0xc5, 0xfa, 0x10, 0xb4, 0x24, 0xa0, 0x08,
-        0x00, 0x00, 0x4c, 0x89, 0x84, 0x24, 0x90, 0x08, 0x00, 0x00};
+    constexpr std::array<unsigned char, 15> kSelect{0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
+                                                    0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec};
+    // The renderer's call of it, with its arguments (0xcb5805, the same in build 27700264, at 0xbf96e5).
+    constexpr std::array<unsigned char, 108> kSelected{
+        0x48, 0x8d, 0x87, 0x44, 0x01, 0x00, 0x00, 0x48, 0x89, 0xd9, 0xc7, 0x44, 0x24, 0x48, 0x00, 0x00, 0x00, 0x00,
+        0x48, 0x89, 0x44, 0x24, 0x40, 0x48, 0x8d, 0x87, 0x24, 0x01, 0x00, 0x00, 0x48, 0x8d, 0x97, 0xd0, 0x00, 0x00,
+        0x00, 0x41, 0xb9, 0x01, 0x00, 0x00, 0x00, 0xc5, 0xfe, 0x7f, 0x84, 0x24, 0x50, 0x02, 0x00, 0x00, 0xc5, 0xfa,
+        0x10, 0x83, 0x60, 0x06, 0x00, 0x00, 0x4c, 0x8d, 0x84, 0x24, 0x50, 0x02, 0x00, 0x00, 0x48, 0x89, 0x44, 0x24,
+        0x30, 0x48, 0x89, 0x6c, 0x24, 0x28, 0xc5, 0xfa, 0x11, 0x44, 0x24, 0x38, 0xc5, 0xfa, 0x11, 0x74, 0x24, 0x20,
+        0xc5, 0xf8, 0x77, 0xe8, 0x29, 0xb4, 0xfc, 0xff, 0x48, 0x81, 0xc7, 0x70, 0x01, 0x00, 0x00, 0x89, 0x47, 0xb0};
     constexpr std::size_t kDrawAt = 32;
     constexpr std::size_t kLoopAt = kDrawAt + 0x3a0;
     constexpr std::size_t kSelectAt = 0x500;
-    constexpr std::size_t kBytes = 0x600;  // some after the last piece
+    constexpr std::size_t kSelectedAt = 0x600;
+    constexpr std::size_t kCallAt = kSelectedAt + 0x5e;  // the call's distance
+    constexpr std::size_t kBytes = 0x700;                // some after the last piece
     std::vector<std::byte> bytes(kBytes);
     const auto put = [&bytes](std::span<const unsigned char> code, std::size_t place) {
         std::ranges::transform(code, bytes.begin() + static_cast<std::ptrdiff_t>(place),
@@ -362,6 +425,9 @@ TEST(the_functions_that_draw_the_mirrors_are_found_by_how_they_begin) {
     put(kDraw, kDrawAt);
     put(kLoop, kLoopAt);
     put(kSelect, kSelectAt);
+    put(kSelected, kSelectedAt);
+    const auto distance = static_cast<std::uint32_t>(kSelectAt - (kCallAt + sizeof(std::uint32_t)));
+    std::memcpy(&bytes.at(kCallAt), &distance, sizeof distance);
     const auto find = [&bytes] {
         return dtvr::gamedata::findMirrorDraws(
             {.bytes = bytes, .sections = {{.begin = 0, .size = bytes.size(), .code = true}}});
@@ -374,6 +440,23 @@ TEST(the_functions_that_draw_the_mirrors_are_found_by_how_they_begin) {
     CHECK(find());
     bytes.at(kSelectAt) = std::byte{1};
     CHECK(!find());
+    put(kSelect, kSelectAt);
+    constexpr std::size_t kLastArgumentAt = kSelectedAt + 13;  // in kSelected: where the tenth argument goes
+    constexpr std::byte kEleventh{0x50};
+    bytes.at(kLastArgumentAt) = kEleventh;
+    CHECK(!find());
+    put(kSelected, kSelectedAt);
+    std::memcpy(&bytes.at(kCallAt), &distance, sizeof distance);
+    CHECK(find());
+    // Build 27700264: the loop is further on, with its mirror and its first argument in other registers.
+    constexpr std::array<unsigned char, 31> kNewLoop{0x4d, 0x69, 0xd4, 0x70, 0x01, 0x00, 0x00, 0x48, 0x8b, 0x94, 0x24,
+                                                     0x28, 0x0a, 0x00, 0x00, 0x41, 0xb8, 0x50, 0x08, 0x00, 0x00, 0x4c,
+                                                     0x89, 0xe9, 0x4c, 0x03, 0x93, 0xe8, 0x0a, 0x00, 0x00};
+    put(std::array<unsigned char, kLoop.size()>{}, kLoopAt);
+    CHECK(!find());
+    constexpr std::size_t kFurtherOn = 0x30;
+    put(kNewLoop, kLoopAt + kFurtherOn);
+    CHECK(find());
 }
 
 TEST(machine_class_is_the_name_without_its_number) {
@@ -406,18 +489,25 @@ TEST(draw_list_found_in_the_games_dump) {
     std::vector<std::byte> twice = dump;
     twice.insert(twice.end(), dump.begin(), dump.end());
     CHECK(!findDrawList(programOf(twice, true)));
+    // Build 27700264, at 0x105664c: the world is in another register.
+    constexpr std::array<unsigned char, 22> kNewDump{0x49, 0x8B, 0x96, 0xA8, 0x24, 0x01, 0x00, 0x49, 0x8B, 0x86, 0xA0,
+                                                     0x24, 0x01, 0x00, 0x48, 0x8D, 0x14, 0xD2, 0x48, 0xC1, 0xE2, 0x05};
+    const std::vector<std::byte> next = bytesOf(kNewDump);
+    const auto moved = findDrawList(programOf(next, true));
+    CHECK(moved.has_value() && moved->list == 0x124a0 && moved->count == 0x124a8);
 }
 
 // As in build 27535554: the second part of a step begins by reading the mark of a step begun (0x11ae400), the first
-// part by calling the second (0x11b3e80), and the play screen calls the function between steps (0xe85e30, at
-// 0x973f2a). Each function here is its pushes, a filler for the registers it saves, and the code that tells it.
+// part by calling the second (0x11b3e80), and sets the mark further on (0x11b9cf9), and the play screen calls the
+// function between steps (0xe85e30, at 0x973f2a). Each function here is its pushes, a filler for the registers it
+// saves, and the code that tells it.
 TEST(step_functions_found_by_how_they_begin) {
     constexpr std::array<unsigned char, 15> kBegins{0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
                                                     0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xEC};
     constexpr std::array<unsigned char, 20> kMarkRead{0x0F, 0xB6, 0x81, 0x88, 0x75, 0x01, 0x00, 0x49, 0x89, 0xCC,
                                                       0x88, 0x84, 0x24, 0xD3, 0x00, 0x00, 0x00, 0x84, 0xC0, 0x75};
-    constexpr std::array<unsigned char, 11> kCallsSecond{0x49, 0x89, 0xCE, 0x48, 0x83, 0xE0,
-                                                         0xE0, 0x48, 0x89, 0xC3, 0xE8};
+    constexpr std::array<unsigned char, 1> kCallsSecond{0xE8};
+    constexpr std::array<unsigned char, 8> kMarks{0x41, 0xC6, 0x86, 0x88, 0x75, 0x01, 0x00, 0x01};
     constexpr std::array<unsigned char, 15> kCallsBetween{0x48, 0x8B, 0x05, 0xAF, 0x86, 0x5A, 0x01, 0x4C,
                                                           0x89, 0xF1, 0xC5, 0xFA, 0x11, 0x00, 0xE8};
     constexpr std::size_t kFiller = 0x60;
@@ -445,13 +535,19 @@ TEST(step_functions_found_by_how_they_begin) {
     const std::size_t second = begin();
     add(kMarkRead);
     const std::size_t between = begin();
+    const std::size_t caller = begin();  // it calls the second too, but does not set the mark
+    add(kCallsSecond);
+    callTo(second);
     const std::size_t first = begin();
     add(kCallsSecond);
     callTo(second);
+    const std::size_t called = code.size();
+    add(kMarks);
     const std::size_t withoutBetween = code.size();
     add(kCallsBetween);
     callTo(between);
     const auto found = findStepFunctions(programOf(code, true));
+    CHECK(caller < first);
     CHECK(found.has_value() && found->first == first && found->second == second && found->between == between &&
           found->begun == kBegun);
     CHECK(!findStepFunctions(programOf(code, false)));
@@ -461,7 +557,16 @@ TEST(step_functions_found_by_how_they_begin) {
     CHECK(alone.has_value() && alone->first == first && alone->second == second && !alone->between);
     // The first part calls another function than the one that reads the mark: not the game as it is known.
     std::vector<std::byte> other = parts;
-    other.at(withoutBetween - 1) ^= std::byte{1};  // of the call's distance
+    other.at(called - 1) ^= std::byte{1};  // of the call's distance
+    CHECK(!findStepFunctions(programOf(other, true)));
+    // The mark set nowhere, or in two places.
+    other = parts;
+    other.at(called + 1) = kNoOperation;
+    CHECK(!findStepFunctions(programOf(other, true)));
+    other = parts;
+    for (const unsigned char value : kMarks) {
+        other.push_back(std::byte{value});
+    }
     CHECK(!findStepFunctions(programOf(other, true)));
     // The mark read in two places: not known which.
     std::vector<std::byte> twice = parts;
@@ -501,6 +606,21 @@ TEST(figures_table_found_where_the_game_fills_it) {
     CHECK(!findFigures(programOf(lookUp, true)));
 }
 
+// The same in build 27700264 (Steam's beta "staging5"), at 0xd8f4af and 0x903cc9: other registers, none reloaded.
+TEST(figures_table_found_in_the_next_build_too) {
+    constexpr std::array<unsigned char, 49> kAdded{
+        0x49, 0x8b, 0x86, 0x80, 0x26, 0x01, 0x00, 0x49, 0x3b, 0x86, 0x88, 0x26, 0x01, 0x00, 0x0f, 0x84, 0x7f,
+        0x91, 0x00, 0x00, 0x48, 0x89, 0xc2, 0x48, 0xc1, 0xe2, 0x05, 0x49, 0x03, 0x96, 0x78, 0x26, 0x01, 0x00,
+        0x4c, 0x89, 0x3a, 0x48, 0x89, 0x5a, 0x08, 0x48, 0x89, 0x6a, 0x10, 0x48, 0x89, 0x7a, 0x18};
+    constexpr std::array<unsigned char, 17> kLookUp{0x48, 0x63, 0x96, 0x14, 0x1b, 0x01, 0x00, 0x48, 0x03,
+                                                    0x96, 0x50, 0x17, 0x01, 0x00, 0x4c, 0x39, 0xc2};
+    std::vector<std::byte> code = bytesOf(kAdded);
+    const std::vector<std::byte> lookUp = bytesOf(kLookUp);
+    code.insert(code.end(), lookUp.begin(), lookUp.end());
+    const auto places = findFigures(programOf(code, true));
+    CHECK(places.has_value() && places->table == 0x12678 && places->player == 0x11b14);
+}
+
 // The bytes of build 27535554: where the game notes the rider's entry of the draw list in its table of dirt bikes and
 // snowmobiles (0xeac510), and where it goes through that table for a frame (0xe867f1).
 TEST(rides_table_found_where_the_game_notes_the_rider) {
@@ -525,6 +645,22 @@ TEST(rides_table_found_where_the_game_notes_the_rider) {
     std::vector<std::byte> twice = code;
     twice.insert(twice.end(), noted.begin(), noted.end());
     CHECK(!findRides(programOf(twice, true), kDrawList));
+}
+
+// The same in build 27700264 (Steam's beta "staging5"), at 0xd8ff09 and 0xd7a1a0.
+TEST(rides_table_found_in_the_next_build_too) {
+    constexpr std::array<unsigned char, 32> kNoted{0x49, 0x39, 0xc6, 0x49, 0x8b, 0x97, 0xa8, 0x24, 0x01, 0x00, 0x49,
+                                                   0x8b, 0x87, 0x30, 0x26, 0x01, 0x00, 0x0f, 0x94, 0xc1, 0x48, 0x89,
+                                                   0x54, 0x18, 0x10, 0x49, 0x3b, 0x97, 0xb0, 0x24, 0x01, 0x00};
+    constexpr std::array<unsigned char, 27> kPassed{0x48, 0x3b, 0xae, 0x38, 0x26, 0x01, 0x00, 0x0f, 0x83,
+                                                    0x72, 0x02, 0x00, 0x00, 0x48, 0x89, 0xea, 0x48, 0x89,
+                                                    0xf1, 0x48, 0x8b, 0x9e, 0x30, 0x26, 0x01, 0x00, 0xe8};
+    std::vector<std::byte> code = bytesOf(kNoted);
+    const std::vector<std::byte> passed = bytesOf(kPassed);
+    code.insert(code.end(), passed.begin(), passed.end());
+    const auto places = findRides(programOf(code, true), {.list = 0x124a0, .count = 0x124a8});
+    CHECK(places.has_value() && places->table == 0x12630);
+    CHECK(!findRides(programOf(code, true), {.list = 0x124a8, .count = 0x124b0}));  // of another list
 }
 
 TEST(the_riders_entry_is_the_one_on_the_players_bike) {

@@ -31,12 +31,14 @@
 #include "gamedata/view_record.h"
 #include "menu/menu.h"
 #include "menu/performance_view.h"
+#include "mod/controllers.h"
 #include "mod/frame_limiter.h"
+#include "mod/graphics_loss.h"
 #include "mod/hook_clock.h"
 #include "mod/hotkey.h"
 #include "mod/key_press.h"
-#include "mod/pad_buttons.h"
 #include "mod/sdl_table.h"
+#include "stereo/boarding.h"
 #include "stereo/figure_finder.h"
 #include "stereo/cab_entry.h"
 #include "stereo/chase_view.h"
@@ -103,8 +105,8 @@ struct RenderCall {
 
 class StereoView {
   public:
-    // The interface is shown in the headset with the scene.
-    explicit StereoView(ui::InterfaceMirror &mirror) : interface_(mirror) {}
+    // The interface is shown in the headset with the scene. loss: told how the game is played, for its line in the log.
+    StereoView(ui::InterfaceMirror &mirror, GraphicsLoss &loss) : interface_(mirror), graphicsLoss_(loss) {}
 
     // The mod's work on the game's frames, with the headset or flat: with flat (the launcher's "Play on Desktop"), or
     // while no headset is connected, the game is played flat with the mod's choices. Whether it works: always.
@@ -144,9 +146,11 @@ class StereoView {
         return input_;
     }
 
-    // The game reads a button of its gamepad: whether to tell it the button is up, as the player presses it with a
-    // held one for one of the mod's actions.
-    bool hidesButton(SDL_Gamepad *gamepad, SDL_GamepadButton button);
+    // The player's controllers, for the hooks on the game's readings of them: on the render thread, but that a joystick
+    // came or went.
+    Controllers &controllers() {
+        return controllers_;
+    }
 
     // The game asks for its next window image, with the command buffer that will show it.
     void windowRequested(SDL_GPUCommandBuffer *commands);
@@ -330,6 +334,10 @@ class StereoView {
     void endFrame();
     void handleKeys(const xr::EyeViews *views);
     bool stickLooksAhead() const;
+    void recenter(const xr::EyeViews *views);
+    std::optional<std::int32_t> playerPlace() const;
+    bool viewArrived(bool inMachine, bool atEyes) const;
+    void recenterOnBoarding(const void *world, bool arrived, double now);
     void writeOutlines(std::span<float> copy, double scale);
 
     // How a block of constants is made an eye's.
@@ -448,6 +456,7 @@ class StereoView {
     void followRenderers(void *renderer);
     bool worn() const;
     void notePlayMode();
+    void noteForLoss();
     bool inPlay() const;
     double nowMs() const;
     double timingNow() const;
@@ -517,7 +526,7 @@ class StereoView {
     void prepareEnlarging();
 
     double footSeconds(double now);
-
+    ViewTurn playerTurn(float gameYaw, double seconds);
     void timeTurn();
     void leaveTurnTimes();
     void noteTurn(const GameCamera &camera);
@@ -549,6 +558,7 @@ class StereoView {
     ID3D12CommandQueue *queue_ = nullptr;  // the game's
     SdlTable sdl_;
     ui::InterfaceMirror &interface_;
+    GraphicsLoss &graphicsLoss_;
     xr::Headset headset_;
     xr::HeadsetLink link_{headset_};              // connects it, at the start and while the game runs
     std::optional<xr::Notice> connectionNotice_;  // to be told once the game shows a scene
@@ -580,7 +590,7 @@ class StereoView {
     Settings settings_;
     mutable std::mutex keysLock_;  // for sharedKeys_
     ModKeys sharedKeys_;           // settings_.keys, for the keyboard's readers on other threads
-    PadButtons pad_;
+    Controllers controllers_;
     CabView cabView_;
     SeatView seatView_;
     EyeMover eyeMover_;
@@ -594,6 +604,7 @@ class StereoView {
     FigureMemory walkerMemory_{Role::walker};
     WalkView walkView_;
     CabEntry cabEntry_;
+    Boarding boarding_;
     std::optional<gamedata::ViewNow> gameView_;  // what the game's camera follows in this frame, outside a cab
     std::optional<Ride> ride_;                   // what the player rides in this frame
     std::optional<Pose> rider_;                  // in this frame, in first person on the dirt bike or the snowmobile
@@ -661,6 +672,10 @@ class StereoView {
     bool drawsPaired_ = false;             // both eyes are drawn from one camera, as the log said
     std::optional<bool> oneCameraCovers_;  // one camera sees all of both eyes of the headset connected (pairFits)
     bool oneRunLogged_ = false;            // One Run was chosen: its hooks are in
+    bool pairDescribed_ = false;           // the log says what One Run plays again
+    bool pairMirrorsDescribed_ = false;    // and of the mirrors
+    bool pairUnplayedLogged_ = false;      // and that a frame's picture was in no image of the eye
+    bool pairTwinsHeld_ = false;           // One Run has drawn, and its twins are kept
 
     struct DriverEyes {
         std::string kind;
@@ -789,18 +804,17 @@ class StereoView {
     std::optional<double> submitAt_;        // while measuring: when the game's commands were handed over, ms
     std::size_t hiddenDraws_ = 0;           // of the player's figure, in this frame's eyes
     std::optional<double> reportHiddenAt_;  // seconds; after the view is on the figure, to know whether it was hidden
-    std::uint32_t padButtons_ = 0;          // the buttons of the actions' combos; none: no gamepad is read
     ActionsDown held_;                      // the mod's actions held in this frame
-    Hotkey recenterKey_;
-    Hotkey switchVrKey_;
-    Hotkey horizonKey_;
-    Hotkey firstPersonKey_;
-    Hotkey smoothingKey_;
     // The DLSS the game started with, where it runs: the key for the smoothing gets to it, as the game's textures
     // have their detail set for it. Off: the game started with another choice.
     std::atomic<float> textureBias_ = 0.0f;  // of the game's texture samplers, for that DLSS
     float gameOutlineWidth_ = 0.0f;          // the game's own, before the mod's, for the log
     std::array<float, 2> outlinePicture_{};  // what outline_fs divides by, pixels across and up, for the log
+    Hotkey recenterKey_;
+    Hotkey switchVrKey_;
+    Hotkey horizonKey_;
+    Hotkey firstPersonKey_;
+    Hotkey smoothingKey_;
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
     Role role_ = Role::driver;  // of the player's figure, while an eye is drawn
@@ -821,10 +835,6 @@ class StereoView {
     std::size_t walkFrames_ = 0;  // with the walk following the head, since that line
     std::array<bool, kMirrorPlaces> mirrorsTurning_{};  // the mirrors the player turns with the keys
     std::optional<bool> firstEyeDrawn_;                 // into the mod's texture, the last time; for the log
-    bool pairDescribed_ = false;                        // the log says what One Run plays again
-    bool pairMirrorsDescribed_ = false;                 // and of the mirrors
-    bool pairUnplayedLogged_ = false;                   // and that a frame's picture was in no image of the eye
-    bool pairTwinsHeld_ = false;                        // One Run has drawn, and its twins are kept
     bool vrNoticeShown_ = false;                        // that VR runs with the headset off
 };
 

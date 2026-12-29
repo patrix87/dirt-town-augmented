@@ -397,6 +397,8 @@ dtvr::settings_ui::SettingsView comfortTab() {
             .choosingKey = {},
             .choosingPad = false,
             .padCapture = {},
+            .joysticksDown = {},
+            .joystickNames = {},
             .keyPressed = {},
             .keyLabels = {},
             .upscalers = {},
@@ -444,7 +446,15 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     keys.tabs.settings.keys.set(dtvr::KeyAction::horizon,
                                 dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
     keys.tabs.settings.keys.set(dtvr::KeyAction::firstPerson,
-                                dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp});
+                                dtvr::PadCombo{.held = {dtvr::pad::kView}, .button = {dtvr::pad::kDPadUp}});
+    // The widest of two joysticks' buttons, one of them on a joystick that is not connected, and one alone.
+    constexpr dtvr::JoystickModel kStick{.vendor = 0x231D, .product = 0x0200};
+    constexpr int kLastButton = 127;
+    keys.tabs.joystickNames = {{.model = kStick, .name = "VKBsim Gladiator EVO R"}};
+    keys.tabs.settings.keys.set(
+        dtvr::KeyAction::horizon,
+        dtvr::PadCombo{.held = {kLastButton, kStick}, .button = {kLastButton - 1, dtvr::JoystickModel{}}});
+    keys.tabs.settings.keys.set(dtvr::KeyAction::menu, dtvr::PadCombo{.button = {4, kStick}});
     keys.status.vr.chosen = 1;  // another than Windows' default
     keys.gameRunning = true;
     keys.update = usualUpdate(true);

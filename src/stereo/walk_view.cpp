@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace dtvr::stereo {
 namespace {
@@ -44,8 +45,9 @@ Rotation leanOf(const RideMotion &tilt) {
 GameCamera WalkView::camera(const GameCamera &game, const std::optional<Pose> &walker, double playerTilt,
                             const std::optional<TurnFrame> &evenly, double seconds) {
     walker_ = walker;
-    rides_ = false;
-    riderYaw_ = 0.0;
+    if (std::exchange(rides_, false)) {
+        level();  // off the bike the view is the game's camera's: a cut, no swing from where the rider looked
+    }
     softRide_.reset();
     if (!walker) {
         level();
@@ -65,18 +67,28 @@ GameCamera WalkView::camera(const GameCamera &game, const std::optional<Pose> &w
 
 GameCamera WalkView::ride(const GameCamera &game, const RiderNow &now, double playerTilt,
                           const std::optional<TurnFrame> &evenly, double seconds) {
+    constexpr double kCircle = 2.0 * std::numbers::pi;
+    constexpr double kMostlyOver = 0.5;  // the cosine of half of 120 degrees from upright
     walker_ = now.rider;
-    rides_ = true;
+    if (!std::exchange(rides_, true)) {
+        level();  // on the bike the view looks ahead: a cut, no swing from where the walker looked
+    }
     feet_.reset();
     crouched_ = 0.0;
     crouch_ = {};
     const Rotation ahead = headingOnly(now.rider.turn);
-    GameCamera target = game;
-    // The chase camera may already include the vehicle's turn. Use only the rider and the player's input.
-    constexpr double kCircle = 2.0 * std::numbers::pi;
-    riderYaw_ = std::remainder(riderYaw_ + now.turn, kCircle);
-    target.yaw = static_cast<float>(std::remainder(riderYaw_ - 2.0 * std::atan2(ahead.y, ahead.w), kCircle));
-    GameCamera eyes = look(target, playerTilt, evenly, seconds);
+    // As the bike goes over in a flip, its heading turns right round within a few degrees: a level view keeps the last
+    // one there. A view that turns over with the bike needs the very heading its lean is taken from.
+    if (!now.level || std::hypot(now.rider.turn.w, now.rider.turn.y) > kMostlyOver) {
+        bikeYaw_ = -2.0 * std::atan2(ahead.y, ahead.w);
+    }
+    // Only the player's turning is evened out and damped: with the bike's in it, the handlebars would swing aside in
+    // each bend, by 8 degrees at 120 degrees a second with the default damping.
+    aside_ = std::remainder(aside_ + now.turn, kCircle);
+    GameCamera turned = game;
+    turned.yaw = static_cast<float>(aside_);
+    GameCamera eyes = look(turned, playerTilt, evenly, seconds);
+    eyes.yaw = static_cast<float>(std::remainder(bikeYaw_ + eyes.yaw, kCircle));
     RideMotion bike = tiltOf(inverse(ahead) * now.rider.turn);
     bike.height = now.rider.place.y;
     const RideMotion shown =
@@ -102,7 +114,7 @@ double WalkView::lowered(double seconds) {
     return wanted + crouch_.off;
 }
 
-// Where the eyes look: level, to the side as the game's camera, up and down as the player tilts them.
+// Where the eyes look: level, to the side as the camera given, up and down as the player tilts them.
 GameCamera WalkView::look(const GameCamera &game, double playerTilt, const std::optional<TurnFrame> &evenly,
                           double seconds) {
     constexpr float kNear = 0.1f;       // metres; the game's 0.3 would cut open what the player stands at

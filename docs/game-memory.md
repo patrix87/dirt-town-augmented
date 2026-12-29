@@ -136,16 +136,22 @@ the machine's index (+0x18), the number of its pose (+0x20) and a pointer to its
 figures' table (the loop at `0xea98b0` passes a walker that rides). In each frame drawn, `0xe85e30` writes the rider's
 frame into that entry (at `0xe86a9e`) together with those of the bike's parts, for the same moment.
 
-`findRides` in `src/gamedata/player_places.cpp` finds it where the rider's entry is noted, `0xeac510`: `48 39 C5 48 8B
-96 [draw count] 48 8B 86 [table] 41 8D 4E FF 41 0F 94 C0 4A 89 54 20 10 48 3B 96 [draw room]`, checked against the loop
-over the table, `0xe867f1`: `48 3B 9E [count] 0F 83 ?? ?? ?? ?? 48 89 DA 48 89 F1 4C 8B AE [table] E8`. Each is once in
-the code, and the unit tests hold their bytes.
+`findRides` in `src/gamedata/player_places.cpp` finds it where the rider's entry is noted, `0xeac510`, by the draw
+list's count and room, which it reads there too, and checks it against the loop over the table, `0xe867f1`: the pattern
+`kRiderNoted` and its neighbours, with the registers left open. The unit tests hold the bytes of two builds.
 
 ### Setting readers
 
 `src/gamedata/named_reader.cpp` finds the functions the game reads its settings with, by the setting names they are
 given, and `src/gamedata/reader_hook.cpp` changes what they return: seat travel (`src/gamedata/driver_seat.cpp`) and the
 cab's following of the bucket (`src/gamedata/bucket_follow.cpp`). `docs/architecture.md` explains it.
+
+In build 27700264 the camera's settings have no reader of their own: the compiler put it into the function that reads
+them all, `0x53cc0`, `int f(settings (rcx), file's name (rdx))`, called at `0x56441`. It looks each name up itself:
+`lea rax, "cab.follow_share"`, a call that finds it, `vmovss xmm1, [rbx + 0x138]` (what it is when missing), a call that
+reads it, `vmovss [rbx + 0x138], xmm0`, with the settings in `rbx`. `findKeptSetting` finds that by the name, the mod
+hooks the function and sets the float at +0x138 to 0 after it (0x138 in both builds). It is done only where Windows'
+function table says that the code is in the function found, and the value read is a share, 0 to 1.
 
 ### The machines' mirrors
 
@@ -185,8 +191,10 @@ for each mirror with the view-projection of its entry, and for the scene and the
 of the first part in the list they go into. Returning 0 at once, with the counts left as they are, picks nothing. Which
 mirror it is asked for is known by the pointer it gets, into that mirror's entry.
 
-`findMirrorDraws` finds both by their beginnings, 144 and 146 bytes, each once in the code, and checks the loop and the
-places in the renderer's object against them. The unit tests hold the bytes of all three.
+`findMirrorDraws` finds the first by its beginning, 144 bytes, once in the code, and checks the loop and the places in
+the renderer's object against it. The second it finds by the renderer's call for the mirrors (`0xcb5862`), after which
+the entry's 0x170 bytes are added and the result kept in the entry; the arguments set before the call are checked, as
+they are what the hook relies on. The unit tests hold the bytes.
 
 ### The sun's shadow maps
 
@@ -228,9 +236,10 @@ queue makes that wait longer, which is why the headset has a queue of its own (`
 own queue").
 
 `findStepFunctions` in `src/gamedata/player_places.cpp` finds the second half by how it reads the mark, `0F B6 81
-[begun] 49 89 CC 88 84 24 ?? ?? ?? ?? 84 C0 75`; the first by its call of it, `49 89 CE 48 83 E0 E0 48 89 C3 E8
-[second]` (`0x11b3ef5`); and the third by the play screen's call, `48 8B 05 ?? ?? ?? ?? 4C 89 F1 C5 FA 11 00 E8
-[between]` (`0x973f2a`). Only their time is taken, and only with the debug setting (`src/gamedata/step_hook.cpp`).
+[begun] 49 89 CC 88 84 24 ?? ?? ?? ?? 84 C0 75`; the first as the function that calls it early on and is the one with
+the mark set further on (`C6 8? [begun] 01`, once in the code, at `0x11b9cf9`); and the third by the play screen's call,
+`48 8B 05 ?? ?? ?? ?? ?? 89 ?? C5 FA 11 00 E8 [between]` (`0x973f2a`). Only their time is taken, and only with the debug
+setting (`src/gamedata/step_hook.cpp`).
 
 ### The aim on foot
 
@@ -324,14 +333,14 @@ player's sight already, as they read the same ray.
 reach for the spray's in the world during the call, and both put back after it. The record is the mod's own; the game's
 is left alone. The reach is then measured from the body's middle, the game's from its feet: up to some 20 cm apart.
 
-It is found in the setter, by `48 89 DA 48 89 F1 C5 F8 77 E8 [function] C5 FE 6F 06 48 89 D9 C5 FE 7F 83`: `mov rdx, rbx;
-mov rcx, rsi; vzeroupper; call; vmovdqu ymm0, [rsi]; mov rcx, rbx; vmovdqu [rbx + record], ymm0`. It must begin `41 57 41
-56 57 56 53 48 81 EC` and have in its first 0x600 bytes `83 BE [tool] 08 C5 F9 EF C0` (the tool compared with 8) and
-`C5 FA 10 B6 [spray's reach] B8 FF FF FF FF 4C 8D 84 24`. The chain's reach is the place in `C5 FB 51 C0 C5 FB 5A C0 C5
-F8 2F 83 [reach]` (a distance compared with it, four times in the chain's code) that has the chain's angle 0x1c after
-it, from `C5 FA 10 91 [angle] E9 ?? FF FF FF` in `0xe4c9f0`. The search takes 6 ms, once. `tests/aim_test.cpp` holds the
-real bytes. To find it again after an update: `refs` of the setter's calls, and `strings chain.reach`, whose code
-(`0x65fd5c`) has the settings' order.
+It is found in the setter, by `48 89 DA 48 89 F1 C5 F8 77 E8 [function] C5 FE 6F 06 48 89 D9` (`mov rdx, rbx; mov rcx,
+rsi; vzeroupper; call; vmovdqu ymm0, [rsi]; mov rcx, rbx`) and, within 48 bytes, `C5 FE 7F 83 [record]` (`vmovdqu [rbx +
+record], ymm0`). It must begin `41 57 41 56 57 56 53 48 81 EC` and have in its first 0x600 bytes `83 BE [tool] 08` (the
+tool compared with 8, always at the same place) and `C5 FA 10 B6 [spray's reach] B8 FF FF FF FF 4C 8D 84 24`. The
+chain's reach is the place in `C5 FB 51 C0 C5 FB 5A C0 C5 F8 2F 8? [reach]` (a distance compared with it, four times in
+the chain's code) that has the chain's angle 0x1c after it, from `C5 FA 59 8? [angle]` (`vmulss xmm0, xmm0, [angle]`, as
+at `0xe4e307`). `tests/aim_test.cpp` holds the real bytes. To find it again after an update: `refs` of the setter's
+calls, and `strings chain.reach`, whose code (`0x65fd5c`) has the settings' order.
 
 **The ray is a frame old.** The play screen sets the ray (`0x9724f5`), then handles the Tool key (`0x973645`), then has
 the frame drawn; the mod knows the head's place only when the frame is drawn. The ray is thus the last frame's sight,
@@ -400,13 +409,12 @@ C4 E3 71 21 C8 30
 ```
 
 `lea rdx, [rsi + 0x80]; lea r8, [rsp + ..]; mov rcx, rbp; call; test al, al; je; vmovupd ymm1, [rsi + 0x80]; vsubpd
-ymm1, ymm1, [r14]; ...; vmovss xmm3, [rbp + far]; vmaxss; vmovss; vsqrtss; vdivss; vmaxss xmm0, xmm0, xmm6; vmulss
-xmm0, xmm0, [rbp + size]; vinsertps xmm1, xmm1, xmm0, 0x30`. The mod wants `far` 4 bytes after `size`. The function
-called must begin `55 57 56 53 48 81 EC ?? ?? ?? ?? 48 8D 74 24 ?? 48 89 CB 48 89 D7 4C 89 C5` (the world to `rbx`, the
-point to `rdi`, the byte to `rbp`) and have, in its first 0x130 bytes, `83 BB [tool] 04 0F 85` and `C6 45 00 00 C5 FE
-6F 83 [point] 44 0F B6 8B [aimed] C5 FE 7F 07`: `mov byte [rbp], 0`, `vmovdqu ymm0, [rbx + point]`, `movzx r9d, byte
-[rbx + aimed]` and `vmovdqu [rdi], ymm0`, the point 0x20 after the byte. `tests/aim_spot_test.cpp` holds the real
-bytes.
+ymm1, ymm1, [r14]; ...; vmovss xmm3, [rbp + far]; ...; vmulss xmm0, xmm0, [rbp + size]; vinsertps xmm1, xmm1, xmm0,
+0x30`. The order of the sums between is the compiler's, and is not looked at: the mod takes the beginning, down to the
+`vsubpd`, and the last two within 96 bytes, and wants `far`, 4 bytes after `size`, read between them. The function
+called must begin `55 57 56 53 48 81 EC` and have, in its first 0x180 bytes, `83 BB [tool] 04 0F 85` and `C5 FE 6F 83
+[point] ?? 0F B6 8B [aimed] C5 FE 7F`: `vmovdqu ymm0, [rbx + point]`, `movzx r9d, byte [rbx + aimed]` and the point
+stored, the point 0x20 after the byte. `tests/aim_spot_test.cpp` holds the real bytes.
 
 To find it again after an update: `strings drill_dot`, `refs` of it for the function that reads the settings and where
 it stores them; or `refs` of the function behind the F8 dump's `drill_spot valid` (`0xd26490`): its caller that is
@@ -457,7 +465,7 @@ head's turn from the game's camera (`src/common/walk_way.h`). Only the play scre
 game gets the turned pair too, and walks along its line by it.
 
 The code is found once, by the two readings and the load of the yaw, the control numbers, the distances and the
-places left out; the function is where both calls go:
+places left out, and with the instructions between them free; the function is where both calls go. Here:
 
 ```text
 BA [ahead] 00 00 00 48 89 F9 E8 ?? ?? ?? ?? 49 89 E9 45 89 E0 BA [right] 00 00 00 48 89 F9 C5 78 10 C0
@@ -561,6 +569,45 @@ To check it again after an update: `strings` for the hints and controller names 
 `SDL_hints.h` and controller database add and remove from one release to the next, the newest found and the oldest
 missing; then the same release in `CMakeLists.txt`, with its hash. The mod reads SDL's Direct3D 12 structures as 3.4.16
 has them (`src/mod/game_gpu.cpp`): a newer release is checked for a change in the fields it reads.
+
+## Two builds side by side
+
+The public build and Steam's beta `staging5` of 2026-12-28, read in both exes, code only: nothing here was seen in the
+running game of the beta yet. The beta's compiler put far more functions into their callers and gave the registers other
+uses, so that 11 of the 17 searches made for the public build failed on it. They now look for what both have in common,
+short pieces near each other with the registers left open (`src/gamedata/code_search.h`), and find in the public build
+what they found before.
+
+| What | Build 27535554 | Build 27700264 |
+| --- | --- | --- |
+| controls, index, machines | `0x15b60`, `0x15b5c`, `0x15760` | `0x11a50`, `0x11a4c`, `0x11820` |
+| view, its record | `0x15b70`, `0x35800` | `0x11a60`, `0x23820` |
+| draw list, its count | `0x16cb0`, `0x16cb8` | `0x124a0`, `0x124a8` |
+| step: first, second, between | `0x11b3e80`, `0x11ae400`, `0xe85e30` | `0x109f9e0`, `0x109be50`, `0xd797b0` |
+| step begun | `0x17588` | `0x12a20` |
+| figures, the player's walker, the walkers | `0x17090`, `0x15c14`, `0x15690` | `0x12678`, `0x11b14`, `0x11750` |
+| rides | `0x17048` | `0x12630` |
+| aim's setter; flag, origin, direction | `0xd26380`; `0x249d8`, `0x249e0`, `0x24a00` | `0xc44ec0`; `0x132c0`, `0x132e0`, `0x13300` |
+| what the aim meets, its record | `0xd258d0`, `0xaa0` | `0xc44380`, `0x840` |
+| tool, the spray's reach, the chain's | `0xa88`, `0x118b4`, `0x13d88` | `0x820`, `0xe2bc`, `0xfe60` |
+| the walk's reader, ahead, right | `0x10b90`, 0x10, 0x11 | `0x100c0`, 0x11, 0x12 |
+| the drill's spot, its size | `0xdc1ce0`, `0x1180c` | `0xdb7190`, `0xe214` |
+| the shadow maps' matrix | `0xc63de0` | `0xba6ae0` |
+| a mirror's camera | `0x128510` | `0x10fff0` |
+| the mirrors drawn, their parts picked | `0xca4460`, `0xc80c90` | `0xbf6c00`, `0xbcf030` |
+| the action wheel, in the play screen's frame | `0x20b0` | `0x26f0` |
+| the camera's settings: reader, or loader | `0x4f0e0` | `0x53cc0`, no reader |
+| the machines' reader | `0x3d2480` | `0x3fc160` |
+| the renderer | `0xcb3b30` | `0xbf79e0` |
+
+**What did not change**, compared one by one: the sizes and layouts of a draw list's entry, of a figure's, a ride's and
+the aim's records and of the view's record; a machine's name at +8 and +16; the renderer's places for the mirrors and a
+mirror's entry; the arguments of every function hooked; the numbers of the tools; the camera the renderer is given; the
+image of the shadow maps, 5120 x 2048. The public build's shaders were not kept to compare with, but the view block of
+the beta's 63 shaders that have it is as this project's notes say of the public build's: 2128 bytes, each constant the
+mod changes at the same place, and read by the same number of shaders. `outline_fs` is the same file. The controls'
+numbers moved by one, as a control was added before them: they are read from the code. The shadow maps' matrix and a
+mirror's camera are the same instruction for instruction.
 
 ## Leads
 
@@ -710,8 +757,8 @@ walker's number (int64; the player's own is the int32 at world +0x15c14, and its
 plus the int64 at world +0x15690), the number of its entry in the draw list (int64, +8), the number of its pose in
 another list (+0x10) and a pointer to its model (+0x18). `0xdcd1a0` reads a figure's frame through it: the entry's
 axes and its place at +0x40. Pattern, once in the code: `48 8B 86 [count] 48 3B 86 [room] 0F 84 ?? ?? ?? ?? 48 8B
-BC 24 ?? ?? ?? ?? 48 89 C2 48 C1 E2 05 48 03 96 [table] 48 89 3A`, followed by `4C 89 6A 08 48 89 7A 10 48 89 6A
-18`, the three other stores.
+BC 24 ?? ?? ?? ?? 48 89 C2 48 C1 E2 05 48 03 96 [table] 48 89 3A`, followed by `4C 89 6A 08 48 89 7A 10 48 89 6A 18`,
+the three other stores; the mod leaves the registers open and the reloads (`48 8B BC 24`) out.
 
 So the mod can read the player's figure with no search: the figure in the table whose walker is the player's, then
 that entry of the draw list. Not known from the code: whether a walker in a seat is in the table as one on foot is
