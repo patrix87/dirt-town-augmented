@@ -603,14 +603,14 @@ as each part is built:
   just in front, at the mouse's place in the window; its picture never changes, so it goes to the headset's images
   once, and the runtime shows it from there. It is there when the game shows Windows' cursor; in play the game
   hides that one and may draw its own, which is part of the interface. Both also show without a scene, as while loading.
-- **Messages:** when a key of the mod or the game's Change view changes something (recentering, first person, the level
-  horizon, the smoothing, a mirror turned, the camera offset put back), a short message shows for two seconds
-  (`src/ui/key_message.cpp`). A sentence on the headset's connection (looked for, none found, lost, VR closed...:
-  `connectionWords` in `src/xr/connection_words.h`, with the VR software's name when known) shows for nine, but for two
-  when the player has just left VR by the key, on the window, once the game draws a scene: while it loads, its window
-  may be black. Its picture is drawn on the processor with Windows' own font, white on a dark plate, a long one on two
-  lines, only when a message changes (`src/ui/message_image.cpp`), and sent to the graphics card in commands of its own;
-  the frames only show it. Its words are the launcher's language files, in the player's language
+- **Messages:** when a key of the mod, the game's Change view or its Look behind changes something (recentering, first
+  person, the level horizon, the smoothing, a mirror turned, the camera offset put back), a short message shows for two
+  seconds (`src/ui/key_message.cpp`). A sentence on the headset's connection (looked for, none found, lost, VR
+  closed...: `connectionWords` in `src/xr/connection_words.h`, with the VR software's name when known) shows for nine,
+  but for two when the player has just left VR by the key, on the window, once the game draws a scene: while it loads,
+  its window may be black. Its picture is drawn on the processor with Windows' own font, white on a dark plate, a long
+  one on two lines, only when a message changes (`src/ui/message_image.cpp`), and sent to the graphics card in commands
+  of its own; the frames only show it. Its words are the launcher's language files, in the player's language
   (`src/mod/mod_texts.cpp`). A mirror's turn, and the camera offset in the Camera tab, are told as "11° left, 2° down"
   (`turnWords` and `offsetWords` in `src/common/direction_words.h`, unit tested): each direction a text of its own with
   the number in it, never a minus sign, one that rounds to nothing left out. *The notice while the headset is off*
@@ -673,10 +673,7 @@ as each part is built:
     the camera has to tilt by more than 3.7 degrees in a quarter of a second to count as the player's. By itself it
     tilted by up to 3.3, as it lags behind a machine that pitches, and about 1.7 with the bucket. What was followed
     until that is clear is taken back. The mouse does not count while a button is held, as it works a control then, nor
-    while the game shows a cursor. Recentering looks ahead again, and so does pushing in the left stick, the game's own
-    button for it and Recenter View's by default (the settings' keys, below), wherever the game looks ahead with it: in
-    the fixed view, in the game's own cab camera and on the dirt bike and the snowmobile
-    (`StereoView::stickLooksAhead`), where it recenters as the key does.
+    while the game shows a cursor. Recentering looks ahead again, and so does a tap of the game's Look behind (below).
   - *The bucket:* the game's cab camera also follows it up and down, seen in the large loader by up to 19 degrees, just
     when the stick works it. The mod changes `cab.follow_share` to 0 as the game reads it
     (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod: with a hook on the
@@ -833,6 +830,26 @@ as each part is built:
   is used up in a cab, behind a machine, in the mod's menu and where the player's place is not known, so that nothing
   happens later. All of it is on the game's render thread, so nothing is locked. Where the function is not found the log
   says so once, and the setting in the menu switches it. Cost: one flag read a frame, and a comparison for each press.
+- **The game's own Look behind** recenters (product owner, 2026-12-28), whatever key or button the player gave it: in the
+  game a tap of it, up to a quarter of a second, puts the camera ahead, and holding it turns the view back. The play
+  screen asks one function whether the control is down, once a frame; the mod finds that place, the function, the
+  control's number and the game's limit for a tap (`findLookBehind` in `src/gamedata/view_controls.cpp`;
+  `docs/game-memory.md`, "Look behind"). A hook on the function (`src/gamedata/look_behind_hook.cpp`) answers for this
+  control by how the game is played (`TapOrHold` in `src/gamedata/look_behind.h`, unit tested):
+  - *In VR* the view must not turn around the player's head, so the game is told nothing while the control is held. Let
+    go within the limit, the game is told of it for one frame, and sees it let go in the next.
+  - *On the desktop, or with the headset off,* the game is told what the player does.
+  - The headset put on or taken off, or the mod's menu opened, while it is down: no tap comes of it, and what the game
+    was not told of in VR it is not told of on the desktop until the next press. A control let go while the game does
+    not ask, as in its own menu, was held for that long by the clock: no late tap. As the game's window loses the
+    keyboard, SDL lets its keys go, and the press ends there.
+
+  In the frame in which the game centres its camera, the mod recenters as F5 does (`StereoView::recenterWithGame`,
+  before that frame's view is made), and nothing that trails the game's camera swings after it: the player sees one
+  cut. In VR with F5's message, on the desktop without one, as the game's control is used often there. It does so
+  wherever the game does: in a cab, on a bike, behind them and on foot. Where the function is not found the log says so
+  once, and F5 remains. Cost: 8 calls of the function a frame, by its places in the game's code, a comparison more in
+  each; for this control also a reading of Windows' tick count and a few comparisons; and one flag read a frame.
 - **First person on foot**, as an option: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
@@ -1218,39 +1235,36 @@ as each part is built:
   (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the player's own layout, from SDL's
   keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod
   reads them from SDL's keyboard state, which the game's window fills, with no call to Windows in a frame. Each action
-  can also have a controller's buttons: one, or one held and another pressed, on one controller or on two. Only Recenter
-  View has one by default, the left stick pushed in (`kGameRecenter`), which the game looks ahead with in its cab camera
-  and does something else with on foot and outside a machine: alone, it recenters only in the frame it goes in, and only
-  where the game looks ahead with it, in a cab with either camera and on the dirt bike and the snowmobile, and never
-  counts as held, which would reset the camera offset (`StickClick` in `src/common/mod_input.h`, unit tested); the game
-  always sees it. Any other button of that action acts as its key does. In the file, a default button taken away is
-  `off`; `none`, which files from before that default had without the player's choice, is read as the default. The mod
-  reads the buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the actions have: by default
-  one SDL call for the gamepad and one for the button in each frame, none without a gamepad or a button. **Any other
-  joystick** (a flight stick, a wheel, a button box, a pad SDL does not know as a gamepad) gives its buttons and the
-  four directions of its hats too (`src/common/controller_button.h`): in the file by the model, USB's vendor and
-  product, and the number from 1, as `231D:0200/Button5` or `231D:0200/Hat1Up`, joined by `+` as the gamepad's. Two
-  joysticks of one model are not told apart: either one's button counts. Axes are not read. A joystick that SDL also
-  calls a gamepad is read as the gamepad only, so one press is never two buttons. `JoystickReader` (`src/joysticks`)
-  reads them for the mod and the launcher, each with its own of SDL's functions. In play only the models with a bound
-  button are open and only the bound buttons are read, through SDL's own functions, below the mod's hooks; the connected
-  joysticks are listed anew only when SDL says that one came or went, when the actions' buttons change, or when the
-  player starts or ends choosing one. While the player chooses, every joystick is open and read; the launcher closes
-  them again after, as each tremble of an open one's axes would wake its window. A switch of a flight stick may stay on:
-  what is on as its joystick is opened, or as the choice starts, counts as pressed only once it has been let go, and the
-  choice does not wait for it (`PadCapture`); in play the held one of a combo counts as it is, so a switch can give the
-  other buttons a second use. **Cost** (two VKB sticks, SDL 3.4.16, 2026-12-28): without a bound joystick button no call
-  to SDL; with one, 35 ns a frame, a call for each button; 10 us a frame while the player chooses, for 256 buttons;
-  opening a joystick takes SDL 50 ms, once, and nothing where the game has it open already. Nothing on the graphics
-  card. The game is told a combo's second button is up while its first is held (`Controllers` in
-  `src/mod/controllers.cpp`), the gamepad's and the joysticks' as it asks for them (`src/mod/input_hiding.cpp`: it reads
-  8 axes, 128 buttons and 4 hats of each joystick), and it does not get the event of such a button going down, on which
-  it acts too (`src/mod/sdl_hooks.cpp`); its release always goes to it. A hat's event does too: the game takes it only
-  where the player chooses its own bindings. So does the joystick's event that SDL sends beside a gamepad's: the game
-  looks its joystick up among those it opened, where it keeps no gamepad (all read from the game's code, 2026-12-28).
-  Without a combo that has a held button, an event costs a few comparisons and no call to SDL. Which actions are down is
-  pure code (`src/common/mod_input.h`): the combo with the most modifiers or a held button wins, so a plain key still
-  works with Shift held to run.
+  can also have a controller's buttons: one, or one held and another pressed, on one controller or on two. None has one
+  by default. Recenter View had the left stick pushed in until the game's Look behind recentered (above), and every file
+  said so without the player's choice: its buttons are now `pad_recenter_view`, and an older file's `pad_recenter` is
+  read too, but for the left stick alone, which would recenter twice in a cab and do two things at once on foot. A
+  player who wants that very button chooses it again, and it is kept. The mod reads the buttons on the gamepad the game
+  reads (`src/mod/pad_buttons.cpp`), only those the actions have: one SDL call for the gamepad and one for each button
+  in a frame, none without a gamepad or a button. **Any other joystick** (a flight stick, a wheel, a button box, a pad
+  SDL does not know as a gamepad) gives its buttons and the four directions of its hats too
+  (`src/common/controller_button.h`): in the file by the model, USB's vendor and product, and the number from 1, as
+  `231D:0200/Button5` or `231D:0200/Hat1Up`, joined by `+` as the gamepad's. Two joysticks of one model are not told
+  apart: either one's button counts. Axes are not read. A joystick that SDL also calls a gamepad is read as the gamepad
+  only, so one press is never two buttons. `JoystickReader` (`src/joysticks`) reads them for the mod and the launcher,
+  each with its own of SDL's functions. In play only the models with a bound button are open and only the bound buttons
+  are read, through SDL's own functions, below the mod's hooks; the connected joysticks are listed anew only when SDL
+  says that one came or went, when the actions' buttons change, or when the player starts or ends choosing one. While
+  the player chooses, every joystick is open and read; the launcher closes them again after, as each tremble of an open
+  one's axes would wake its window. A switch of a flight stick may stay on: what is on as its joystick is opened, or as
+  the choice starts, counts as pressed only once it has been let go, and the choice does not wait for it (`PadCapture`);
+  in play the held one of a combo counts as it is, so a switch can give the other buttons a second use. **Cost** (two
+  VKB sticks, SDL 3.4.16, 2026-12-28): without a bound joystick button no call to SDL; with one, 35 ns a frame, a call
+  for each button; 10 us a frame while the player chooses, for 256 buttons; opening a joystick takes SDL 50 ms, once,
+  and nothing where the game has it open already. Nothing on the graphics card. The game is told a combo's second button
+  is up while its first is held (`Controllers` in `src/mod/controllers.cpp`), the gamepad's and the joysticks' as it
+  asks for them (`src/mod/input_hiding.cpp`: it reads 8 axes, 128 buttons and 4 hats of each joystick), and it does not
+  get the event of such a button going down, on which it acts too (`src/mod/sdl_hooks.cpp`); its release always goes to
+  it. A hat's event does too: the game takes it only where the player chooses its own bindings. So does the joystick's
+  event that SDL sends beside a gamepad's: the game looks its joystick up among those it opened, where it keeps no
+  gamepad (all read from the game's code, 2026-12-28). Without a combo that has a held button, an event costs a few
+  comparisons and no call to SDL. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the
+  most modifiers or a held button wins, so a plain key still works with Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
   opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The
   mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy of Dear
@@ -1757,7 +1771,9 @@ as each part is built:
 | `src/gamedata/sound_hook.h`, `src/gamedata/sound_hook.cpp` | a hook on the game's function that updates its sound: heard from the player's head in VR |
 | `src/gamedata/sound_places.h`, `src/gamedata/sound_places.cpp` | finding that function, and the play screen's call of it (unit tested) |
 | `src/gamedata/change_view_hook.h`, `src/gamedata/change_view_hook.cpp` | a hook on the game's function that does an action: a press of its Change view noted for the mod |
-| `src/gamedata/view_controls.h`, `src/gamedata/view_controls.cpp` | finding the game's own controls for the view: that function, and the action's number (unit tested) |
+| `src/gamedata/look_behind_hook.h`, `src/gamedata/look_behind_hook.cpp` | a hook on the game's function that says whether a control is down: a tap of its Look behind recenters, a hold of it is kept from the game in VR |
+| `src/gamedata/look_behind.h` | a tap of that control told from a hold, and what the game is told of each (unit tested) |
+| `src/gamedata/view_controls.h`, `src/gamedata/view_controls.cpp` | finding the game's own controls for the view: those two functions, the action's and the control's number, and the longest tap (unit tested) |
 | `src/gamedata/step_hook.h`, `src/gamedata/step_hook.cpp` | the time the game's steps of its world take, with the debug setting only |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | the driver's seat still or bouncing, as chosen for the mode the game started in |
 | `src/gamedata/code_search.h`, `src/gamedata/code_search.cpp` | looking for short pieces of machine code in the game's program, with the bits of a register left open: what the searches below are made of (unit tested through them) |
@@ -1899,7 +1915,7 @@ as each part is built:
 | `tests/aim_test.cpp` | the unit tests of aiming on foot: the ray's maths, the sight of two eyes, finding the game's function |
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
 | `tests/sound_test.cpp` | the unit tests of the sound heard from the player's head: finding the game's function, how long a pose holds, the head between two eyes |
-| `tests/view_controls_test.cpp` | the unit tests of the game's own controls for the view: finding them in code and a table as both builds have them |
+| `tests/view_controls_test.cpp` | the unit tests of the game's own controls for the view: finding them in code and a table as both builds have them, and what the game is told of a tap and a hold of Look behind |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
 | `tests/graphics_loss_test.cpp` | the unit tests of the log's words for a lost graphics card, and of the settings beside them |

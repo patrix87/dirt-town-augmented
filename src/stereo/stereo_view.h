@@ -333,7 +333,7 @@ class StereoView {
     void endFrame();
     void handleKeys(const xr::EyeViews *views);
     void followChangeView(double now);
-    bool stickLooksAhead() const;
+    void recenterWithGame(double now);
     void recenter(const xr::EyeViews *views);
     std::optional<std::int32_t> playerPlace() const;
     bool viewArrived(bool inMachine, bool atEyes) const;
@@ -661,7 +661,6 @@ class StereoView {
     bool menuChanged_ = false;                  // the player changed a setting since the menu opened
     Hotkey menuKey_;                            // here, with the flags, where it adds no padding
     Hotkey performanceKey_;
-    StickClick stickClick_;  // Recenter View's gamepad button, by default
     // The times of each frame are measured: with the debug setting, and while the performance view is shown.
     bool measuring_ = false;
     bool hookClockStarted_ = false;

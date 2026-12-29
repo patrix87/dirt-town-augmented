@@ -23,6 +23,7 @@
 #include "gamedata/aim_hook.h"
 #include "gamedata/aim_spot_hook.h"
 #include "gamedata/change_view_hook.h"
+#include "gamedata/look_behind_hook.h"
 #include "gamedata/mirror_draw_hook.h"
 #include "gamedata/mirror_hook.h"
 #include "gamedata/reader_hook.h"
@@ -112,6 +113,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     performance_.start(device, sdl);  // nor until it is first shown
     hookOnFoot();
     gamedata::hookChangeView();
+    gamedata::hookLookBehind();
     static_cast<void>(gamedata::hookShadows());  // the log says how it went
     gamedata::soundFollowsHead(settings_.soundFollowsHead);
     if (settings_.improvedMirrors) {
@@ -306,14 +308,6 @@ void StereoView::startClockFrame() {
     game_clock::frameStarts(headset_.connected() && settings_.steadyClock, headset_.shownAt());
 }
 
-// Whether the game looks ahead again when the left stick is pushed in, so that the mod's view does too: where the
-// player drives as from the driver's eyes, by the last frame. In a cab, with the mod's view or the game's own, and on
-// the dirt bike and the snowmobile, which have no cab: left out, they kept the player's tilt and the head's place,
-// while the key put them back (product owner, 2026-12-27).
-bool StereoView::stickLooksAhead() const {
-    return viewIsFixed_ || walkView_.rides() || playerMachine_.cabView().value_or(false);
-}
-
 // The view starts anew from where the player's head is and looks: ahead and level in a cab and on a bike, level on
 // foot, where ahead is the game's camera's. The camera offset stays. views: this frame's, before the eyes are placed by
 // them; nullptr flat, where there is no head. A few sums, once.
@@ -361,6 +355,24 @@ void StereoView::recenterOnBoarding(const void *world, bool arrived, double now)
                                       : "stereo: recentered, as the player got into a vehicle");
 }
 
+// Each frame of the scene, before its view is made: a tap of the game's Look behind, with which the game has just put
+// its camera ahead, recenters the mod's view too, everywhere the game does it. In the same frame, and with nothing that
+// trails the game's camera: the player sees one cut. In the headset only in a frame that has its views, which it waits
+// for. On the desktop without a message: it is the game's own control. One flag read.
+void StereoView::recenterWithGame(double now) {
+    if ((views_ == nullptr && worn()) || !gamedata::takeLookBehindTap()) {
+        return;
+    }
+    recenter(views_);
+    softCab_.reset();
+    chase_.reset();
+    footLook_.pause();  // the game's jump is no turn of the mouse's
+    if (views_ != nullptr) {
+        message_.show(texts_.of(Text::messageRecentered), now);
+    }
+    log::write("stereo: recentered, as the game centred its view");
+}
+
 // Each frame: the game's own control to change the view switches first person of the mode played, on foot and on a
 // bike, where the game has one view. In a machine with a cab the game changes its view itself, and there, in the mod's
 // menu and where the player's place is not known the press is used up: it does nothing later. One flag read.
@@ -382,12 +394,11 @@ void StereoView::followChangeView(double now) {
 // Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then
 // only brings the view back ahead.
 void StereoView::handleKeys(const xr::EyeViews *views) {
-    const ControllersDown buttons = controllers_.read(menu_.joystickUse());
     held_ = actionsDown(settings_.keys, {.keys = sdl_.SDL_GetKeyboardState(nullptr),
-                                         .buttons = buttons,
-                                         .stickClicked = stickClick_.clicked(buttons.gamepad, stickLooksAhead())});
+                                         .buttons = controllers_.read(menu_.joystickUse())});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     handleMenu(views, now);
+    gamedata::lookBehindPlayed(playMode_ == PlayMode::vr, menu_.isOpen());
     followVrNotice(now);
     if (performanceKey_.pressed(held_.has(KeyAction::performance))) {
         nextPerformance();
@@ -2012,6 +2023,7 @@ void StereoView::reportNoWalker(double now) {
 // What stands for the player's head in this frame.
 GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &call) {
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
+    recenterWithGame(now);
     learnMachine(playerMachine_.read(call.world));
     // The game's own view when its memory tells it; else the camera, which tells it a moment later and with doubt.
     const std::optional<bool> gameShowsCab = playerMachine_.cabView();
@@ -2041,7 +2053,7 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     rememberDriverEyes();
     if (seatView_.isFixed() != viewIsFixed_) {
         viewIsFixed_ = seatView_.isFixed();
-        look_.leave();
+        look_.center();
         softCab_.reset();
         input_.restart();
         log::write(viewIsFixed_ ? "stereo: the view is fixed to the driver's seat"

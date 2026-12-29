@@ -27,20 +27,16 @@ class LookAround {
         seconds_ = seconds;
     }
 
-    // Straight ahead again.
+    // Straight ahead again, and the game's camera from here on: where it jumps to as it centres its view too, or as the
+    // player gets into another cab, is no looking around.
     void center() {
+        headYaw_.reset();
         yaw_ = 0.0;
         pitch_ = 0.0;
         shown_ = {};
         even_.reset();
         softYaw_.reset();
         softPitch_.reset();
-    }
-
-    // Out of the cab.
-    void leave() {
-        center();
-        headYaw_.reset();
     }
 
     // The camera turned as the player looks, in the same place.

@@ -469,6 +469,7 @@ constexpr std::string_view kVrSoftware = "vr_software";
 constexpr std::string_view kAuto = "auto";  // the language and the VR software: Windows' own
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
+constexpr std::string_view kOlderPadRecenter = "pad_recenter";  // Recenter View's buttons, in an older file
 
 inline std::string_view trimmed(std::string_view text) {
     constexpr std::string_view kBlank = " \t\r";
@@ -492,12 +493,18 @@ inline void readModKey(std::string_view name, std::string_view value, ModKeys &k
                 keys.set(action, *combo);
             }
         } else if (kKeyActionInfo.at(i).padSetting == name) {
-            // No buttons is "off" for an action that has some by default. Its "none" is from before it had, when
-            // every file said so without the player's choice: the default then stays.
-            const std::optional<PadCombo> combo = value == kOff ? std::optional(PadCombo{}) : padCombo(value);
-            if (combo && (combo->isSet() || value == kOff || kKeyActionInfo.at(i).defaultButton == pad::kNone)) {
+            if (const std::optional<PadCombo> combo = padCombo(value)) {
                 keys.set(action, *combo);
             }
+        }
+    }
+    // The left stick alone was the default, written in every file without the player's choice: the game's own button to
+    // look ahead in a cab, which recenters by itself now, and does something else on foot. Any other was theirs.
+    constexpr PadCombo kOlderDefault{.held = {}, .button = {.number = pad::kLeftStick, .joystick = {}}};
+    if (name == kOlderPadRecenter) {
+        const std::optional<PadCombo> combo = padCombo(value);
+        if (combo && *combo != kOlderDefault) {
+            keys.set(KeyAction::recenter, *combo);
         }
     }
 }
@@ -506,10 +513,8 @@ inline std::string modKeysText(const ModKeys &keys) {
     std::string text;
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const auto action = static_cast<KeyAction>(i);
-        const bool cleared = !keys.padOf(action).isSet() && kKeyActionInfo.at(i).defaultButton != pad::kNone;
         text += std::string(kKeyActionInfo.at(i).setting) + " = " + comboText(keys.of(action)) + "\n" +
-                std::string(kKeyActionInfo.at(i).padSetting) + " = " +
-                (cleared ? std::string(kOff) : padText(keys.padOf(action))) + "\n";
+                std::string(kKeyActionInfo.at(i).padSetting) + " = " + padText(keys.padOf(action)) + "\n";
     }
     return text;
 }

@@ -510,6 +510,34 @@ the render thread. It is found by two of them:
 mov r8d, 1; call`, with `add rbx, 1` before the call in build 27700264. All must call the same function, and the action
 must not be 0. `tests/view_controls_test.cpp` holds the real bytes.
 
+### Look behind
+
+`findLookBehind` in `src/gamedata/view_controls.cpp`. Read in the code of both builds, not seen in the running game;
+addresses of build 27535554, those of 27700264 are in the table below.
+
+**The control** is `player.camera_behind` ("Hold to look behind. Tap to centre the view."), a control that is asked for
+while it is held: its row has no action, and its number, 0x15, at +0x2a. The play screen asks `bool f(bindings, uint8
+control, uint8 set, pressed)` (`0x10c30`), which answers for a key, the mouse, a gamepad and a joystick alike; it has 8
+calls in the game, one for this control (`0x972047`). It is not the function the walk is read with (`0x10b90`).
+
+**The clock** is a double in the play screen's stack frame (`+0x6e0`). While the answer is yes, the frame's time is
+added to it, and over 0.25 s the view looks behind (+0x11 in the record of the game's view). At the first no it goes on
+at `0x976340`: with the clock above 0 and under 0.25 s, that was a tap, and the game puts its camera ahead at once, in
+the cab, in chase and on foot, before it draws the frame; then the clock is 0. So a yes for one frame is a tap, and a no
+in the middle of a hold is one too. Both places are found by their code, once in each build:
+
+```text
+BA [control] 00 00 00 .. E8 [f] 84 C0 0F 84 [let go]                 asked for (the first within 20 bytes of the call)
+C5 FB 10 xx 24 [clock] C5 xx 58 xx 24 [time] C5 FB 11 xx 24 [clock]  and added up, right after it
+
+C5 FB 10 xx 24 [clock] C5 F9 57 C0 C5 F9 2F Cx 0F 86 ?? ?? ?? ??     let go: was it down
+C5 FB 10 05 [limit] C5 F9 2F Cx 0F 87 ?? ?? ?? ??                    and for less than the limit
+48 C7 84 24 [clock] 00 00 00 00
+```
+
+The clock must be the same place in all four, the control the row's, and the limit a number up to 1 s.
+`tests/view_controls_test.cpp` holds the real bytes.
+
 ### The action wheel
 
 `findActionWheel` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/play_screen.cpp` reads it, so that the
@@ -652,6 +680,7 @@ what they found before.
 | the mirrors drawn, their parts picked | `0xca4460`, `0xc80c90` | `0xbf6c00`, `0xbcf030` |
 | the action wheel, in the play screen's frame | `0x20b0` | `0x26f0` |
 | Change view: what does an action, the rows of the table | `0x9669f0`, 0x70 bytes | `0x917ad0`, 0x78 bytes |
+| Look behind: is a control down, its number, asked for, let go | `0x10c30`, 0x15, `0x972047`, `0x976340` | `0x10160`, 0x16, `0x9216ef`, `0x92336d` |
 | the sound's update, where the play screen's call returns | `0xbb2720`, `0x974316` | `0xb1fef0`, `0x9245de` |
 | the camera's settings: reader, or loader | `0x4f0e0` | `0x53cc0`, no reader |
 | the machines' reader | `0x3d2480` | `0x3fc160` |

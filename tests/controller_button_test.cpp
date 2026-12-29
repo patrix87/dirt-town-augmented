@@ -96,15 +96,16 @@ TEST(joystick_buttons_survive_the_file_and_an_unknown_name_changes_nothing) {
     chosen.keys.set(KeyAction::recenter, PadCombo{.button = kFive});
     chosen.keys.set(KeyAction::menu, PadCombo{.held = kTwelve, .button = {dtvr::pad::kButtonA}});
     const std::string file = dtvr::formatSettings(chosen);
-    CHECK(file.find("pad_recenter = 231D:0200/Button5\n") != std::string::npos);
+    CHECK(file.find("pad_recenter_view = 231D:0200/Button5\n") != std::string::npos);
     CHECK(file.find("pad_menu = 231D:0201/Button12+A\n") != std::string::npos);
     CHECK(dtvr::parseSettings(file).keys == chosen.keys);
-    const dtvr::ModKeys unread = dtvr::parseSettings("pad_recenter = 231D:0200/Slider1\npad_menu = 9/Button1\n").keys;
+    const dtvr::ModKeys unread =
+        dtvr::parseSettings("pad_recenter_view = 231D:0200/Slider1\npad_menu = 9/Button1\n").keys;
     CHECK(unread == dtvr::ModKeys{});
     // A file from before joysticks reads and is written as it was.
-    const std::string old = "pad_recenter = off\npad_horizon = View+DPadUp\npad_menu = Menu\n";
+    const std::string old = "pad_recenter = View+A\npad_horizon = View+DPadUp\npad_menu = Menu\n";
     const std::string again = dtvr::formatSettings(dtvr::parseSettings(old));
-    for (const char *line : {"pad_recenter = off\n", "pad_horizon = View+DPadUp\n", "pad_menu = Menu\n"}) {
+    for (const char *line : {"pad_recenter_view = View+A\n", "pad_horizon = View+DPadUp\n", "pad_menu = Menu\n"}) {
         CHECK(again.find(line) != std::string::npos);
     }
 }
@@ -126,8 +127,7 @@ TEST(a_held_combo_wins_over_the_plain_button_on_any_two_controllers) {
     const std::vector<dtvr::BoundButton> used{{.button = kHatUp}, {.button = kTwelve, .held = true}, {.button = kFive}};
     CHECK(std::ranges::is_permutation(dtvr::joystickButtonsUsed(keys), used));
     CHECK(dtvr::joystickButtonsUsed({}).empty() && !dtvr::hidesJoystickButtons({}));
-    CHECK(dtvr::padButtonsUsed(keys) ==
-          (dtvr::mod_input::bit(dtvr::pad::kLB) | dtvr::mod_input::bit(dtvr::pad::kLeftStick)));
+    CHECK(dtvr::padButtonsUsed(keys) == dtvr::mod_input::bit(dtvr::pad::kLB));
 }
 
 TEST(the_game_does_not_see_a_combos_second_button_while_the_first_is_held) {

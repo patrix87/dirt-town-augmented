@@ -116,20 +116,11 @@ struct KeyActionInfo {
     Text title;                   // for the player
     int defaultKey = 0;
     std::uint8_t defaultModifiers = 0;
-    int defaultButton = pad::kNone;  // one of the gamepad's, alone; most actions have none
 };
 
-// The game's own gamepad button to look ahead again in a cab and on the dirt bike, pushing in the left stick: Recenter
-// View's by default, so that one press does both. On foot and outside a machine the game uses it for something else, so
-// there it does not recenter (StickClick in common/mod_input.h).
-constexpr PadCombo kGameRecenter{.held = {}, .button = {.number = pad::kLeftStick, .joystick = {}}};
-
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
-    {.setting = "key_recenter",
-     .padSetting = "pad_recenter",
-     .title = Text::keyRecenter,
-     .defaultKey = key::kF5,
-     .defaultButton = kGameRecenter.button.number},
+    // Its buttons were pad_recenter's until the game's own Look behind recentered (kOlderPadRecenter in settings.h).
+    {.setting = "key_recenter", .padSetting = "pad_recenter_view", .title = Text::keyRecenter, .defaultKey = key::kF5},
     {.setting = "key_horizon", .padSetting = "pad_horizon", .title = Text::keyHorizon, .defaultKey = key::kF6},
     // Left Ctrl: not one of the game's own keys (its table of them, read from the game, 2026-12-27).
     {.setting = "key_crouch", .padSetting = "pad_crouch", .title = Text::keyCrouch, .defaultKey = key::kLeftCtrl},
@@ -223,7 +214,7 @@ constexpr const KeyActionInfo &infoOf(KeyAction action) {
     return kKeyActionInfo.at(static_cast<std::size_t>(action));
 }
 
-// The key combo and the buttons of each action.
+// The key combo and the buttons of each action. No action has a button by default.
 struct ModKeys {
     std::array<KeyCombo, kKeyActions> keys{};
     std::array<PadCombo, kKeyActions> pads{};
@@ -231,7 +222,6 @@ struct ModKeys {
     constexpr ModKeys() {
         for (std::size_t i = 0; i < kKeyActions; i++) {
             keys.at(i) = {.key = kKeyActionInfo.at(i).defaultKey, .modifiers = kKeyActionInfo.at(i).defaultModifiers};
-            pads.at(i).button.number = kKeyActionInfo.at(i).defaultButton;
         }
     }
 
