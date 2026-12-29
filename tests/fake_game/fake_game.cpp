@@ -103,13 +103,16 @@
 // of the eye with a pole from a vertex buffer it uploads anew before that pass and again with other places after it (a
 // pass played again later than right after it would draw the pole elsewhere), and last a pass that reads that image
 // into the final picture, as the game's last passes read its scene.
-// In every run the game updates its sound before it draws a frame of the map, with its camera: in the headset the sound
-// must be heard from midway between the eyes of the frame before, turned as they are between them, flat and in the
-// smooth run, whose setting is off, from the game's own camera; and a clip's sound always from the clip's.
-// In every run the player once presses the control to change the view, which the game has a function and a row in its
-// table of controls for, as the game's own: the mod must find both, and pass the press on. In the flat and the vr run
-// the player then taps the control to look behind, and holds it: flat the game must see both as they are; in the
-// headset one frame's press for the tap, and nothing of the hold; and the mod must recenter once in both. In every run
+// In the flat and the onerun run the interface of the last ten frames also draws a square over the whole window with a
+// texture that does not exist, as Dirt Town's did as its menu with the map opened: the game must go on, the interface
+// be as without it, and the log say so once; in every other run nothing of it. In every run the game updates its sound
+// before it draws a frame of the map, with its camera: in the headset the sound must be heard from midway between the
+// eyes of the frame before, turned as they are between them, flat and in the smooth run, whose setting is off, from the
+// game's own camera; and a clip's sound always from the clip's. In every run the player once presses the control to
+// change the view, which the game has a function and a row in its table of controls for, as the game's own: the mod
+// must find both, and pass the press on. In the flat, vr and smooth runs the player then taps the control to look
+// behind, and holds it: the game must see both as they are, the mod's view must go ahead with the tap once, and the
+// headset be recentered with it in the vr run, but not in the smooth run, whose setting for that is off. In every run
 // the game lists what the player can do nearby before each frame, by functions that begin as the game's own, with the
 // chain in hand in every other frame: then the vehicles must be left out and the rest be as it was, and nothing in the
 // smooth run, whose setting is off and which must not hook the function. In every other run the performance view is not
@@ -289,6 +292,12 @@ bool showsPerformance(Mode mode) {
 // Whether a run opens the mod's settings menu.
 bool opensMenu(Mode mode) {
     return mode == Mode::menu || mode == Mode::vrMenu;
+}
+
+// Whether a run's interface draws with a texture that does not exist: flat, and in One Run with the debug setting,
+// where the bind goes through every hook the mod has on it.
+bool drawsMissingTexture(Mode mode) {
+    return mode == Mode::flat || mode == Mode::oneRun;
 }
 
 // Whether a run is without the headset: the mod works on the flat game.
@@ -1059,16 +1068,20 @@ __declspec(allocate(".sound")) constinit const SoundCode kSoundCode{
 
 // The game's table of controls, as far as the mod reads it: a pointer to the name of each, the number of the action a
 // press does and whether it does one, and the number of a control that is asked for while it is held.
+constexpr std::size_t kActionAt = 0x28;
+constexpr std::size_t kControlRowBytes = 0x70;
+constexpr std::size_t kAfterControl = kControlRowBytes - kActionAt - 3;  // the three numbers
+
 struct ControlRow {
     const char *name = nullptr;
     std::array<unsigned char, 0x20> texts{};
     std::uint8_t action = 0;
     std::uint8_t doesAction = 0;
     std::uint8_t control = 0;
-    std::array<unsigned char, 0x45> rest{};
+    std::array<unsigned char, kAfterControl> rest{};
 };
 
-static_assert(offsetof(ControlRow, action) == 0x28 && sizeof(ControlRow) == 0x70);
+static_assert(offsetof(ControlRow, action) == kActionAt && sizeof(ControlRow) == kControlRowBytes);
 
 constinit const std::array<ControlRow, 3> kControls{{{.name = "player.camera", .action = 19, .doesAction = 1},
                                                      {.name = "player.camera_behind", .control = 0x15},
@@ -1109,9 +1122,9 @@ struct ActionCode {
 
 // A piece that ends with the distance to a place, both counted from the same start.
 template <std::size_t kBytes>
-constexpr std::array<unsigned char, kBytes> reaching(std::array<unsigned char, kBytes> piece, std::size_t at,
+constexpr std::array<unsigned char, kBytes> reaching(std::array<unsigned char, kBytes> piece, std::size_t begin,
                                                      std::size_t place) {
-    std::ranges::copy(inCode(static_cast<std::uint32_t>(place - (at + kBytes))),  // the 32 bits wrap
+    std::ranges::copy(inCode(static_cast<std::uint32_t>(place - (begin + kBytes))),  // the 32 bits wrap
                       piece.end() - sizeof(std::uint32_t));
     return piece;
 }
@@ -1173,11 +1186,11 @@ struct BehindCode {
     double limit;
 };
 
-// Puts the distance to a place in a piece, whose own place is `at`, both counted from the same start.
+// Puts the distance to a place in a piece, whose own place is `begin`, both counted from the same start.
 template <std::size_t kBytes>
-constexpr void putDistance(std::array<unsigned char, kBytes> &piece, std::size_t distanceAt, std::size_t at,
+constexpr void putDistance(std::array<unsigned char, kBytes> &piece, std::size_t distanceAt, std::size_t begin,
                            std::size_t place) {
-    const std::size_t end = at + distanceAt + sizeof(std::uint32_t);
+    const std::size_t end = begin + distanceAt + sizeof(std::uint32_t);
     std::ranges::copy(inCode(static_cast<std::uint32_t>(place - end)),  // the 32 bits wrap
                       piece.begin() + static_cast<std::ptrdiff_t>(distanceAt));
 }
@@ -1216,13 +1229,18 @@ BehindSeen &behindSeen() {
 constexpr int kTapFrames = 2;
 constexpr int kHoldFrames = 4;  // each of them slow, so that together they are longer than a tap
 
-// In the flat and the vr run, before the frame is drawn: the player taps the control and then holds it, and the game
+// Whether the player uses the control to look behind in this run.
+constexpr bool asksLookBehind(Mode mode) {
+    return mode == Mode::flat || mode == Mode::vr || mode == Mode::smooth;
+}
+
+// In those runs, before the frame is drawn: the player taps the control and then holds it, and the game
 // asks for it and tells the two apart as Dirt Town does.
 void askLookBehind(const Game &game) {
     constexpr int kTapAt = 220;  // frames, the headset on since long
     constexpr int kHoldAt = 240;
     constexpr Uint32 kSlowMs = 100;
-    if (game.mode != Mode::flat && game.mode != Mode::vr) {
+    if (!asksLookBehind(game.mode)) {
         return;
     }
     const bool holds = game.frame >= kHoldAt && game.frame < kHoldAt + kHoldFrames;
@@ -1311,6 +1329,8 @@ NearbySeen &nearbySeen() {
 void listWhatIsNear(const Game &game) {
     constexpr std::int32_t kSticks = 1;
     constexpr std::int32_t kChain = 3;
+    constexpr int kEnter = 8;  // the vehicles' kinds go from this one to kLocked
+    constexpr int kLocked = 10;
     const std::int32_t tool = game.frame % 2 == 0 ? kChain : kSticks;  // the world, as far as these functions read it
     const auto refresh = functionIn<void(const std::int32_t *world, NearbyList *list)>(kNearbyCode.refresh);
     NearbyList list;
@@ -1318,7 +1338,7 @@ void listWhatIsNear(const Game &game) {
     const bool without = tool == kChain && game.mode != Mode::smooth;
     std::vector<NearbyAction> expected;
     for (const int kind : kKindsNearby) {
-        if (!without || kind < 8 || kind > 10) {
+        if (!without || kind < kEnter || kind > kLocked) {
             expected.push_back(actionOf(kind));
         }
     }
@@ -2200,11 +2220,15 @@ __declspec(noinline) void drawMenu(Game &game, SDL_GPUCommandBuffer *commands, f
     game.frame++;  // last, so the renderer returns here and not to this function's caller
 }
 
-// As the game does: with Dear ImGui, onto the image of the window. A half transparent blue sheet.
-void drawInterface(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *window) {
+// As the game does: with Dear ImGui, onto the image of the window. A half transparent blue sheet; missing: and over it
+// a square with no texture, which must not be seen.
+void drawInterface(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *window, bool missing) {
     ImGui_ImplSDLGPU3_NewFrame();
     ImGui::NewFrame();
     ImGui::GetBackgroundDrawList()->AddRectFilled({0.0f, 0.0f}, ImGui::GetIO().DisplaySize, kSheet);
+    if (missing) {
+        ImGui::GetBackgroundDrawList()->AddImage(ImTextureID_Invalid, {0.0f, 0.0f}, ImGui::GetIO().DisplaySize);
+    }
     ImGui::Render();
     ImGui_ImplSDLGPU3_PrepareDrawData(ImGui::GetDrawData(), commands);
     SDL_GPUColorTargetInfo target{};
@@ -2878,7 +2902,8 @@ bool drawFrame(Game &game) {
     game.rendered = rendererRuns() - runsBefore;
     const MonitorCopy monitor = beginMonitorCopy(game, commands);
     if (window != nullptr) {
-        drawInterface(commands, window);
+        constexpr int kMissingFrom = kFrames - 10;
+        drawInterface(commands, window, drawsMissingTexture(game.mode) && game.frame > kMissingFrom);
     }
     const bool sent = SDL_SubmitGPUCommandBuffer(commands);
     endMonitorCopy(game, monitor);
@@ -3343,15 +3368,16 @@ bool bucketIsLeftAlone() {
 
 // What every run is played with but for what it tests, whatever the mod's defaults are: each eye in a run of its own,
 // the improved mirrors as wide as the game's own, the view fixed to the seat in both modes, each type of outline
-// thinner than the game's, no Frame Rate Limit, the headset on a queue of its own, the sound heard from the head, and
-// no getting into vehicles with the chain in hand.
+// thinner than the game's, no Frame Rate Limit, the headset on a queue of its own, the sound heard from the head, the
+// headset recentered with the game's view, and no getting into vehicles with the chain in hand.
 constexpr std::string_view kEveryRun = "eye_drawing = two_runs\nimproved_mirrors = on\nmirror_view = 100\n"
                                        "wait_at_frame_end = off\n"
                                        "cab_camera = seat\nmouse_look = on\nlevel_horizon = off\n"
                                        "outline_width = 80\noutline_sticks_width = 80\noutline_machines_width = 80\n"
                                        "outline_nature_width = 80\noutline_white_width = 80\n"
                                        "outline_colour_width = 80\nframe_rate_limit = off\nown_headset_queue = on\n"
-                                       "sound_follows_head = on\nno_getting_in_with_chain = on\n";
+                                       "sound_follows_head = on\nrecenter_headset_with_game = on\n"
+                                       "no_getting_in_with_chain = on\n";
 
 // The streamer runs' settings.
 std::string streamerSettings(Mode mode) {
@@ -3367,10 +3393,11 @@ std::string testedSettings(Mode mode) {
         settings = streamerSettings(mode);
     } else if (mode == Mode::smooth || mode == Mode::dlaa) {
         // The smooth run also has the game's own mirrors, all of the eye on the monitor (monitorIsRight), the sound
-        // from the game's own camera, and vehicles offered with the chain in hand.
+        // from the game's own camera, the headset not recentered with the game's view, and vehicles offered with the
+        // chain in hand.
         settings = mode == Mode::smooth
                        ? "smoothing = smaa\nimproved_mirrors = off\nmonitor_view = full\nsound_follows_head = off\n"
-                         "no_getting_in_with_chain = off\n"
+                         "recenter_headset_with_game = off\nno_getting_in_with_chain = off\n"
                        : "smoothing = dlaa\n";
     } else if (mode == Mode::taa || mode == Mode::flatTaa) {
         settings = "smoothing = taa\n";
@@ -3668,19 +3695,21 @@ bool hiddenAreaLogIsRight(const std::string &log, Mode mode) {
     return mode == Mode::late ? areas == 0 && leftOut == 0 : areas == sessions + 1 && leftOut == 1;
 }
 
-// Whether the game saw the control to look behind as it should have, and the mod recentered with it.
+// Whether the game saw the control to look behind as it should have, and the mod's view went ahead with it, the
+// headset recentered only where the setting is on.
 bool lookBehindIsRight(const std::string &log, Mode mode) {
     const bool found = log.find("a tap of the game's Look behind recenters") != std::string::npos;
-    const bool pressed = mode == Mode::flat || mode == Mode::vr;
-    const bool vr = mode == Mode::vr;
+    const bool pressed = asksLookBehind(mode);
+    const bool recentered = mode == Mode::vr;
     const BehindSeen &seen = behindSeen();
-    const int down = !pressed ? 0 : vr ? 1 : kTapFrames + kHoldFrames;
-    if (found && seen.down == down && seen.centred == (pressed ? 1 : 0) && seen.lookedBehind == (pressed && !vr) &&
-        timesIn(log, "stereo: recentered, as the game centred its view") == seen.centred) {
+    const int down = pressed ? kTapFrames + kHoldFrames : 0;
+    if (found && seen.down == down && seen.centred == (pressed ? 1 : 0) && seen.lookedBehind == pressed &&
+        timesIn(log, "stereo: recentered, as the game centred its view") == (recentered ? 1 : 0) &&
+        timesIn(log, "stereo: the view looks ahead, as the game centred its own") == (pressed && !recentered ? 1 : 0)) {
         return true;
     }
     std::printf("fake_game: FAILED: Look behind was down in %d frames for the game, centred its view %d times and "
-                "turned it back %d times, or the mod did not find it or recenter with it\n",
+                "turned it back %d times, or the mod did not find it, or not do with it as its setting is\n",
                 seen.down, seen.centred, seen.lookedBehind ? 1 : 0);
     return false;
 }
@@ -3692,6 +3721,15 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     };
     if (times("graphics card: ") != 1 || times("graphics card: lost") != 0) {
         std::puts("fake_game: FAILED: the log does not name the graphics card once, or says that it was lost");
+        return false;
+    }
+    const int missing = drawsMissingTexture(mode) ? 1 : 0;
+    if (times("missing texture: ") != missing ||
+        times(isFlat(mode) ? "does not exist (pixel shader slot 0, on the desktop, the mod's menu closed); the mod "
+                             "put an empty one in its place"
+                           : "does not exist (pixel shader slot 0, in VR, the mod's menu closed); the mod put an "
+                             "empty one in its place") != missing) {
+        std::puts("fake_game: FAILED: the log does not say once that a texture was missing, or says it for nothing");
         return false;
     }
     // The game ended as a game does, with SDL_Quit, and the log's last lines say so.

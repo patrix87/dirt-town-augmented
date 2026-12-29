@@ -40,6 +40,7 @@ and first person on your monitor.
 - **Camera damping,** like a tripod's fluid head: softer turns and fewer bumps, on foot and driving, in first and third
   person.
 - **Outlines** as thin as you like, or none, by type.
+- **Quality of Life:** no more getting into a vehicle by mistake with the tow chain in hand. Off until you turn it on.
 - **A settings menu in the game** (F3), and a **performance view** (F2).
 - **Keys and controller buttons** of your choice: gamepad, flight stick, wheel or button box, on any keyboard layout.
 - **English, French and German.**
@@ -102,7 +103,7 @@ wheel or a button box. Hold one button and press another for a combo: the game d
 | **F5** | Recenter the view. Hold: reset the camera offset. |
 | **F6** | Horizon Lock on or off |
 | **Change view**, a control of the game | First or third person, on foot and on the dirt bike. In a machine: cab or chase view, as in the game. |
-| **Look behind**, a control of the game | Tap: recenter the view. Hold: nothing in VR; on the desktop it looks behind, as in the game. |
+| **Look behind**, a control of the game | Tap: recenter the view. Hold: look behind, as in the game; not in first person on the bike, nor with the Fixed Seat camera. |
 | **F10** | Switch between VR and the desktop, or look for the headset again |
 | **Left Ctrl** | Hold: crouch, on foot in first person |
 | **Home**, **End** | Camera offset: forward, back |
@@ -116,9 +117,11 @@ wheel or a button box. Hold one button and press another for a combo: the game d
   person too. You choose its key or button in the game's settings, not in the mod's.
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
-- The view recenters by itself when you get into or out of a vehicle. Look straight ahead as you do.
 - The game's **Look behind** recenters with the key or button it has in the game's settings, so the left stick is no
   longer **Recenter View**'s button. You can still add one, any but that of Look behind.
+- **Recenter Headset with the Game's Recenter**, under **Recenter View** in the **Controls** tab, is on. Turn it off if
+  a tap of **Look behind** should only turn the view ahead, and not take where your head is now as the middle.
+  **Recenter View** always does both.
 - **Ctrl**, **Shift** or **Alt** alone can be the key of any action.
 - Sticks, wheels and button boxes: buttons and hat switches work, axes do not. Two of the same model count as one.
 
@@ -149,7 +152,7 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
-| **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room. | On | |
+| **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. On the dirt bike and the snowmobile your own engine stays as loud as in the game. Turn it off if you play with loudspeakers in the room. | On | |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |
 | *First Person Damping* | | | |
@@ -167,7 +170,6 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
   with the machine** setting says. The mouse, right stick and arrow keys look around from there, and recentering looks
   ahead again.
 - **Turn Damping** (0 to 1000 ms) resists like a tripod's fluid head, whether you or the machine turns the camera.
-  In first person on the dirt bike and snowmobile it softens only your own turns, so the handlebars stay in place.
   **Bump Damping** (0 to 1500 ms) softens rough ground, kerbs and stairs.
 - The value is how far the camera trails behind a steady turn or climb. Higher is heavier or softer, and 0 ms is off.
 - Your own head movements are never damped.
@@ -202,7 +204,7 @@ Limit** to **Monitor**. If you had 1.0 before, yours is still **Off**.
 <details>
 <summary>Quality of Life</summary>
 
-Small helps for the game itself. They may go once the game has its own.
+Small improvements to the game itself. They may go once the game has its own.
 
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
@@ -371,4 +373,6 @@ This mod is not sponsored or endorsed by NVIDIA or AMD.
 
 <sub>Thanks to the two earlier VR mods for Dirt Town this one learnt from, their ideas reimplemented here, not copied:
 [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer and
-[dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by Erik Abrahamsson (ecke101).</sub>
+[dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by Erik Abrahamsson (ecke101). And to
+[rubezagel](https://github.com/rubezagel), who began the sound that follows your head, the game's Change view as the
+mod's, the bike's view that keeps to the bike, and No Getting In with the Chain in Hand.</sub>

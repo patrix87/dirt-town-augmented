@@ -141,39 +141,41 @@ as those without it: the scene looks its shadow maps up as the game's shaders do
 sound as Dirt Town does, by a function that begins as the game's: in the headset the sound must be heard from midway
 between the eyes, flat and in the `smooth` run, with the setting off, from the game's own camera, and a clip's always
 from the clip's. In every run the game's control to change the view is pressed once, by a function and a table of
-controls like the game's, which the mod must find and pass on. In `flat` and `vr` the control to look behind is then
-tapped and held, asked for by code like the game's: flat the game must see both, in the headset one frame's press for
-the tap and nothing of the hold, and the mod must recenter with it once. In every run the game lists what the player can
-do nearby, by functions that begin as the game's, with the chain in hand in every other frame: only then must the
-vehicles be left out, and never in the `smooth` run, with the setting off. In every run the game's window must never
-wait for the monitor. In every run with the fake headset, each frame's calls must come in their order, and none that
-creates or ends something beside another, which it checks as a runtime does. The session is on a queue of the mod's own
-and the frames are handed over on a thread of their own, but in `samecam` and `late`, with the setting off, where both
-must be the game's. The `smooth` run also has all of the eye on the monitor (Spectator View's Full View), copied into an
-image of another shape, which must hold the whole eye and black beside it (`fake_game_smooth_monitor.png`). The runs
-with the fake headset write what the left eye saw to `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`,
-`fake_game_taa.png`, `fake_game_dlaa.png`, `fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`,
-`fake_game_vrperf.png`, `fake_game_vrclock.png`, `fake_game_vrwait.png`, `fake_game_vradvice.png`, `fake_game_pair.png`,
-`fake_game_samecam.png`, `fake_game_onerun.png`, `fake_game_vrcap.png`, `fake_game_late.png`, `fake_game_lost.png`,
-`fake_game_switch.png`, `fake_game_canted.png`, `fake_game_cantedrun.png`, `fake_game_mirrorpair.png`,
-`fake_game_mirrorrun.png`, `fake_game_streamer.png`, `fake_game_streamerrun.png`, `fake_game_streamersmaa.png` and
-`fake_game_streamertaa.png`, the last four beside what the monitor showed, `fake_game_streamer_monitor.png`... (and
-`fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`, `fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`,
-before the camera moves, and `fake_game_taa_slid.png`, while the wall moves on its own), to look at. The DLAA and DLSS
-runs need an NVIDIA RTX graphics card: elsewhere, as on CI, they check that the eyes are as the game drew them and count
-as skipped; the FSR run runs FSR 3.1 on most graphics cards and is skipped the same way where it cannot (CI's software
-card); the TAA run runs everywhere; `gpulost` is skipped where Direct3D 12 cannot take the card away. CI runs the fake
-headset's runs in a step of their own, as its administrator's OpenXR loader takes the runtime from the registry only:
-they have the label `fake_headset`, which `CMakeLists.txt` gives each run that uses it. For a look at the mod's pictures
-and its cost at a real headset's size, by hand, in `build/tests/Release`, with the environment of the test (`ctest -V`
-shows it): `DTVR_FAKE_EYE=2848x3168` gives the fake headset eyes of that size (the pictures are then written and not
-checked), `DTVR_FAKE_DEBUG=1` the mod's debug setting, which writes the time of each part of each frame, on the
-processor and on the graphics card, to `mod/DirtTownAugmented-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or
-`performance` gives the DLSS run that DLSS in the place of Quality. Three more imitate what the real game and SteamVR do
-to the time of a frame: `DTVR_FAKE_GRAINS=1` has the fake game send work to the graphics card first in each frame and
-wait for it, as the game does for its loose dirt (in the runs with clods of dirt), and prints the waits;
-`DTVR_FAKE_HOLD_US=3000` has the fake headset hold the session's queue for that many microseconds after each frame, as
-SteamVR does; `DTVR_FAKE_HANGS=250` has it never come back from the hand-over of that frame, for what the mod does then.
+controls like the game's, which the mod must find and pass on. In `flat`, `vr` and `smooth` the control to look behind
+is then tapped and held, asked for by code like the game's: the game must see both, and the mod's view must go ahead
+with the tap once, the headset recentered with it in `vr` but not in `smooth`, with that setting off. In every run the
+game lists what the player can do nearby, by functions that begin as the game's, with the chain in hand in every other
+frame: only then must the vehicles be left out, and never in the `smooth` run, with the setting off. In `flat` and
+`onerun` the interface also draws with a texture that does not exist, which must not be seen nor crash SDL, and which
+the log must tell once. In every run the game's window must never wait for the monitor. In every run with the fake
+headset, each frame's calls must come in their order, and none that creates or ends something beside another, which it
+checks as a runtime does. The session is on a queue of the mod's own and the frames are handed over on a thread of their
+own, but in `samecam` and `late`, with the setting off, where both must be the game's. The `smooth` run also has all of
+the eye on the monitor (Spectator View's Full View), copied into an image of another shape, which must hold the whole
+eye and black beside it (`fake_game_smooth_monitor.png`). The runs with the fake headset write what the left eye saw to
+`build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
+`fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`, `fake_game_vrclock.png`,
+`fake_game_vrwait.png`, `fake_game_vradvice.png`, `fake_game_pair.png`, `fake_game_samecam.png`, `fake_game_onerun.png`,
+`fake_game_vrcap.png`, `fake_game_late.png`, `fake_game_lost.png`, `fake_game_switch.png`, `fake_game_canted.png`,
+`fake_game_cantedrun.png`, `fake_game_mirrorpair.png`, `fake_game_mirrorrun.png`, `fake_game_streamer.png`,
+`fake_game_streamerrun.png`, `fake_game_streamersmaa.png` and `fake_game_streamertaa.png`, the last four beside what the
+monitor showed, `fake_game_streamer_monitor.png`... (and `fake_game_taa_parked.png`, `fake_game_dlaa_parked.png`,
+`fake_game_dlss_parked.png` and `fake_game_fsr_parked.png`, before the camera moves, and `fake_game_taa_slid.png`, while
+the wall moves on its own), to look at. The DLAA and DLSS runs need an NVIDIA RTX graphics card: elsewhere, as on CI,
+they check that the eyes are as the game drew them and count as skipped; the FSR run runs FSR 3.1 on most graphics cards
+and is skipped the same way where it cannot (CI's software card); the TAA run runs everywhere; `gpulost` is skipped
+where Direct3D 12 cannot take the card away. CI runs the fake headset's runs in a step of their own, as its
+administrator's OpenXR loader takes the runtime from the registry only: they have the label `fake_headset`, which
+`CMakeLists.txt` gives each run that uses it. For a look at the mod's pictures and its cost at a real headset's size, by
+hand, in `build/tests/Release`, with the environment of the test (`ctest -V` shows it): `DTVR_FAKE_EYE=2848x3168` gives
+the fake headset eyes of that size (the pictures are then written and not checked), `DTVR_FAKE_DEBUG=1` the mod's debug
+setting, which writes the time of each part of each frame, on the processor and on the graphics card, to
+`mod/DirtTownAugmented-frames.csv`, and `DTVR_FAKE_DLSS=balanced` or `performance` gives the DLSS run that DLSS in the
+place of Quality. Three more imitate what the real game and SteamVR do to the time of a frame: `DTVR_FAKE_GRAINS=1` has
+the fake game send work to the graphics card first in each frame and wait for it, as the game does for its loose dirt
+(in the runs with clods of dirt), and prints the waits; `DTVR_FAKE_HOLD_US=3000` has the fake headset hold the session's
+queue for that many microseconds after each frame, as SteamVR does; `DTVR_FAKE_HANGS=250` has it never come back from
+the hand-over of that frame, for what the mod does then.
 
 `python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
 held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians

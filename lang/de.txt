@@ -42,10 +42,10 @@ vr_software_none = Keine gefunden
 # The Comfort tab
 tab_comfort = Komfort
 first_person_view = Ego-Perspektive
-first_person_view_tip = Sehen Sie durch die Augen Ihrer Figur, zu Fuß und in Maschinen. Aus: die Kamera des Spiels hinter Ihnen. Zu Fuß und auf dem Motorrad schaltet auch „Change view“, die Steuerung des Spiels, sie um.
+first_person_view_tip = Sehen Sie durch die Augen Ihrer Figur, zu Fuß und in Maschinen. Aus: die Kamera des Spiels hinter Ihnen. Zu Fuß und auf dem Motorrad wechselt auch die Spielsteuerung „Change view“ zwischen beiden.
 look_up_on_foot = Vertikaler Blick zu Fuß
 sound_follows_head = Ton folgt Ihrem Kopf
-sound_follows_head_tip = Sie hören das Spiel dort, wo Ihre Augen sind, und links und rechts drehen sich mit Ihrem Kopf. Schalten Sie es aus, wenn Sie mit Lautsprechern im Raum spielen: Dann hören Sie es von der Kamera des Spiels aus.
+sound_follows_head_tip = Sie hören das Spiel von dort, wo Ihre Augen sind, und links und rechts drehen sich mit Ihrem Kopf. Schalten Sie es aus, wenn Sie mit Lautsprechern im Raum spielen: Dann hören Sie es von der Kamera des Spiels aus.
 horizon_lock = Horizont fixieren ({key})
 horizon_lock_tip = Hält die Sicht gerade, wenn die Maschine oder der Boden kippt. Hilft gegen Reisekrankheit.
 mouse_look = Freier Blick in der Kabine
@@ -187,11 +187,13 @@ same_as_windows = Wie das Betriebssystem
 tab_quality_of_life = Spielhilfen
 quality_of_life_note = Kleine Hilfen für das Spiel selbst, in VR und ohne Headset. Sie können wegfallen, sobald das Spiel eigene hat.
 no_getting_in_with_chain = Kein Einsteigen mit Kette in der Hand
-no_getting_in_with_chain_tip = Zu Fuß, mit der Abschleppkette oder einem Windenhaken in der Hand, bietet das Spiel das Einsteigen in Fahrzeuge nicht an: So steigen Sie nicht aus Versehen ein. Eingehakt wird wie immer mit „Tool“, der Steuerung des Spiels. Zum Einsteigen legen Sie erst weg, was Sie halten.
+no_getting_in_with_chain_tip = Zu Fuß, mit der Abschleppkette oder einem Windenhaken in der Hand, bietet das Spiel das Einsteigen in Fahrzeuge nicht an: So steigen Sie nicht aus Versehen ein. Eingehakt wird wie immer mit der Spielsteuerung „Tool“. Zum Einsteigen legen Sie erst weg, was Sie halten.
 
 # The Controls tab
 tab_keybinds = Tastenbelegung
 key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
+recenter_headset_with_game = Headset zusammen mit dem Spiel neu zentrieren
+recenter_headset_with_game_tip = Das Spiel zentriert die Sicht, wenn Sie seine Steuerung „Look behind“ kurz antippen. An: Auch die jetzige Lage Ihres Kopfes wird zur Mitte, wie bei „Neu zentrieren“. Aus: Die Sicht dreht sich nur nach vorn. Nur in VR.
 key_horizon = Horizont fixieren an/aus
 key_crouch = Ducken zu Fuß (halten)
 key_smoothing = Kantenglättung wechseln

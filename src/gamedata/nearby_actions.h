@@ -14,7 +14,8 @@
 namespace dtvr::gamedata {
 
 // One of them, the same in builds 27535554 and 27700264: its kind in the first byte, then what it is about.
-using NearbyAction = std::array<std::byte, 24>;
+constexpr std::size_t kNearbyActionBytes = 24;
+using NearbyAction = std::array<std::byte, kNearbyActionBytes>;
 
 // The kinds that put the player into a vehicle, or say that it is locked, by the game's own names for them. Getting out
 // is a kind of its own ("exit", 1).

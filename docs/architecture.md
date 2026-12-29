@@ -38,6 +38,15 @@ as each part is built:
   from VR to the desktop, write nothing. Nothing runs in a frame but a branch on the result of each of those calls. The
   card's name and its driver's version are in the log from the start, as the game makes its device. A VR session's own
   queue is on the same device, so one fence tells for both. Neither DRED nor the debug layer is on.
+- **A missing texture:** the game's interface may draw with a texture that does not exist (a crash as its menu with the
+  map opened, 2026-12-28: the null texture was in the game's own call), and SDL, without its debug mode, reads through
+  the null pointer. The hook of `src/mod/missing_texture.cpp` on `SDL_BindGPUFragmentSamplers` puts a transparent
+  texture of 1 x 1 pixel in its place, so that the draw shows nothing, and the log says so once a session. *Where:* it
+  goes into the game's table before every other hook, and before the copies of the table the mod draws with: what the
+  game binds, what `src/ui/interface_hooks.cpp` repeats of it for the headset and what `src/stereo/pass_replay.cpp`
+  plays again all end in it. *The texture* is made as the game's device is, on the render thread and with commands of
+  its own, which clear it; it goes with the device. Without it the call is left out. *Cost:* one comparison for each
+  texture bound (computed), nothing on the graphics card but that one clear at the start.
 - **Connecting the headset:** a headset that is not there as the game starts, or drops out later, connects while the
   game runs, in a game started for VR; and a key of the mod (F10 by default, `KeyAction::switchVr`,
   `StereoView::switchVr`) goes from VR to the desktop and back, in a game launched either way. *What is done next* is
@@ -830,26 +839,30 @@ as each part is built:
   is used up in a cab, behind a machine, in the mod's menu and where the player's place is not known, so that nothing
   happens later. All of it is on the game's render thread, so nothing is locked. Where the function is not found the log
   says so once, and the setting in the menu switches it. Cost: one flag read a frame, and a comparison for each press.
-- **The game's own Look behind** recenters (product owner, 2026-12-28), whatever key or button the player gave it: in the
-  game a tap of it, up to a quarter of a second, puts the camera ahead, and holding it turns the view back. The play
+- **The game's own Look behind** recenters (product owner, 2026-12-28), whatever key or button the player gave it: in
+  the game a tap of it, up to a quarter of a second, puts the camera ahead, and holding it turns the view back. The play
   screen asks one function whether the control is down, once a frame; the mod finds that place, the function, the
   control's number and the game's limit for a tap (`findLookBehind` in `src/gamedata/view_controls.cpp`;
-  `docs/game-memory.md`, "Look behind"). A hook on the function (`src/gamedata/look_behind_hook.cpp`) answers for this
-  control by how the game is played (`TapOrHold` in `src/gamedata/look_behind.h`, unit tested):
-  - *In VR* the view must not turn around the player's head, so the game is told nothing while the control is held. Let
-    go within the limit, the game is told of it for one frame, and sees it let go in the next.
-  - *On the desktop, or with the headset off,* the game is told what the player does.
-  - The headset put on or taken off, or the mod's menu opened, while it is down: no tap comes of it, and what the game
-    was not told of in VR it is not told of on the desktop until the next press. A control let go while the game does
-    not ask, as in its own menu, was held for that long by the clock: no late tap. As the game's window loses the
-    keyboard, SDL lets its keys go, and the press ends there.
+  `docs/game-memory.md`, "Look behind"). A hook on the function (`src/gamedata/look_behind_hook.cpp`) passes every
+  answer on and notes the taps (`TapWatch` in `src/gamedata/look_behind.h`, unit tested), by the clock: a control let go
+  while the game does not ask, as in its own menu, is no late tap.
 
-  In the frame in which the game centres its camera, the mod recenters as F5 does (`StereoView::recenterWithGame`,
-  before that frame's view is made), and nothing that trails the game's camera swings after it: the player sees one
-  cut. In VR with F5's message, on the desktop without one, as the game's control is used often there. It does so
-  wherever the game does: in a cab, on a bike, behind them and on foot. Where the function is not found the log says so
-  once, and F5 remains. Cost: 8 calls of the function a frame, by its places in the game's code, a comparison more in
-  each; for this control also a reading of Windows' tick count and a few comparisons; and one flag read a frame.
+  In the frame in which the game centres its camera, the mod's view goes ahead too (`StereoView::recenterWithGame`,
+  before that frame's view is made): ahead of the seat in a cab, of the bike on a bike, whatever the game's camera does
+  there, and as the game centres its camera on foot and behind a machine. Nothing that trails the game's camera swings
+  after it: the player sees one cut. In the headset the middle of the room is taken anew too, as F5 does and with its
+  message, unless `recenter_headset_with_game` is off (on by default; under Recenter View in the Controls tab, one
+  switch, for VR; product owner, 2026-12-29): then the player's head counts from there as before, without a message. F5
+  always does both, and does not trigger the game's own recentering. Nothing recenters by itself as the player gets into
+  or out of a vehicle: that was tried and found very annoying.
+
+  *Held*, in VR too, it is the game's alone (product owner, 2026-12-29): the view looks behind where it follows the
+  game's camera, on foot, behind a machine and with the game's own cab camera, each way in one cut. It stays as it is
+  where it does not: fixed to the seat in a cab, and on a bike. The camera's jumps are no looking around of the
+  player's: neither `LookAround` in the cab nor `FootLook`, which learns the mouse's speed, takes more than 40 degrees
+  in a frame, so the view is as before once the control is let go. Where the function is not found the log says so once,
+  and F5 remains. Cost: 8 calls of the function a frame, by its places in the game's code, a comparison more in each;
+  for this control also a reading of Windows' tick count and a few comparisons; and one flag read a frame.
 - **First person on foot**, as an option: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
@@ -931,34 +944,26 @@ as each part is built:
   learned on foot (not on the bike, where that camera's turn may be the bike's), by the right stick and the arrow keys
   at 115 degrees a second as it tilts on foot, close to the 120 the game's stick was simulated with
   (`src/common/even_turn.h`); the game's own stick speed follows its look settings and is not read. The d-pad is left
-  out, as by the game's default bindings it looks around in an excavator only. The bike's heading is followed in the
-  very frame, so that the handlebars stand still in the view; only the player's turning is evened out and goes by Turn
-  Damping. With both in it the view trailed a bend of 120 degrees a second by 8 degrees (computed). Getting on and off
-  is a cut, with nothing of the last turn going on. While the bike is over by more than 120 degrees, as in a flip, a
-  level view keeps its last heading, as the bike's turns right round there. Which machine the game's camera follows is
-  read from the game's record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table of
-  dirt bikes and snowmobiles: the record itself says so only while the player gets on or off. The rider is read from
-  that table (`findRides`, `rideOn`; `docs/game-memory.md`, "The rider"), the very entry of the draw list the game then
-  draws, which it writes with the bike's parts in the same frame: so the view does not shake against the bike. Of its
-  movement only the bike's jolts, pitch and roll are damped, by Bump Damping for driving, and by a few centimetres at
-  most (above), as trailing shows against the handlebars. That table is trusted once a figure was drawn exactly there,
-  looked for in the ordinary pictures: so in each game the first ride begins with a frame or two from behind; if none is
-  drawn there in 5 s the log says so and the view stays behind the bike. The rider is left out of the eyes' pictures by
-  that same place. A bike that lies on its side (more than 62 degrees and slower than 1.5 m/s for 0.3 s,
+  out, as by the game's default bindings it looks around in an excavator only. The bike's turning and the player's go
+  through the evening out and Turn Damping together, as the machine's does in a cab (product owner, 2026-12-29: "we
+  don't want to remove the damping"): in a bend of 120 degrees a second the view trails the handlebars by 8.4 degrees
+  with the default 50 ms, 2.4 of them the evening out's (computed, and unit tested). Getting on and off is a cut, with
+  nothing of the last turn going on. While the bike is over by more than 120 degrees, as in a flip, a level view keeps
+  its last heading, as the bike's turns right round there; a view that turns over with the bike does not go softly after
+  that turning round either (`WalkView::followBike`). Which machine the game's camera follows is read from the game's
+  record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table of dirt bikes and
+  snowmobiles: the record itself says so only while the player gets on or off. The rider is read from that table
+  (`findRides`, `rideOn`; `docs/game-memory.md`, "The rider"), the very entry of the draw list the game then draws,
+  which it writes with the bike's parts in the same frame: so the view does not shake against the bike. Of its movement
+  only the bike's jolts, pitch and roll are damped, by Bump Damping for driving, and by a few centimetres at most
+  (above), as trailing shows against the handlebars. That table is trusted once a figure was drawn exactly there, looked
+  for in the ordinary pictures: so in each game the first ride begins with a frame or two from behind; if none is drawn
+  there in 5 s the log says so and the view stays behind the bike. The rider is left out of the eyes' pictures by that
+  same place. A bike that lies on its side (more than 62 degrees and slower than 1.5 m/s for 0.3 s,
   `src/common/ride_fall.h`) is seen from behind until it is up again (50 degrees). The aim and the steering stay the
   game's. For the smoothing over frames, what is nearer than 1.1 m moves with the bike, as a cab's inside does with the
   seat. The camera offset on the bike is kept apart, under `dirtbike`. Cost: three reads of memory of less than a
   kilobyte in all and some sums, a few microseconds on the processor (computed), nothing on the graphics card.
-- **Recentering by itself** (product owner, 2026-12-28): as the player gets into or out of a cab, a dirt bike or a
-  snowmobile, or from one into another, the view recenters once, as F5 does (`StereoView::recenter`, which both call),
-  without a message; the log says it. In VR and flat, no setting. When is decided by `Boarding` (`src/stereo/boarding.h`,
-  unit tested) from the number of the machine the player is in, or on foot: only when that changes, so not between the
-  cab and the chase view, nor for a frame that does not tell. It happens in the first frame in which the view is at its
-  new place, before that frame's eyes are placed (`StereoView::recenterOnBoarding`, in `outsideCamera`), so the player
-  sees one cut: at the seat, at the rider's or the walker's eyes, or with third person as soon as the game says it. The
-  view is waited for half a second at most, and in the headset for a frame that has its views. After a second without a
-  known place, or in another world, the place is where a site begins, and nothing is recentered. The camera offset
-  stays. On foot ahead is the game's camera's heading, as with F5. Cost: a few comparisons a frame.
 - **Aiming on foot**, always (its setting `aim_from_eye` is gone: product owner, 2026-12-23, after the headset test;
   an older file's line is left out): in first person the game's tools aim along the
   player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
@@ -1033,15 +1038,23 @@ as each part is built:
   sound") and hooked (`src/gamedata/sound_hook.cpp`): it gets a copy of the camera, never the game's own changed, with
   the place midway between the eyes and the turn midway between the ways their pictures face (`headCamera` in
   `src/stereo/eye_camera.cpp`), whatever the view is. The game updates its sound before it draws, so these are the last
-  frame's: at 10 m/s and 90 Hz the sound is heard from 11 cm behind. The game's player of clips calls the same function
-  and gives its renderer the same camera, the clip's; so the two are told apart by where the call returns to, and a
-  clip is heard as in the game. A pose holds for half a second (`src/gamedata/head_listener.h`), through a slow frame
-  or a picture the headset misses; then, as with the headset off, on the desktop or as a site loads, the game's own
-  camera counts again. The place then jumps by as much as between the game's own two views: within 50 m the game takes
-  what it keeps of the surroundings along, and beyond starts it anew. All of it runs on the game's render thread, as
-  its play screen updates the sound and runs the renderer, so nothing is locked. The hook goes on or off as the player
-  changes the setting only, since MinHook stops the other threads for it; off from the start there is none. Where the
-  function is not found, the log says so once and the sound is the game's.
+  frame's: at 10 m/s and 90 Hz the sound is heard from 11 cm behind. *In first person on the dirt bike and the
+  snowmobile* the place is not the eyes: a sound is as much louder as it is nearer, and the bike's own come from right
+  under them, a few times nearer than the game's camera behind the bike. They were much louder than in the game, above
+  all a knock that comes again and again (product owner, 2026-12-29). So the sound is heard with the head's turn from as
+  far behind the head as the game's camera is, at that camera's height (`heardFromBehind` in
+  `src/gamedata/head_listener.h`, unit tested): the bike is as loud as in the game and in the middle, and everything
+  around turns with the head. That place goes along with the game's camera from the last frame to this one, so the
+  bike's distance does not waver with its speed. In a cab the game's own camera is at the driver's head too, and on foot
+  nothing was amiss: both stay at the eyes. Cost: a sine, a cosine, two roots and some sums a frame while riding. The
+  game's player of clips calls the same function and gives its renderer the same camera, the clip's; so the two are told
+  apart by where the call returns to, and a clip is heard as in the game. A pose holds for half a second
+  (`src/gamedata/head_listener.h`), through a slow frame or a picture the headset misses; then, as with the headset off,
+  on the desktop or as a site loads, the game's own camera counts again. The place then jumps by as much as between the
+  game's own two views: within 50 m the game takes what it keeps of the surroundings along, and beyond starts it anew.
+  All of it runs on the game's render thread, as its play screen updates the sound and runs the renderer, so nothing is
+  locked. The hook goes on or off as the player changes the setting only, since MinHook stops the other threads for it;
+  off from the start there is none. Where the function is not found, the log says so once and the sound is the game's.
 - **No getting in with the chain in hand** (`no_getting_in_with_chain`, in the Quality of Life tab, off by default; one
   setting for VR and the desktop; product owner, 2026-12-28: players who want to hook the chain press Use and get into
   the vehicle). In each step of its world the game lists what the player can do with the things near them; it shows one,
@@ -1234,54 +1247,55 @@ as each part is built:
   for Turn Damping, 25 ms for Bump Damping), with the mouse, the arrows and the gamepad alike; Ctrl and a click type an
   exact value, in the launcher, where there is a keyboard to type with. **Camera** is a tab of its own: Vertical Look on
   Foot, Sound Follows Your Head, Free Look in Cab, Hide Driver Body and the dampings, with a button at its end that puts
-  them back, greyed when none is changed. **Quality of Life** is the last tab: small helps for the game itself, the same
-  in VR and on the desktop, that may go once the game has its own (product owner, 2026-12-28), so that nothing else
-  moves when they do; a line at its top says so. It has No Getting In with the Chain in Hand. In the launcher the tabs'
-  names leave the rest of their row to the list of the VR software, 300 pixels at most (`drawTabRow` in
-  `src/launcher/launcher_view.cpp`). **Advanced:** the Graphics tab shows what a player may want to change for their
-  experience, and keeps the rest, for special cases and for tinkering, under a fold at its end, closed at first (product
-  owner, 2026-12-25; `drawAdvanced`, `drawFold` in `src/settings_ui/style.cpp`). Open or closed is a setting,
-  `show_advanced`, which the launcher and the game's menu both change. Closed, its heading says how many of the settings
-  in it are not at the defaults of their mode's column, and a button in it puts those back
-  (`src/common/advanced_settings.h`, which has the Camera tab's list too, unit tested). The Outline Width in sight sets
-  three types at once, vehicles, terrain and foliage, and everything else, and says "Mixed" where their own sliders
-  under Advanced made them differ; only then do the three count as changed there and are put back. The file has the
-  mod's keys by their place on the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same
-  on every layout, each with the Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard
-  has a name, US-style by its place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key
-  pressed from SDL's events by its scancode, not from Dear ImGui, which knows some keys by what they type on the layout
-  and has no names for others (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the
-  player's own layout, from SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name).
-  AltGr is the right Alt; the mod reads them from SDL's keyboard state, which the game's window fills, with no call to
-  Windows in a frame. Each action can also have a controller's buttons: one, or one held and another pressed, on one
-  controller or on two. None has one by default. Recenter View had the left stick pushed in until the game's Look behind
-  recentered (above), and every file said so without the player's choice: its buttons are now `pad_recenter_view`, and
-  an older file's `pad_recenter` is read too, but for the left stick alone, which would recenter twice in a cab and do
-  two things at once on foot. A player who wants that very button chooses it again, and it is kept. The mod reads the
-  buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the actions have: one SDL call for the
-  gamepad and one for each button in a frame, none without a gamepad or a button. **Any other joystick** (a flight
-  stick, a wheel, a button box, a pad SDL does not know as a gamepad) gives its buttons and the four directions of its
-  hats too (`src/common/controller_button.h`): in the file by the model, USB's vendor and product, and the number from
-  1, as `231D:0200/Button5` or `231D:0200/Hat1Up`, joined by `+` as the gamepad's. Two joysticks of one model are not
-  told apart: either one's button counts. Axes are not read. A joystick that SDL also calls a gamepad is read as the
-  gamepad only, so one press is never two buttons. `JoystickReader` (`src/joysticks`) reads them for the mod and the
-  launcher, each with its own of SDL's functions. In play only the models with a bound button are open and only the
-  bound buttons are read, through SDL's own functions, below the mod's hooks; the connected joysticks are listed anew
-  only when SDL says that one came or went, when the actions' buttons change, or when the player starts or ends choosing
-  one. While the player chooses, every joystick is open and read; the launcher closes them again after, as each tremble
-  of an open one's axes would wake its window. A switch of a flight stick may stay on: what is on as its joystick is
-  opened, or as the choice starts, counts as pressed only once it has been let go, and the choice does not wait for it
-  (`PadCapture`); in play the held one of a combo counts as it is, so a switch can give the other buttons a second use.
-  **Cost** (two VKB sticks, SDL 3.4.16, 2026-12-28): without a bound joystick button no call to SDL; with one, 35 ns a
-  frame, a call for each button; 10 us a frame while the player chooses, for 256 buttons; opening a joystick takes SDL
-  50 ms, once, and nothing where the game has it open already. Nothing on the graphics card. The game is told a combo's
-  second button is up while its first is held (`Controllers` in `src/mod/controllers.cpp`), the gamepad's and the
-  joysticks' as it asks for them (`src/mod/input_hiding.cpp`: it reads 8 axes, 128 buttons and 4 hats of each joystick),
-  and it does not get the event of such a button going down, on which it acts too (`src/mod/sdl_hooks.cpp`); its release
-  always goes to it. A hat's event does too: the game takes it only where the player chooses its own bindings. So does
-  the joystick's event that SDL sends beside a gamepad's: the game looks its joystick up among those it opened, where it
-  keeps no gamepad (all read from the game's code, 2026-12-28). Without a combo that has a held button, an event costs a
-  few comparisons and no call to SDL. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the
+  them back, greyed when none is changed. **Quality of Life** is the last tab: small improvements to the game itself,
+  the same in VR and on the desktop, that may go once the game has its own (product owner, 2026-12-28), so that
+  nothing else moves when they do; a line at its top says so. It has No Getting In with the Chain in Hand. In the
+  launcher the tabs' names leave the rest of their row to the list of the VR software, 300 pixels at most
+  (`drawTabRow` in `src/launcher/launcher_view.cpp`). **Advanced:** the Graphics tab shows what a player may want to
+  change for their experience, and keeps the rest, for special cases and for tinkering, under a fold at its end,
+  closed at first (product owner, 2026-12-25; `drawAdvanced`, `drawFold` in `src/settings_ui/style.cpp`). Open or
+  closed is a setting, `show_advanced`, which the launcher and the game's menu both change. Closed, its heading says
+  how many of the settings in it are not at the defaults of their mode's column, and a button in it puts those back
+  (`src/common/advanced_settings.h`, which has the Camera tab's list too, unit tested). The Outline Width in sight
+  sets three types at once, vehicles, terrain and foliage, and everything else, and says "Mixed" where their own
+  sliders under Advanced made them differ; only then do the three count as changed there and are put back. The file
+  has the mod's keys by their place on the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean
+  the same on every layout, each with the Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or
+  Japanese keyboard has a name, US-style by its place (`NonUSBackslash` is the ISO key beside the left Shift); the
+  launcher takes the key pressed from SDL's events by its scancode, not from Dear ImGui, which knows some keys by what
+  they type on the layout and has no names for others (`src/launcher/launcher_window.cpp`), and shows a letter or sign
+  as printed on the player's own layout, from SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the
+  place's name). AltGr is the right Alt; the mod reads them from SDL's keyboard state, which the game's window fills,
+  with no call to Windows in a frame. Each action can also have a controller's buttons: one, or one held and another
+  pressed, on one controller or on two. None has one by default. Recenter View had the left stick pushed in until the
+  game's Look behind recentered (above), and every file said so without the player's choice: its buttons are now
+  `pad_recenter_view`, and an older file's `pad_recenter` is read too, but for the left stick alone, which would
+  recenter twice in a cab and do two things at once on foot. A player who wants that very button chooses it again, and
+  it is kept. The mod reads the buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the
+  actions have: one SDL call for the gamepad and one for each button in a frame, none without a gamepad or a button.
+  **Any other joystick** (a flight stick, a wheel, a button box, a pad SDL does not know as a gamepad) gives its
+  buttons and the four directions of its hats too (`src/common/controller_button.h`): in the file by the model, USB's
+  vendor and product, and the number from 1, as `231D:0200/Button5` or `231D:0200/Hat1Up`, joined by `+` as the
+  gamepad's. Two joysticks of one model are not told apart: either one's button counts. Axes are not read. A joystick
+  that SDL also calls a gamepad is read as the gamepad only, so one press is never two buttons. `JoystickReader`
+  (`src/joysticks`) reads them for the mod and the launcher, each with its own of SDL's functions. In play only the
+  models with a bound button are open and only the bound buttons are read, through SDL's own functions, below the
+  mod's hooks; the connected joysticks are listed anew only when SDL says that one came or went, when the actions'
+  buttons change, or when the player starts or ends choosing one. While the player chooses, every joystick is open and
+  read; the launcher closes them again after, as each tremble of an open one's axes would wake its window. A switch of
+  a flight stick may stay on: what is on as its joystick is opened, or as the choice starts, counts as pressed only
+  once it has been let go, and the choice does not wait for it (`PadCapture`); in play the held one of a combo counts
+  as it is, so a switch can give the other buttons a second use. **Cost** (two VKB sticks, SDL 3.4.16, 2026-12-28):
+  without a bound joystick button no call to SDL; with one, 35 ns a frame, a call for each button; 10 us a frame while
+  the player chooses, for 256 buttons; opening a joystick takes SDL 50 ms, once, and nothing where the game has it
+  open already. Nothing on the graphics card. The game is told a combo's second button is up while its first is held
+  (`Controllers` in `src/mod/controllers.cpp`), the gamepad's and the joysticks' as it asks for them
+  (`src/mod/input_hiding.cpp`: it reads 8 axes, 128 buttons and 4 hats of each joystick), and it does not get the
+  event of such a button going down, on which it acts too (`src/mod/sdl_hooks.cpp`); its release always goes to it. A
+  hat's event does too: the game takes it only where the player chooses its own bindings. So does the joystick's event
+  that SDL sends beside a gamepad's: the game looks its joystick up among those it opened, where it keeps no gamepad
+  (all read from the game's code, 2026-12-28). Without a combo that has a held button, an event costs a few
+  comparisons and no call to SDL. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the
   most modifiers or a held button wins, so a plain key still works with Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
   opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The
@@ -1688,6 +1702,7 @@ as each part is built:
 | `src/mod/record_hooks.h`, `src/mod/record_hooks.cpp` | the game's calls inside its renderer only the census of a run and One Run need: the end of a pass, every call that sets its state, compute passes, copies and mipmaps; in the game's table only when needed |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
 | `src/mod/graphics_loss.h`, `src/mod/graphics_loss.cpp` | says in the log that the graphics card was lost, why, and how the game was played then: a thread that sleeps until it happens |
+| `src/mod/missing_texture.h`, `src/mod/missing_texture.cpp` | an empty texture in the place of one the game draws with though it does not exist, which would crash SDL |
 | `src/mod/frame_limiter.h`, `src/mod/frame_limiter.cpp` | the Frame Rate Limit's wait at the end of each frame, on a high-resolution waitable timer and a short spin, while the headset does not pace the game |
 | `src/mod/monitor_rate.h`, `src/mod/monitor_rate.cpp` | the refresh rate of the monitor the game's window is on, read again only when SDL says it may have changed, for the Frame Rate Limit's choice "Monitor" and its name in the menu |
 | `src/mod/game_clock.h`, `src/mod/game_clock.cpp` | the Steady Game Clock: the game's three SDL clocks hooked in its table while the setting is on, moved on by the headset's display step at each frame's start, and what the log says of them |
@@ -1775,7 +1790,6 @@ as each part is built:
 | `src/stereo/figure_memory.h`, `src/stereo/figure_memory.cpp` | the player's own figure from the game's memory, before the game draws |
 | `src/stereo/walk_view.h`, `src/stereo/walk_view.cpp` | first person on foot, crouching there, and first person on the dirt bike and the snowmobile (unit tested) |
 | `src/stereo/chase_view.h`, `src/stereo/chase_view.cpp` | the camera behind the player, locked to the character in the headset, and damped (unit tested) |
-| `src/stereo/boarding.h` | when the view recenters by itself, as the player gets into or out of a vehicle (unit tested) |
 | `src/stereo/cab_entry.h`, `src/stereo/cab_entry.cpp` | when to ask the game for the cab view (unit tested) |
 | `src/stereo/seat_view.h`, `src/stereo/seat_view.cpp` | the view from a fixed place above the driver's seat (unit tested) |
 | `src/stereo/look_input.h`, `src/stereo/look_input.cpp` | whether the player is looking around, or the game moves its camera by itself (unit tested) |
@@ -1791,8 +1805,8 @@ as each part is built:
 | `src/gamedata/nearby_actions.h`, `src/gamedata/nearby_actions.cpp` | what the game offers to do nearby: finding the function that lists it and the one that knows the chain in hand, and the list without the vehicles (unit tested) |
 | `src/gamedata/nearby_hook.h`, `src/gamedata/nearby_hook.cpp` | a hook on that function: no vehicle offered with the chain or a winch's hook in hand |
 | `src/gamedata/change_view_hook.h`, `src/gamedata/change_view_hook.cpp` | a hook on the game's function that does an action: a press of its Change view noted for the mod |
-| `src/gamedata/look_behind_hook.h`, `src/gamedata/look_behind_hook.cpp` | a hook on the game's function that says whether a control is down: a tap of its Look behind recenters, a hold of it is kept from the game in VR |
-| `src/gamedata/look_behind.h` | a tap of that control told from a hold, and what the game is told of each (unit tested) |
+| `src/gamedata/look_behind_hook.h`, `src/gamedata/look_behind_hook.cpp` | a hook on the game's function that says whether a control is down: a tap of its Look behind noted for the mod |
+| `src/gamedata/look_behind.h` | a tap of that control told from a hold (unit tested) |
 | `src/gamedata/view_controls.h`, `src/gamedata/view_controls.cpp` | finding the game's own controls for the view: those two functions, the action's and the control's number, and the longest tap (unit tested) |
 | `src/gamedata/step_hook.h`, `src/gamedata/step_hook.cpp` | the time the game's steps of its world take, with the debug setting only |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | the driver's seat still or bouncing, as chosen for the mode the game started in |

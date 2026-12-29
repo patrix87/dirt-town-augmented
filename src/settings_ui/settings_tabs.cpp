@@ -401,6 +401,24 @@ bool drawKeyRow(SettingsView &view, KeyAction action) {
     return chosen && choose(view, action);
 }
 
+// Under Recenter View's row: whether the game's own recenter recenters the headset too, with what that is in a tooltip.
+// Of VR only, which its name and the tooltip say, as there are no columns for the modes here. Whether the player
+// changed it.
+bool drawRecenterWithGame(SettingsView &view) {
+    const std::string &tip = view.texts.of(Text::recenterHeadsetWithGameTip);
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::Indent();
+    ImGui::TextWrapped("%s", view.texts.of(Text::recenterHeadsetWithGame).c_str());
+    ImGui::Unindent();
+    drawItemTooltip(tip);
+    ImGui::TableNextColumn();
+    const bool changed = drawCheckbox("##recenter_headset_with_game", &view.settings.recenterHeadsetWithGame);
+    drawItemTooltip(tip);
+    return changed;
+}
+
 // Under the keys: how to choose buttons while the player does, otherwise the first clash.
 void drawKeyNote(const SettingsView &view) {
     if (view.choosingKey && view.choosingPad) {
@@ -485,6 +503,9 @@ bool drawKeys(SettingsView &view) {
             const auto action = static_cast<KeyAction>(i);
             if (action != KeyAction::menu && action != KeyAction::performance) {
                 changed = drawKeyRow(view, action) || changed;
+            }
+            if (action == KeyAction::recenter) {
+                changed = drawRecenterWithGame(view) || changed;
             }
         }
         ImGui::EndTable();

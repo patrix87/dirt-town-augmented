@@ -152,8 +152,8 @@ std::optional<std::size_t> buttonDispatch(const Program &program) {
         return std::nullopt;
     }
     const std::size_t from = *pressed + kButtonPressed.size();
-    const std::size_t to = std::min(from + kBeforeCall + kCall.size(), program.bytes.size());
-    const std::optional<std::size_t> call = firstMatch(program.bytes, from, to, kCall);
+    const std::size_t end = std::min(from + kBeforeCall + kCall.size(), program.bytes.size());
+    const std::optional<std::size_t> call = firstMatch(program.bytes, from, end, kCall);
     return call ? std::optional(reachedFrom(program, *call + 1)) : std::nullopt;
 }
 

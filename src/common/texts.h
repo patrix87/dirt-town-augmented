@@ -187,6 +187,8 @@ enum class Text : std::uint16_t {
     noGettingInWithChainTip,
     tabKeybinds,
     keyRecenter,
+    recenterHeadsetWithGame,
+    recenterHeadsetWithGameTip,
     keyHorizon,
     keyCrouch,
     keySmoothing,
@@ -323,7 +325,7 @@ enum class Text : std::uint16_t {
     perfMeansTurn,
     perfMeansColours,
 };
-constexpr std::size_t kTexts = 307;
+constexpr std::size_t kTexts = 309;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -499,6 +501,8 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "no_getting_in_with_chain_tip",
     "tab_keybinds",
     "key_recenter",
+    "recenter_headset_with_game",
+    "recenter_headset_with_game_tip",
     "key_horizon",
     "key_crouch",
     "key_smoothing",

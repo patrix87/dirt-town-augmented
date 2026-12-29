@@ -24,6 +24,7 @@
 #include "mod/graphics_loss.h"
 #include "mod/input_hiding.h"
 #include "mod/log.h"
+#include "mod/missing_texture.h"
 #include "mod/module_paths.h"
 #include "mod/monitor_rate.h"
 #include "mod/record_hooks.h"
@@ -43,7 +44,7 @@ struct HookState {
     // As the game started with them: what is set once, as it loads (the samplers, the outline tags, the mirrors'
     // width). What the mod runs with in play is StereoView's.
     Settings settings;
-    SdlTable realSdl;  // without any hooks
+    SdlTable realSdl;  // without any hooks but the one that puts an empty texture in the place of a missing one
     SdlTable sdl;      // as it was before these hooks
 
     SDL_GPUDevice *device = nullptr;  // the device the mod works on, with the headset or flat; nullptr: none
@@ -82,6 +83,15 @@ HookState &state() {
 stereo::StereoView *activeView() {
     HookState &hooks = state();
     return hooks.device != nullptr && GetCurrentThreadId() == hooks.thread ? &hooks.view : nullptr;
+}
+
+// How the game is played now, for the log's line on a missing texture: on the thread that draws.
+std::string playedNow() {
+    const stereo::StereoView *view = activeView();
+    if (view == nullptr) {
+        return "not on the thread that draws";
+    }
+    return std::format("{}, the mod's menu {}", playModeWords(view->playMode()), view->menuOpen() ? "open" : "closed");
 }
 
 // Whether the launcher started the game to be played flat (its button said "Play on Desktop"): DTVR_PLAY=flat in the
@@ -126,6 +136,7 @@ void startHeadset(SDL_GPUDevice *device) {
     if (hooks.view.start(device, queue.Get(), hooks.realSdl, hooks.settings, playsFlat())) {
         hooks.thread = GetCurrentThreadId();
         hooks.device = device;
+        makeEmptyTexture(device);
     } else {
         hooks.graphicsLoss.stop();  // destroyDevice() would not, as the mod does nothing with this device
     }
@@ -326,6 +337,7 @@ void SDLCALL destroyDevice(SDL_GPUDevice *device) {
     if (device != nullptr && device == hooks.device) {
         log::write("game: the game releases its graphics device");
         hooks.view.stop();
+        releaseEmptyTexture(device);
         hooks.graphicsLoss.stop();
         hooks.device = nullptr;
     }
@@ -837,6 +849,9 @@ void installSdlHooks(SdlTable &game, int sdlVersion) {
         gamedata::hookDriverSeat((flat ? onDesktop : inVr).seatTravel);
     }
     hooks.sdlVersion = sdlVersion;
+    // Below all others, the copies of the table the mod draws with included: it repeats the game's binds with those,
+    // and plays them again for the other eye.
+    installMissingTextureGuard(game, &playedNow);
     hooks.realSdl = game;
     ui::installInterfaceHooks(game, hooks.interfaceMirror);
     // Below the hooks of this file, which so see the textures the game names.
