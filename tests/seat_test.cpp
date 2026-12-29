@@ -9,7 +9,6 @@
 #include <span>
 #include "stereo/figure_finder.h"
 #include "stereo/seat_view.h"
-#include "stereo/spatial_audio.h"
 
 using dtvr::Pose;
 using dtvr::Rotation;
@@ -219,17 +218,4 @@ TEST(seat_view_starts_at_the_eyes_known_for_the_machine) {
     const GameCamera again = view.camera(turnedHead, seat, std::nullopt, 2.0);
     CHECK(!view.eyes());  // a kind of machine not known: the eyes settle first, the offset is there already
     CHECK_NEAR(distance(placeOf(again), seat.place + rotate(seat.turn, kHeadAside + kOffset)), 0.0, kTolerance);
-}
-
-TEST(spatial_audio_faces_between_canted_eyes_after_a_right_turn) {
-    constexpr double kQuarter = std::numbers::pi / 2.0;
-    constexpr double kCant = std::numbers::pi / 18.0;
-    std::array<dtvr::stereo::EyeCamera, 2> eyes{};
-    eyes[0].worldFromEye = dtvr::aboutUp(-kQuarter + kCant);
-    eyes[1].worldFromEye = dtvr::aboutUp(-kQuarter - kCant);
-    GameCamera camera{};
-    dtvr::stereo::turnTo(camera, dtvr::stereo::listenerTurn(eyes));
-    CHECK_NEAR(camera.yaw, kQuarter, 1e-6);
-    CHECK_NEAR(camera.roll, 0.0, 1e-6);
-    CHECK_NEAR(camera.pitch, 0.0, 1e-6);
 }

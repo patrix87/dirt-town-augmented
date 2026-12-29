@@ -316,10 +316,12 @@ struct Settings {
     // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
     // finding out why, not for playing. On in debug builds.
     bool debug = kDebugBuild;
-    bool spatialAudio = false;  // use the tracked head direction for stereo sound in VR
     // The mouse and the stick also tilt the view up and down in first person on foot, in VR; on the desktop they
     // always do, as there is no head to do it.
     bool lookUpOnFoot = false;
+    // In VR the game's sound is heard from the player's eyes and turns with the head; off, from the game's own camera,
+    // for loudspeakers that stand in the room. On the desktop always from the game's camera.
+    bool soundFollowsHead = true;
     bool launcherStaysOpen = true;  // the launcher waits while the game runs, and comes back when it closes
     // The Advanced part of the Comfort and Graphics tabs is open, in the launcher and in the game's menu
     // (src/common/advanced_settings.h). Closed at first, so that a player sees only what they may want to change.
@@ -457,8 +459,8 @@ constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
-constexpr std::string_view kSpatialAudio = "spatial_audio";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
+constexpr std::string_view kSoundFollowsHead = "sound_follows_head";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kShowAdvanced = "show_advanced";
 constexpr std::string_view kDominantEye = "dominant_eye";
@@ -880,15 +882,15 @@ inline bool readMachineValues(std::string_view name, std::string_view value, Set
            readOlder(kOlderMirrors, name, value, settings.mirrors);
 }
 
-// Read the VR camera switches. The aim and the walk on foot follow the head always
+// The switches that are VR's. Whether the name was one. The aim and the walk on foot follow the head always
 // (product owner, 2026-12-23): an older file's aim_from_eye and walk_where_you_look lines are left out.
 inline bool readCameraOptions(std::string_view name, std::string_view value, Settings &settings) {
-    if (name == kSpatialAudio) {
-        readSwitch(value, settings.spatialAudio);
-        return true;
-    }
     if (name == kLookUpOnFoot) {
         readSwitch(value, settings.lookUpOnFoot);
+        return true;
+    }
+    if (name == kSoundFollowsHead) {
+        readSwitch(value, settings.soundFollowsHead);
         return true;
     }
     return false;
@@ -958,8 +960,8 @@ inline std::string formatSettings(const Settings &settings) {
            settings_text::modeText(settings.modes[PlayMode::desktop], settings_text::kModeEnds.at(1)) +
            text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
-           line(settings_text::kSpatialAudio, settings.spatialAudio) + line(settings_text::kDebug, settings.debug) +
-           line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
+           line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
+           line(settings_text::kSoundFollowsHead, settings.soundFollowsHead) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kShowAdvanced, settings.showAdvanced) +
            line(settings_text::kLensMask, settings.lensMask) + line(settings_text::kAnisotropic, settings.anisotropic) +

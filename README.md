@@ -21,6 +21,7 @@ and first person on your monitor.
   SteamVR only: tell us how yours does.
 - **A steady seat in the cab,** with the horizon kept level.
 - **Tools aim where you look,** the chain too, and you walk where you look.
+- **Sound follows your head:** you hear the game from where you are, not from a camera behind you.
 - **Take the headset off** and the game goes on on your monitor, with a notice that it still runs in VR mode. Put it
   back on and you are in VR again.
 - **Switch between VR and the desktop** while you play, with F10. A headset that connects late or drops out is found
@@ -40,7 +41,7 @@ and first person on your monitor.
   person.
 - **Outlines** as thin as you like, or none, by type.
 - **A settings menu in the game** (F3), and a **performance view** (F2).
-- **Keys and gamepad buttons** of your choice, on any keyboard layout.
+- **Keys and controller buttons** of your choice: gamepad, flight stick, wheel or button box, on any keyboard layout.
 - **English, French and German.**
 
 The mod starts light, for the best frame rate. Anti-aliasing, Enhanced Mirrors and Sharper Shadows are off until you
@@ -90,7 +91,8 @@ Started from Steam, the game runs without the mod.
 
 ## Controls
 
-You can change every key in the **Controls** tab, and add gamepad buttons.
+You can change every key in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a wheel
+or a button box. Hold one button and press another for a combo: the game does not see the second.
 
 | Key | What it does |
 | --- | --- |
@@ -111,9 +113,11 @@ You can change every key in the **Controls** tab, and add gamepad buttons.
 
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
+- The view recenters by itself when you get into or out of a vehicle. Look straight ahead as you do.
 - Pushing in the left stick also recenters the view in a cab, on the dirt bike and on the snowmobile, where it levels
   the view too. To recenter everywhere from the gamepad, choose another button.
 - **Ctrl**, **Shift** or **Alt** alone can be the key of any action.
+- Sticks, wheels and button boxes: buttons and hat switches work, axes do not. Two of the same model count as one.
 
 ## Settings
 
@@ -139,14 +143,10 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 <details>
 <summary>Camera</summary>
 
-Spatial Audio uses Dirt Town's own stereo mix on Steam build 27535554. Choose your usual headset output in Windows.
-Leave it off for fixed room speakers. On unrecognised builds the game keeps its own sound direction and the mod
-logs that Spatial Audio is unavailable.
-
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
-| **Spatial Audio** | Turn your head to hear directional sounds move between headset speakers or headphones. | Off | Off |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
+| **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room. | On | |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |
 | *First Person Damping* | | | |
@@ -160,7 +160,11 @@ logs that Spatial Audio is unavailable.
 | **Turn Damping: Driving** | Softer turns behind a machine. | 300 ms | 0 ms |
 | **Bump Damping: Driving** | Softer ups and downs behind a machine. | 500 ms | 0 ms |
 
+- In first person on the dirt bike and snowmobile, you look where the vehicle goes, whatever the game's **Camera turns
+  with the machine** setting says. The mouse, right stick and arrow keys look around from there, and recentering looks
+  ahead again.
 - **Turn Damping** (0 to 1000 ms) resists like a tripod's fluid head, whether you or the machine turns the camera.
+  In first person on the dirt bike and snowmobile it softens only your own turns, so the handlebars stay in place.
   **Bump Damping** (0 to 1500 ms) softens rough ground, kerbs and stairs.
 - The value is how far the camera trails behind a steady turn or climb. Higher is heavier or softer, and 0 ms is off.
 - Your own head movements are never damped.
@@ -306,7 +310,8 @@ The defaults suit most PCs. Change these only to compare.
 - **Remove:** uninstall it in Windows' settings, or delete the unzipped folder.
 - **Report a bug:** tick **Verbose Logging**, play until it happens, then press **Save Bug Report**. Read the file,
   and add it to an [issue](https://github.com/patrix87/dirt-town-augmented/issues). It has your log and your versions
-  of Windows, the game, the graphics card and the VR software, without your user name.
+  of Windows, the game, the graphics card and the VR software, without your user name. If the graphics card stopped
+  answering, the log says why, and with which settings.
 
 Settings and logs are in the `mod` folder beside the launcher. The installer puts it in `%LOCALAPPDATA%\Programs\Dirt
 Town Augmented`.

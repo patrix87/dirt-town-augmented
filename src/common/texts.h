@@ -48,9 +48,9 @@ enum class Text : std::uint16_t {
     tabComfort,
     firstPersonView,
     firstPersonViewTip,
-    spatialAudio,
-    spatialAudioTip,
     lookUpOnFoot,
+    soundFollowsHead,
+    soundFollowsHeadTip,
     horizonLock,
     horizonLockTip,
     mouseLook,
@@ -221,6 +221,11 @@ enum class Text : std::uint16_t {
     gamepad,
     pressButtons,
     padHint,
+    joystickButton,  // a joystick's button, on the button that shows it; Short: in a combo of two
+    joystickButtonShort,
+    joystickHat,  // a hat's direction, for the first hat; Numbered: for the others
+    joystickHatNumbered,
+    buttonOf,  // in the tooltip: the controller's whole name, and the button
     keyGameUses,
     keyUsedTwice,
     resetKeybinds,
@@ -315,7 +320,7 @@ enum class Text : std::uint16_t {
     perfMeansTurn,
     perfMeansColours,
 };
-constexpr std::size_t kTexts = 299;
+constexpr std::size_t kTexts = 304;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -352,9 +357,9 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "tab_comfort",
     "first_person_view",
     "first_person_view_tip",
-    "spatial_audio",
-    "spatial_audio_tip",
     "look_up_on_foot",
+    "sound_follows_head",
+    "sound_follows_head_tip",
     "horizon_lock",
     "horizon_lock_tip",
     "mouse_look",
@@ -525,6 +530,11 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "gamepad",
     "press_buttons",
     "pad_hint",
+    "joystick_button",
+    "joystick_button_short",
+    "joystick_hat",
+    "joystick_hat_numbered",
+    "button_of",
     "key_game_uses",
     "key_used_twice",
     "reset_keybinds",

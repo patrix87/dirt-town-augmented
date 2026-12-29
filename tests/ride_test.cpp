@@ -2,6 +2,7 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include "common/even_turn.h"
 #include "common/geometry.h"
 #include "common/ride_fall.h"
 #include "stereo/figure_finder.h"
@@ -34,6 +35,94 @@ double eyesUp(double lean) {
 
 }  // namespace
 
+// The bike's turn counts once, whether the game's camera turns with the bike too or not (its own setting).
+TEST(the_riders_view_turns_with_the_bike_and_not_with_the_games_camera) {
+    constexpr double kLookRight = 0.25;  // radians, the player's
+    constexpr double kBikeRight = 0.75;
+    for (const bool follows : {false, true}) {
+        WalkView view;
+        GameCamera game{};
+        const Pose rider{.place = {}, .turn = dtvr::aboutUp(-kBikeRight)};
+        static_cast<void>(view.ride(game, {.rider = {}, .turn = kLookRight}));
+        game.yaw = static_cast<float>(follows ? kBikeRight + kLookRight : kLookRight);
+        CHECK_NEAR(view.ride(game, {.rider = rider}).yaw, kBikeRight + kLookRight, kExact);
+        view.level();
+        CHECK_NEAR(view.ride(game, {.rider = rider}).yaw, kBikeRight, kExact);
+    }
+}
+
+// Getting on and off, with the damping and the evening out of the headset: the view is where it stays in the first
+// frame. A swing round of the world would make one sick, also a small one, which could be taken for the player's turn.
+TEST(getting_on_and_off_the_bike_is_a_cut_and_no_swing) {
+    constexpr double kDamped = 0.3;  // seconds
+    constexpr dtvr::TurnFrame kTimes{.shown = kFrame, .game = kFrame};
+    for (const double apart : {10.0 * kDegree, 30.0 * kDegree, 120.0 * kDegree}) {
+        WalkView view;
+        view.setSmoothing(0.0, kDamped);
+        view.lookUpAndDown(true);
+        GameCamera game{};  // looks ahead, where the bike does not
+        constexpr double kUp = 0.2;
+        const Pose rider{.place = {}, .turn = dtvr::aboutUp(-apart)};
+        static_cast<void>(view.camera(game, Pose{}, kUp, kTimes, kFrame));
+        for (int i = 0; i < 3; i++) {
+            const GameCamera eyes = view.ride(game, {.rider = rider}, 0.0, kTimes, kFrame);
+            CHECK_NEAR(eyes.yaw, apart, kExact);
+            CHECK_NEAR(eyes.pitch, 0.0, kExact);
+        }
+        static_cast<void>(view.ride(game, {.rider = rider, .turn = 1.0}, kUp, kTimes, kFrame));
+        for (int i = 0; i < 3; i++) {
+            const GameCamera eyes = view.camera(game, Pose{}, 0.0, kTimes, kFrame);
+            CHECK_NEAR(eyes.yaw, 0.0, kExact);
+            CHECK_NEAR(eyes.pitch, 0.0, kExact);
+        }
+        // On again, or up again after a fall seen from behind: nothing of the last ride's turning is kept.
+        CHECK_NEAR(view.ride(game, {.rider = rider}, 0.0, kTimes, kFrame).yaw, apart, kExact);
+        static_cast<void>(view.ride(game, {.rider = rider, .turn = 1.0}, 0.0, kTimes, kFrame));
+        static_cast<void>(view.camera(game, std::nullopt));
+        CHECK_NEAR(view.ride(game, {.rider = rider}, 0.0, kTimes, kFrame).yaw, apart, kExact);
+    }
+}
+
+// In a long bend the handlebars stay where they are in the view; the player's own turning is damped.
+TEST(only_the_players_turning_is_damped_on_the_bike) {
+    constexpr double kDamped = 0.3;                         // seconds
+    constexpr double kBendStep = 120.0 * kDegree * kFrame;  // radians a frame
+    constexpr dtvr::TurnFrame kTimes{.shown = kFrame, .game = kFrame};
+    constexpr double kFloat = 1e-5;
+    WalkView view;
+    view.setSmoothing(0.0, kDamped);
+    double bike = 0.0;
+    const auto next = [&](double turn) {
+        bike += kBendStep;
+        const Pose rider{.place = {}, .turn = dtvr::aboutUp(-bike)};
+        const double yaw = view.ride(GameCamera{}, {.rider = rider, .turn = turn}, 0.0, kTimes, kFrame).yaw;
+        return std::remainder(yaw - bike, 360.0 * kDegree);
+    };
+    constexpr int kFrames = 400;  // more than once round
+    for (int i = 0; i < kFrames; i++) {
+        CHECK_NEAR(next(0.0), 0.0, kFloat);
+    }
+    constexpr double kTurn = 0.3;  // radians
+    const double first = next(kTurn);
+    CHECK(first >= 0.0 && first < kTurn);
+    for (int i = 0; i < kFrames; i++) {
+        static_cast<void>(next(0.0));
+    }
+    CHECK_NEAR(next(0.0), kTurn, kFloat);
+}
+
+// A flip that is a little aslant: the level view does not spin round as the bike is over.
+TEST(a_flip_does_not_spin_the_riders_view) {
+    constexpr double kAslant = 5.0 * kDegree;
+    constexpr double kMost = 20.0 * kDegree;  // from straight ahead
+    WalkView view;
+    for (int degrees = 0; degrees <= 360; degrees++) {
+        const dtvr::Rotation turn = dtvr::aboutBack(kAslant) * dtvr::aboutRight(degrees * kDegree);
+        const GameCamera eyes = view.ride(GameCamera{}, {.rider = {.place = {}, .turn = turn}});
+        CHECK(std::fabs(eyes.yaw) < kMost);
+    }
+}
+
 TEST(the_riders_view_is_level_and_leans_in_place_only) {
     WalkView view;
     GameCamera game{};
@@ -46,7 +135,7 @@ TEST(the_riders_view_is_level_and_leans_in_place_only) {
     const GameCamera eyes = view.ride(game, {.rider = rider});
     CHECK(view.rides());
     CHECK(eyes.roll == 0.0F && eyes.pitch == 0.0F);
-    CHECK_NEAR(eyes.yaw, game.yaw, kExact);  // turned by the player, as on foot
+    CHECK_NEAR(eyes.yaw, 0.0, kExact);  // faces ahead on entry
     CHECK_NEAR(eyes.position[1], 2.0 + kEyes.y * std::cos(30.0 * kDegree), kExact);
     CHECK_NEAR(std::fabs(eyes.position[0] - 10.0), kEyes.y * std::sin(30.0 * kDegree), kExact);
     CHECK_NEAR(eyes.position[2], 5.0 + kEyes.z, kExact);  // behind the rider's middle
@@ -68,8 +157,7 @@ TEST(the_riders_view_does_not_shake_against_the_bike) {
     }
 }
 
-// Level Horizon off: the view leans, climbs and dips with the bike, wherever the player looks, and turns with the
-// player only.
+// Level Horizon off: the view leans, climbs and dips with the bike, wherever the player looks, and turns with it.
 TEST(the_riders_view_leans_with_the_bike_when_the_horizon_is_not_level) {
     constexpr double kLean = 30.0 * kDegree;
     constexpr double kClimb = 20.0 * kDegree;
@@ -77,9 +165,9 @@ TEST(the_riders_view_leans_with_the_bike_when_the_horizon_is_not_level) {
     for (const PlayMode mode : {PlayMode::vr, PlayMode::desktop}) {
         const auto seen = [mode](const dtvr::Rotation &bike, double yaw) {
             WalkView view;
-            GameCamera game{};
-            game.yaw = static_cast<float>(yaw);
-            return view.ride(game, {.rider = {.place = {}, .turn = bike}, .mode = mode, .level = false});
+            return view.ride(
+                GameCamera{},
+                {.rider = {.place = {}, .turn = bike}, .mode = mode, .level = false, .turn = yaw - kBikeTurned});
         };
         const dtvr::Rotation turned = dtvr::aboutUp(-kBikeTurned);
         const GameCamera ahead = seen(turned * dtvr::aboutBack(kLean), kBikeTurned);
