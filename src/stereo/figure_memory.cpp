@@ -137,8 +137,8 @@ std::optional<Ride> rideOn(const void *world, const gamedata::DrawListPlaces &li
     return Ride{.rider = listed ? figureAt(entries->from + offset + gamedata::kDrawPlaceAt) : std::nullopt};
 }
 
-std::optional<Pose> FigureMemory::listedWalker() const {
-    return role_ == Role::walker && listed_ && !listedGivenUp_ ? figureAt(*listed_) : std::nullopt;
+std::optional<Pose> FigureMemory::listedNow() const {
+    return listed_ && !listedGivenUp_ ? figureAt(*listed_) : std::nullopt;
 }
 
 std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::optional<Pose> &last) {
@@ -243,7 +243,6 @@ void FigureMemory::keepRight(const Pose &figure) {
 }
 
 void FigureMemory::leave() {
-    listed_.reset();
     listedTrusted_ = false;
     known_.reset();
     reading_ = false;

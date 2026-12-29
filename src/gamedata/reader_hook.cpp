@@ -17,12 +17,6 @@ Program gameProgram() {
     Program program{.bytes = {image, headers->OptionalHeader.SizeOfImage}, .sections = {}};
     for (const IMAGE_SECTION_HEADER &section :
          std::span(IMAGE_FIRST_SECTION(headers), headers->FileHeader.NumberOfSections)) {
-        // The loader may already have released .reloc. Never scan it for action names or pointers.
-        constexpr DWORD kReadable = IMAGE_SCN_MEM_READ;
-        constexpr DWORD kDiscardable = IMAGE_SCN_MEM_DISCARDABLE;
-        if ((section.Characteristics & (kReadable | kDiscardable)) != kReadable) {
-            continue;
-        }
         program.sections.push_back({.begin = section.VirtualAddress,
                                     .size = section.Misc.VirtualSize,
                                     .code = (section.Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0});

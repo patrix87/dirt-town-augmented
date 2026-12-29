@@ -3,8 +3,7 @@
 What the mod reads from Dirt Town's memory, how each place was found, and how to find it again when a game update
 moves it. The mod never uses a fixed address: it finds each place at start in the shape of the game's code, so most
 updates need nothing. When an update changes that code, the mod says so once in its log and goes back to what it did
-before it read the game's memory: guesses from the camera and the figures.
-This page is the checklist to bring it back.
+before it read the game's memory: guesses from the camera and the figures; this page is the checklist to bring it back.
 
 ## Tools
 
@@ -485,14 +484,59 @@ screen reads the two controls once in every frame on foot, and on which thread; 
 frame changes nothing (the reader's own writes seen are into its caller's buffers; the functions below it were not
 all read); and, for a player's feet only, that left is left.
 
-### Change View
+### Change view
 
-On Steam build 27535554, the two 112-byte rows at 0x1d30b80 and 0x1d30bf0 point to the names
-`player.camera` and `player.camera_behind`. The first has digital action 19 at +40 and flag 1 at +41.
-The loop at 0x9695c8 passes each resolved action byte to 0x9669f0. Both jump tables there take 19 to
-0x9675eb, which checks the target and updates the game's view record. To check a new build, find the two
-name pointers, follow the loop's call and verify the corresponding switch case. Verified in the executable
-only. The mod reads the action number and call target at startup and leaves the original call intact.
+`findChangeView` in `src/gamedata/view_controls.cpp`. Read in the code of both builds, not seen in the running game;
+addresses of build 27535554, those of 27700264 are in the table below.
+
+**The table of controls**, in the read-only data, has a row for each control: a pointer to its name (`player.camera`,
+"Change view"), and among others the number of the action a press does at +0x28 (19), whether it does one at +0x29 (1)
+and the control's number at +0x2a, which is 0 for those that do an action. A row is 0x70 bytes in build 27535554 and
+0x78 in 27700264: so the mod looks for the one pointer to a name, not for the row's place in the table.
+
+**An action** is done by one function, `void f(context, uint8 action, uint8 fromPad)` (`0x9669f0`), once for each press:
+SDL's repeats of a held key are dropped before it (`0x97ff1f`). In build 27700264 it is a small function that refuses
+some actions, not this one, and goes on into the large one (`0x915f00`): the hook is on the small one. For action 19 it
+sets the kind in the record of the game's view, cab or chase (`0x9675eb`), if what the player is in has a cab view. Its
+callers are the play screen and the functions that it calls for the gamepad, the joysticks and the action wheel, all on
+the render thread. It is found by two of them:
+
+```text
+0F B6 5x 28 45 31 C0 48 8D 8C 24 ?? ?? ?? ?? E8 [f]                 a key, twice (0x97ff2f, 0x980863)
+0F B6 1x 49 8B 4x 28 41 B8 01 00 00 00 (48 83 C3 01) E8 [f]         a gamepad's button, once (0x9695c8)
+```
+
+`movzx edx, byte [row + 0x28]; xor r8d, r8d; lea rcx, [rsp + ..]; call`, and `movzx edx, byte [r]; mov rcx, [r + 0x28];
+mov r8d, 1; call`, with `add rbx, 1` before the call in build 27700264. All must call the same function, and the action
+must not be 0. `tests/view_controls_test.cpp` holds the real bytes.
+
+### Look behind
+
+`findLookBehind` in `src/gamedata/view_controls.cpp`. Read in the code of both builds, not seen in the running game;
+addresses of build 27535554, those of 27700264 are in the table below.
+
+**The control** is `player.camera_behind` ("Hold to look behind. Tap to centre the view."), a control that is asked for
+while it is held: its row has no action, and its number, 0x15, at +0x2a. The play screen asks `bool f(bindings, uint8
+control, uint8 set, pressed)` (`0x10c30`), which answers for a key, the mouse, a gamepad and a joystick alike; it has 8
+calls in the game, one for this control (`0x972047`). It is not the function the walk is read with (`0x10b90`).
+
+**The clock** is a double in the play screen's stack frame (`+0x6e0`). While the answer is yes, the frame's time is
+added to it, and over 0.25 s the view looks behind (+0x11 in the record of the game's view). At the first no it goes on
+at `0x976340`: with the clock above 0 and under 0.25 s, that was a tap, and the game puts its camera ahead at once, in
+the cab, in chase and on foot, before it draws the frame; then the clock is 0. So a yes for one frame is a tap, and a no
+in the middle of a hold is one too. Both places are found by their code, once in each build:
+
+```text
+BA [control] 00 00 00 .. E8 [f] 84 C0 0F 84 [let go]                 asked for (the first within 20 bytes of the call)
+C5 FB 10 xx 24 [clock] C5 xx 58 xx 24 [time] C5 FB 11 xx 24 [clock]  and added up, right after it
+
+C5 FB 10 xx 24 [clock] C5 F9 57 C0 C5 F9 2F Cx 0F 86 ?? ?? ?? ??     let go: was it down
+C5 FB 10 05 [limit] C5 F9 2F Cx 0F 87 ?? ?? ?? ??                    and for less than the limit
+48 C7 84 24 [clock] 00 00 00 00
+```
+
+The clock must be the same place in all four, the control the row's, and the limit a number up to 1 s.
+`tests/view_controls_test.cpp` holds the real bytes.
 
 ### The action wheel
 
@@ -561,6 +605,36 @@ wheel (with `debug = on`: `stereo: the game's action wheel is open` at each open
 Not decoded: which other controls open the wheel (the tool belt's menu, `player.belt`, may be the same wheel), and
 whether the game lets the walker walk while it is open.
 
+### The sound
+
+One function updates the game's sound, `void f(audio *, const world *, const camera *, float seconds)`: `0xbb2720` in
+build 27535554. Read in the code of both builds, not measured in the running game:
+
+- **What it reads of the camera:** its place (+0, doubles), yaw (+0x20), pitch (+0x24) and roll (+0x2c), radians. The
+  angles only make the listener's right. It keeps no pointer to the camera and writes nothing into it.
+- **What it does with it** (`0xb87bf0`, `0xb8ca60`): left and right by the direction to the sound along that right, in
+  the middle within 0.5 m; the loudness, and a filter of the high tones, by the distance. Nothing for front and back,
+  and no Doppler effect found. The ambience takes the ground and the trees around the place.
+- **What it keeps of the place** (audio +0xed80; `0xb93310`): the last one. 32 points around the listener, kept relative
+  to it, are moved back by as much as it moved since; after more than 50 m they are started anew.
+- **Who calls it:** the play screen, once in each frame it draws, before the renderer and on the same thread
+  (`0x974311`), with the game's camera (world +0x35cc0); and the player of clips (`0x9dcd9c`), with one of its own (world
+  +0x35d20), which its renderer gets too (`0x9df17b`). So the camera the renderer gets does not tell the two apart. The
+  play screen's call does: it has the camera from its stack frame, `4C 8B 84 24 ?? ?? ?? ??` (`mov r8, [rsp + ..]`) 23
+  bytes before the call, where the other has it in a register.
+
+Pattern, once in the code of both builds, 0xd4 bytes into the function (`mov dword [rsp + ..], 20.0; vmovdqu [rsp + ..],
+ymm0`, twice, `; vmovss xmm0, [r13 + 0x20]`), with the register left open:
+
+```text
+C7 84 24 ?? ?? ?? ?? 00 00 A0 41 C5 FE 7F 84 24 ?? ?? ?? ?? C5 FE 7F 84 24 ?? ?? ?? ?? C4 C1 7A 10 45 20
+```
+
+After it the roll and the pitch are read through the same register (`C4 C1 7A 10 45 2C` and `.. 24`), and before it
+that register gets the third argument (`4D 89 C5`). The function begins `41 57 B8 [stack] 41 56 41 55 41 54 55 57 56 53
+E8`: it takes more than a page of the stack, which the call at the end makes sure of.
+`src/gamedata/sound_places.cpp` looks for all of these; `tests/sound_test.cpp` holds the real bytes.
+
 ### The game's SDL
 
 The game's SDL calls go to the SDL the mod ships (`SDL3_DYNAMIC_API` names the mod's DLL), so that one must be the
@@ -605,6 +679,9 @@ what they found before.
 | a mirror's camera | `0x128510` | `0x10fff0` |
 | the mirrors drawn, their parts picked | `0xca4460`, `0xc80c90` | `0xbf6c00`, `0xbcf030` |
 | the action wheel, in the play screen's frame | `0x20b0` | `0x26f0` |
+| Change view: what does an action, the rows of the table | `0x9669f0`, 0x70 bytes | `0x917ad0`, 0x78 bytes |
+| Look behind: is a control down, its number, asked for, let go | `0x10c30`, 0x15, `0x972047`, `0x976340` | `0x10160`, 0x16, `0x9216ef`, `0x92336d` |
+| the sound's update, where the play screen's call returns | `0xbb2720`, `0x974316` | `0xb1fef0`, `0x9245de` |
 | the camera's settings: reader, or loader | `0x4f0e0` | `0x53cc0`, no reader |
 | the machines' reader | `0x3d2480` | `0x3fc160` |
 | the renderer | `0xcb3b30` | `0xbf79e0` |

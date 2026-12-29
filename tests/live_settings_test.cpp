@@ -78,7 +78,7 @@ dtvr::Settings everyOther() {
                              .outlineWhite = kWidths[4] + apart,
                              .outlineColour = kWidths.back() + apart};
     }
-    other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kF7, .modifiers = 0});
+    other.keys.set(dtvr::KeyAction::recenter, dtvr::KeyCombo{.key = dtvr::key::kLetterA, .modifiers = 0});
     other.keys.set(dtvr::KeyAction::recenter,
                    dtvr::PadCombo{.held = {dtvr::pad::kNone}, .button = {dtvr::pad::kButtonY}});
     other.eyes[dtvr::PlayMode::vr].set("truck", kEyes);

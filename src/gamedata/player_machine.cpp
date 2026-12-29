@@ -65,7 +65,8 @@ void PlayerMachine::find() {
     if (record_) {
         log::info("the game's record of its view is at {:#x} in the game's world", *record_);
     } else {
-        log::write("the game's record of its view was not found; automatic cab entry is unavailable");
+        log::write(
+            "the game's record of its view was not found; getting in, the player changes the view to the cab themselves");
     }
     if (view_) {
         log::info("the game's view is at {:#x} in the game's world", *view_);
@@ -197,17 +198,20 @@ bool PlayerMachine::showCab(void *world) {
     }
     auto *record = static_cast<std::byte *>(world) + *record_;
     if (!readable(record, ViewRecord::kUnlessAt + 1)) {
-        log::write("the game's record of its view cannot be read; automatic cab entry is unavailable");
+        log::write(
+            "the game's record of its view cannot be read; getting in, the player changes the view to the cab themselves");
         record_.reset();
         return false;
     }
     // The record is the player's machine, waiting for its kind (headset test of 2026-12-19: kind 0, then 1 with the
-    // cab view at once). Anything else: the game is not as the mod expects.
+    // cab view at once). Anything else: the game is not as the mod expects, and is left alone.
     const bool expected = load<std::int32_t>(record + ViewRecord::kIndexAt) == index_ &&
                           std::to_integer<int>(record[ViewRecord::kTargetAt]) == 1 &&
                           std::to_integer<int>(record[ViewRecord::kUnlessAt]) == 0;
     if (!expected) {
-        log::write("the game's record of its view is not as the mod expects; automatic cab entry is unavailable");
+        log::write(
+            "the game's record of its view is not as the mod expects; getting in, the player changes the view to "
+            "the cab themselves");
         record_.reset();
         return false;
     }

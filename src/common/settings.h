@@ -318,6 +318,9 @@ struct Settings {
     // The mouse and the stick also tilt the view up and down in first person on foot, in VR; on the desktop they
     // always do, as there is no head to do it.
     bool lookUpOnFoot = false;
+    // In VR the game's sound is heard from the player's eyes and turns with the head; off, from the game's own camera,
+    // for loudspeakers that stand in the room. On the desktop always from the game's camera.
+    bool soundFollowsHead = true;
     bool launcherStaysOpen = true;  // the launcher waits while the game runs, and comes back when it closes
     // The Advanced part of the Comfort and Graphics tabs is open, in the launcher and in the game's menu
     // (src/common/advanced_settings.h). Closed at first, so that a player sees only what they may want to change.
@@ -455,6 +458,7 @@ constexpr std::string_view kFirstPerson = "first_person";
 constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
+constexpr std::string_view kSoundFollowsHead = "sound_follows_head";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kShowAdvanced = "show_advanced";
 constexpr std::string_view kDominantEye = "dominant_eye";
@@ -465,6 +469,7 @@ constexpr std::string_view kVrSoftware = "vr_software";
 constexpr std::string_view kAuto = "auto";  // the language and the VR software: Windows' own
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
+constexpr std::string_view kOlderPadRecenter = "pad_recenter";  // Recenter View's buttons, in an older file
 
 inline std::string_view trimmed(std::string_view text) {
     constexpr std::string_view kBlank = " \t\r";
@@ -488,12 +493,18 @@ inline void readModKey(std::string_view name, std::string_view value, ModKeys &k
                 keys.set(action, *combo);
             }
         } else if (kKeyActionInfo.at(i).padSetting == name) {
-            // No buttons is "off" for an action that has some by default. Its "none" is from before it had, when
-            // every file said so without the player's choice: the default then stays.
-            const std::optional<PadCombo> combo = value == kOff ? std::optional(PadCombo{}) : padCombo(value);
-            if (combo && (combo->isSet() || value == kOff || kKeyActionInfo.at(i).defaultButton == pad::kNone)) {
+            if (const std::optional<PadCombo> combo = padCombo(value)) {
                 keys.set(action, *combo);
             }
+        }
+    }
+    // The left stick alone was the default, written in every file without the player's choice: the game's own button to
+    // look ahead in a cab, which recenters by itself now, and does something else on foot. Any other was theirs.
+    constexpr PadCombo kOlderDefault{.held = {}, .button = {.number = pad::kLeftStick, .joystick = {}}};
+    if (name == kOlderPadRecenter) {
+        const std::optional<PadCombo> combo = padCombo(value);
+        if (combo && *combo != kOlderDefault) {
+            keys.set(KeyAction::recenter, *combo);
         }
     }
 }
@@ -502,10 +513,8 @@ inline std::string modKeysText(const ModKeys &keys) {
     std::string text;
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const auto action = static_cast<KeyAction>(i);
-        const bool cleared = !keys.padOf(action).isSet() && kKeyActionInfo.at(i).defaultButton != pad::kNone;
         text += std::string(kKeyActionInfo.at(i).setting) + " = " + comboText(keys.of(action)) + "\n" +
-                std::string(kKeyActionInfo.at(i).padSetting) + " = " +
-                (cleared ? std::string(kOff) : padText(keys.padOf(action))) + "\n";
+                std::string(kKeyActionInfo.at(i).padSetting) + " = " + padText(keys.padOf(action)) + "\n";
     }
     return text;
 }
@@ -867,11 +876,15 @@ inline bool readMachineValues(std::string_view name, std::string_view value, Set
            readOlder(kOlderMirrors, name, value, settings.mirrors);
 }
 
-// The switch of first person on foot. Whether the name was it. The aim and the walk on foot follow the head always
+// The switches that are VR's. Whether the name was one. The aim and the walk on foot follow the head always
 // (product owner, 2026-12-23): an older file's aim_from_eye and walk_where_you_look lines are left out.
-inline bool readOnFoot(std::string_view name, std::string_view value, Settings &settings) {
+inline bool readCameraOptions(std::string_view name, std::string_view value, Settings &settings) {
     if (name == kLookUpOnFoot) {
         readSwitch(value, settings.lookUpOnFoot);
+        return true;
+    }
+    if (name == kSoundFollowsHead) {
+        readSwitch(value, settings.soundFollowsHead);
         return true;
     }
     return false;
@@ -896,7 +909,7 @@ inline Settings parseSettings(const std::string &text) {
         const std::string_view name = settings_text::trimmed(std::string_view(line).substr(0, equals));
         const std::string_view value = settings_text::trimmed(std::string_view(line).substr(equals + 1));
         if (settings_text::readMachineValues(name, value, settings) ||
-            settings_text::readOnFoot(name, value, settings) || readBoth(name, value)) {
+            settings_text::readCameraOptions(name, value, settings) || readBoth(name, value)) {
             continue;
         }
         if (settings_text::readPicture(name, value, settings)) {
@@ -939,6 +952,7 @@ inline std::string formatSettings(const Settings &settings) {
            settings_text::modeText(settings.modes[PlayMode::desktop], settings_text::kModeEnds.at(1)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
+           line(settings_text::kSoundFollowsHead, settings.soundFollowsHead) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kShowAdvanced, settings.showAdvanced) +
            line(settings_text::kLensMask, settings.lensMask) + line(settings_text::kAnisotropic, settings.anisotropic) +
