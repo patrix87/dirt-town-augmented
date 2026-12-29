@@ -47,10 +47,10 @@ class WalkView {
     GameCamera camera(const GameCamera &game, const std::optional<Pose> &walker, double playerTilt = 0.0,
                       const std::optional<TurnFrame> &evenly = std::nullopt, double seconds = 0.0);
 
-    // The same from the eyes of a rider: in place with the bike and turned with it in the very frame, as its parts are
-    // right before the eyes: only its jolts up and down and, when the view leans with it, its lean are softened. The
-    // bike's turning to the side and the player's own from there are evened out and damped together, as the game
-    // camera's on foot. Getting on, the view looks ahead at once. Of game's angles nothing is used.
+    // The same from the eyes of a rider: in place with the bike, as its parts are right before the eyes: of its
+    // movement only its jolts up and down and, when the view leans with it, its lean are softened, by a few
+    // centimetres. The bike's turning to the side and the player's own from there are evened out and damped together,
+    // as the game camera's on foot. Getting on, the view looks ahead at once. Of game's angles nothing is used.
     GameCamera ride(const GameCamera &game, const RiderNow &now, double playerTilt = 0.0,
                     const std::optional<TurnFrame> &evenly = std::nullopt, double seconds = 0.0);
 

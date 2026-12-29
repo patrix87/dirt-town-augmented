@@ -70,12 +70,13 @@ TEST(view_turns_as_far_as_the_game_with_the_mouse) {
 // A tap of the game's Look behind while the player looks aside: the game puts its camera ahead in one frame, and the
 // view, centred with it, does not follow that jump, but the player's next look.
 TEST(the_games_own_centring_is_not_followed) {
+    constexpr double kTilt = 0.1;  // radians, that the game's camera may tilt by with it
     Cab cab;
     cab.frames(1, 0.0, 0.0);
     cab.input.mouseMoved(2.0, 0.0, false);
     cab.frames(1, kFrames * kStep, 0.0);
     cab.look.center();
-    cab.frames(1, -kFrames * kStep, 0.1);  // the mouse still counts as looking around
+    cab.frames(1, -kFrames * kStep, kTilt);  // the mouse still counts as looking around
     CHECK_NEAR(cab.shownYaw(), 0.0, kTolerance);
     CHECK_NEAR(cab.shownPitch(), 0.0, kTolerance);
     cab.input.mouseMoved(2.0, 0.0, false);

@@ -146,6 +146,7 @@ TEST(the_bikes_turning_is_damped_as_the_players_is) {
     constexpr double kSpeed = 120.0 * kDegree;  // radians a second
     constexpr double kDamped = 0.05;            // seconds, the default in VR
     constexpr double kClose = 0.2 * kDegree;
+    constexpr double kFullCircle = 360.0 * kDegree;
     constexpr double kTrail = kSpeed * (kDamped + dtvr::EvenTurn::kBehind);  // 8.4 degrees
     for (const double rate : kRates) {
         const double frame = 1.0 / rate;
@@ -159,7 +160,7 @@ TEST(the_bikes_turning_is_damped_as_the_players_is) {
                 const Pose rider{.place = {}, .turn = dtvr::aboutUp(-bike)};
                 const GameCamera eyes =
                     view.ride(GameCamera{}, {.rider = rider, .level = level, .turn = players}, 0.0, times, frame);
-                return std::remainder(eyes.yaw - bike, 360.0 * kDegree);
+                return std::remainder(eyes.yaw - bike, kFullCircle);
             };
             const int seconds = static_cast<int>(4.0 * rate);  // more than once round
             double trail = 0.0;
@@ -187,6 +188,7 @@ TEST(the_bikes_turning_is_damped_as_the_players_is) {
 TEST(a_flip_does_not_spin_the_riders_view) {
     constexpr double kAslant = 5.0 * kDegree;
     constexpr double kDamped = 0.05;  // seconds
+    constexpr int kTwice = 720;       // degrees, over and over again
     constexpr dtvr::TurnFrame kTimes{.shown = kFrame, .game = kFrame};
     for (const int step : {1, 4, 9}) {  // degrees a frame
         for (const int way : {1, -1}) {
@@ -195,7 +197,7 @@ TEST(a_flip_does_not_spin_the_riders_view) {
             level.setSmoothing(0.0, kDamped);
             whole.setSmoothing(0.0, kDamped);
             double lastYaw = 0.0;
-            for (int degrees = 0; degrees <= 720; degrees += step) {
+            for (int degrees = 0; degrees <= kTwice; degrees += step) {
                 const dtvr::Rotation turn = dtvr::aboutBack(kAslant) * dtvr::aboutRight(way * degrees * kDegree);
                 const Pose rider{.place = {}, .turn = turn};
                 constexpr double kMost = 20.0 * kDegree;  // from straight ahead

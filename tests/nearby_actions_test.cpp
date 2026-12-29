@@ -23,12 +23,15 @@ namespace {
 using Code = std::vector<unsigned char>;
 
 constexpr std::size_t kMakerAt = 0x40;
+// The kinds of the vehicles, by the game's numbers: getting in, boarding, and the word that one is locked.
+constexpr int kEnter = 8;
+constexpr int kBoard = 9;
+constexpr int kLocked = 10;
 constexpr std::array<unsigned char, 15> kLongFunction{0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
                                                       0x55, 0x57, 0x56, 0x53, 0x48, 0x81, 0xec};
 // The call of it (builds 27535554, 0x1250463, and 27700264, 0x1135cfd), its distance left out; the old list given back;
 // and the new one taken from the stack.
 constexpr std::array<unsigned char, 10> kCall{0x48, 0x8d, 0x4c, 0x24, 0x40, 0xe8, 0x00, 0x00, 0x00, 0x00};
-constexpr std::size_t kDistanceAt = 6;
 constexpr std::array<unsigned char, 12> kGivenBack{0x48, 0x8b, 0x8b, 0x98, 0x13, 0x01,
                                                    0x00, 0xe8, 0xf7, 0xa4, 0xaa, 0x00};
 constexpr std::array<unsigned char, 8> kGivenBackBeta{0x48, 0x8b, 0x0b, 0xe8, 0x51, 0xef, 0x9e, 0x00};
@@ -125,7 +128,7 @@ TEST(vehicles_are_left_out_and_the_rest_stays_in_its_order) {
     std::vector<NearbyAction> without;
     for (int kind = 0; kind < kKinds; kind++) {
         actions.push_back(action(kind, kind));
-        if (kind < 8 || kind > 10) {
+        if (kind < kEnter || kind > kLocked) {
             without.push_back(actions.back());
         }
     }
@@ -142,14 +145,14 @@ TEST(vehicles_are_left_out_and_the_rest_stays_in_its_order) {
 }
 
 TEST(only_vehicles_nearby_leave_an_empty_list) {
-    std::array<NearbyAction, 3> actions{action(8, 1), action(10, 2), action(9, 3)};
+    std::array<NearbyAction, 3> actions{action(kEnter, 1), action(kLocked, 2), action(kBoard, 3)};
     NearbyList list{.actions = actions.data(), .count = actions.size(), .capacity = actions.size()};
     leaveOutVehicles(list);
     CHECK(list.count == 0 && list.actions == actions.data());
 }
 
 TEST(what_cannot_be_a_list_is_left_alone) {
-    std::array<NearbyAction, 2> actions{action(8, 1), action(8, 2)};
+    std::array<NearbyAction, 2> actions{action(kEnter, 1), action(kEnter, 2)};
     constexpr std::size_t kTooMany = dtvr::gamedata::kMostNearby + 1;
     for (NearbyList list : {NearbyList{}, NearbyList{.actions = nullptr, .count = 1, .capacity = 1},
                             NearbyList{.actions = actions.data(), .count = 2, .capacity = 1},
@@ -159,5 +162,5 @@ TEST(what_cannot_be_a_list_is_left_alone) {
         leaveOutVehicles(list);
         CHECK(list.count == count);
     }
-    CHECK(actions[0] == action(8, 1));
+    CHECK(actions[0] == action(kEnter, 1));
 }

@@ -44,9 +44,9 @@ std::optional<std::size_t> findCarries(const Program &program) {
     }
     const std::size_t from = *function + kChainInHand.size();
     const std::size_t returns = from + std::to_integer<std::size_t>(program.bytes[*function + kReturnAt]);
-    const std::size_t to = std::min(from + kLinesWithin, program.bytes.size());
+    const std::size_t end = std::min(from + kLinesWithin, program.bytes.size());
     const bool whole = isCode(program, returns, 1) && program.bytes[returns] == kReturn &&
-                       firstMatch(program.bytes, from, to, kIsWinch) && firstMatch(program.bytes, from, to, kIsHeld);
+                       firstMatch(program.bytes, from, end, kIsWinch) && firstMatch(program.bytes, from, end, kIsHeld);
     return whole ? function : std::nullopt;
 }
 

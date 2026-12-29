@@ -38,8 +38,8 @@ constexpr std::size_t kCallBytes = 5;  // with the distance
 
 // The pattern with this register in one of its bytes.
 template <std::size_t kBytes>
-std::array<unsigned, kBytes> through(std::array<unsigned, kBytes> pattern, std::size_t at, unsigned reg) {
-    pattern.at(at) = (pattern.at(at) & ~kLast) | reg;
+std::array<unsigned, kBytes> through(std::array<unsigned, kBytes> pattern, std::size_t place, unsigned reg) {
+    pattern.at(place) = (pattern.at(place) & ~kLast) | reg;
     return pattern;
 }
 
@@ -47,9 +47,9 @@ std::array<unsigned, kBytes> through(std::array<unsigned, kBytes> pattern, std::
 std::optional<std::size_t> functionThatReads(const Program &program, std::size_t place) {
     const unsigned reg = std::to_integer<unsigned>(program.bytes[place + kYawRegisterAt]) & kLast;
     const std::size_t from = place + kYawRead.size();
-    const std::size_t to = std::min(from + kAnglesWithin, program.bytes.size());
-    if (!firstMatch(program.bytes, from, to, through(kRollRead, kRegisterAt, reg)) ||
-        !firstMatch(program.bytes, from, to, through(kPitchRead, kRegisterAt, reg))) {
+    const std::size_t end = std::min(from + kAnglesWithin, program.bytes.size());
+    if (!firstMatch(program.bytes, from, end, through(kRollRead, kRegisterAt, reg)) ||
+        !firstMatch(program.bytes, from, end, through(kPitchRead, kRegisterAt, reg))) {
         return std::nullopt;
     }
     const std::size_t farthest = place > kMostBeginning ? place - kMostBeginning : 0;

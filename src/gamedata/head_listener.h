@@ -17,7 +17,7 @@ struct HeadPose {
     float pitch = 0.0F;             // radians, positive upwards
     float roll = 0.0F;              // radians, positive to the left
     // Set where the place goes along with the game's own camera: that camera's as the place was worked out, metres.
-    std::optional<std::array<double, 3>> besideCamera;
+    std::optional<std::array<double, 3>> besideCamera = std::nullopt;
 };
 
 // On the dirt bike and the snowmobile: heard with the head's turn from as far behind the head, and as high, as the

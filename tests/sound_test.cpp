@@ -50,6 +50,7 @@ constexpr std::array<unsigned char, 23> kPlayArguments{0x4c, 0x8b, 0x84, 0x24, 0
 constexpr std::array<unsigned char, 18> kClipArguments{0x48, 0x8b, 0x8c, 0x24, 0x90, 0x6c, 0x03, 0x00, 0xc5,
                                                        0x78, 0x11, 0xeb, 0x49, 0x89, 0xf8, 0x48, 0x89, 0xda};
 
+constexpr unsigned char kCall = 0xe8;
 constexpr std::size_t kFunctionAt = 0x40;
 constexpr std::size_t kBetween = 0x20;  // bytes between the pieces
 
@@ -60,7 +61,7 @@ void add(Code &code, std::span<const unsigned char> piece) {
 // A call of the function with these arguments before it. Where it returns to.
 std::size_t addCall(Code &code, std::span<const unsigned char> arguments, std::size_t function = kFunctionAt) {
     add(code, arguments);
-    code.push_back(0xe8);
+    code.push_back(kCall);
     const auto end = static_cast<std::uint32_t>(code.size() + sizeof(std::uint32_t));
     const std::uint32_t distance = static_cast<std::uint32_t>(function) - end;  // the 32 bits wrap
     std::array<unsigned char, sizeof distance> bytes{};
@@ -125,11 +126,12 @@ TEST(the_sounds_function_must_read_its_third_argument) {
 
 TEST(a_pose_of_the_head_holds_for_a_moment_only) {
     HeadListener listener;
-    constexpr std::uint64_t kStart = 1000;                                       // milliseconds
+    constexpr std::uint64_t kStart = 1000;  // milliseconds
+    constexpr HeadPose kPose{.place = {1.0, 2.0, 3.0}, .yaw = 0.5F};
     CHECK(listener.recent(0) == nullptr && listener.recent(kStart) == nullptr);  // never in the headset
-    listener.moved({.place = {1.0, 2.0, 3.0}, .yaw = 0.5F}, kStart);
+    listener.moved(kPose, kStart);
     const HeadPose *const now = listener.recent(kStart);
-    CHECK(now != nullptr && now->place[2] == 3.0 && now->yaw == 0.5F);
+    CHECK(now != nullptr && now->place == kPose.place && now->yaw == kPose.yaw);
     CHECK(listener.recent(kStart + HeadListener::kHoldsMs) != nullptr);
     CHECK(listener.recent(kStart + HeadListener::kHoldsMs + 1) == nullptr);  // the headset off, or a site loading
     listener.moved({}, kStart * 2);
@@ -137,22 +139,23 @@ TEST(a_pose_of_the_head_holds_for_a_moment_only) {
 }
 
 TEST(the_sound_is_given_a_copy_of_the_games_camera_with_the_head_in_it) {
-    const GameCamera game{.position = {10.0, 20.0, 30.0, 4.0},
-                          .yaw = 1.0F,
-                          .pitch = 0.1F,
-                          .fovDegrees = 60.0F,
-                          .roll = 0.2F,
-                          .nearM = 0.3F,
-                          .farM = 2000.0F};
+    constexpr GameCamera kGame{.position = {10.0, 20.0, 30.0, 4.0},
+                               .yaw = 1.0F,
+                               .pitch = 0.1F,
+                               .fovDegrees = 60.0F,
+                               .roll = 0.2F,
+                               .nearM = 0.3F,
+                               .farM = 2000.0F};
+    constexpr HeadPose kPose{.place = {11.0, 21.0, 31.0}, .yaw = -1.0F, .pitch = -0.1F, .roll = -0.2F};
     static_assert(ListenerCamera::kGameBytes == dtvr::stereo::kGameCameraBytes);
     static_assert(sizeof(ListenerCamera) == sizeof(GameCamera) && alignof(ListenerCamera) == alignof(GameCamera));
-    const ListenerCamera copy =
-        dtvr::gamedata::withHead(&game, {.place = {11.0, 21.0, 31.0}, .yaw = -1.0F, .pitch = -0.1F, .roll = -0.2F});
+    const ListenerCamera copy = dtvr::gamedata::withHead(&kGame, kPose);
     GameCamera given;
     std::memcpy(&given, copy.bytes.data(), sizeof given);
-    CHECK(given.position[0] == 11.0 && given.position[1] == 21.0 && given.position[2] == 31.0);
-    CHECK(given.yaw == -1.0F && given.pitch == -0.1F && given.roll == -0.2F);
-    CHECK(given.position[3] == 4.0 && given.fovDegrees == 60.0F && given.nearM == 0.3F && given.farM == 2000.0F);
+    CHECK(std::ranges::equal(std::span(given.position).first(3), kPose.place));
+    CHECK(given.yaw == kPose.yaw && given.pitch == kPose.pitch && given.roll == kPose.roll);
+    CHECK(given.position[3] == kGame.position[3] && given.fovDegrees == kGame.fovDegrees);
+    CHECK(given.nearM == kGame.nearM && given.farM == kGame.farM);
 }
 
 // On a bike: however the rider's head turns, the bike under them is as far away as from the game's camera, and in the
@@ -165,8 +168,9 @@ TEST(on_a_bike_the_sound_is_as_far_from_it_as_in_the_game) {
     const auto far = [](const dtvr::Vector3 &apart) {
         return std::sqrt(dot(apart, apart));
     };
-    for (int degrees = -180; degrees < 180; degrees += 15) {
-        const double yaw = degrees * std::numbers::pi / 180.0;
+    constexpr int kSteps = 24;  // of 15 degrees, all the way round
+    for (int step = 0; step < kSteps; step++) {
+        const double yaw = (2.0 * step / kSteps - 1.0) * std::numbers::pi;
         const HeadPose head{
             .place = {kHead.x, kHead.y, kHead.z}, .yaw = static_cast<float>(yaw), .pitch = -1.0F, .roll = 0.1F};
         const HeadPose heard = dtvr::gamedata::heardFromBehind(head, {kCamera.x, kCamera.y, kCamera.z});
@@ -182,51 +186,57 @@ TEST(on_a_bike_the_sound_is_as_far_from_it_as_in_the_game) {
 
 // The pose is a frame old: on a bike it goes on with the game's camera, but not with its jump, and elsewhere it stays.
 TEST(on_a_bike_the_place_goes_along_with_the_games_camera) {
-    const std::array<double, 3> then{0.0, 2.0, 5.0};
-    const HeadPose head{.place = {0.0, 1.7, 0.0}};
-    const HeadPose heard = dtvr::gamedata::heardFromBehind(head, then);
-    const auto near = [](const std::array<double, 3> &place, const std::array<double, 3> &wanted) {
+    using Place = std::array<double, 3>;  // metres
+    constexpr Place kThen{0.0, 2.0, 5.0};
+    constexpr Place kNow{0.1, 2.0, 4.6};      // 40 m/s at 100 frames a second
+    constexpr Place kBehind{0.0, 2.0, -5.0};  // the game looks behind
+    constexpr HeadPose kHead{.place = {0.0, 1.7, 0.0}};
+    const HeadPose heard = dtvr::gamedata::heardFromBehind(kHead, kThen);
+    const auto near = [](const Place &place, const Place &wanted) {
         return std::ranges::equal(place, wanted,
                                   [](double one, double other) { return std::fabs(one - other) < kTolerance; });
     };
-    CHECK(near(placeNow(heard, then), {0.0, 2.0, 5.0}));
-    CHECK(near(placeNow(heard, {0.1, 2.0, 4.6}), {0.1, 2.0, 4.6}));   // 40 m/s at 100 frames a second
-    CHECK(near(placeNow(heard, {0.0, 2.0, -5.0}), {0.0, 2.0, 5.0}));  // it looks behind
-    CHECK(near(placeNow(head, {0.1, 2.0, 4.6}), {0.0, 1.7, 0.0}));
-    const GameCamera game{.position = {0.1, 2.0, 4.6, 0.0}};
+    CHECK(near(placeNow(heard, kThen), kThen));
+    CHECK(near(placeNow(heard, kNow), kNow));
+    CHECK(near(placeNow(heard, kBehind), kThen));
+    CHECK(near(placeNow(kHead, kNow), kHead.place));
+    const GameCamera game{.position = {kNow[0], kNow[1], kNow[2], 0.0}};
     GameCamera given;
     std::memcpy(&given, dtvr::gamedata::withHead(&game, heard).bytes.data(), sizeof given);
-    CHECK(near({given.position[0], given.position[1], given.position[2]}, {0.1, 2.0, 4.6}));
+    CHECK(near({given.position[0], given.position[1], given.position[2]}, kNow));
 }
 
 TEST(the_head_is_midway_between_canted_eyes) {
     constexpr double kQuarter = std::numbers::pi / 2.0;
     constexpr double kCant = std::numbers::pi / 18.0;
     constexpr double kDown = std::numbers::pi / 6.0;
+    constexpr std::array<double, 3> kMiddle{5.0, 1.5, 7.0};  // metres, between the eyes
+    constexpr double kApart = 0.03;                          // from there to each
+    constexpr std::array<double, 3> kFrom{4.9, 1.6, 7.0};    // the one camera behind them
     // The head turned a quarter to the right and looking down; each eye's picture turned outwards.
     const dtvr::Rotation head = dtvr::aboutUp(-kQuarter) * dtvr::aboutRight(-kDown);
     EyeCamera left;
     left.worldFromEye = head * dtvr::aboutUp(kCant);
-    left.camera.position = {5.0, 1.5, 6.97, 0.0};
+    left.camera.position = {kMiddle[0], kMiddle[1], kMiddle[2] - kApart, 0.0};
     EyeCamera right;
     right.worldFromEye = head * dtvr::aboutUp(-kCant);
-    right.camera.position = {5.0, 1.5, 7.03, 0.0};
+    right.camera.position = {kMiddle[0], kMiddle[1], kMiddle[2] + kApart, 0.0};
     const GameCamera own = headCamera(left, right);
     CHECK_NEAR(own.yaw, kQuarter, kTolerance);
     CHECK_NEAR(own.pitch, -kDown, kTolerance);
     CHECK_NEAR(own.roll, 0.0, kTolerance);
-    CHECK_NEAR(own.position[0], 5.0, kTolerance);
-    CHECK_NEAR(own.position[1], 1.5, kTolerance);
-    CHECK_NEAR(own.position[2], 7.0, kTolerance);
+    CHECK_NEAR(own.position[0], kMiddle[0], kTolerance);
+    CHECK_NEAR(own.position[1], kMiddle[1], kTolerance);
+    CHECK_NEAR(own.position[2], kMiddle[2], kTolerance);
     // Both drawn from one camera behind them: the eyes' own places count, not that camera's.
     for (EyeCamera *eye : {&left, &right}) {
         const double z = eye->camera.position[2];
-        eye->camera.position = {4.9, 1.6, 7.0, 0.0};
-        eye->drawnFrom = {0.1, -0.1, z - 7.0};
+        eye->camera.position = {kFrom[0], kFrom[1], kFrom[2], 0.0};
+        eye->drawnFrom = {kMiddle[0] - kFrom[0], kMiddle[1] - kFrom[1], z - kFrom[2]};
     }
     const GameCamera paired = headCamera(left, right);
-    CHECK_NEAR(paired.position[0], 5.0, kTolerance);
-    CHECK_NEAR(paired.position[1], 1.5, kTolerance);
-    CHECK_NEAR(paired.position[2], 7.0, kTolerance);
+    CHECK_NEAR(paired.position[0], kMiddle[0], kTolerance);
+    CHECK_NEAR(paired.position[1], kMiddle[1], kTolerance);
+    CHECK_NEAR(paired.position[2], kMiddle[2], kTolerance);
     CHECK_NEAR(paired.yaw, kQuarter, kTolerance);
 }

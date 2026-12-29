@@ -1068,16 +1068,20 @@ __declspec(allocate(".sound")) constinit const SoundCode kSoundCode{
 
 // The game's table of controls, as far as the mod reads it: a pointer to the name of each, the number of the action a
 // press does and whether it does one, and the number of a control that is asked for while it is held.
+constexpr std::size_t kActionAt = 0x28;
+constexpr std::size_t kControlRowBytes = 0x70;
+constexpr std::size_t kAfterControl = kControlRowBytes - kActionAt - 3;  // the three numbers
+
 struct ControlRow {
     const char *name = nullptr;
     std::array<unsigned char, 0x20> texts{};
     std::uint8_t action = 0;
     std::uint8_t doesAction = 0;
     std::uint8_t control = 0;
-    std::array<unsigned char, 0x45> rest{};
+    std::array<unsigned char, kAfterControl> rest{};
 };
 
-static_assert(offsetof(ControlRow, action) == 0x28 && sizeof(ControlRow) == 0x70);
+static_assert(offsetof(ControlRow, action) == kActionAt && sizeof(ControlRow) == kControlRowBytes);
 
 constinit const std::array<ControlRow, 3> kControls{{{.name = "player.camera", .action = 19, .doesAction = 1},
                                                      {.name = "player.camera_behind", .control = 0x15},
@@ -1118,9 +1122,9 @@ struct ActionCode {
 
 // A piece that ends with the distance to a place, both counted from the same start.
 template <std::size_t kBytes>
-constexpr std::array<unsigned char, kBytes> reaching(std::array<unsigned char, kBytes> piece, std::size_t at,
+constexpr std::array<unsigned char, kBytes> reaching(std::array<unsigned char, kBytes> piece, std::size_t begin,
                                                      std::size_t place) {
-    std::ranges::copy(inCode(static_cast<std::uint32_t>(place - (at + kBytes))),  // the 32 bits wrap
+    std::ranges::copy(inCode(static_cast<std::uint32_t>(place - (begin + kBytes))),  // the 32 bits wrap
                       piece.end() - sizeof(std::uint32_t));
     return piece;
 }
@@ -1182,11 +1186,11 @@ struct BehindCode {
     double limit;
 };
 
-// Puts the distance to a place in a piece, whose own place is `at`, both counted from the same start.
+// Puts the distance to a place in a piece, whose own place is `begin`, both counted from the same start.
 template <std::size_t kBytes>
-constexpr void putDistance(std::array<unsigned char, kBytes> &piece, std::size_t distanceAt, std::size_t at,
+constexpr void putDistance(std::array<unsigned char, kBytes> &piece, std::size_t distanceAt, std::size_t begin,
                            std::size_t place) {
-    const std::size_t end = at + distanceAt + sizeof(std::uint32_t);
+    const std::size_t end = begin + distanceAt + sizeof(std::uint32_t);
     std::ranges::copy(inCode(static_cast<std::uint32_t>(place - end)),  // the 32 bits wrap
                       piece.begin() + static_cast<std::ptrdiff_t>(distanceAt));
 }
@@ -1325,6 +1329,8 @@ NearbySeen &nearbySeen() {
 void listWhatIsNear(const Game &game) {
     constexpr std::int32_t kSticks = 1;
     constexpr std::int32_t kChain = 3;
+    constexpr int kEnter = 8;  // the vehicles' kinds go from this one to kLocked
+    constexpr int kLocked = 10;
     const std::int32_t tool = game.frame % 2 == 0 ? kChain : kSticks;  // the world, as far as these functions read it
     const auto refresh = functionIn<void(const std::int32_t *world, NearbyList *list)>(kNearbyCode.refresh);
     NearbyList list;
@@ -1332,7 +1338,7 @@ void listWhatIsNear(const Game &game) {
     const bool without = tool == kChain && game.mode != Mode::smooth;
     std::vector<NearbyAction> expected;
     for (const int kind : kKindsNearby) {
-        if (!without || kind < 8 || kind > 10) {
+        if (!without || kind < kEnter || kind > kLocked) {
             expected.push_back(actionOf(kind));
         }
     }

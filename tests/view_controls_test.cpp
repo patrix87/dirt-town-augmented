@@ -194,8 +194,9 @@ TEST(change_view_is_left_alone_where_the_games_table_is_another) {
     FakeProgram named(publicBuild());
     named.row(1, "player.camerb");
     CHECK(!findChangeView(named.program()));
+    constexpr std::string_view kSameName("player.camera\0", sizeof "player.camera");  // with its end
     FakeProgram twice(publicBuild());
-    twice.row(2, std::string_view("player.camera\0", 14));  // two of that name
+    twice.row(2, kSameName);  // two of that name
     CHECK(!findChangeView(twice.program()));
 }
 

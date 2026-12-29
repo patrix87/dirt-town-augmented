@@ -417,6 +417,31 @@ dtvr::settings_ui::SettingsView comfortTab() {
             .advice = usualAdvice()};
 }
 
+// Turns the view to the Controls tab while the game runs, with a key used twice and the widest names of buttons.
+void showKeys(LauncherView &keys) {
+    keys.tabs.tab = SettingsTab::keybinds;
+    // The longest of the choices in VR, to see that it fits, and another on the desktop.
+    keys.tabs.settings.modes[dtvr::PlayMode::vr].smoothing = dtvr::Smoothing::dlssPerformance;
+    keys.tabs.settings.modes[dtvr::PlayMode::desktop].smoothing = dtvr::Smoothing::taa;
+    keys.tabs.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
+    keys.tabs.settings.keys.set(dtvr::KeyAction::horizon,
+                                dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
+    keys.tabs.settings.keys.set(dtvr::KeyAction::smoothing,
+                                dtvr::PadCombo{.held = {dtvr::pad::kView}, .button = {dtvr::pad::kDPadUp}});
+    // The widest of two joysticks' buttons, one of them on a joystick that is not connected, and one alone.
+    constexpr dtvr::JoystickModel kStick{.vendor = 0x231D, .product = 0x0200};
+    constexpr int kLastButton = 127;
+    keys.tabs.joystickNames = {{.model = kStick, .name = "VKBsim Gladiator EVO R"}};
+    keys.tabs.settings.keys.set(
+        dtvr::KeyAction::horizon,
+        dtvr::PadCombo{.held = {kLastButton, kStick}, .button = {kLastButton - 1, dtvr::JoystickModel{}}});
+    keys.tabs.settings.keys.set(dtvr::KeyAction::menu, dtvr::PadCombo{.button = {4, kStick}});
+    keys.status.vr.chosen = 1;  // another than Windows' default
+    keys.gameRunning = true;
+    keys.update = usualUpdate(true);
+    keys.update->open = false;
+}
+
 // languageFolder: the language files to draw too, or empty for English only.
 bool savePreviews(const std::filesystem::path &languageFolder) {
     const LauncherView ready{
@@ -445,27 +470,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                 .languages = {},
                                 .vrSoftwareCut = false};
     LauncherView keys = ready;
-    keys.tabs.tab = SettingsTab::keybinds;
-    // The longest of the choices in VR, to see that it fits, and another on the desktop.
-    keys.tabs.settings.modes[dtvr::PlayMode::vr].smoothing = dtvr::Smoothing::dlssPerformance;
-    keys.tabs.settings.modes[dtvr::PlayMode::desktop].smoothing = dtvr::Smoothing::taa;
-    keys.tabs.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
-    keys.tabs.settings.keys.set(dtvr::KeyAction::horizon,
-                                dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
-    keys.tabs.settings.keys.set(dtvr::KeyAction::smoothing,
-                                dtvr::PadCombo{.held = {dtvr::pad::kView}, .button = {dtvr::pad::kDPadUp}});
-    // The widest of two joysticks' buttons, one of them on a joystick that is not connected, and one alone.
-    constexpr dtvr::JoystickModel kStick{.vendor = 0x231D, .product = 0x0200};
-    constexpr int kLastButton = 127;
-    keys.tabs.joystickNames = {{.model = kStick, .name = "VKBsim Gladiator EVO R"}};
-    keys.tabs.settings.keys.set(
-        dtvr::KeyAction::horizon,
-        dtvr::PadCombo{.held = {kLastButton, kStick}, .button = {kLastButton - 1, dtvr::JoystickModel{}}});
-    keys.tabs.settings.keys.set(dtvr::KeyAction::menu, dtvr::PadCombo{.button = {4, kStick}});
-    keys.status.vr.chosen = 1;  // another than Windows' default
-    keys.gameRunning = true;
-    keys.update = usualUpdate(true);
-    keys.update->open = false;
+    showKeys(keys);
     LauncherView graphics = keys;
     graphics.tabs.tab = SettingsTab::graphics;
     // On a PC without an NVIDIA RTX card: the DLSS chosen greyed, with why under it.
