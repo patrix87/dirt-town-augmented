@@ -892,9 +892,19 @@ as each part is built:
   eyes, along the rider's own axis: in VR 1.69 m up and 0.21 m behind it, on the desktop 1.38 m up and 0.48 m behind, as
   a monitor's narrow view needs more of the handlebars (`kRiderEyes`, `WalkView::ride`; product owner, 2026-12-27). So
   it goes aside and down with the lean as the head does. With Horizon Lock its horizon is level; without, it leans,
-  climbs and dips with the bike. It looks where the player turns it, as on foot. Which machine the game's camera follows
-  is read from the game's record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table
-  of dirt bikes and snowmobiles: the record itself says so only while the player gets on or off. The rider is read from
+  climbs and dips with the bike. It looks ahead of the bike, and from there as far as the player has turned it since
+  they got on or recentered. The game's camera is not used for it: it turns with the bike by itself or not, as the
+  game's setting "Camera turns with the machine" has it. So the mod turns the view itself, by the mouse at the speed
+  learned on foot (not on the bike, where that camera's turn may be the bike's), by the right stick and the arrow keys
+  at 115 degrees a second as it tilts on foot, close to the 120 the game's stick was simulated with
+  (`src/common/even_turn.h`); the game's own stick speed follows its look settings and is not read. The d-pad is left
+  out, as by the game's default bindings it looks around in an excavator only. The bike's heading is followed in the
+  very frame, so that the handlebars stand still in the view; only the player's turning is evened out and goes by Turn
+  Damping. With both in it the view trailed a bend of 120 degrees a second by 8 degrees (computed). Getting on and off
+  is a cut, with nothing of the last turn going on. While the bike is over by more than 120 degrees, as in a flip, a
+  level view keeps its last heading, as the bike's turns right round there. Which machine the game's camera follows is
+  read from the game's record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table of
+  dirt bikes and snowmobiles: the record itself says so only while the player gets on or off. The rider is read from
   that table (`findRides`, `rideOn`; `docs/game-memory.md`, "The rider"), the very entry of the draw list the game then
   draws, which it writes with the bike's parts in the same frame: so the view does not shake against the bike. Of its
   movement only the bike's jolts, pitch and roll are damped, by Bump Damping for driving, and by a few centimetres at
@@ -906,6 +916,16 @@ as each part is built:
   game's. For the smoothing over frames, what is nearer than 1.1 m moves with the bike, as a cab's inside does with the
   seat. The camera offset on the bike is kept apart, under `dirtbike`. Cost: three reads of memory of less than a
   kilobyte in all and some sums, a few microseconds on the processor (computed), nothing on the graphics card.
+- **Recentering by itself** (product owner, 2026-12-28): as the player gets into or out of a cab, a dirt bike or a
+  snowmobile, or from one into another, the view recenters once, as F5 does (`StereoView::recenter`, which both call),
+  without a message; the log says it. In VR and flat, no setting. When is decided by `Boarding` (`src/stereo/boarding.h`,
+  unit tested) from the number of the machine the player is in, or on foot: only when that changes, so not between the
+  cab and the chase view, nor for a frame that does not tell. It happens in the first frame in which the view is at its
+  new place, before that frame's eyes are placed (`StereoView::recenterOnBoarding`, in `outsideCamera`), so the player
+  sees one cut: at the seat, at the rider's or the walker's eyes, or with third person as soon as the game says it. The
+  view is waited for half a second at most, and in the headset for a frame that has its views. After a second without a
+  known place, or in another world, the place is where a site begins, and nothing is recentered. The camera offset
+  stays. On foot ahead is the game's camera's heading, as with F5. Cost: a few comparisons a frame.
 - **Aiming on foot**, always (its setting `aim_from_eye` is gone: product owner, 2026-12-23, after the headset test;
   an older file's line is left out): in first person the game's tools aim along the
   player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
@@ -1626,7 +1646,7 @@ as each part is built:
 | `src/ui/interface_hooks.h`, `src/ui/interface_hooks.cpp` | the SDL functions the game draws its interface with, repeated for that picture |
 | `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room, the menu, a message and the performance view in the headset and on the window (unit tested) |
 | `src/ui/message_image.h`, `src/ui/message_image.cpp` | a message's picture, drawn with Windows' font: white letters on a dark plate, a long message on two lines |
-| `src/stereo/foot_look.h`, `src/stereo/foot_look.cpp` | the player's own tilt of the view on foot, from the mouse and the stick at the game's speed (unit tested) |
+| `src/stereo/foot_look.h`, `src/stereo/foot_look.cpp` | the player's own turning of the view in first person: up and down on foot, every way on the dirt bike; the mouse at the game's speed (unit tested) |
 | `src/ui/key_message.h`, `src/ui/key_message.cpp` | a message for two seconds when a key of the mod changes something, longer for a sentence on the headset's connection: its picture, and its panel in the headset |
 | `src/ui/window_message.h`, `src/ui/window_message.cpp` | that message, and the notice while the headset is off, on the game's window, over the game's interface |
 | `src/ui/window_message.hlsl`, `src/ui/window_message_shaders.h`, `src/ui/window_message_shaders.cpp` | the two shaders that draw it, and their compiled code with the commands that make it |
@@ -1691,6 +1711,7 @@ as each part is built:
 | `src/stereo/figure_memory.h`, `src/stereo/figure_memory.cpp` | the player's own figure from the game's memory, before the game draws |
 | `src/stereo/walk_view.h`, `src/stereo/walk_view.cpp` | first person on foot, crouching there, and first person on the dirt bike and the snowmobile (unit tested) |
 | `src/stereo/chase_view.h`, `src/stereo/chase_view.cpp` | the camera behind the player, locked to the character in the headset, and damped (unit tested) |
+| `src/stereo/boarding.h` | when the view recenters by itself, as the player gets into or out of a vehicle (unit tested) |
 | `src/stereo/cab_entry.h`, `src/stereo/cab_entry.cpp` | when to ask the game for the cab view (unit tested) |
 | `src/stereo/seat_view.h`, `src/stereo/seat_view.cpp` | the view from a fixed place above the driver's seat (unit tested) |
 | `src/stereo/look_input.h`, `src/stereo/look_input.cpp` | whether the player is looking around, or the game moves its camera by itself (unit tested) |

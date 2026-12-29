@@ -142,6 +142,7 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/walk_view.cpp"
     "${SRC}/stereo/chase_view.h"
     "${SRC}/stereo/chase_view.cpp"
+    "${SRC}/stereo/boarding.h"
     "${SRC}/stereo/cab_entry.h"
     "${SRC}/stereo/cab_entry.cpp"
     "${SRC}/stereo/figure_finder.h"

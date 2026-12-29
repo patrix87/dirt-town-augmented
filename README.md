@@ -112,6 +112,7 @@ or a button box. Hold one button and press another for a combo: the game does no
 
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
+- The view recenters by itself when you get into or out of a vehicle. Look straight ahead as you do.
 - Pushing in the left stick also recenters the view in a cab, on the dirt bike and on the snowmobile, where it levels
   the view too. To recenter everywhere from the gamepad, choose another button.
 - **Ctrl**, **Shift** or **Alt** alone can be the key of any action.
@@ -157,7 +158,11 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 | **Turn Damping: Driving** | Softer turns behind a machine. | 300 ms | 0 ms |
 | **Bump Damping: Driving** | Softer ups and downs behind a machine. | 500 ms | 0 ms |
 
+- In first person on the dirt bike and snowmobile, you look where the vehicle goes, whatever the game's **Camera turns
+  with the machine** setting says. The mouse, right stick and arrow keys look around from there, and recentering looks
+  ahead again.
 - **Turn Damping** (0 to 1000 ms) resists like a tripod's fluid head, whether you or the machine turns the camera.
+  In first person on the dirt bike and snowmobile it softens only your own turns, so the handlebars stay in place.
   **Bump Damping** (0 to 1500 ms) softens rough ground, kerbs and stairs.
 - The value is how far the camera trails behind a steady turn or climb. Higher is heavier or softer, and 0 ms is off.
 - Your own head movements are never damped.
