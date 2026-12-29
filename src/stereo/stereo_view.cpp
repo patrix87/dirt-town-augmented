@@ -391,13 +391,6 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
     if (smoothingKey_.pressed(held_.has(KeyAction::smoothing))) {
         switchSmoothing(now);
     }
-    // TEMPORARY (product owner, 2026-12-29), to compare the two ways of the view on the bike while riding: F7, which
-    // neither the game nor the mod has by default. Not in the settings: damped at each start.
-    if (bikeDampingKey_.pressed(sdl_.SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_F7] && !menu_.isOpen())) {
-        const bool damped = walkView_.switchBikeDamping();
-        log::write(damped ? "stereo: bike view: damped" : "stereo: bike view: direct");
-        message_.show(damped ? "Bike view: damped" : "Bike view: direct", now);
-    }
     if (horizonKey_.pressed(held_.has(KeyAction::horizon))) {
         mode().levelHorizon = !mode().levelHorizon;
         wanted_.modes[playMode_].levelHorizon = mode().levelHorizon;

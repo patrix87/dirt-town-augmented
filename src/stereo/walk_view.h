@@ -67,15 +67,6 @@ class WalkView {
         crouches_ = crouches;
     }
 
-    // TEMPORARY, to compare in the headset: whether the bike's turning is damped as the player's is, or followed in the
-    // very frame. Returns whether it is damped from now on.
-    bool switchBikeDamping() {
-        bikeDamped_ = !bikeDamped_;
-        even_.reset();  // what the view goes after is another angle: no swing to it
-        heading_.reset();
-        return bikeDamped_;
-    }
-
     // Whether the last view was from a rider's eyes.
     bool rides() const {
         return rides_;
@@ -125,14 +116,13 @@ class WalkView {
     bool rides_ = false;
     Vector3 offset_;
     bool looksUp_ = false;
-    double aside_ = 0.0;      // the player's turn of the view from the bike's heading, radians, positive right
-    double bikeYaw_ = 0.0;    // the bike's heading, as a camera's yaw: radians, positive right, 0 along -z
-    double followed_ = 0.0;   // and as the view goes after it
-    bool bikeDamped_ = true;  // TEMPORARY (switchBikeDamping)
-    bool over_ = false;       // the bike was mostly upside down in the last frame
-    double pitch_ = 0.0;      // the player's tilt of the view, radians, up positive
-    EvenView even_;           // the turn in even steps, then softly
-    double movement_ = 0.0;   // seconds
+    double aside_ = 0.0;     // the player's turn of the view from the bike's heading, radians, positive right
+    double bikeYaw_ = 0.0;   // the bike's heading, as a camera's yaw: radians, positive right, 0 along -z
+    double followed_ = 0.0;  // and as the view goes after it
+    bool over_ = false;      // the bike was mostly upside down in the last frame
+    double pitch_ = 0.0;     // the player's tilt of the view, radians, up positive
+    EvenView even_;          // the turn in even steps, then softly
+    double movement_ = 0.0;  // seconds
     double turning_ = 0.0;
     SoftRide softRide_;  // the bike's motion
     bool crouches_ = false;

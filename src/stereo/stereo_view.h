@@ -812,7 +812,6 @@ class StereoView {
     Hotkey recenterKey_;
     Hotkey switchVrKey_;
     Hotkey horizonKey_;
-    Hotkey bikeDampingKey_;  // TEMPORARY: F7
     Hotkey smoothingKey_;
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;
