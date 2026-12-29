@@ -112,6 +112,7 @@ or a button box. Hold one button and press another for a combo: the game does no
 
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
+- The view recenters by itself when you get into or out of a vehicle. Look straight ahead as you do.
 - Pushing in the left stick also recenters the view in a cab, on the dirt bike and on the snowmobile, where it levels
   the view too. To recenter everywhere from the gamepad, choose another button.
 - **Ctrl**, **Shift** or **Alt** alone can be the key of any action.

@@ -310,6 +310,53 @@ bool StereoView::stickLooksAhead() const {
     return viewIsFixed_ || walkView_.rides() || playerMachine_.cabView().value_or(false);
 }
 
+// The view starts anew from where the player's head is and looks: ahead and level in a cab and on a bike, level on
+// foot, where ahead is the game's camera's. The camera offset stays. views: this frame's, before the eyes are placed by
+// them; nullptr flat, where there is no head. A few sums, once.
+void StereoView::recenter(const xr::EyeViews *views) {
+    if (views != nullptr) {
+        origin_ = originAt(views->at(0), views->at(1));
+    }
+    look_.center();
+    walkView_.level();
+}
+
+// Where the player is, for boarding_: the number of the vehicle they are in or on, or on foot. Nothing in the menus,
+// and while the game's memory does not say one thing: while the player rides, their name can be the walker's.
+std::optional<std::int32_t> StereoView::playerPlace() const {
+    if (isRiding()) {
+        return gameView_ ? std::optional(gameView_->machine) : std::nullopt;
+    }
+    if (seated_) {
+        return playerMachine_.index();
+    }
+    const bool walks = onFoot_ && (!gameView_ || gameView_->followed == gamedata::Followed::walker);
+    return walks ? std::optional(Boarding::kOnFoot) : std::nullopt;
+}
+
+// Whether the view is where it stays, now that the player is where they are: with first person at the figure's eyes,
+// and in a cab at the seat, or the game's own camera there when that is chosen. atEyes: at the walker's or the rider's
+// in this frame.
+bool StereoView::viewArrived(bool inMachine, bool atEyes) const {
+    if (inMachine) {
+        return viewIsFixed_ || !mode().seatCamera;
+    }
+    const bool hasEyes = !seated_ || hasCab_ || isRiding();  // else no view from them is known, and it stays behind
+    return atEyes || !mode().firstPerson || !hasEyes;
+}
+
+// Each frame of the scene, before its view is made: the recentering by itself as the player gets into or out of a
+// vehicle (product owner, 2026-12-28). In the headset only in a frame that has its views. A few comparisons.
+void StereoView::recenterOnBoarding(const void *world, bool arrived, double now) {
+    const bool ready = views_ != nullptr || !worn();
+    if (!boarding_.update({.site = world, .place = playerPlace(), .arrived = arrived, .ready = ready, .now = now})) {
+        return;
+    }
+    recenter(views_);
+    log::write(onFoot_ && !isRiding() ? "stereo: recentered, as the player got out of a vehicle"
+                                      : "stereo: recentered, as the player got into a vehicle");
+}
+
 // Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then
 // only brings the view back ahead.
 void StereoView::handleKeys(const xr::EyeViews *views) {
@@ -331,11 +378,7 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
         if (origin_ || views == nullptr) {  // not the first frame's, which the player did not ask for
             message_.show(texts_.of(Text::messageRecentered), now);
         }
-        if (views != nullptr) {
-            origin_ = originAt(views->at(0), views->at(1));
-        }
-        look_.center();
-        walkView_.level();
+        recenter(views);
         log::write("stereo: recentered");
     }
     if (switchVrKey_.pressed(held_.has(KeyAction::switchVr))) {
@@ -2087,6 +2130,7 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     walkView_.setSmoothing(damping.bump, damping.turn);
     const std::optional<Pose> walker =
         !rider && byWalker && (walked || inPlay()) ? figureNow(original, call, Role::walker, now) : std::nullopt;
+    recenterOnBoarding(call.world, viewArrived(inMachine, rider || walker), now);
     const GameCamera eyes =
         rider ? walkView_.ride(*call.camera,
                                {.rider = *rider, .mode = playMode_, .level = mode().levelHorizon, .turn = turn.heading},
