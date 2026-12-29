@@ -148,9 +148,9 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
-| **Block Entry with Chain or Hook** | On foot, Use skips vehicle seats while the chain is equipped or you hold a winch hook. | Off | Off |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
 | **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room. | On | |
+| **No Getting In with the Chain in Hand** | On foot with the tow chain or a winch hook in your hand, the game does not offer to get into a vehicle. You still hook up with the game's **Tool** control. | Off | Off |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |
 | *First Person Damping* | | | |

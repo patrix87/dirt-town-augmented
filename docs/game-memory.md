@@ -538,6 +538,47 @@ C5 FB 10 05 [limit] C5 F9 2F Cx 0F 87 ?? ?? ?? ??                    and for les
 The clock must be the same place in all four, the control the row's, and the limit a number up to 1 s.
 `tests/view_controls_test.cpp` holds the real bytes.
 
+### The actions nearby
+
+What the game offers a player to do with the things near them, the one it shows and that Use does.
+`src/gamedata/nearby_actions.cpp` finds the two functions. Read in the code of both builds, not seen in the running
+game; the addresses are build 27535554's, the beta's are under "Two builds side by side":
+
+- **The list** is made by `list *f(list *, const world *)` (`0x124e200`): a pointer to the actions, their count and how
+  many there is room for, 8 bytes each. An action is 24 bytes, its kind in the first. The game's names for the kinds
+  (18 pointers at `0x1e45f40`, the same in both builds): none, exit, rock_drop, stick, pole, tow_end, tailgate_chain,
+  rock, enter (8), board (9), locked (10), lash, hitch, crusher_panel, station, winch, tense, panel. When the player
+  does not walk, the function gives getting out alone.
+- **Who calls it:** one function only (`0x1250420`), which puts the new list in the place of the old one in the world
+  and looks for the action that was chosen in it; when it is gone the first is chosen. So a shorter list is as good as
+  any. That one is called at the end of each step of the world (`0x11afe6d`), some 60 times a second; once as a site is
+  loaded (`0xfcf233`); and as a machine is taken away (`0x10b8e7e`, in the function that logs `remove: ..`).
+- **Who reads the list** (every place in the code that uses its place in the world): Use (`0x96736a`), the choice of the
+  next one (`0x976390`, `0x1249bb0`), the prompt (`0x1289942`), the outline of what is chosen (`0x11c99dd`,
+  `0x124a5fc`), and a written report of the game's state (`0x1164269`). Nothing found sends it to other players.
+- **The chain in hand:** `bool f(const world *)` (`0xe19030`) only reads. Yes when the tool is 3, the chain, or when a
+  line has one end on a winch (byte 0 is 2 and byte 8 is 4) and the other in a hand (byte 0x60 is 0) of this player
+  (int32 at +0x64). The lines, 0x420 bytes each, are not kept in the same way in both builds; asking the function needs
+  none of it. The game asks it as Tool is pressed (`0x967281`), which is what hooks a chain: Use does not.
+
+Pattern for the first, once in the code of both builds, where its caller takes the new list from the stack (`mov rax,
+[rsp + 0x40]; vmovdqu xmm0, [rsp + 0x48]; xor ecx, ecx; mov [..], rax`), and within the 0x20 bytes before it the call
+(`lea rcx, [rsp + 0x40]; call; mov .., [..]`), which alone is in the code some 80 times:
+
+```text
+48 8B 44 24 40 C5 FA 6F 44 24 48 31 C9 48 89
+48 8D 4C 24 40 E8 ?? ?? ?? ?? 48 8B
+```
+
+Pattern for the second, once in both, its first bytes (`mov eax, 1; cmp dword [rcx + tool], 3; je`):
+
+```text
+B8 01 00 00 00 83 B9 ?? ?? ?? ?? 03 74
+```
+
+The jump must go to a `ret`, and the two comparisons of a winch's line follow within 0x180 bytes (`80 78 08 04` and
+`80 78 60 00`, the register left open). `tests/nearby_actions_test.cpp` holds the real bytes.
+
 ### The action wheel
 
 `findActionWheel` in `src/gamedata/player_places.cpp` finds it, `src/gamedata/play_screen.cpp` reads it, so that the
@@ -682,6 +723,8 @@ what they found before.
 | Change view: what does an action, the rows of the table | `0x9669f0`, 0x70 bytes | `0x917ad0`, 0x78 bytes |
 | Look behind: is a control down, its number, asked for, let go | `0x10c30`, 0x15, `0x972047`, `0x976340` | `0x10160`, 0x16, `0x9216ef`, `0x92336d` |
 | the sound's update, where the play screen's call returns | `0xbb2720`, `0x974316` | `0xb1fef0`, `0x9245de` |
+| the actions nearby: the list's maker, its caller, the chain in hand | `0x124e200`, `0x1250420`, `0xe19030` | `0x1132c00`, `0x1135cc0`, `0xd0da10` |
+| the list, in the world | `0x11398` | behind the pointer at `0xdfb8` |
 | the camera's settings: reader, or loader | `0x4f0e0` | `0x53cc0`, no reader |
 | the machines' reader | `0x3d2480` | `0x3fc160` |
 | the renderer | `0xcb3b30` | `0xbf79e0` |
@@ -856,22 +899,3 @@ the address in the mod's log. Failing that, searching the draw list alone (the c
 dirttown-vr-mod keeps every place it reads in a table for each build, with its functions known by their hash
 (`vr/game_builds.cpp`). Its table is a good check of an offset found here: for build 27366926 it has the equipped tool
 at world `+0xa58`, loaders at `+0x11800` and `+0x11808`, dozers at `+0x117e0`.
-
-## Vehicle entry with the chain or a winch hook
-
-On build 27535554, the play screen rebuilds nearby actions at `0x1250420`. It calls `0x124e200` with the result
-and the world, then replaces the list at world +0x11398 and restores the selection. The result holds a pointer,
-count and capacity, each eight bytes. Use at `0x96736a` indexes 24-byte records and dispatches on the first byte.
-The names at `0x1e45f40` (see `0x124974d`) identify 8 as enter, 9 as board and 10 as locked. Exit is 1.
-
-`src/gamedata/chain_entry.cpp` checks the builder, caller, walking test, tool load and winch reads before hooking.
-On foot (`0xd14640`), either tool 3 at world +0xa88 or a held winch hook removes seats. The game still selects
-from the remaining actions in their original order.
-
-The chain prompt at `0xe50d10` checks for the winch mount at `0xe50fb5` before choosing the winch wording.
-The winch interaction at `0xe50564` reads a pointer at world +0x10f70 and count at +0x10f78. Each 0x420-byte
-line starts with a machine end (2) for a winch, mount 4 at +8. At `0xe50706` its other end must be in a hand
-(byte 0 at +0x60) and its holder (+0x64) must match the local player (world +0x15c14), both signed 32-bit.
-
-No GPU work. When enabled the CPU checks the tool and nearby actions. Only when a seat is offered without the
-chain equipped does it scan the lines, stopping at the first match. Filtering is in place. Off disables the detour.

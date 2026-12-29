@@ -86,6 +86,7 @@ TEST(advanced_settings_are_put_back_and_nothing_else) {
     settings.improvedMirrors = true;
     settings.lookUpOnFoot = true;
     settings.soundFollowsHead = false;
+    settings.noGettingInWithChain = true;
     settings.lensMask = false;
     settings.modes[PlayMode::vr].outlineNature = kWidth;            // apart from the others: Advanced's
     dtvr::shareOutline(settings.modes[PlayMode::desktop], kWidth);  // the player's own, in sight
@@ -97,6 +98,6 @@ TEST(advanced_settings_are_put_back_and_nothing_else) {
     CHECK(dtvr::sharedOutline(settings.modes[PlayMode::desktop]) == kWidth);
     CHECK(settings.modes[PlayMode::desktop].outlineSticks == dtvr::kMostOutline);
     CHECK(settings.showAdvanced && settings.improvedMirrors && settings.lookUpOnFoot);  // not that tab's advanced
-    CHECK(dtvr::resetAdvanced(settings, AdvancedGroup::camera) == 2 && !settings.lookUpOnFoot);
-    CHECK(settings.soundFollowsHead);
+    CHECK(dtvr::resetAdvanced(settings, AdvancedGroup::camera) == 3 && !settings.lookUpOnFoot);
+    CHECK(settings.soundFollowsHead && !settings.noGettingInWithChain);
 }

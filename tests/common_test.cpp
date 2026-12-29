@@ -357,9 +357,8 @@ TEST(mod_keys_and_new_options_survive_their_file) {
                      dtvr::PadCombo{.held = {dtvr::pad::kLB}, .button = {dtvr::pad::kButtonA}});
     CHECK(changed.soundFollowsHead);  // by default
     changed.soundFollowsHead = false;
-    CHECK(!changed.modes[dtvr::PlayMode::vr].blockChainEntry);
-    CHECK(!changed.modes[dtvr::PlayMode::desktop].blockChainEntry);
-    changed.modes[dtvr::PlayMode::vr].blockChainEntry = true;
+    CHECK(!changed.noGettingInWithChain);
+    changed.noGettingInWithChain = true;
     changed.lookUpOnFoot = true;
     changed.launcherStaysOpen = true;
     changed.rightEyeDominant = false;
@@ -376,8 +375,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(read.keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);  // unchanged
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(!read.soundFollowsHead);
-    CHECK(read.modes[dtvr::PlayMode::vr].blockChainEntry);
-    CHECK(!read.modes[dtvr::PlayMode::desktop].blockChainEntry);
+    CHECK(read.noGettingInWithChain);
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(read.vrSoftware == changed.vrSoftware);
     CHECK(dtvr::parseSettings("").vrSoftware.empty() && dtvr::parseSettings("vr_software = auto").vrSoftware.empty());
