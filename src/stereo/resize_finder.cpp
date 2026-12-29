@@ -1,5 +1,6 @@
-// resize_finder.cpp - the search for the game's resize function among the calls just before the renderer's.
+// resize_finder.cpp - the search for the game's resize function among what is called just before the renderer.
 #include "stereo/resize_finder.h"
+#include <algorithm>
 #include <cmath>
 #include "mod/log.h"
 #include "stereo/call_inspector.h"
@@ -9,6 +10,9 @@ namespace dtvr::stereo {
 namespace {
 
 constexpr std::uint32_t kInspectedFrames = 30;
+// It is the first in both of the game's builds of 2026-12, before 5 of the 11 places. To watch a function and to stop
+// holds the game for some 30 ms each time, as all of its threads are stopped for it.
+constexpr std::size_t kMostWatched = 3;
 
 // resize(renderer, width, height, scale): the sizes are 32 bits, so the rest of their registers means nothing.
 bool isResize(const Arguments &arguments, std::uint64_t renderer, double aspect) {
@@ -22,13 +26,17 @@ bool isResize(const Arguments &arguments, std::uint64_t renderer, double aspect)
 
 }  // namespace
 
-void ResizeFinder::rendererCalled(const void *from, const void *renderer, double aspect) {
+void ResizeFinder::rendererFound(const void *function) {
+    candidates_ = callsBefore(function);
+    candidates_.resize(std::min(candidates_.size(), kMostWatched));
+}
+
+void ResizeFinder::rendererCalled(const void *renderer, double aspect) {
     if (done_) {
         return;
     }
     called_ = true;
-    if (candidates_.empty()) {
-        candidates_ = callsBefore(from);
+    if (frames_ == 0) {
         renderer_ = reinterpret_cast<std::uint64_t>(renderer);
         aspect_ = aspect;
     }

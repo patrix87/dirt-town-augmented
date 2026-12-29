@@ -301,13 +301,17 @@ as each part is built:
      SDL's own functions, in the game's commands; the log tells each change between the two. So
      no copy of the full size is made in the game's commands. Once the game has submitted them, both eyes are copied
      into the images of the OpenXR runtime.
-  4. *The size:* the game sets the size of its scene with another function, which the renderer's caller calls just
-     before it, every frame. It is found like the renderer: the functions called there are watched for 30 frames, and
-     the one given the same renderer and a size of the window's shape is it. That is done in the main menu, also while
-     the headset is off: on a map the renderer is called from another place, without that function just before it. The
-     mod then gives it the size the OpenXR runtime asks for, which has the runtime's own resolution setting in it, times
-     the launcher's. The window, its menus and its mouse keep theirs. With DLSS the scene is smaller than that, and DLSS
-     enlarges each eye's picture to that size (item 8).
+  4. *The size:* the game sets the size of its scene with another function, every frame, with the same renderer and the
+     window's size. The game calls its renderer from many places, one for each of its screens (11 in both of its builds
+     of 2026-12), and in 5 of them this function is what it calls last before. So the mod reads the game's program once,
+     when the renderer is found, for what is called last before it at each place, watches the three most frequent for 30
+     frames, and the one given the renderer and a size of the window's shape is it, also while the headset is off. The
+     place the renderer is called from at that moment does not matter: until 1.4.0 only that one was read, and on a map,
+     which sets the size elsewhere, the function was not found when the player got there within some 2 seconds of the
+     menu; the eyes then had the window's resolution, and DLSS nothing to enlarge. The mod gives the function the size
+     the OpenXR runtime asks for, which has the runtime's own resolution setting in it, times the launcher's. The
+     window, its menus and its mouse keep theirs. With DLSS the scene is smaller than that, and DLSS enlarges each eye's
+     picture to that size (item 8).
   5. *What the lenses hide:* the corners of each eye's picture that the headset's lenses never show are not shaded.
      The OpenXR runtime tells them (`XR_KHR_visibility_mask`, where it has it: `src/xr/headset_mask.cpp`) as triangles
      on the plane 1 ahead of the eye, when the session begins and again when it says they changed. With the eye's own
@@ -1751,7 +1755,7 @@ as each part is built:
 | `src/stereo/renderer_finder.h`, `src/stereo/renderer_finder.cpp` | finding the game's renderer while the game runs |
 | `src/stereo/resize_finder.h`, `src/stereo/resize_finder.cpp` | finding the game's function that sets the size of the scene |
 | `src/stereo/picture_maker.h`, `src/stereo/picture_maker.cpp` | telling the pictures the game makes of modded machines from its scene: the mod leaves them alone |
-| `src/stereo/game_code.h`, `src/stereo/game_code.cpp` | which game function an address is in, which functions are called before it, and whether it uses a text |
+| `src/stereo/game_code.h`, `src/stereo/game_code.cpp` | which game function an address is in, what the program calls just before a function, and whether it uses a text |
 | `src/stereo/call_inspector.h`, `src/stereo/call_inspector.cpp`, `src/stereo/call_thunks.asm` | watching the calls of game functions of unknown signature |
 | `src/stereo/game_camera.h`, `src/stereo/game_camera.cpp` | the game's camera and view block: recognising them, replacing the matrices (unit tested) |
 | `src/stereo/hidden_mesh.h`, `src/stereo/hidden_mesh.cpp` | the lenses' hidden area as corners in an eye's picture, and the depth to draw it at, from how the game uses depth (unit tested) |
