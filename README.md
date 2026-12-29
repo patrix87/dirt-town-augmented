@@ -157,9 +157,11 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 | **Turn Damping: Driving** | Softer turns behind a machine. | 300 ms | 0 ms |
 | **Bump Damping: Driving** | Softer ups and downs behind a machine. | 500 ms | 0 ms |
 
-- In first person on the dirt bike and snowmobile, the view turns with the vehicle even when the game's
-  **Camera turns with the machine** setting is off. You can still look around and recenter to face forward.
+- In first person on the dirt bike and snowmobile, you look where the vehicle goes, whatever the game's **Camera turns
+  with the machine** setting says. The mouse, right stick and arrow keys look around from there, and recentering looks
+  ahead again.
 - **Turn Damping** (0 to 1000 ms) resists like a tripod's fluid head, whether you or the machine turns the camera.
+  In first person on the dirt bike and snowmobile it softens only your own turns, so the handlebars stay in place.
   **Bump Damping** (0 to 1500 ms) softens rough ground, kerbs and stairs.
 - The value is how far the camera trails behind a steady turn or climb. Higher is heavier or softer, and 0 ms is off.
 - Your own head movements are never damped.

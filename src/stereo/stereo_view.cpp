@@ -1973,7 +1973,7 @@ GameCamera StereoView::steadyCamera(RenderFunction original, const RenderCall &c
     const bool *keys = sdl_.SDL_GetKeyboardState(nullptr);
     const bool mirrorKeys = placeMirrors(original, call, inMachine, seat, now);
     const bool looks = !mirrorKeys && !menu_.isOpen();  // the menu's arrows do not turn the view
-    input_.arrows(looks && keys[SDL_SCANCODE_LEFT], looks && keys[SDL_SCANCODE_RIGHT]);
+    input_.sideArrows(looks && keys[SDL_SCANCODE_LEFT], looks && keys[SDL_SCANCODE_RIGHT]);
     input_.upDownButton(looks && (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN]));
     leaveInputToWheel(call);
     const GameCamera outside = outsideCamera(original, call, inMachine, now);
@@ -2052,6 +2052,25 @@ double StereoView::footSeconds(double now) {
     return turnFrame_ ? turnFrame_->game : seconds;
 }
 
+// The player's own turning of the view with the mouse, the stick and the arrow keys in this frame, radians: to the
+// side, which the view uses on the dirt bike and the snowmobile only, and up. Taken each frame, also when it is not
+// used, so that nothing waits for the next walk or ride. The stick turns by the time the game's own turn is made for,
+// so that both are evened out alike. On a bike not in the game's menus, where the same keys and stick choose; on foot
+// the game's camera stands still there by itself.
+ViewTurn StereoView::playerTurn(float gameYaw, double seconds) {
+    const LookInput::Foot foot = input_.takeFoot(seconds);
+    if (!isRiding()) {
+        footLook_.learn(foot.mouseRight, foot.mouseDown, gameYaw);
+    } else {
+        footLook_.pause();  // the game's camera may turn with the bike
+        if (!inPlay()) {
+            return {};
+        }
+    }
+    return {.heading = footLook_.turn(foot.mouseRight, foot.stickRight, seconds),
+            .elevation = -footLook_.turn(foot.mouseDown, foot.stickDown, seconds)};
+}
+
 // The camera on foot, and for a machine seen from outside. Also gets the player into the cab view, when the view is to
 // be from the figure's head all the time.
 GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &call, bool inMachine, double now) {
@@ -2061,23 +2080,18 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     const bool byWalker = mode().firstPerson && !inMachine && !seated_ && !isRiding();
     const double seconds = footSeconds(now);
     figureSeconds_ = seconds;
-    const LookInput::Foot foot = input_.takeFoot();
+    const ViewTurn turn = playerTurn(call.camera->yaw, seconds);
     walkView_.crouch(held_.has(KeyAction::crouch));
     const std::optional<Pose> rider = ridingFigure(seconds);
-    // A chase camera turning with the vehicle would distort the learned mouse sensitivity.
-    const double tilt =
-        footLook_.tilt(rider ? 0.0 : foot.mouseRight, foot.mouseDown, foot.stickDown, call.camera->yaw, seconds);
-    const double turn =
-        rider ? footLook_.movement(foot.mouseRight, foot.arrows != 0.0 ? foot.arrows : foot.stickRight, seconds) : 0.0;
     const Damping damping = firstPersonDamping(mode(), rider.has_value());
     walkView_.setSmoothing(damping.bump, damping.turn);
     const std::optional<Pose> walker =
         !rider && byWalker && (walked || inPlay()) ? figureNow(original, call, Role::walker, now) : std::nullopt;
     const GameCamera eyes =
         rider ? walkView_.ride(*call.camera,
-                               {.turn = turn, .rider = *rider, .mode = playMode_, .level = mode().levelHorizon}, tilt,
-                               turnFrame_, seconds)
-              : walkView_.camera(*call.camera, walker, tilt, turnFrame_, seconds);
+                               {.rider = *rider, .mode = playMode_, .level = mode().levelHorizon, .turn = turn.heading},
+                               turn.elevation, turnFrame_, seconds)
+              : walkView_.camera(*call.camera, walker, turn.elevation, turnFrame_, seconds);
     const bool walks = walkView_.walker().has_value();
     if (byWalker && !walks) {
         reportNoWalker(now);

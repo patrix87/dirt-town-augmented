@@ -521,7 +521,7 @@ class StereoView {
     void prepareEnlarging();
 
     double footSeconds(double now);
-
+    ViewTurn playerTurn(float gameYaw, double seconds);
     void timeTurn();
     void leaveTurnTimes();
     void noteTurn(const GameCamera &camera);

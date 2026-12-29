@@ -117,26 +117,35 @@ TEST(walking_view_tilts_with_the_player_only_as_an_option) {
     }
 }
 
-TEST(foot_look_tilts_at_the_games_own_mouse_speed) {
+TEST(foot_look_turns_at_the_games_own_mouse_speed) {
     constexpr double kClose = 1e-9;
     constexpr double kCounts = 100.0;
     constexpr double kGamePerCount = 0.003;  // radians the game turns its camera for a count of the mouse
     constexpr double kFrame = 0.011;         // seconds
+    constexpr double kLearned = 1e-5;
     dtvr::stereo::FootLook look;
-    // Before it learns: the default, and moving the mouse up (down negative) tilts up.
-    CHECK_NEAR(look.tilt(0.0, -kCounts, 0.0, 0.0, kFrame), kCounts * dtvr::stereo::FootLook::kDefaultPerCount, kClose);
+    // Before it learns: the default.
+    CHECK_NEAR(look.turn(kCounts, 0.0, kFrame), kCounts * dtvr::stereo::FootLook::kDefaultPerCount, kClose);
     double yaw = 0.0;
     constexpr int kFrames = 40;
     for (int i = 0; i < kFrames; i++) {  // the mouse sideways only: the game turns as fast as the player's setting says
         yaw += kCounts * kGamePerCount;
-        static_cast<void>(look.tilt(kCounts, 0.0, 0.0, yaw, kFrame));
+        look.learn(kCounts, 0.0, yaw);
     }
-    CHECK_NEAR(look.perCount(), kGamePerCount, 1e-5);
-    CHECK_NEAR(look.tilt(0.0, kCounts, 0.0, yaw, kFrame), -kCounts * look.perCount(), kClose);  // down
-    // The stick, all the way down for a frame; a stick at rest does nothing.
-    CHECK(look.tilt(0.0, 0.0, 1.0, yaw, kFrame) < 0.0);
+    CHECK_NEAR(look.perCount(), kGamePerCount, kLearned);
+    CHECK_NEAR(look.turn(-kCounts, 0.0, kFrame), -kCounts * look.perCount(), kClose);
+    // On a bike the game's camera turns by itself: neither that nor the turn since is the mouse's.
+    constexpr double kBikes = 1.0;  // radians
+    look.pause();
+    look.learn(kCounts, 0.0, yaw + kBikes);
+    CHECK_NEAR(look.perCount(), kGamePerCount, kLearned);
+    // The stick, all the way for a frame; a stick at rest does nothing, and a stall does not swing the view.
+    CHECK(look.turn(0.0, 1.0, kFrame) > 0.0);
     constexpr double kAtRest = 0.1;  // of the stick's way
-    CHECK(look.tilt(0.0, 0.0, kAtRest, yaw, kFrame) == 0.0);
+    CHECK(look.turn(0.0, kAtRest, kFrame) == 0.0);
+    constexpr double kStall = 3.0;    // seconds
+    constexpr double kLittle = 0.25;  // radians
+    CHECK(look.turn(0.0, 1.0, kStall) < kLittle);
 }
 
 TEST(view_is_changed_once_after_getting_into_a_machine) {
