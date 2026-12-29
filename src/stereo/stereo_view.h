@@ -332,7 +332,7 @@ class StereoView {
     bool drawsPlayer() const;
     void endFrame();
     void handleKeys(const xr::EyeViews *views);
-    void handleChangeView(double now);
+    void followChangeView(double now);
     bool stickLooksAhead() const;
     void recenter(const xr::EyeViews *views);
     std::optional<std::int32_t> playerPlace() const;

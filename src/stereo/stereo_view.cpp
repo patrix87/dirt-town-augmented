@@ -22,6 +22,7 @@
 #include "common/walk_way.h"
 #include "gamedata/aim_hook.h"
 #include "gamedata/aim_spot_hook.h"
+#include "gamedata/change_view_hook.h"
 #include "gamedata/mirror_draw_hook.h"
 #include "gamedata/mirror_hook.h"
 #include "gamedata/reader_hook.h"
@@ -110,6 +111,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     menu_.start(device, sdl);         // nothing is made until it first opens
     performance_.start(device, sdl);  // nor until it is first shown
     hookOnFoot();
+    gamedata::hookChangeView();
     static_cast<void>(gamedata::hookShadows());  // the log says how it went
     gamedata::soundFollowsHead(settings_.soundFollowsHead);
     if (settings_.improvedMirrors) {
@@ -359,18 +361,22 @@ void StereoView::recenterOnBoarding(const void *world, bool arrived, double now)
                                       : "stereo: recentered, as the player got into a vehicle");
 }
 
-// The game switches cab views itself. Consume the press in every mode so it cannot carry over to a walk.
-void StereoView::handleChangeView(double now) {
-    if (gamedata::takeChangeView() && !menu_.isOpen() && (onFoot_ || (seated_ && !hasCab_) || isRiding())) {
-        mode().firstPerson = !mode().firstPerson;
-        if (mode().firstPerson && onFoot_ && !isRiding()) {
-            askAgainAt_ = now;  // A fresh press need not wait for a previous search's retry timer.
-        }
-        wanted_.modes[playMode_].firstPerson = mode().firstPerson;
-        log::write(mode().firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
-        message_.show(texts_.of(mode().firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
-        save();
+// Each frame: the game's own control to change the view switches first person of the mode played, on foot and on a
+// bike, where the game has one view. In a machine with a cab the game changes its view itself, and there, in the mod's
+// menu and where the player's place is not known the press is used up: it does nothing later. One flag read.
+void StereoView::followChangeView(double now) {
+    const bool pressed = gamedata::takeChangeView();
+    const bool oneView = onFoot_ || (seated_ && !hasCab_) || isRiding();
+    if (!pressed || !oneView || menu_.isOpen()) {
+        return;
     }
+    bool &firstPerson = mode().firstPerson;
+    firstPerson = !firstPerson;
+    wanted_.modes[playMode_].firstPerson = firstPerson;
+    askAgainAt_ = now;  // the walker is looked for at once, not a moment after a search that did not find it
+    log::write(firstPerson ? "stereo: first person on foot" : "stereo: third person on foot");
+    message_.show(texts_.of(firstPerson ? Text::messageFirstPersonOn : Text::messageFirstPersonOff), now);
+    save();
 }
 
 // Each frame, with the headset's views or flat (views: nullptr), where there is no head to recenter: the key then
@@ -400,8 +406,8 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
     if (switchVrKey_.pressed(held_.has(KeyAction::switchVr))) {
         switchVr(now);
     }
-    // The keys switch the setting of the mode played now.
-    handleChangeView(now);
+    // These switch the setting of the mode played now.
+    followChangeView(now);
     if (smoothingKey_.pressed(held_.has(KeyAction::smoothing))) {
         switchSmoothing(now);
     }
@@ -2347,10 +2353,13 @@ std::optional<Pose> StereoView::readFigure(const RenderCall &call, Role role) {
 // The figure from the game's renderer, run once more in this frame.
 std::optional<Pose> StereoView::askFigure(RenderFunction original, const RenderCall &call, Role role, double now) {
     FigureMemory &memory = role == Role::driver ? seatMemory_ : walkerMemory_;
-    // On entry there is no previous walker. The chase camera can put the chest just beyond the 7 m search
-    // limit (2026-12-28 log). Follow the current player's table entry, still requiring a drawn upright figure.
-    const auto &last = walkView_.walker();
-    const auto reference = role == Role::walker && !walkView_.rides() && last ? last : memory.listedWalker();
+    // As the walk begins there is no walker of the frame before, and the game's camera can stand more than the 7 m the
+    // walker is looked for within (log of 2026-12-28: 7.05 m): it is then the upright figure drawn where the game's
+    // table has the player. A place read wrongly changes nothing: the figure ahead of the camera counts as before.
+    std::optional<Pose> last;
+    if (role == Role::walker) {
+        last = !walkView_.rides() && walkView_.walker() ? walkView_.walker() : memory.listedNow();
+    }
     GameCamera from = *call.camera;
     if (role == Role::driver) {
         if (!isCabCamera(from) && !viewIsFixed_) {
@@ -2362,7 +2371,7 @@ std::optional<Pose> StereoView::askFigure(RenderFunction original, const RenderC
         from.roll = 0.0f;
         from.fovDegrees = kFovDegrees;
     }
-    figures_.started(gameCamera_.place, role, gameCamera_, reference);
+    figures_.started(gameCamera_.place, role, gameCamera_, last);
     const double before = timingNow();
     mark(call.commands, GraphicsMark::beforeSeat);
     asking_ = true;

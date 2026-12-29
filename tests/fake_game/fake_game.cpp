@@ -106,6 +106,8 @@
 // In every run the game updates its sound before it draws a frame of the map, with its camera: in the headset the sound
 // must be heard from midway between the eyes of the frame before, turned as they are between them, flat and in the
 // smooth run, whose setting is off, from the game's own camera; and a clip's sound always from the clip's.
+// In every run the player once presses the control to change the view, which the game has a function and a row in its
+// table of controls for, as the game's own: the mod must find both, and pass the press on.
 // In every other run the performance view is not shown, and nothing of it is made. In every run with the fake headset,
 // the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
 // With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
@@ -1049,6 +1051,86 @@ constexpr std::array<unsigned char, kSoundCall.size()> soundCallCode() {
 __declspec(allocate(".sound")) constinit const SoundCode kSoundCode{
     .update = {.code = soundCode(), .next = &updateSound}, .play = soundCallCode()};
 
+// The game's table of controls, as far as the mod reads it: a pointer to the name of each, the number of the action a
+// press does and whether it does one.
+struct ControlRow {
+    const char *name = nullptr;
+    std::array<unsigned char, 0x20> texts{};
+    std::uint8_t action = 0;
+    std::uint8_t doesAction = 0;
+    std::array<unsigned char, 0x46> rest{};
+};
+
+static_assert(offsetof(ControlRow, action) == 0x28 && sizeof(ControlRow) == 0x70);
+
+constinit const std::array<ControlRow, 2> kControls{
+    {{.name = "player.camera", .action = 19, .doesAction = 1}, {.name = "player.use", .action = 20, .doesAction = 1}}};
+
+// The control's row, looked for as the game runs, so that the table is in the program as the mod looks for it.
+const ControlRow &controlNamed(std::string_view name) {
+    return *std::ranges::find(kControls, name, [](const ControlRow &row) { return std::string_view(row.name); });
+}
+
+int &viewChanges() {
+    static int changes = 0;
+    return changes;
+}
+
+void doAction(void * /*context*/, std::uint32_t action, std::uint32_t /*fromPad*/) {
+    viewChanges() += static_cast<std::uint8_t>(action) == controlNamed("player.camera").action ? 1 : 0;
+}
+
+// The function that does an action, by how the game's begins (build 27700264, 0x917ad0): push rdi; push rsi; push rbx;
+// sub rsp, 0x20. What it keeps is put back, and the function above goes on in its place.
+constexpr std::array<unsigned char, 7> kActionBeginning{0x57, 0x56, 0x53, 0x48, 0x83, 0xec, 0x20};
+constexpr std::array<unsigned char, 7> kActionBack{0x48, 0x83, 0xc4, 0x20, 0x5b, 0x5e, 0x5f};
+constexpr std::size_t kActionBytes = 0x20;
+// The play screen's calls of it, for a key and for a gamepad's button (0x92fb76, 0x918f9b), only looked at, never run.
+// Each call's distance, 0 here, is put in below.
+constexpr std::array<unsigned char, 20> kKeyPressed{0x0f, 0xb6, 0x50, 0x28, 0x45, 0x31, 0xc0, 0x48, 0x8d, 0x8c,
+                                                    0x24, 0x60, 0x25, 0x00, 0x00, 0xe8, 0x00, 0x00, 0x00, 0x00};
+constexpr std::array<unsigned char, 22> kButtonPressed{0x0f, 0xb6, 0x13, 0x49, 0x8b, 0x4e, 0x28, 0x41,
+                                                       0xb8, 0x01, 0x00, 0x00, 0x00, 0x48, 0x83, 0xc3,
+                                                       0x01, 0xe8, 0x00, 0x00, 0x00, 0x00};
+
+struct ActionCode {
+    BeginningCode<decltype(doAction), kActionBytes> dispatch;
+    std::array<unsigned char, kKeyPressed.size()> key;
+    std::array<unsigned char, kButtonPressed.size()> button;
+};
+
+// A piece that ends with the distance to a place, both counted from the same start.
+template <std::size_t kBytes>
+constexpr std::array<unsigned char, kBytes> reaching(std::array<unsigned char, kBytes> piece, std::size_t at,
+                                                     std::size_t place) {
+    std::ranges::copy(inCode(static_cast<std::uint32_t>(place - (at + kBytes))),  // the 32 bits wrap
+                      piece.end() - sizeof(std::uint32_t));
+    return piece;
+}
+
+#pragma section(".view", read, execute)
+__declspec(allocate(".view")) constinit const ActionCode kActionCode{
+    .dispatch = {.code = codeOf<kActionBytes>(kActionBeginning, kActionBack), .next = &doAction},
+    .key = reaching(kKeyPressed, offsetof(ActionCode, key), offsetof(ActionCode, dispatch)),
+    .button = reaching(kButtonPressed, offsetof(ActionCode, button), offsetof(ActionCode, dispatch))};
+
+// The player presses the control to change the view once. The fake game has no player on foot whose view would change.
+void pressChangeView(const Game &game) {
+    constexpr int kAt = 160;  // frame, on the map
+    if (game.frame == kAt) {
+        functionIn<decltype(doAction)>(kActionCode.dispatch.code)(nullptr, controlNamed("player.camera").action, 0);
+    }
+}
+
+bool changeViewIsRight(const std::string &log) {
+    if (viewChanges() == 1 && log.find("the game's Change view switches first person") != std::string::npos) {
+        return true;
+    }
+    std::printf("fake_game: FAILED: %d presses to change the view got to the game, or the mod did not find it\n",
+                viewChanges());
+    return false;
+}
+
 // The mirrors' pictures, before the scene, as the game's renderer has them drawn: by its two functions, which the mod
 // has hooked. In the cap runs, which have no image of them all, each by itself.
 void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye, const MirrorViews &views) {
@@ -1966,6 +2048,7 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     driver.axes = dtvr::rotationMatrix(dtvr::aboutUp(std::numbers::pi));  // it looks along its own z
     driver.place = camera.position;
     driver.place[1] -= kSeatBelowHead;
+    pressChangeView(game);
     playSound(game, camera);
     render(&game, commands, nullptr, &camera, time, nullptr);
     game.frame++;  // last, so the renderer returns here and not to this function's caller
@@ -3383,7 +3466,7 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     if (times("game: the game releases its graphics device") != 1 || times("game: the game ends normally") != 1) {
         return false;
     }
-    if (!performanceLogIsRight(log, mode)) {
+    if (!changeViewIsRight(log) || !performanceLogIsRight(log, mode)) {
         std::puts("fake_game: FAILED: the performance view's lines in the log are not as they should be");
         return false;
     }

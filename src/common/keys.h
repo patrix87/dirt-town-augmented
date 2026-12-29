@@ -30,7 +30,6 @@ constexpr int kKeypad0 = 98;
 constexpr int kF4 = 61;
 constexpr int kF5 = 62;
 constexpr int kF6 = 63;
-constexpr int kF7 = 64;
 constexpr int kF10 = 67;
 constexpr int kInsert = 73;
 constexpr int kHome = 74;

@@ -91,10 +91,8 @@ Started from Steam, the game runs without the mod.
 
 ## Controls
 
-On foot, Change View uses your character's current position even when the chase camera pulls back beyond 7 m.
-
-You can change the mod's keys in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a wheel
-or a button box. Hold one button and press another for a combo: the game does not see the second.
+You can change the mod's keys in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a
+wheel or a button box. Hold one button and press another for a combo: the game does not see the second.
 
 | Key | What it does |
 | --- | --- |
@@ -103,7 +101,7 @@ or a button box. Hold one button and press another for a combo: the game does no
 | **F4** | Next anti-aliasing, to compare |
 | **F5** | Recenter the view. Hold: reset the camera offset. |
 | **F6** | Horizon Lock on or off |
-| **Change View** (Dirt Town controls) | Switch between first and third person on foot or riding, and cab and chase views in machines. Rebind in the game. |
+| **Change view**, a control of the game | First or third person, on foot and on the dirt bike. In a machine: cab or chase view, as in the game. |
 | **F10** | Switch between VR and the desktop, or look for the headset again |
 | **Left Ctrl** | Hold: crouch, on foot in first person |
 | **Home**, **End** | Camera offset: forward, back |
@@ -113,6 +111,8 @@ or a button box. Hold one button and press another for a combo: the game does no
 | **Shift** + arrows | Turn the rearview mirror |
 | **Alt** + arrows | Turn the right mirror |
 
+- **F7** is gone: the game's own **Change view** (**C**, unless you changed it) now switches between first and third
+  person too. You choose its key or button in the game's settings, not in the mod's.
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
 - The view recenters by itself when you get into or out of a vehicle. Look straight ahead as you do.

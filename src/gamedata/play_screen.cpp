@@ -1,80 +1,14 @@
 // play_screen.cpp - finding the play screen's stack frame among the callers of the game's renderer, and reading it.
 #include "gamedata/play_screen.h"
-#include <atomic>
 #include <cstdint>
 #include <windows.h>
-#include <MinHook.h>
 #include "gamedata/caller_frame.h"
 #include "gamedata/reader_hook.h"
 #include "mod/log.h"
 
 namespace dtvr::gamedata {
 
-namespace {
-
-// Windows x64, build 27535554. The play screen, action byte and source flag. The callers ignore the result.
-using Dispatch = void (*)(void *, std::uint32_t, std::uint32_t);
-
-struct ViewActions {
-    Dispatch original = nullptr;
-    std::uint8_t camera = 0;
-    std::atomic<bool> pending{false};
-};
-
-ViewActions &actions() {
-    static ViewActions state;
-    return state;
-}
-
-// Game input thread. The game has already resolved the binding and the press, including controller layers.
-// NOLINTNEXTLINE(misc-const-correctness): the game owns and changes the play screen
-void dispatchAction(void *screen, std::uint32_t action, std::uint32_t source) {
-    ViewActions &state = actions();
-    if (static_cast<std::uint8_t>(action) == state.camera) {
-        state.pending.store(true);
-    }
-    if (state.original != nullptr) {
-        state.original(screen, action, source);
-    }
-}
-
-void hookChangeView() {
-    ViewActions &state = actions();
-    state.pending.store(false);
-    if (state.original != nullptr) {
-        return;
-    }
-    const Program program = gameProgram();
-    const auto view = findChangeView(program);
-    if (!view) {
-        log::write("Change View action unavailable; use First Person View in the mod menu");
-        return;
-    }
-    auto *function = const_cast<std::byte *>(&program.bytes[view->dispatch]);
-    void *original = nullptr;
-    MH_STATUS status = MH_CreateHook(function, reinterpret_cast<void *>(&dispatchAction), &original);
-    if (status == MH_OK) {
-        state.camera = view->action;
-        state.original = reinterpret_cast<Dispatch>(original);
-        status = MH_EnableHook(function);
-    }
-    if (status != MH_OK) {
-        state.original = nullptr;
-        log::info("Change View hook failed ({}); use First Person View in the mod menu", MH_StatusToString(status));
-        return;
-    }
-    log::info("Change View: player.camera action {} at {:#x}", static_cast<int>(view->action), view->dispatch);
-}
-
-}  // namespace
-
-bool takeChangeView() {
-    auto &pending = actions().pending;
-    return pending.load() && pending.exchange(false);
-}
-
 void PlayScreen::find() {
-    hookChangeView();
     constexpr std::string_view kNotFound = "the game's action wheel was not found in its code; the mouse and the stick "
                                            "look around while it is open";
     places_ = findActionWheel(gameProgram());
