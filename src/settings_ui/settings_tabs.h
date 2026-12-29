@@ -1,7 +1,7 @@
-// settings_tabs.h - the mod's settings in three tabs, Comfort, Graphics and Controls: what the launcher's window shows
-// between its checklist and its buttons. In the first two, each setting in a row with a column for VR and one for the
-// desktop, and at the end, closed at first, Advanced: what few players need to change. Needs a current Dear ImGui
-// context; knows nothing of what it is drawn in.
+// settings_tabs.h - the mod's settings in five tabs, Comfort, Camera, Graphics, Controls and Quality of Life: what the
+// launcher's window shows between its checklist and its buttons. In the first three, each setting in a row with a
+// column for VR and one for the desktop, and at the end of Graphics, closed at first, Advanced: what few players need
+// to change. Needs a current Dear ImGui context; knows nothing of what it is drawn in.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -22,11 +22,14 @@
 namespace dtvr::settings_ui {
 
 enum class SettingsTab : std::uint8_t {
-    comfort,   // how the player sits, looks and walks
-    camera,    // what else the view does in first person, and its damping
-    graphics,  // what the picture is made of, and the frame timing
-    keybinds,  // the mod's keys and controllers' buttons
+    comfort,        // how the player sits, looks and walks
+    camera,         // what else the view does in first person, and its damping
+    graphics,       // what the picture is made of, and the frame timing
+    keybinds,       // the mod's keys and controllers' buttons
+    qualityOfLife,  // small helps for the game itself; the last, as they go once the game has its own
 };
+
+constexpr int kSettingsTabs = 5;
 
 // What is printed on keys of the player's keyboard, by the mod's code of the key (where it is): the letters, digits and
 // signs, which move between layouts. Keys without one are shown by their name in the settings file.
@@ -34,8 +37,7 @@ using KeyLabels = std::map<int, std::string>;
 
 // The tab so many steps after this one, round: -1 the one before, 1 the one after.
 constexpr SettingsTab tabAfter(SettingsTab tab, int steps) {
-    constexpr int kTabs = 4;
-    return static_cast<SettingsTab>(((static_cast<int>(tab) + steps) % kTabs + kTabs) % kTabs);
+    return static_cast<SettingsTab>(((static_cast<int>(tab) + steps) % kSettingsTabs + kSettingsTabs) % kSettingsTabs);
 }
 
 // In the mod's menu, where the player is now: the camera offset and the mirrors' own turns of this kind of machine, or
@@ -93,8 +95,9 @@ bool drawMenuWindow(SettingsView &view, const std::string &hint);
 // keyboard where that is known, else its name in the settings file.
 std::string keyText(const SettingsView &view, KeyAction action);
 
-// The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it.
-void drawTabNames(SettingsView &view);
+// The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it. How wide the
+// names are together, in Dear ImGui's pixels: what the row has left is after them.
+float drawTabNames(SettingsView &view);
 
 // The tab shown. Whether the player changed a setting.
 bool drawTab(SettingsView &view);

@@ -109,22 +109,24 @@
 // In every run the player once presses the control to change the view, which the game has a function and a row in its
 // table of controls for, as the game's own: the mod must find both, and pass the press on. In the flat and the vr run
 // the player then taps the control to look behind, and holds it: flat the game must see both as they are; in the
-// headset one frame's press for the tap, and nothing of the hold; and the mod must recenter once in both. In every
-// other run the performance view is not shown, and nothing of it is made. In every run with the fake headset, the mod's
-// calls of each of its frames must come in their order, which it checks as a runtime does. With the fake headset, the
-// left eye's last picture is written to fake_game_<mode>.png in the current folder, to look at. Exit code 77: no
-// Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no FSR. For a look at
-// the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment the fake headset's
-// eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and with
-// DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
-// DirtTownAugmented-frames.csv beside its log. With DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS
-// in the place of Quality (its checks of the log then fail, as they are made for Quality). For measuring, as
-// tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the interface and its
-// panel (nothing is checked then either); DTVR_FAKE_FRAMES=1500 has the game draw so many frames, and say how long each
-// of those after the usual 400 took; DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the end;
-// DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80" adds lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds
-// the graphics card's clock still, as Direct3D 12 does on a PC in Windows' developer mode, so that its times are the
-// same from run to run.
+// headset one frame's press for the tap, and nothing of the hold; and the mod must recenter once in both. In every run
+// the game lists what the player can do nearby before each frame, by functions that begin as the game's own, with the
+// chain in hand in every other frame: then the vehicles must be left out and the rest be as it was, and nothing in the
+// smooth run, whose setting is off and which must not hook the function. In every other run the performance view is not
+// shown, and nothing of it is made. In every run with the fake headset, the mod's calls of each of its frames must come
+// in their order, which it checks as a runtime does. With the fake headset, the left eye's last picture is written to
+// fake_game_<mode>.png in the current folder, to look at. Exit code 77: no Direct3D 12 here, nothing tested; or, in the
+// dlaa and dlss runs, no DLSS here, in the fsr run no FSR. For a look at the mod's cost at a real headset's size, by
+// hand: with DTVR_FAKE_EYE=2848x3168 in the environment the fake headset's eyes have that size (the checks of the
+// pictures then fail, as they are made for 100 x 110), and with DTVR_FAKE_DEBUG=1 the mod runs with its debug setting,
+// which writes the graphics card's time of each frame to DirtTownAugmented-frames.csv beside its log. With
+// DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS in the place of Quality (its checks of the log then
+// fail, as they are made for Quality). For measuring, as tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the
+// game's window that size, and with it the interface and its panel (nothing is checked then either);
+// DTVR_FAKE_FRAMES=1500 has the game draw so many frames, and say how long each of those after the usual 400 took;
+// DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the end; DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80"
+// adds lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds the graphics card's clock still, as Direct3D 12 does
+// on a PC in Windows' developer mode, so that its times are the same from run to run.
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -154,6 +156,7 @@
 #include "common/play_record.h"
 #include "fake_game/fake_scene_shaders.h"
 #include "fake_headset/fake_headset.h"
+#include "gamedata/nearby_actions.h"
 #include "menu/performance_window.h"
 #include "mod/game_gpu.h"
 #include "stereo/game_camera.h"
@@ -162,6 +165,8 @@
 
 namespace {
 
+using dtvr::gamedata::NearbyAction;
+using dtvr::gamedata::NearbyList;
 using dtvr::stereo::GameCamera;
 
 constexpr int kSkipped = 77;
@@ -1239,6 +1244,104 @@ void askLookBehind(const Game &game) {
     seen.clock = 0.0;
 }
 
+// What is near the player, as the game lists it, by its numbers for the kinds: getting out, the chain's end, three of
+// vehicles, a rock and a winch.
+constexpr std::array<int, 7> kKindsNearby{1, 5, 8, 7, 9, 10, 15};
+
+NearbyAction actionOf(int kind) {
+    NearbyAction action{};
+    action.fill(static_cast<std::byte>(kind));
+    return action;
+}
+
+NearbyList *listNearby(NearbyList *list, const void * /*world*/) {
+    static std::array<NearbyAction, kKindsNearby.size()> actions;
+    std::ranges::transform(kKindsNearby, actions.begin(), actionOf);
+    *list = {.actions = actions.data(), .count = actions.size(), .capacity = actions.size()};
+    return list;
+}
+
+// The function that puts the new list in the old one's place, which calls the one above (build 27700264, 0x1135cc0,
+// with the choice kept and the memory left out): push rbx; sub rsp, 0x60; mov rbx, rdx; mov rdx, rcx; lea rcx,
+// [rsp + 0x40]; call; mov rcx, [rbx]; the new list from the stack into its place; add rsp, 0x60; pop rbx; ret.
+constexpr std::array<unsigned char, 50> kRefresh{
+    0x53, 0x48, 0x83, 0xec, 0x60, 0x48, 0x89, 0xd3, 0x48, 0x89, 0xca, 0x48, 0x8d, 0x4c, 0x24, 0x40, 0xe8,
+    0x00, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x0b, 0x48, 0x8b, 0x44, 0x24, 0x40, 0xc5, 0xfa, 0x6f, 0x44, 0x24,
+    0x48, 0x31, 0xc9, 0x48, 0x89, 0x03, 0xc5, 0xfa, 0x7f, 0x43, 0x08, 0x48, 0x83, 0xc4, 0x60, 0x5b};
+constexpr std::size_t kListDistanceAt = 17;
+// Whether the chain is in hand (0xd0da10), the tool at the world's start: mov eax, 1; cmp dword [rcx], 3; je, to the
+// ret at the end; xor eax, eax; ret; and, never run, what it asks of a winch's line.
+constexpr std::array<unsigned char, 26> kChainInHand{0xb8, 0x01, 0x00, 0x00, 0x00, 0x83, 0xb9, 0x00, 0x00,
+                                                     0x00, 0x00, 0x03, 0x74, 0x0b, 0x31, 0xc0, 0xc3, 0x80,
+                                                     0x78, 0x08, 0x04, 0x80, 0x78, 0x60, 0x00, 0xc3};
+
+struct NearbyCode {
+    BeginningCode<decltype(listNearby), kSelectBytes> make;
+    std::array<unsigned char, kRefresh.size()> refresh;
+    unsigned char refreshEnd;
+    std::array<unsigned char, kChainInHand.size()> carries;
+};
+
+constexpr NearbyCode nearbyCode() {
+    NearbyCode code{.make = {.code = codeOf<kSelectBytes>(kSelectBeginning, inCode(kSelectStack), kAddToStack,
+                                                          inCode(kSelectStack), kRegistersBack),
+                             .next = &listNearby},
+                    .refresh = kRefresh,
+                    .refreshEnd = kReturn,
+                    .carries = kChainInHand};
+    putDistance(code.refresh, kListDistanceAt, offsetof(NearbyCode, refresh), offsetof(NearbyCode, make));
+    return code;
+}
+
+__declspec(allocate(".view")) constinit const NearbyCode kNearbyCode = nearbyCode();
+
+// How many lists were as they should be with the chain in hand and without, and how many were not.
+struct NearbySeen {
+    int withChain = 0;
+    int withoutChain = 0;
+    int wrong = 0;
+};
+
+NearbySeen &nearbySeen() {
+    static NearbySeen seen;
+    return seen;
+}
+
+// Before each frame of the map, the chain in hand in every other one.
+void listWhatIsNear(const Game &game) {
+    constexpr std::int32_t kSticks = 1;
+    constexpr std::int32_t kChain = 3;
+    const std::int32_t tool = game.frame % 2 == 0 ? kChain : kSticks;  // the world, as far as these functions read it
+    const auto refresh = functionIn<void(const std::int32_t *world, NearbyList *list)>(kNearbyCode.refresh);
+    NearbyList list;
+    refresh(&tool, &list);
+    const bool without = tool == kChain && game.mode != Mode::smooth;
+    std::vector<NearbyAction> expected;
+    for (const int kind : kKindsNearby) {
+        if (!without || kind < 8 || kind > 10) {
+            expected.push_back(actionOf(kind));
+        }
+    }
+    NearbySeen &seen = nearbySeen();
+    if (!std::ranges::equal(std::span(list.actions, list.count), expected)) {
+        seen.wrong++;
+    } else {
+        (tool == kChain ? seen.withChain : seen.withoutChain)++;
+    }
+}
+
+bool nearbyIsRight(const std::string &log, Mode mode) {
+    const NearbySeen &seen = nearbySeen();
+    const bool hooked = log.find("nearby: no vehicle is offered with the chain") != std::string::npos;
+    if (seen.wrong == 0 && seen.withChain > 0 && seen.withoutChain > 0 && hooked == (mode != Mode::smooth)) {
+        return true;
+    }
+    std::printf("fake_game: FAILED: what is near the player was listed wrong %d times, right %d times with the chain "
+                "and %d without, or the mod did not hook the list as set\n",
+                seen.wrong, seen.withChain, seen.withoutChain);
+    return false;
+}
+
 // The mirrors' pictures, before the scene, as the game's renderer has them drawn: by its two functions, which the mod
 // has hooked. In the cap runs, which have no image of them all, each by itself.
 void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye, const MirrorViews &views) {
@@ -2158,6 +2261,7 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     driver.place[1] -= kSeatBelowHead;
     pressChangeView(game);
     askLookBehind(game);
+    listWhatIsNear(game);
     playSound(game, camera);
     render(&game, commands, nullptr, &camera, time, nullptr);
     game.frame++;  // last, so the renderer returns here and not to this function's caller
@@ -3239,14 +3343,15 @@ bool bucketIsLeftAlone() {
 
 // What every run is played with but for what it tests, whatever the mod's defaults are: each eye in a run of its own,
 // the improved mirrors as wide as the game's own, the view fixed to the seat in both modes, each type of outline
-// thinner than the game's, no Frame Rate Limit, the headset on a queue of its own, and the sound heard from the head.
+// thinner than the game's, no Frame Rate Limit, the headset on a queue of its own, the sound heard from the head, and
+// no getting into vehicles with the chain in hand.
 constexpr std::string_view kEveryRun = "eye_drawing = two_runs\nimproved_mirrors = on\nmirror_view = 100\n"
                                        "wait_at_frame_end = off\n"
                                        "cab_camera = seat\nmouse_look = on\nlevel_horizon = off\n"
                                        "outline_width = 80\noutline_sticks_width = 80\noutline_machines_width = 80\n"
                                        "outline_nature_width = 80\noutline_white_width = 80\n"
                                        "outline_colour_width = 80\nframe_rate_limit = off\nown_headset_queue = on\n"
-                                       "sound_follows_head = on\n";
+                                       "sound_follows_head = on\nno_getting_in_with_chain = on\n";
 
 // The streamer runs' settings.
 std::string streamerSettings(Mode mode) {
@@ -3261,10 +3366,11 @@ std::string testedSettings(Mode mode) {
     if (isStreamer(mode)) {
         settings = streamerSettings(mode);
     } else if (mode == Mode::smooth || mode == Mode::dlaa) {
-        // The smooth run also has the game's own mirrors, all of the eye on the monitor (monitorIsRight), and the sound
-        // from the game's own camera.
+        // The smooth run also has the game's own mirrors, all of the eye on the monitor (monitorIsRight), the sound
+        // from the game's own camera, and vehicles offered with the chain in hand.
         settings = mode == Mode::smooth
                        ? "smoothing = smaa\nimproved_mirrors = off\nmonitor_view = full\nsound_follows_head = off\n"
+                         "no_getting_in_with_chain = off\n"
                        : "smoothing = dlaa\n";
     } else if (mode == Mode::taa || mode == Mode::flatTaa) {
         settings = "smoothing = taa\n";
@@ -3592,7 +3698,10 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     if (times("game: the game releases its graphics device") != 1 || times("game: the game ends normally") != 1) {
         return false;
     }
-    if (!changeViewIsRight(log) || !lookBehindIsRight(log, mode) || !performanceLogIsRight(log, mode)) {
+    if (!changeViewIsRight(log) || !lookBehindIsRight(log, mode) || !nearbyIsRight(log, mode)) {
+        return false;
+    }
+    if (!performanceLogIsRight(log, mode)) {
         std::puts("fake_game: FAILED: the performance view's lines in the log are not as they should be");
         return false;
     }

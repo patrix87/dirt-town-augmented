@@ -181,6 +181,10 @@ enum class Text : std::uint16_t {
     detailedLog,
     language,
     sameAsWindows,
+    tabQualityOfLife,
+    qualityOfLifeNote,
+    noGettingInWithChain,
+    noGettingInWithChainTip,
     tabKeybinds,
     keyRecenter,
     keyHorizon,
@@ -319,7 +323,7 @@ enum class Text : std::uint16_t {
     perfMeansTurn,
     perfMeansColours,
 };
-constexpr std::size_t kTexts = 303;
+constexpr std::size_t kTexts = 307;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -489,6 +493,10 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "detailed_log",
     "language",
     "same_as_windows",
+    "tab_quality_of_life",
+    "quality_of_life_note",
+    "no_getting_in_with_chain",
+    "no_getting_in_with_chain_tip",
     "tab_keybinds",
     "key_recenter",
     "key_horizon",

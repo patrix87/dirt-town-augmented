@@ -200,6 +200,17 @@ Limit** to **Monitor**. If you had 1.0 before, yours is still **Off**.
 </details>
 
 <details>
+<summary>Quality of Life</summary>
+
+Small helps for the game itself. They may go once the game has its own.
+
+| Setting | What it does | VR | Desktop |
+| --- | --- | --- | --- |
+| **No Getting In with the Chain in Hand** | On foot with the tow chain or a winch hook in your hand, the game does not offer to get into a vehicle. You still hook up with the game's **Tool** control. | Off | Off |
+
+</details>
+
+<details>
 <summary>Anti-Aliasing & Upscaling: which one to choose</summary>
 
 | Choice | Graphics card | In short | Time per frame |

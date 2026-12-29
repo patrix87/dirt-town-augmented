@@ -321,6 +321,9 @@ struct Settings {
     // In VR the game's sound is heard from the player's eyes and turns with the head; off, from the game's own camera,
     // for loudspeakers that stand in the room. On the desktop always from the game's camera.
     bool soundFollowsHead = true;
+    // On foot with the tow chain or a winch's hook in hand, the game does not offer to get into vehicles
+    // (src/gamedata/nearby_hook.h). Off, as in the game; the same in VR and on the desktop.
+    bool noGettingInWithChain = false;
     bool launcherStaysOpen = true;  // the launcher waits while the game runs, and comes back when it closes
     // The Advanced part of the Comfort and Graphics tabs is open, in the launcher and in the game's menu
     // (src/common/advanced_settings.h). Closed at first, so that a player sees only what they may want to change.
@@ -459,6 +462,7 @@ constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
 constexpr std::string_view kSoundFollowsHead = "sound_follows_head";
+constexpr std::string_view kNoGettingInWithChain = "no_getting_in_with_chain";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kShowAdvanced = "show_advanced";
 constexpr std::string_view kDominantEye = "dominant_eye";
@@ -919,6 +923,8 @@ inline Settings parseSettings(const std::string &text) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
             settings_text::readSwitch(value, settings.debug);
+        } else if (name == settings_text::kNoGettingInWithChain) {
+            settings_text::readSwitch(value, settings.noGettingInWithChain);
         } else if (name == settings_text::kLauncherStaysOpen) {
             settings_text::readSwitch(value, settings.launcherStaysOpen);
         } else if (name == settings_text::kShowAdvanced) {
@@ -953,6 +959,7 @@ inline std::string formatSettings(const Settings &settings) {
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
            line(settings_text::kSoundFollowsHead, settings.soundFollowsHead) +
+           line(settings_text::kNoGettingInWithChain, settings.noGettingInWithChain) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kShowAdvanced, settings.showAdvanced) +
            line(settings_text::kLensMask, settings.lensMask) + line(settings_text::kAnisotropic, settings.anisotropic) +

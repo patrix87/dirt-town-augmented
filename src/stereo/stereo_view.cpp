@@ -26,6 +26,7 @@
 #include "gamedata/look_behind_hook.h"
 #include "gamedata/mirror_draw_hook.h"
 #include "gamedata/mirror_hook.h"
+#include "gamedata/nearby_hook.h"
 #include "gamedata/reader_hook.h"
 #include "gamedata/shadow_hook.h"
 #include "gamedata/sound_hook.h"
@@ -116,6 +117,7 @@ bool StereoView::start(SDL_GPUDevice *device, ID3D12CommandQueue *queue, const S
     gamedata::hookLookBehind();
     static_cast<void>(gamedata::hookShadows());  // the log says how it went
     gamedata::soundFollowsHead(settings_.soundFollowsHead);
+    gamedata::noGettingInWithChain(settings_.noGettingInWithChain);
     if (settings_.improvedMirrors) {
         static_cast<void>(gamedata::hookMirrors());
         static_cast<void>(gamedata::hookMirrorDraws());
@@ -541,6 +543,7 @@ void StereoView::applySettings(const Settings &wanted) {
         showPerformance(settings_.performanceView);
     }
     gamedata::soundFollowsHead(settings_.soundFollowsHead);
+    gamedata::noGettingInWithChain(settings_.noGettingInWithChain);
     controllers_.setKeys(settings_.keys);
     {
         const std::scoped_lock lock(keysLock_);

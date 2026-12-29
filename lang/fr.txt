@@ -184,6 +184,12 @@ detailed_log = Journal détaillé
 language = Langue :
 same_as_windows = Comme le système d'exploitation
 
+# The Quality of Life tab
+tab_quality_of_life = Qualité de vie
+quality_of_life_note = De petites aides pour le jeu lui-même, en VR et sans casque. Elles pourront disparaître quand le jeu aura les siennes.
+no_getting_in_with_chain = Ne pas monter avec la chaîne en main
+no_getting_in_with_chain_tip = À pied, avec la chaîne de remorquage ou un crochet de treuil en main, le jeu ne propose pas de monter dans un véhicule : vous n'y montez pas par erreur. Pour accrocher, c'est toujours la commande du jeu « Tool ». Pour monter, rangez d'abord ce que vous tenez.
+
 # The Controls tab
 tab_keybinds = Touches
 key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)

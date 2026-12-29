@@ -32,6 +32,7 @@ struct LauncherView {
     bool gameRunning = false;             // started from here, with the launcher kept open
     std::optional<UpdatePanel> update;    // about a newer release, when one is out
     std::vector<LanguageFile> languages;  // to choose from
+    bool vrSoftwareCut = false;           // its name did not fit in its list, as drawn last: for the tests
 };
 
 enum class LauncherAction : std::uint8_t {

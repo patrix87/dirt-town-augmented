@@ -183,6 +183,12 @@ detailed_log = Ausführliches Protokoll
 language = Sprache:
 same_as_windows = Wie das Betriebssystem
 
+# The Quality of Life tab
+tab_quality_of_life = Spielhilfen
+quality_of_life_note = Kleine Hilfen für das Spiel selbst, in VR und ohne Headset. Sie können wegfallen, sobald das Spiel eigene hat.
+no_getting_in_with_chain = Kein Einsteigen mit Kette in der Hand
+no_getting_in_with_chain_tip = Zu Fuß, mit der Abschleppkette oder einem Windenhaken in der Hand, bietet das Spiel das Einsteigen in Fahrzeuge nicht an: So steigen Sie nicht aus Versehen ein. Eingehakt wird wie immer mit „Tool“, der Steuerung des Spiels. Zum Einsteigen legen Sie erst weg, was Sie halten.
+
 # The Controls tab
 tab_keybinds = Tastenbelegung
 key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
