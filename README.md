@@ -40,6 +40,7 @@ and first person on your monitor.
 - **Camera damping,** like a tripod's fluid head: softer turns and fewer bumps, on foot and driving, in first and third
   person.
 - **Outlines** as thin as you like, or none, by type.
+- **Quality of Life:** no more getting into a vehicle by mistake with the tow chain in hand. Off until you turn it on.
 - **A settings menu in the game** (F3), and a **performance view** (F2).
 - **Keys and controller buttons** of your choice: gamepad, flight stick, wheel or button box, on any keyboard layout.
 - **English, French and German.**
@@ -372,4 +373,6 @@ This mod is not sponsored or endorsed by NVIDIA or AMD.
 
 <sub>Thanks to the two earlier VR mods for Dirt Town this one learnt from, their ideas reimplemented here, not copied:
 [DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer and
-[dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by Erik Abrahamsson (ecke101).</sub>
+[dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by Erik Abrahamsson (ecke101). And to
+[rubezagel](https://github.com/rubezagel), who began the sound that follows your head, the game's Change view as the
+mod's, the bike's view that keeps to the bike, and No Getting In with the Chain in Hand.</sub>
