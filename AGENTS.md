@@ -101,8 +101,9 @@ as Windows sends them), and the same with the fake headset, the menu on a panel 
 headset with the performance view, its legend shown and both hidden by its key, which in the headset must count exactly
 the frames the fake headset drops (`fake_game_vrperf_view.png` and `fake_game_vrperf_legend.png` are its panel); and
 with the fake headset at 90 Hz in real time and the Steady Game Clock, where the game's clocks must never go back nor
-stray beyond the mod's limit, or the headset waited for at the end of each frame, or how long the frames worked kept in
-a file for the recommendations (`vradvice`), in the place of a damaged one; and with the fake headset and the eyes told
+stray beyond the mod's limit, or the headset waited for at the end of each frame, by a player who is on a map from the
+first frame (`vrwait`), whose eyes must have the headset's size all the same, or how long the frames worked kept in a
+file for the recommendations (`vradvice`), in the place of a damaged one; and with the fake headset and the eyes told
 apart by a pole's parallax, drawn each from its own place (`pair`, which keeps both eyes' pictures), both from one
 camera (`samecam`, Same Camera) and both from one run of the renderer (`onerun`, One Run, with the debug setting: its
 log must say what was played again, and the census of a run), which must show each eye as the pair run did; their
@@ -175,7 +176,11 @@ place of Quality. Three more imitate what the real game and SteamVR do to the ti
 the fake game send work to the graphics card first in each frame and wait for it, as the game does for its loose dirt
 (in the runs with clods of dirt), and prints the waits; `DTVR_FAKE_HOLD_US=3000` has the fake headset hold the session's
 queue for that many microseconds after each frame, as SteamVR does; `DTVR_FAKE_HANGS=250` has it never come back from
-the hand-over of that frame, for what the mod does then.
+the hand-over of that frame, for what the mod does then. And three are for the real game with the fake headset, to
+measure what the mod adds to a frame: `DTVR_FAKE_FREE=1` never waits for a display, `DTVR_FAKE_INDEX=1` gives the eyes
+the edges of a Valve Index's, and `DTVR_FAKE_WOBBLE=45` turns the head 45 degrees to each side every 6 seconds, and 15
+up and down every 4, after 20 seconds of keeping still. `DTVR_FAKE_LOOK=<a file>` writes both eyes' pictures there when
+another program sets the event `DtvrFakeHeadsetLook`.
 
 `python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
 held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians

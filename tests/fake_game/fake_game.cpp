@@ -2193,6 +2193,12 @@ SDL_GPUTexture *newDepth(const Game &game) {
     return SDL_CreateGPUTexture(game.device, &info);
 }
 
+// Whether the player is on a map from the first frame, as one who clicks Play at once is by the time the mod looks for
+// the game's functions: the eyes must have the headset's size all the same.
+bool skipsMenu(Mode mode) {
+    return mode == Mode::vrWait;
+}
+
 // With the arguments of the game's function that sets the size of the scene.
 __declspec(noinline) void resize(void *renderer, std::uint32_t width, std::uint32_t height, float scale) {
     auto *game = static_cast<Game *>(renderer);
@@ -2240,8 +2246,8 @@ void drawInterface(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *window, bool 
     SDL_EndGPURenderPass(pass);
 }
 
-// On a map the renderer is called from another place, and the size is not set just before it. The player is in a cab
-// and has turned the driver's head aside.
+// On a map the renderer is called from another place, and what is called just before it does not set the size. The
+// player is in a cab and has turned the driver's head aside.
 __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, float time) {
     GameCamera camera = kCamera;
     camera.nearM = kCabNear;
@@ -2869,7 +2875,7 @@ bool drawFrame(Game &game) {
         return false;
     }
     const auto time = static_cast<float>(game.frame);
-    if (game.frame < kMenuFrames) {
+    if (game.frame < kMenuFrames && !skipsMenu(game.mode)) {
         drawMenu(game, commands, time);
     } else {
         resize(&game, windowSize().width, windowSize().height, 1.0f);

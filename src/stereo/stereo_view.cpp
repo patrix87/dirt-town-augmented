@@ -232,6 +232,7 @@ void StereoView::stop() {
 
 void StereoView::windowRequested(SDL_GPUCommandBuffer *commands) {
     if (void *renderer = finder_.frameEnded(); renderer != nullptr) {
+        resizeFinder_.rendererFound(renderer);
         hookRenderer(renderer, *this);
     }
     if (void *resize = resizeFinder_.frameEnded(); resize != nullptr) {
@@ -1555,9 +1556,8 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     }
     const bool scene = call.renderer == sceneRenderer_ && sceneCommands_ == nullptr;
     if (scene) {
-        // Also while the headset is off: the game draws its main menu and its maps from different places, and the
-        // function is called just before the renderer in the menu, which comes first.
-        resizeFinder_.rendererCalled(from, call.renderer, static_cast<double>(sceneImage_.width) / sceneImage_.height);
+        // Also while the headset is off: the size is then known before the eyes are drawn.
+        resizeFinder_.rendererCalled(call.renderer, static_cast<double>(sceneImage_.width) / sceneImage_.height);
     }
     const xr::EyeViews *views = scene ? beginFrame() : nullptr;
     if (views == nullptr) {

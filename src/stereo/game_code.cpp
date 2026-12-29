@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <functional>
+#include <iterator>
 #include <span>
 #include <windows.h>
 
@@ -54,6 +56,49 @@ const RUNTIME_FUNCTION *entryFor(const void *address) {
     return nullptr;
 }
 
+// The parts of the game's executable that hold its program.
+std::vector<std::span<const std::byte>> programCode() {
+    const auto *const start = reinterpret_cast<const IMAGE_DOS_HEADER *>(gameImage());
+    const auto *const headers = reinterpret_cast<const IMAGE_NT_HEADERS *>(gameImage() + start->e_lfanew);
+    std::vector<std::span<const std::byte>> parts;
+    for (const IMAGE_SECTION_HEADER &section :
+         std::span(IMAGE_FIRST_SECTION(headers), headers->FileHeader.NumberOfSections)) {
+        if ((section.Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0) {
+            parts.emplace_back(gameImage() + section.VirtualAddress, section.Misc.VirtualSize);
+        }
+    }
+    return parts;
+}
+
+constexpr std::byte kCall{0xE8};  // call, with the distance to the function from the next instruction
+constexpr std::ptrdiff_t kCallBytes = 5;
+
+// What a call instruction at this place calls. The byte can also be part of another instruction: then anything.
+const std::byte *calledAt(const std::byte *place) {
+    std::int32_t distance = 0;
+    std::memcpy(&distance, place + 1, sizeof distance);
+    return place + kCallBytes + distance;
+}
+
+// The game function called directly last before this call, in the function the call is in; nullptr when there is none.
+void *callBefore(const std::byte *call) {
+    const auto *start = static_cast<const std::byte *>(gameFunctionAt(call));
+    if (start == nullptr || start > call) {  // a piece can also be before the function's start
+        return nullptr;
+    }
+    for (const std::byte *place = call - kCallBytes; place >= start; place--) {
+        if (*place != kCall) {
+            continue;
+        }
+        const std::byte *target = calledAt(place);
+        void *function = gameFunctionAt(target);  // only the start of one counts
+        if (function != nullptr && function == target) {
+            return function;
+        }
+    }
+    return nullptr;
+}
+
 }  // namespace
 
 void *gameFunctionAt(const void *address) {
@@ -65,30 +110,36 @@ std::ptrdiff_t gameOffset(const void *function) {
     return static_cast<const std::byte *>(function) - gameImage();
 }
 
-std::vector<void *> callsBefore(const void *address) {
-    constexpr std::byte kCall{0xE8};  // call, with the distance to the function from the next instruction
-    constexpr std::ptrdiff_t kCallBytes = 5;
-    std::vector<void *> called;
-    const auto *start = static_cast<const std::byte *>(gameFunctionAt(address));
-    if (start == nullptr || start > address) {  // a piece can also be before the function's start
-        return called;
-    }
-    const std::span code(start, static_cast<const std::byte *>(address));
-    for (std::ptrdiff_t place = std::ssize(code) - 2 * kCallBytes; place >= 0; place--) {  // not the call that returns
-        const std::span instruction = code.subspan(static_cast<std::size_t>(place), kCallBytes);
-        if (instruction.front() != kCall) {
-            continue;
+std::vector<void *> callsBefore(const void *function) {
+    struct Before {
+        void *function = nullptr;
+        int places = 0;
+    };
+
+    std::vector<Before> found;
+    for (const std::span<const std::byte> code : programCode()) {
+        const std::byte *const end = code.data() + code.size();
+        for (const std::byte *place = code.data(); end - place >= kCallBytes; place++) {
+            place = std::find(place, end - kCallBytes + 1, kCall);
+            if (end - place < kCallBytes || calledAt(place) != function) {
+                continue;
+            }
+            void *before = callBefore(place);
+            if (before == nullptr) {
+                continue;
+            }
+            const auto known = std::ranges::find(found, before, &Before::function);
+            if (known == found.end()) {
+                found.push_back({.function = before, .places = 1});
+            } else {
+                known->places++;
+            }
         }
-        std::int32_t distance = 0;
-        std::memcpy(&distance, &instruction[1], sizeof distance);
-        const std::byte *target = instruction.data() + kCallBytes + distance;
-        // The byte can also be part of another instruction: only the start of a function counts.
-        void *function = gameFunctionAt(target);
-        if (function == target && std::ranges::find(called, function) == called.end()) {
-            called.push_back(function);
-        }
     }
-    return called;
+    std::ranges::stable_sort(found, std::ranges::greater{}, &Before::places);
+    std::vector<void *> functions;
+    std::ranges::transform(found, std::back_inserter(functions), &Before::function);
+    return functions;
 }
 
 bool usesText(const void *address, std::string_view beginning) {

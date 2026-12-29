@@ -12,9 +12,9 @@ void *gameFunctionAt(const void *address);
 // Where a game function is in the executable, for the log.
 std::ptrdiff_t gameOffset(const void *function);
 
-// An address a game function returns to: the game functions its caller calls directly before that one, the last call
-// first, each function once.
-std::vector<void *> callsBefore(const void *address);
+// The game functions called directly last before this one, at each place of the game's program that calls it: the one
+// before the most places first, each once. Reads the whole program, some milliseconds: to be asked once.
+std::vector<void *> callsBefore(const void *function);
 
 // Whether the game function this address is in uses a text that begins so. What a function writes to the game's log
 // says what it is for, also once an update of the game has moved it.

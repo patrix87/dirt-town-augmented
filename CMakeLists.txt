@@ -693,6 +693,7 @@ if(DTVR_BUILD_TESTS)
     if(WIN32)
         target_sources(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests/windows/hook_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/caller_frame_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/game_code_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/adapters_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/update_file_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/slider_test.cpp"
@@ -701,6 +702,7 @@ if(DTVR_BUILD_TESTS)
                        "${CMAKE_SOURCE_DIR}/tests/windows/graphics_loss_thread_test.cpp"
                        "${SRC}/mod/graphics_loss.h" "${SRC}/mod/graphics_loss.cpp" "${SRC}/mod/log.h" "${SRC}/mod/log.cpp"
                        "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp"
+                       "${SRC}/stereo/game_code.h" "${SRC}/stereo/game_code.cpp"
                        "${SRC}/xr/frame_thread.h" "${SRC}/xr/frame_thread.cpp")
         target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui dtvr_joysticks OpenXR::headers d3d12 dxgi)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")

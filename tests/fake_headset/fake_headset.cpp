@@ -9,10 +9,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 #include <numbers>
 #include <queue>
 #include <span>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -37,6 +39,8 @@ constexpr XrTime kUsuallyPutOnAt = 200;
 constexpr XrTime kLostAfter = 60;  // tracking, so many frames after it is put on, for some frames
 constexpr XrTime kLostFor = 10;
 constexpr XrFovf kFov{.angleLeft = -0.9f, .angleRight = 0.8f, .angleUp = 0.85f, .angleDown = -0.85f};
+// The left eye of a Valve Index by SteamVR, from the mod's log: 57.0 and 46.5 degrees across, 54.6 upright.
+constexpr XrFovf kIndexFov{.angleLeft = -0.9948f, .angleRight = 0.8116f, .angleUp = 0.9529f, .angleDown = -0.9547f};
 
 // A number a variable of the environment gives; `usual` without it.
 int numberFrom(const char *variable, int usual) {
@@ -293,11 +297,12 @@ XrResult XRAPI_CALL destroySession(XrSession /*session*/) {
 }
 
 // What the lenses hide of each eye's picture: a triangle in its top left corner, on the plane 1 ahead of the eye.
-XrResult XRAPI_CALL visibilityMask(XrSession /*session*/, XrViewConfigurationType /*type*/, std::uint32_t /*view*/,
+XrResult XRAPI_CALL visibilityMask(XrSession /*session*/, XrViewConfigurationType /*type*/, std::uint32_t view,
                                    XrVisibilityMaskTypeKHR type, XrVisibilityMaskKHR *mask) {
     constexpr float kSide = 0.5f;
-    const float left = std::tan(kFov.angleLeft);
-    const float top = std::tan(kFov.angleUp);
+    static const bool index = GetEnvironmentVariableA("DTVR_FAKE_INDEX", nullptr, 0) != 0;
+    const float left = std::tan(!index ? kFov.angleLeft : view == 0 ? kIndexFov.angleLeft : -kIndexFov.angleRight);
+    const float top = std::tan(index ? kIndexFov.angleUp : kFov.angleUp);
     const std::array<XrVector2f, 3> corners{{{left, top}, {left, top - kSide}, {left + kSide, top}}};
     const std::array<std::uint32_t, 3> indices{0, 1, 2};
     if (type != XR_VISIBILITY_MASK_TYPE_HIDDEN_TRIANGLE_MESH_KHR) {
@@ -430,6 +435,29 @@ void waitUntil(XrTime when) {
     }
 }
 
+// By hand, with DTVR_FAKE_WOBBLE=45: a head that turns so many degrees to each side every 6 seconds, and a third of
+// that up and down every 4, so that things come into the view and leave it. Still for the first 20 seconds, for a
+// script to get into a machine by what the player looks at.
+XrQuaternionf headNow() {
+    constexpr double kStill = 20.0;  // seconds
+    constexpr double kAcross = 6.0;
+    constexpr double kUpright = 4.0;
+    constexpr double kNsPerSecond = 1e9;
+    constexpr double kTurn = 2.0 * std::numbers::pi;
+    static const double most = numberFrom("DTVR_FAKE_WOBBLE", 0) * std::numbers::pi / 180.0;
+    static const XrTime began = clockNs();
+    const double moment = static_cast<double>(clockNs() - began) / kNsPerSecond - kStill;
+    if (most == 0.0 || moment <= 0.0) {
+        return {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f};
+    }
+    const double yaw = most * std::sin(moment * kTurn / kAcross) / 2.0;  // half the angles, as a quaternion has them
+    const double pitch = most / 3.0 * std::sin(moment * kTurn / kUpright) / 2.0;
+    return {.x = static_cast<float>(std::cos(yaw) * std::sin(pitch)),  // about the way up first, then across
+            .y = static_cast<float>(std::sin(yaw) * std::cos(pitch)),
+            .z = static_cast<float>(-std::sin(yaw) * std::sin(pitch)),
+            .w = static_cast<float>(std::cos(yaw) * std::cos(pitch))};
+}
+
 XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*info*/, XrFrameState *frame) {
     {
         // Twice without xrBeginFrame between: a runtime would hold the second call until the frame is begun, which here
@@ -454,7 +482,12 @@ XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*i
     // and a frame that took longer than a period skips refreshes, as a headset drops frames.
     constexpr XrDuration kPeriod = 11'111'111;  // nanoseconds
     static const bool paced = GetEnvironmentVariableA("DTVR_FAKE_PACED", nullptr, 0) != 0;
-    if (paced) {
+    // By hand, with DTVR_FAKE_FREE: real time without a wait, so that a frame takes what the game and the mod need.
+    static const bool free = GetEnvironmentVariableA("DTVR_FAKE_FREE", nullptr, 0) != 0;
+    if (free) {
+        frame->predictedDisplayTime = clockNs() + kPeriod;
+        runtime().time++;
+    } else if (paced) {
         const XrTime refresh = (clockNs() / kPeriod + 1) * kPeriod;
         waitUntil(refresh);
         frame->predictedDisplayTime = refresh + kPeriod;
@@ -505,15 +538,27 @@ XrResult XRAPI_CALL locateViews(XrSession /*session*/, const XrViewLocateInfo * 
     static const float turn = static_cast<float>(numberFrom("DTVR_FAKE_CANT", 0)) * std::numbers::pi_v<float> / 180.0f;
     // As a real headset's: each eye sees farther outwards than to the nose.
     static const bool mirrored = GetEnvironmentVariableA("DTVR_FAKE_MIRRORED", nullptr, 0) != 0;
+    static const bool index = GetEnvironmentVariableA("DTVR_FAKE_INDEX", nullptr, 0) != 0;  // by hand: its view
+    static const bool wobbles = numberFrom("DTVR_FAKE_WOBBLE", 0) != 0;
+    const XrQuaternionf head = headNow();
     for (std::size_t i = 0; i < 2; i++) {
         const std::span<XrView, 2> eyes(views, 2);
         const float half = (i == 0 ? turn : -turn) * 0.5f;  // positive to the left
         eyes[i].pose = {.orientation = {0.0f, std::sin(half), 0.0f, std::cos(half)},
                         .position = {i == 0 ? -kHalfEyeDistance : kHalfEyeDistance, 0.0f, 0.0f}};
-        eyes[i].fov = kFov;
-        if (mirrored && i == 1) {
-            eyes[i].fov.angleLeft = -kFov.angleRight;
-            eyes[i].fov.angleRight = -kFov.angleLeft;
+        eyes[i].fov = index ? kIndexFov : kFov;
+        if ((mirrored || index) && i == 1) {
+            eyes[i].fov = {.angleLeft = -eyes[i].fov.angleRight,
+                           .angleRight = -eyes[i].fov.angleLeft,
+                           .angleUp = eyes[i].fov.angleUp,
+                           .angleDown = eyes[i].fov.angleDown};
+        }
+        if (wobbles) {  // the eyes about the middle of the head, not canted
+            const float side = i == 0 ? -kHalfEyeDistance : kHalfEyeDistance;
+            eyes[i].pose = {.orientation = head,
+                            .position = {side * (1.0f - 2.0f * (head.y * head.y + head.z * head.z)),
+                                         side * 2.0f * (head.x * head.y + head.w * head.z),
+                                         side * 2.0f * (head.x * head.z - head.w * head.y)}};
         }
     }
     return XR_SUCCESS;
@@ -597,6 +642,8 @@ bool showEyes(const XrCompositionLayerProjection &layer) {
     return true;
 }
 
+void writeEyesWhenAsked();  // below, with what reads the pictures
+
 // The time SteamVR's takes, held, as it works for it.
 void takeTimeToEnd() {
     constexpr XrTime kNsPerMicrosecond = 1000;
@@ -666,6 +713,7 @@ XrResult XRAPI_CALL endFrame(XrSession /*session*/, const XrFrameEndInfo *info) 
             return XR_ERROR_LAYER_INVALID;
         }
     }
+    writeEyesWhenAsked();
     holdQueue();
     return XR_SUCCESS;
 }
@@ -829,6 +877,37 @@ std::uint32_t shownPixel(const Swapchain &swapchain, bool middle = false) {
     const Picture picture = shownPicture(swapchain);
     const std::size_t place = middle ? (picture.height / 2) * picture.width + picture.width / 2 : 0;
     return picture.pixels.empty() ? 0 : picture.pixels.at(place);
+}
+
+// Writes both eyes' pictures as last shown to a file, one after the other: the width and the height, 32 bits each, then
+// the pixels.
+void writeEyes(const char *path) {
+    std::ofstream file(path, std::ios::binary);
+    for (auto *const eye : runtime().shown) {
+        const Picture picture = shownPicture(swapchainOf(eye));
+        const std::array<std::uint32_t, 2> size{static_cast<std::uint32_t>(picture.width),
+                                                static_cast<std::uint32_t>(picture.height)};
+        file.write(reinterpret_cast<const char *>(size.data()), sizeof size);
+        file.write(reinterpret_cast<const char *>(picture.pixels.data()),
+                   static_cast<std::streamsize>(picture.pixels.size() * sizeof(std::uint32_t)));
+    }
+}
+
+// By hand, with DTVR_FAKE_LOOK=<a file>: writes the eyes there each time another program sets the event of that name,
+// as the script that measures the real game does once it has measured. Under the runtime's lock.
+void writeEyesWhenAsked() {
+    static const std::string path = [] {
+        std::array<char, MAX_PATH> text{};
+        const DWORD length = GetEnvironmentVariableA("DTVR_FAKE_LOOK", text.data(), static_cast<DWORD>(text.size()));
+        return length < text.size() ? std::string(text.data(), length) : std::string();
+    }();
+    if (path.empty()) {
+        return;
+    }
+    static void *const asked = CreateEventW(nullptr, FALSE, FALSE, L"DtvrFakeHeadsetLook");
+    if (asked != nullptr && WaitForSingleObject(asked, 0) == WAIT_OBJECT_0) {
+        writeEyes(path.c_str());
+    }
 }
 
 }  // namespace
