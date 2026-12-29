@@ -9,10 +9,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 #include <numbers>
 #include <queue>
 #include <span>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -295,11 +297,12 @@ XrResult XRAPI_CALL destroySession(XrSession /*session*/) {
 }
 
 // What the lenses hide of each eye's picture: a triangle in its top left corner, on the plane 1 ahead of the eye.
-XrResult XRAPI_CALL visibilityMask(XrSession /*session*/, XrViewConfigurationType /*type*/, std::uint32_t /*view*/,
+XrResult XRAPI_CALL visibilityMask(XrSession /*session*/, XrViewConfigurationType /*type*/, std::uint32_t view,
                                    XrVisibilityMaskTypeKHR type, XrVisibilityMaskKHR *mask) {
     constexpr float kSide = 0.5f;
-    const float left = std::tan(kFov.angleLeft);
-    const float top = std::tan(kFov.angleUp);
+    static const bool index = GetEnvironmentVariableA("DTVR_FAKE_INDEX", nullptr, 0) != 0;
+    const float left = std::tan(!index ? kFov.angleLeft : view == 0 ? kIndexFov.angleLeft : -kIndexFov.angleRight);
+    const float top = std::tan(index ? kIndexFov.angleUp : kFov.angleUp);
     const std::array<XrVector2f, 3> corners{{{left, top}, {left, top - kSide}, {left + kSide, top}}};
     const std::array<std::uint32_t, 3> indices{0, 1, 2};
     if (type != XR_VISIBILITY_MASK_TYPE_HIDDEN_TRIANGLE_MESH_KHR) {
@@ -639,6 +642,8 @@ bool showEyes(const XrCompositionLayerProjection &layer) {
     return true;
 }
 
+void writeEyesWhenAsked();  // below, with what reads the pictures
+
 // The time SteamVR's takes, held, as it works for it.
 void takeTimeToEnd() {
     constexpr XrTime kNsPerMicrosecond = 1000;
@@ -708,6 +713,7 @@ XrResult XRAPI_CALL endFrame(XrSession /*session*/, const XrFrameEndInfo *info) 
             return XR_ERROR_LAYER_INVALID;
         }
     }
+    writeEyesWhenAsked();
     holdQueue();
     return XR_SUCCESS;
 }
@@ -871,6 +877,37 @@ std::uint32_t shownPixel(const Swapchain &swapchain, bool middle = false) {
     const Picture picture = shownPicture(swapchain);
     const std::size_t place = middle ? (picture.height / 2) * picture.width + picture.width / 2 : 0;
     return picture.pixels.empty() ? 0 : picture.pixels.at(place);
+}
+
+// Writes both eyes' pictures as last shown to a file, one after the other: the width and the height, 32 bits each, then
+// the pixels.
+void writeEyes(const char *path) {
+    std::ofstream file(path, std::ios::binary);
+    for (auto *const eye : runtime().shown) {
+        const Picture picture = shownPicture(swapchainOf(eye));
+        const std::array<std::uint32_t, 2> size{static_cast<std::uint32_t>(picture.width),
+                                                static_cast<std::uint32_t>(picture.height)};
+        file.write(reinterpret_cast<const char *>(size.data()), sizeof size);
+        file.write(reinterpret_cast<const char *>(picture.pixels.data()),
+                   static_cast<std::streamsize>(picture.pixels.size() * sizeof(std::uint32_t)));
+    }
+}
+
+// By hand, with DTVR_FAKE_LOOK=<a file>: writes the eyes there each time another program sets the event of that name,
+// as the script that measures the real game does once it has measured. Under the runtime's lock.
+void writeEyesWhenAsked() {
+    static const std::string path = [] {
+        std::array<char, MAX_PATH> text{};
+        const DWORD length = GetEnvironmentVariableA("DTVR_FAKE_LOOK", text.data(), static_cast<DWORD>(text.size()));
+        return length < text.size() ? std::string(text.data(), length) : std::string();
+    }();
+    if (path.empty()) {
+        return;
+    }
+    static void *const asked = CreateEventW(nullptr, FALSE, FALSE, L"DtvrFakeHeadsetLook");
+    if (asked != nullptr && WaitForSingleObject(asked, 0) == WAIT_OBJECT_0) {
+        writeEyes(path.c_str());
+    }
 }
 
 }  // namespace

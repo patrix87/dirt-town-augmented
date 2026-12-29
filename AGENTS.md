@@ -179,7 +179,8 @@ queue for that many microseconds after each frame, as SteamVR does; `DTVR_FAKE_H
 the hand-over of that frame, for what the mod does then. And three are for the real game with the fake headset, to
 measure what the mod adds to a frame: `DTVR_FAKE_FREE=1` never waits for a display, `DTVR_FAKE_INDEX=1` gives the eyes
 the edges of a Valve Index's, and `DTVR_FAKE_WOBBLE=45` turns the head 45 degrees to each side every 6 seconds, and 15
-up and down every 4, after 20 seconds of keeping still.
+up and down every 4, after 20 seconds of keeping still. `DTVR_FAKE_LOOK=<a file>` writes both eyes' pictures there when
+another program sets the event `DtvrFakeHeadsetLook`.
 
 `python tools/bench.py` does that for every choice of the smoothing, three runs each, with the graphics card's clock
 held still (Windows' developer mode), and writes each part's median to `build/tests/Release/bench.md`: the medians
