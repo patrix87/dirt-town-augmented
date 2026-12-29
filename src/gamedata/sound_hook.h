@@ -1,7 +1,8 @@
 // sound_hook.h - the game's sound heard from the player's head in the headset, instead of from the game's camera.
 // The game works out how loud each sound is, and how far to the left or the right, from the camera its sound update is
 // given. On foot in first person that camera is some metres behind the player, and it never turns with the head. A hook
-// on the function gives it a copy of the camera with the head's place and turn; the game's own camera is left alone.
+// on the function gives it a copy of the camera with the head's place and turn, or on a bike a place behind the head
+// (heardFromBehind in src/gamedata/head_listener.h); the game's own camera is left alone.
 // All on the game's render thread: its play screen updates the sound and runs the renderer in the same function.
 #pragma once
 #include "gamedata/head_listener.h"

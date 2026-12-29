@@ -151,7 +151,7 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
-| **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room. | On | |
+| **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. On the dirt bike and the snowmobile your own engine stays as loud as in the game. Turn it off if you play with loudspeakers in the room. | On | |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |
 | *First Person Damping* | | | |

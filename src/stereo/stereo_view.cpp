@@ -1620,20 +1620,24 @@ void StereoView::render(RenderFunction original, const RenderCall &call, const v
     }
 }
 
-// The sound of the game's next frame is heard from where the player's head is in this one, whatever the view: a frame
-// late, as the game updates its sound before it draws. Without the headset's views nothing is told, and the game's own
-// camera counts again a moment later. A few sums a frame; nothing with the setting off.
+// The sound of the game's next frame is heard from where the player's head is in this one, whatever the view, but for
+// first person on a bike, where it is as far behind the head as the game's camera is (heardFromBehind): a frame late,
+// as the game updates its sound before it draws. Without the headset's views nothing is told, and the game's own camera
+// counts again a moment later. A few sums a frame; nothing with the setting off.
 void StereoView::hearFromHead(const std::array<EyeCamera, 2> &eyes) const {
     if (!settings_.soundFollowsHead) {
         return;
     }
     const GameCamera head = headCamera(eyes[0], eyes[1]);
-    if (plausible(head)) {
-        gamedata::hearFrom({.place = {head.position[0], head.position[1], head.position[2]},
-                            .yaw = head.yaw,
-                            .pitch = head.pitch,
-                            .roll = head.roll});
+    if (!plausible(head)) {
+        return;
     }
+    const gamedata::HeadPose pose{.place = {head.position[0], head.position[1], head.position[2]},
+                                  .yaw = head.yaw,
+                                  .pitch = head.pitch,
+                                  .roll = head.roll};
+    const Vector3 &camera = gameCamera_.place;
+    gamedata::hearFrom(walkView_.rides() ? gamedata::heardFromBehind(pose, {camera.x, camera.y, camera.z}) : pose);
 }
 
 // A frame without the headset's views: launched flat, or the headset off. The game's renderer runs once, for the

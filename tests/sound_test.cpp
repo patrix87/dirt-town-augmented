@@ -5,6 +5,7 @@
 #include "test.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -13,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <vector>
+#include "common/geometry.h"
 #include "gamedata/head_listener.h"
 #include "gamedata/sound_places.h"
 #include "stereo/eye_camera.h"
@@ -151,6 +153,50 @@ TEST(the_sound_is_given_a_copy_of_the_games_camera_with_the_head_in_it) {
     CHECK(given.position[0] == 11.0 && given.position[1] == 21.0 && given.position[2] == 31.0);
     CHECK(given.yaw == -1.0F && given.pitch == -0.1F && given.roll == -0.2F);
     CHECK(given.position[3] == 4.0 && given.fovDegrees == 60.0F && given.nearM == 0.3F && given.farM == 2000.0F);
+}
+
+// On a bike: however the rider's head turns, the bike under them is as far away as from the game's camera, and in the
+// middle; what is to the head's left is heard on the left.
+TEST(on_a_bike_the_sound_is_as_far_from_it_as_in_the_game) {
+    constexpr dtvr::Vector3 kHead{100.0, 11.7, -40.0};    // metres
+    constexpr dtvr::Vector3 kEngine{100.0, 10.4, -40.0};  // below it
+    constexpr dtvr::Vector3 kCamera{103.0, 12.6, -36.0};  // the game's, 5 m behind and to the right
+    constexpr double kLevel = 5.0;
+    const auto far = [](const dtvr::Vector3 &apart) {
+        return std::sqrt(dot(apart, apart));
+    };
+    for (int degrees = -180; degrees < 180; degrees += 15) {
+        const double yaw = degrees * std::numbers::pi / 180.0;
+        const HeadPose head{
+            .place = {kHead.x, kHead.y, kHead.z}, .yaw = static_cast<float>(yaw), .pitch = -1.0F, .roll = 0.1F};
+        const HeadPose heard = dtvr::gamedata::heardFromBehind(head, {kCamera.x, kCamera.y, kCamera.z});
+        CHECK(heard.yaw == head.yaw && heard.pitch == head.pitch && heard.roll == head.roll);
+        const dtvr::Vector3 place{heard.place[0], heard.place[1], heard.place[2]};
+        CHECK_NEAR(far(kEngine - place), far(kEngine - kCamera), kTolerance);
+        const dtvr::Vector3 right{std::cos(yaw), 0.0, std::sin(yaw)};
+        CHECK_NEAR(dot(kEngine - place, right), 0.0, kTolerance);
+        const dtvr::Vector3 toTheLeft = kHead - right * kLevel - place;
+        CHECK_NEAR(dot(toTheLeft, right) / far({toTheLeft.x, 0.0, toTheLeft.z}), -std::sqrt(0.5), kTolerance);
+    }
+}
+
+// The pose is a frame old: on a bike it goes on with the game's camera, but not with its jump, and elsewhere it stays.
+TEST(on_a_bike_the_place_goes_along_with_the_games_camera) {
+    const std::array<double, 3> then{0.0, 2.0, 5.0};
+    const HeadPose head{.place = {0.0, 1.7, 0.0}};
+    const HeadPose heard = dtvr::gamedata::heardFromBehind(head, then);
+    const auto near = [](const std::array<double, 3> &place, const std::array<double, 3> &wanted) {
+        return std::ranges::equal(place, wanted,
+                                  [](double one, double other) { return std::fabs(one - other) < kTolerance; });
+    };
+    CHECK(near(placeNow(heard, then), {0.0, 2.0, 5.0}));
+    CHECK(near(placeNow(heard, {0.1, 2.0, 4.6}), {0.1, 2.0, 4.6}));   // 40 m/s at 100 frames a second
+    CHECK(near(placeNow(heard, {0.0, 2.0, -5.0}), {0.0, 2.0, 5.0}));  // it looks behind
+    CHECK(near(placeNow(head, {0.1, 2.0, 4.6}), {0.0, 1.7, 0.0}));
+    const GameCamera game{.position = {0.1, 2.0, 4.6, 0.0}};
+    GameCamera given;
+    std::memcpy(&given, dtvr::gamedata::withHead(&game, heard).bytes.data(), sizeof given);
+    CHECK(near({given.position[0], given.position[1], given.position[2]}, {0.1, 2.0, 4.6}));
 }
 
 TEST(the_head_is_midway_between_canted_eyes) {

@@ -1038,15 +1038,23 @@ as each part is built:
   sound") and hooked (`src/gamedata/sound_hook.cpp`): it gets a copy of the camera, never the game's own changed, with
   the place midway between the eyes and the turn midway between the ways their pictures face (`headCamera` in
   `src/stereo/eye_camera.cpp`), whatever the view is. The game updates its sound before it draws, so these are the last
-  frame's: at 10 m/s and 90 Hz the sound is heard from 11 cm behind. The game's player of clips calls the same function
-  and gives its renderer the same camera, the clip's; so the two are told apart by where the call returns to, and a
-  clip is heard as in the game. A pose holds for half a second (`src/gamedata/head_listener.h`), through a slow frame
-  or a picture the headset misses; then, as with the headset off, on the desktop or as a site loads, the game's own
-  camera counts again. The place then jumps by as much as between the game's own two views: within 50 m the game takes
-  what it keeps of the surroundings along, and beyond starts it anew. All of it runs on the game's render thread, as
-  its play screen updates the sound and runs the renderer, so nothing is locked. The hook goes on or off as the player
-  changes the setting only, since MinHook stops the other threads for it; off from the start there is none. Where the
-  function is not found, the log says so once and the sound is the game's.
+  frame's: at 10 m/s and 90 Hz the sound is heard from 11 cm behind. *In first person on the dirt bike and the
+  snowmobile* the place is not the eyes: a sound is as much louder as it is nearer, and the bike's own come from right
+  under them, a few times nearer than the game's camera behind the bike. They were much louder than in the game, above
+  all a knock that comes again and again (product owner, 2026-12-29). So the sound is heard with the head's turn from as
+  far behind the head as the game's camera is, at that camera's height (`heardFromBehind` in
+  `src/gamedata/head_listener.h`, unit tested): the bike is as loud as in the game and in the middle, and everything
+  around turns with the head. That place goes along with the game's camera from the last frame to this one, so the
+  bike's distance does not waver with its speed. In a cab the game's own camera is at the driver's head too, and on foot
+  nothing was amiss: both stay at the eyes. Cost: a sine, a cosine, two roots and some sums a frame while riding. The
+  game's player of clips calls the same function and gives its renderer the same camera, the clip's; so the two are told
+  apart by where the call returns to, and a clip is heard as in the game. A pose holds for half a second
+  (`src/gamedata/head_listener.h`), through a slow frame or a picture the headset misses; then, as with the headset off,
+  on the desktop or as a site loads, the game's own camera counts again. The place then jumps by as much as between the
+  game's own two views: within 50 m the game takes what it keeps of the surroundings along, and beyond starts it anew.
+  All of it runs on the game's render thread, as its play screen updates the sound and runs the renderer, so nothing is
+  locked. The hook goes on or off as the player changes the setting only, since MinHook stops the other threads for it;
+  off from the start there is none. Where the function is not found, the log says so once and the sound is the game's.
 - **No getting in with the chain in hand** (`no_getting_in_with_chain`, in the Quality of Life tab, off by default; one
   setting for VR and the desktop; product owner, 2026-12-28: players who want to hook the chain press Use and get into
   the vehicle). In each step of its world the game lists what the player can do with the things near them; it shows one,

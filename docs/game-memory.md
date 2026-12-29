@@ -655,7 +655,14 @@ build 27535554. Read in the code of both builds, not measured in the running gam
   angles only make the listener's right. It keeps no pointer to the camera and writes nothing into it.
 - **What it does with it** (`0xb87bf0`, `0xb8ca60`): left and right by the direction to the sound along that right, in
   the middle within 0.5 m; the loudness, and a filter of the high tones, by the distance. Nothing for front and back,
-  and no Doppler effect found. The ambience takes the ground and the trees around the place.
+  and no Doppler effect found. The loudness is a reference over the distance (`0xb8b00`), the distance held above a
+  least one and 0.1 m, so half as far is twice as loud. These are where each side's loudness goes to: the mixer takes it
+  there softly, sample by sample (`0xb8ced0`), so a step from one frame to the next is no click by itself. The ambience
+  takes the ground and the trees around the place.
+- **The dirt bike's landings** (`dirtbike_landings` in the game's sound settings, played at `0xba7969`): one of some
+  recordings each time what the game measures of a landing is above `land_from`, never softer than `land_floor` of its
+  loudness, from the bike's own place. So a row of small bumps can repeat it. The numbers are in the game's encrypted
+  data and were not read, nor how the landing is measured.
 - **What it keeps of the place** (audio +0xed80; `0xb93310`): the last one. 32 points around the listener, kept relative
   to it, are moved back by as much as it moved since; after more than 50 m they are started anew.
 - **Who calls it:** the play screen, once in each frame it draws, before the renderer and on the same thread
