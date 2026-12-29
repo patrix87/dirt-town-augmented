@@ -36,7 +36,6 @@
 #include "mod/graphics_loss.h"
 #include "mod/hook_clock.h"
 #include "mod/hotkey.h"
-#include "mod/key_press.h"
 #include "mod/sdl_table.h"
 #include "stereo/boarding.h"
 #include "stereo/figure_finder.h"
@@ -333,7 +332,8 @@ class StereoView {
     bool drawsPlayer() const;
     void endFrame();
     void handleKeys(const xr::EyeViews *views);
-    bool stickLooksAhead() const;
+    void followChangeView(double now);
+    void recenterWithGame(double now);
     void recenter(const xr::EyeViews *views);
     std::optional<std::int32_t> playerPlace() const;
     bool viewArrived(bool inMachine, bool atEyes) const;
@@ -612,9 +612,8 @@ class StereoView {
     std::optional<double> riderSoughtAt_;        // since when what is drawn is watched for the rider, seconds
     RideFall rideFall_;
     ChaseSteadier chase_;
-    SoftRide softCab_;            // the machine's motion, in its cab
-    double figureSeconds_ = 0.0;  // that this frame's motion was made for (footSeconds)
-    KeyPress viewKey_;
+    SoftRide softCab_;              // the machine's motion, in its cab
+    double figureSeconds_ = 0.0;    // that this frame's motion was made for (footSeconds)
     double askAgainAt_ = 0.0;       // the renderer for the walker, seconds
     std::optional<double> footAt_;  // the last frame's time, for the stick's tilt; seconds
     FootLook footLook_;
@@ -662,7 +661,6 @@ class StereoView {
     bool menuChanged_ = false;                  // the player changed a setting since the menu opened
     Hotkey menuKey_;                            // here, with the flags, where it adds no padding
     Hotkey performanceKey_;
-    StickClick stickClick_;  // Recenter View's gamepad button, by default
     // The times of each frame are measured: with the debug setting, and while the performance view is shown.
     bool measuring_ = false;
     bool hookClockStarted_ = false;
@@ -814,7 +812,6 @@ class StereoView {
     Hotkey recenterKey_;
     Hotkey switchVrKey_;
     Hotkey horizonKey_;
-    Hotkey firstPersonKey_;
     Hotkey smoothingKey_;
     bool windowSubmitted_ = false;
     bool sceneSubmitted_ = false;

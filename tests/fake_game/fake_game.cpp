@@ -106,14 +106,17 @@
 // In every run the game updates its sound before it draws a frame of the map, with its camera: in the headset the sound
 // must be heard from midway between the eyes of the frame before, turned as they are between them, flat and in the
 // smooth run, whose setting is off, from the game's own camera; and a clip's sound always from the clip's.
-// In every other run the performance view is not shown, and nothing of it is made. In every run with the fake headset,
-// the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
-// With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to
-// look at.
-// Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no
-// FSR. For a look at the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment
-// the fake headset's eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and
-// with DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
+// In every run the player once presses the control to change the view, which the game has a function and a row in its
+// table of controls for, as the game's own: the mod must find both, and pass the press on. In the flat and the vr run
+// the player then taps the control to look behind, and holds it: flat the game must see both as they are; in the
+// headset one frame's press for the tap, and nothing of the hold; and the mod must recenter once in both. In every
+// other run the performance view is not shown, and nothing of it is made. In every run with the fake headset, the mod's
+// calls of each of its frames must come in their order, which it checks as a runtime does. With the fake headset, the
+// left eye's last picture is written to fake_game_<mode>.png in the current folder, to look at. Exit code 77: no
+// Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no FSR. For a look at
+// the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment the fake headset's
+// eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and with
+// DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
 // DirtTownAugmented-frames.csv beside its log. With DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS
 // in the place of Quality (its checks of the log then fail, as they are made for Quality). For measuring, as
 // tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the interface and its
@@ -1049,6 +1052,193 @@ constexpr std::array<unsigned char, kSoundCall.size()> soundCallCode() {
 __declspec(allocate(".sound")) constinit const SoundCode kSoundCode{
     .update = {.code = soundCode(), .next = &updateSound}, .play = soundCallCode()};
 
+// The game's table of controls, as far as the mod reads it: a pointer to the name of each, the number of the action a
+// press does and whether it does one, and the number of a control that is asked for while it is held.
+struct ControlRow {
+    const char *name = nullptr;
+    std::array<unsigned char, 0x20> texts{};
+    std::uint8_t action = 0;
+    std::uint8_t doesAction = 0;
+    std::uint8_t control = 0;
+    std::array<unsigned char, 0x45> rest{};
+};
+
+static_assert(offsetof(ControlRow, action) == 0x28 && sizeof(ControlRow) == 0x70);
+
+constinit const std::array<ControlRow, 3> kControls{{{.name = "player.camera", .action = 19, .doesAction = 1},
+                                                     {.name = "player.camera_behind", .control = 0x15},
+                                                     {.name = "player.use", .action = 20, .doesAction = 1}}};
+
+// The control's row, looked for as the game runs, so that the table is in the program as the mod looks for it.
+const ControlRow &controlNamed(std::string_view name) {
+    return *std::ranges::find(kControls, name, [](const ControlRow &row) { return std::string_view(row.name); });
+}
+
+int &viewChanges() {
+    static int changes = 0;
+    return changes;
+}
+
+void doAction(void * /*context*/, std::uint32_t action, std::uint32_t /*fromPad*/) {
+    viewChanges() += static_cast<std::uint8_t>(action) == controlNamed("player.camera").action ? 1 : 0;
+}
+
+// The function that does an action, by how the game's begins (build 27700264, 0x917ad0): push rdi; push rsi; push rbx;
+// sub rsp, 0x20. What it keeps is put back, and the function above goes on in its place.
+constexpr std::array<unsigned char, 7> kActionBeginning{0x57, 0x56, 0x53, 0x48, 0x83, 0xec, 0x20};
+constexpr std::array<unsigned char, 7> kActionBack{0x48, 0x83, 0xc4, 0x20, 0x5b, 0x5e, 0x5f};
+constexpr std::size_t kActionBytes = 0x20;
+// The play screen's calls of it, for a key and for a gamepad's button (0x92fb76, 0x918f9b), only looked at, never run.
+// Each call's distance, 0 here, is put in below.
+constexpr std::array<unsigned char, 20> kKeyPressed{0x0f, 0xb6, 0x50, 0x28, 0x45, 0x31, 0xc0, 0x48, 0x8d, 0x8c,
+                                                    0x24, 0x60, 0x25, 0x00, 0x00, 0xe8, 0x00, 0x00, 0x00, 0x00};
+constexpr std::array<unsigned char, 22> kButtonPressed{0x0f, 0xb6, 0x13, 0x49, 0x8b, 0x4e, 0x28, 0x41,
+                                                       0xb8, 0x01, 0x00, 0x00, 0x00, 0x48, 0x83, 0xc3,
+                                                       0x01, 0xe8, 0x00, 0x00, 0x00, 0x00};
+
+struct ActionCode {
+    BeginningCode<decltype(doAction), kActionBytes> dispatch;
+    std::array<unsigned char, kKeyPressed.size()> key;
+    std::array<unsigned char, kButtonPressed.size()> button;
+};
+
+// A piece that ends with the distance to a place, both counted from the same start.
+template <std::size_t kBytes>
+constexpr std::array<unsigned char, kBytes> reaching(std::array<unsigned char, kBytes> piece, std::size_t at,
+                                                     std::size_t place) {
+    std::ranges::copy(inCode(static_cast<std::uint32_t>(place - (at + kBytes))),  // the 32 bits wrap
+                      piece.end() - sizeof(std::uint32_t));
+    return piece;
+}
+
+#pragma section(".view", read, execute)
+__declspec(allocate(".view")) constinit const ActionCode kActionCode{
+    .dispatch = {.code = codeOf<kActionBytes>(kActionBeginning, kActionBack), .next = &doAction},
+    .key = reaching(kKeyPressed, offsetof(ActionCode, key), offsetof(ActionCode, dispatch)),
+    .button = reaching(kButtonPressed, offsetof(ActionCode, button), offsetof(ActionCode, dispatch))};
+
+// The player presses the control to change the view once. The fake game has no player on foot whose view would change.
+void pressChangeView(const Game &game) {
+    constexpr int kAt = 160;  // frame, on the map
+    if (game.frame == kAt) {
+        functionIn<decltype(doAction)>(kActionCode.dispatch.code)(nullptr, controlNamed("player.camera").action, 0);
+    }
+}
+
+bool changeViewIsRight(const std::string &log) {
+    if (viewChanges() == 1 && log.find("the game's Change view switches first person") != std::string::npos) {
+        return true;
+    }
+    std::printf("fake_game: FAILED: %d presses to change the view got to the game, or the mod did not find it\n",
+                viewChanges());
+    return false;
+}
+
+// The player's hand on the control to look behind.
+bool &behindHeld() {
+    static bool held = false;
+    return held;
+}
+
+bool controlDown(const void * /*bindings*/, std::uint32_t control, std::uint32_t /*set*/, void * /*pressed*/) {
+    return static_cast<std::uint8_t>(control) == controlNamed("player.camera_behind").control && behindHeld();
+}
+
+// The function that says whether a control is down, by how the game's begins (build 27535554, 0x10c30): push rbp; push
+// rdi; push rsi; push rbx; sub rsp, 0x48. What it keeps is put back.
+constexpr std::array<unsigned char, 8> kDownBeginning{0x55, 0x57, 0x56, 0x53, 0x48, 0x83, 0xec, 0x48};
+constexpr std::array<unsigned char, 8> kDownBack{0x48, 0x83, 0xc4, 0x48, 0x5b, 0x5e, 0x5f, 0x5d};
+// The play screen's question to it for that control, with what adds up how long it is down, and what follows once it is
+// let go (0x97203f, 0x976340); only looked at, never run: askLookBehind does what they do. The distances, 0 here, are
+// put in below.
+constexpr std::array<unsigned char, 45> kBehindAsked{
+    0xba, 0x15, 0x00, 0x00, 0x00, 0xe8, 0x00, 0x00, 0x00, 0x00, 0x84, 0xc0, 0x0f, 0x84, 0x00,
+    0x00, 0x00, 0x00, 0xc5, 0xfb, 0x10, 0x9c, 0x24, 0xe0, 0x06, 0x00, 0x00, 0xc5, 0xe3, 0x58,
+    0x94, 0x24, 0x70, 0x06, 0x00, 0x00, 0xc5, 0xfb, 0x11, 0x94, 0x24, 0xe0, 0x06, 0x00, 0x00};
+constexpr std::array<unsigned char, 53> kBehindLetGo{
+    0xc5, 0xfb, 0x10, 0x94, 0x24, 0xe0, 0x06, 0x00, 0x00, 0xc5, 0xf9, 0x57, 0xc0, 0xc5, 0xf9, 0x2f, 0xd0, 0x0f,
+    0x86, 0x18, 0xbd, 0xff, 0xff, 0xc5, 0xfb, 0x10, 0x05, 0x00, 0x00, 0x00, 0x00, 0xc5, 0xf9, 0x2f, 0xc2, 0x0f,
+    0x87, 0x35, 0x5f, 0x00, 0x00, 0x48, 0xc7, 0x84, 0x24, 0xe0, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+constexpr double kTapLimit = 0.25;  // seconds, the game's
+
+struct BehindCode {
+    BeginningCode<decltype(controlDown), kActionBytes> reader;
+    std::array<unsigned char, kBehindAsked.size()> asked;
+    std::array<unsigned char, kBehindLetGo.size()> letGo;
+    double limit;
+};
+
+// Puts the distance to a place in a piece, whose own place is `at`, both counted from the same start.
+template <std::size_t kBytes>
+constexpr void putDistance(std::array<unsigned char, kBytes> &piece, std::size_t distanceAt, std::size_t at,
+                           std::size_t place) {
+    const std::size_t end = at + distanceAt + sizeof(std::uint32_t);
+    std::ranges::copy(inCode(static_cast<std::uint32_t>(place - end)),  // the 32 bits wrap
+                      piece.begin() + static_cast<std::ptrdiff_t>(distanceAt));
+}
+
+constexpr BehindCode behindCode() {
+    constexpr std::size_t kCallAt = 6;
+    constexpr std::size_t kLetGoAt = 14;
+    constexpr std::size_t kLimitAt = 27;
+    BehindCode code{.reader = {.code = codeOf<kActionBytes>(kDownBeginning, kDownBack), .next = &controlDown},
+                    .asked = kBehindAsked,
+                    .letGo = kBehindLetGo,
+                    .limit = kTapLimit};
+    putDistance(code.asked, kCallAt, offsetof(BehindCode, asked), offsetof(BehindCode, reader));
+    putDistance(code.asked, kLetGoAt, offsetof(BehindCode, asked), offsetof(BehindCode, letGo));
+    putDistance(code.letGo, kLimitAt, offsetof(BehindCode, letGo), offsetof(BehindCode, limit));
+    return code;
+}
+
+__declspec(allocate(".view")) constinit const BehindCode kBehindCode = behindCode();
+
+// What the game made of the control: how long it was down so far, seconds, and in how many frames; how often a tap
+// centred the view, and whether it ever looked behind.
+struct BehindSeen {
+    double clock = 0.0;
+    Uint64 lastNs = 0;
+    int down = 0;
+    int centred = 0;
+    bool lookedBehind = false;
+};
+
+BehindSeen &behindSeen() {
+    static BehindSeen seen;
+    return seen;
+}
+
+constexpr int kTapFrames = 2;
+constexpr int kHoldFrames = 4;  // each of them slow, so that together they are longer than a tap
+
+// In the flat and the vr run, before the frame is drawn: the player taps the control and then holds it, and the game
+// asks for it and tells the two apart as Dirt Town does.
+void askLookBehind(const Game &game) {
+    constexpr int kTapAt = 220;  // frames, the headset on since long
+    constexpr int kHoldAt = 240;
+    constexpr Uint32 kSlowMs = 100;
+    if (game.mode != Mode::flat && game.mode != Mode::vr) {
+        return;
+    }
+    const bool holds = game.frame >= kHoldAt && game.frame < kHoldAt + kHoldFrames;
+    behindHeld() = holds || (game.frame >= kTapAt && game.frame < kTapAt + kTapFrames);
+    if (holds) {
+        SDL_Delay(kSlowMs);
+    }
+    BehindSeen &seen = behindSeen();
+    const Uint64 now = SDL_GetTicksNS();
+    const double seconds = static_cast<double>(now - std::exchange(seen.lastNs, now)) / SDL_NS_PER_SECOND;
+    if (functionIn<decltype(controlDown)>(kBehindCode.reader.code)(
+            nullptr, controlNamed("player.camera_behind").control, 0, nullptr)) {
+        seen.down++;
+        seen.clock += seconds;
+        seen.lookedBehind = seen.lookedBehind || seen.clock > kTapLimit;
+        return;
+    }
+    seen.centred += seen.clock > 0.0 && seen.clock < kTapLimit ? 1 : 0;
+    seen.clock = 0.0;
+}
+
 // The mirrors' pictures, before the scene, as the game's renderer has them drawn: by its two functions, which the mod
 // has hooked. In the cap runs, which have no image of them all, each by itself.
 void drawMirrors(const Game &game, SDL_GPUCommandBuffer *commands, const GameCamera &eye, const MirrorViews &views) {
@@ -1966,6 +2156,8 @@ __declspec(noinline) void drawMap(Game &game, SDL_GPUCommandBuffer *commands, fl
     driver.axes = dtvr::rotationMatrix(dtvr::aboutUp(std::numbers::pi));  // it looks along its own z
     driver.place = camera.position;
     driver.place[1] -= kSeatBelowHead;
+    pressChangeView(game);
+    askLookBehind(game);
     playSound(game, camera);
     render(&game, commands, nullptr, &camera, time, nullptr);
     game.frame++;  // last, so the renderer returns here and not to this function's caller
@@ -3370,6 +3562,23 @@ bool hiddenAreaLogIsRight(const std::string &log, Mode mode) {
     return mode == Mode::late ? areas == 0 && leftOut == 0 : areas == sessions + 1 && leftOut == 1;
 }
 
+// Whether the game saw the control to look behind as it should have, and the mod recentered with it.
+bool lookBehindIsRight(const std::string &log, Mode mode) {
+    const bool found = log.find("a tap of the game's Look behind recenters") != std::string::npos;
+    const bool pressed = mode == Mode::flat || mode == Mode::vr;
+    const bool vr = mode == Mode::vr;
+    const BehindSeen &seen = behindSeen();
+    const int down = !pressed ? 0 : vr ? 1 : kTapFrames + kHoldFrames;
+    if (found && seen.down == down && seen.centred == (pressed ? 1 : 0) && seen.lookedBehind == (pressed && !vr) &&
+        timesIn(log, "stereo: recentered, as the game centred its view") == seen.centred) {
+        return true;
+    }
+    std::printf("fake_game: FAILED: Look behind was down in %d frames for the game, centred its view %d times and "
+                "turned it back %d times, or the mod did not find it or recenter with it\n",
+                seen.down, seen.centred, seen.lookedBehind ? 1 : 0);
+    return false;
+}
+
 // Whether the mod's log tells what a run should have done. dlssRuns: in the dlaa run, DLSS runs here.
 bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     const auto times = [&log](std::string_view text) {
@@ -3383,7 +3592,7 @@ bool logIsRight(const std::string &log, Mode mode, bool dlssRuns) {
     if (times("game: the game releases its graphics device") != 1 || times("game: the game ends normally") != 1) {
         return false;
     }
-    if (!performanceLogIsRight(log, mode)) {
+    if (!changeViewIsRight(log) || !lookBehindIsRight(log, mode) || !performanceLogIsRight(log, mode)) {
         std::puts("fake_game: FAILED: the performance view's lines in the log are not as they should be");
         return false;
     }

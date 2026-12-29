@@ -42,7 +42,7 @@ class PlayerMachine {
     std::optional<ViewNow> viewNow(const void *world) const;
 
     // After read, in a machine: asks the game for its cab view as its key does, by setting its record of the view. The
-    // same world as read's. False when that cannot be done here; then the key has to be pressed.
+    // same world as read's. False when that cannot be done here.
     bool showCab(void *world);
 
   private:

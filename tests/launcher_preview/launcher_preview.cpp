@@ -445,7 +445,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
     keys.tabs.settings.keys.set(dtvr::KeyAction::eyesUp, dtvr::KeyCombo{.key = dtvr::key::kF5});  // twice, to show it
     keys.tabs.settings.keys.set(dtvr::KeyAction::horizon,
                                 dtvr::KeyCombo{.key = dtvr::key::kF6, .modifiers = 1});  // Ctrl
-    keys.tabs.settings.keys.set(dtvr::KeyAction::firstPerson,
+    keys.tabs.settings.keys.set(dtvr::KeyAction::smoothing,
                                 dtvr::PadCombo{.held = {dtvr::pad::kView}, .button = {dtvr::pad::kDPadUp}});
     // The widest of two joysticks' buttons, one of them on a joystick that is not connected, and one alone.
     constexpr dtvr::JoystickModel kStick{.vendor = 0x231D, .product = 0x0200};

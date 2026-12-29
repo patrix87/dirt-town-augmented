@@ -247,7 +247,7 @@ struct Session {
         if (game && !game->running()) {
             game.reset();
             view.gameRunning = false;
-            reload();  // the game may have changed some (F6, F7, the eyes)
+            reload();  // the game may have changed some (F6, Change View, the eyes)
             readPlayed();
             window.restore();
         }

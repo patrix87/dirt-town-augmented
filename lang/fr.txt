@@ -42,8 +42,8 @@ vr_software_none = Aucun trouvé
 
 # The Comfort tab
 tab_comfort = Confort
-first_person_view = Vue à la première personne ({key})
-first_person_view_tip = Voyez par les yeux de votre personnage, à pied et dans les machines. Désactivé : la caméra du jeu, derrière vous.
+first_person_view = Vue à la première personne
+first_person_view_tip = Voyez par les yeux de votre personnage, à pied et dans les machines. Désactivé : la caméra du jeu, derrière vous. À pied et sur la moto, la commande du jeu « Change view » la change aussi.
 look_up_on_foot = Regard vertical à pied
 sound_follows_head = Le son suit votre tête
 sound_follows_head_tip = Vous entendez le jeu depuis vos yeux, et la gauche et la droite tournent avec votre tête. Désactivez-le si vous jouez avec des enceintes dans la pièce : vous l'entendez alors depuis la caméra du jeu.
@@ -188,7 +188,6 @@ same_as_windows = Comme le système d'exploitation
 tab_keybinds = Touches
 key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)
 key_horizon = Horizon fixe (activer ou désactiver)
-key_first_person = Première personne (activer ou désactiver)
 key_crouch = S'accroupir à pied (maintenir)
 key_smoothing = Changer le lissage des contours
 key_menu = Ouvrir ou fermer le menu des réglages

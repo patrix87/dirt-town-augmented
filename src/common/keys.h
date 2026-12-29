@@ -30,7 +30,6 @@ constexpr int kKeypad0 = 98;
 constexpr int kF4 = 61;
 constexpr int kF5 = 62;
 constexpr int kF6 = 63;
-constexpr int kF7 = 64;
 constexpr int kF10 = 67;
 constexpr int kInsert = 73;
 constexpr int kHome = 74;
@@ -81,7 +80,6 @@ struct PadCombo {
 enum class KeyAction : std::uint8_t {
     recenter,     // pressed: the view ahead again; held for a second in a cab: the eyes back at their place
     horizon,      // the level horizon on or off
-    firstPerson,  // first person on foot on or off
     crouch,       // held: the eyes lower, on foot in first person
     smoothing,    // the mod's smoothing of edges on or off, to see what it does
     menu,         // the mod's settings menu in the game, open or closed
@@ -108,8 +106,8 @@ enum class KeyAction : std::uint8_t {
     rightMirrorUp,
     rightMirrorDown,
 };
-constexpr std::size_t kKeyActions = 26;
-constexpr std::size_t kFirstMirrorAction = 14;  // the mirrors' twelve, the last ones, by mirror then way
+constexpr std::size_t kKeyActions = 25;
+constexpr std::size_t kFirstMirrorAction = 13;  // the mirrors' twelve, the last ones, by mirror then way
 constexpr std::size_t kMirrorWays = 4;          // left, right, up, down
 
 struct KeyActionInfo {
@@ -118,36 +116,23 @@ struct KeyActionInfo {
     Text title;                   // for the player
     int defaultKey = 0;
     std::uint8_t defaultModifiers = 0;
-    int defaultButton = pad::kNone;  // one of the gamepad's, alone; most actions have none
 };
 
-// The game's own gamepad button to look ahead again in a cab and on the dirt bike, pushing in the left stick: Recenter
-// View's by default, so that one press does both. On foot and outside a machine the game uses it for something else, so
-// there it does not recenter (StickClick in common/mod_input.h).
-constexpr PadCombo kGameRecenter{.held = {}, .button = {.number = pad::kLeftStick, .joystick = {}}};
-
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
-    {.setting = "key_recenter",
-     .padSetting = "pad_recenter",
-     .title = Text::keyRecenter,
-     .defaultKey = key::kF5,
-     .defaultButton = kGameRecenter.button.number},
+    // Its buttons were pad_recenter's until the game's own Look behind recentered (kOlderPadRecenter in settings.h).
+    {.setting = "key_recenter", .padSetting = "pad_recenter_view", .title = Text::keyRecenter, .defaultKey = key::kF5},
     {.setting = "key_horizon", .padSetting = "pad_horizon", .title = Text::keyHorizon, .defaultKey = key::kF6},
-    {.setting = "key_first_person",
-     .padSetting = "pad_first_person",
-     .title = Text::keyFirstPerson,
-     .defaultKey = key::kF7},
     // Left Ctrl: not one of the game's own keys (its table of them, read from the game, 2026-12-27).
     {.setting = "key_crouch", .padSetting = "pad_crouch", .title = Text::keyCrouch, .defaultKey = key::kLeftCtrl},
     {.setting = "key_smoothing", .padSetting = "pad_smoothing", .title = Text::keySmoothing, .defaultKey = key::kF4},
-    // F3: free in the game as far as is known (gameUses), beside the mod's F4 to F7; to be checked in the game.
+    // F3: free in the game as far as is known (gameUses), beside the mod's F4 to F6; to be checked in the game.
     {.setting = "key_menu", .padSetting = "pad_menu", .title = Text::keyMenu, .defaultKey = key::kF3},
     // F2: beside the menu's F3, free in the game as far as is known (gameUses), and not in the mod's docs.
     {.setting = "key_performance",
      .padSetting = "pad_performance",
      .title = Text::keyPerformance,
      .defaultKey = key::kF2},
-    // F10: the first one free after the mod's F7, as the game has F8 and F9 (gameUses).
+    // F10: free above F9, as the game has F8 and F9 (gameUses).
     {.setting = "key_switch_vr", .padSetting = "pad_switch_vr", .title = Text::keySwitchVr, .defaultKey = key::kF10},
     {.setting = "key_eyes_ahead",
      .padSetting = "pad_eyes_ahead",
@@ -229,7 +214,7 @@ constexpr const KeyActionInfo &infoOf(KeyAction action) {
     return kKeyActionInfo.at(static_cast<std::size_t>(action));
 }
 
-// The key combo and the buttons of each action.
+// The key combo and the buttons of each action. No action has a button by default.
 struct ModKeys {
     std::array<KeyCombo, kKeyActions> keys{};
     std::array<PadCombo, kKeyActions> pads{};
@@ -237,7 +222,6 @@ struct ModKeys {
     constexpr ModKeys() {
         for (std::size_t i = 0; i < kKeyActions; i++) {
             keys.at(i) = {.key = kKeyActionInfo.at(i).defaultKey, .modifiers = kKeyActionInfo.at(i).defaultModifiers};
-            pads.at(i).button.number = kKeyActionInfo.at(i).defaultButton;
         }
     }
 

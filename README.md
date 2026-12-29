@@ -91,8 +91,8 @@ Started from Steam, the game runs without the mod.
 
 ## Controls
 
-You can change every key in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a wheel
-or a button box. Hold one button and press another for a combo: the game does not see the second.
+You can change the mod's keys in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a
+wheel or a button box. Hold one button and press another for a combo: the game does not see the second.
 
 | Key | What it does |
 | --- | --- |
@@ -101,7 +101,8 @@ or a button box. Hold one button and press another for a combo: the game does no
 | **F4** | Next anti-aliasing, to compare |
 | **F5** | Recenter the view. Hold: reset the camera offset. |
 | **F6** | Horizon Lock on or off |
-| **F7** | First or third person, on foot and on the dirt bike |
+| **Change view**, a control of the game | First or third person, on foot and on the dirt bike. In a machine: cab or chase view, as in the game. |
+| **Look behind**, a control of the game | Tap: recenter the view. Hold: nothing in VR; on the desktop it looks behind, as in the game. |
 | **F10** | Switch between VR and the desktop, or look for the headset again |
 | **Left Ctrl** | Hold: crouch, on foot in first person |
 | **Home**, **End** | Camera offset: forward, back |
@@ -111,11 +112,13 @@ or a button box. Hold one button and press another for a combo: the game does no
 | **Shift** + arrows | Turn the rearview mirror |
 | **Alt** + arrows | Turn the right mirror |
 
+- **F7** is gone: the game's own **Change view** (**C**, unless you changed it) now switches between first and third
+  person too. You choose its key or button in the game's settings, not in the mod's.
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
 - The view recenters by itself when you get into or out of a vehicle. Look straight ahead as you do.
-- Pushing in the left stick also recenters the view in a cab, on the dirt bike and on the snowmobile, where it levels
-  the view too. To recenter everywhere from the gamepad, choose another button.
+- The game's **Look behind** recenters with the key or button it has in the game's settings, so the left stick is no
+  longer **Recenter View**'s button. You can still add one, any but that of Look behind.
 - **Ctrl**, **Shift** or **Alt** alone can be the key of any action.
 - Sticks, wheels and button boxes: buttons and hat switches work, axes do not. Two of the same model count as one.
 
@@ -296,7 +299,6 @@ The defaults suit most PCs. Change these only to compare.
   LB and RB.
 - **Broken pictures of modded machines** come from version 1.0, which could spoil them in VR. Close the game, delete
   the `mod-pictures` folder in `%APPDATA%\Dirt Town`, inside the folder with your number, and the game makes them again.
-- **If your key for changing the view is not C,** set it as `view_key` in `DirtTownAugmented.ini`.
 
 </details>
 

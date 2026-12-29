@@ -73,6 +73,22 @@ void drawFigure(FigureFinder &figure, const Vector3 &camera, const Pose &seat, b
 
 }  // namespace
 
+TEST(walker_reacquired_from_the_player_table_beyond_the_chase_distance_limit) {
+    constexpr Vector3 kBehind{0.0, 1.64, 7.05};  // metres, just beyond the old cutoff
+    constexpr double kLean = 0.0045;
+    const Pose camera{.place = kParked + kBehind, .turn = {}};
+    const Pose walker{.place = kParked, .turn = {}};
+    FigureFinder figure;
+    figure.started(camera.place, Role::walker, camera);
+    drawFigure(figure, camera.place, walker);
+    CHECK(!figure.found());
+    figure.started(camera.place, Role::walker, camera, walker);
+    drawFigure(figure, camera.place, {.place = kParked, .turn = dtvr::aboutBack(kLean)});
+    CHECK(!figure.found());
+    drawFigure(figure, camera.place, walker);
+    CHECK(figure.found() && isSame(*figure.found(), walker));
+}
+
 TEST(rotation_is_found_from_its_axes) {
     for (const double yaw : {0.0, 1.0, 2.5, std::numbers::pi, -2.0}) {
         for (const double pitch : {0.0, 0.7, -1.4}) {

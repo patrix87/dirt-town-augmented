@@ -37,12 +37,12 @@ TEST(sdl_version_from_packed_number) {
 
 TEST(settings_survive_their_file) {
     constexpr int kResolution = 70;  // percent
-    dtvr::Settings changed{.viewKey = 'V', .resolution = kResolution, .debug = !dtvr::kDebugBuild};
+    dtvr::Settings changed{.resolution = kResolution, .debug = !dtvr::kDebugBuild};
     changed.modes[dtvr::PlayMode::vr] = {
         .firstPerson = false, .levelHorizon = true, .mouseLook = false, .hideDriver = false, .seatTravel = true};
     const dtvr::Settings read = dtvr::parseSettings(dtvr::formatSettings(changed));
     CHECK(inVr(read).levelHorizon && inVr(read).seatTravel && !inVr(read).mouseLook);
-    CHECK(!inVr(read).hideDriver && !inVr(read).firstPerson && read.viewKey == 'V' && read.resolution == kResolution);
+    CHECK(!inVr(read).hideDriver && !inVr(read).firstPerson && read.resolution == kResolution);
     CHECK(read.debug == !dtvr::kDebugBuild);
 }
 
@@ -189,17 +189,17 @@ TEST(key_and_pad_combos_have_names_both_ways) {
 
 TEST(actions_down_from_keys_and_buttons) {
     dtvr::ModKeys keys;  // F5 recenters, F6 levels the horizon
-    keys.set(dtvr::KeyAction::firstPerson, dtvr::KeyCombo{.key = dtvr::key::kF5, .modifiers = dtvr::modifier::kCtrl});
+    keys.set(dtvr::KeyAction::smoothing, dtvr::KeyCombo{.key = dtvr::key::kF5, .modifiers = dtvr::modifier::kCtrl});
     std::array<bool, 512> state{};
     const auto down = [&](std::uint32_t buttons = 0) {
         return dtvr::actionsDown(keys, {.keys = state.data(), .buttons = {buttons}});
     };
     state[dtvr::key::kF5] = true;
-    CHECK(down().has(dtvr::KeyAction::recenter) && !down().has(dtvr::KeyAction::firstPerson));
+    CHECK(down().has(dtvr::KeyAction::recenter) && !down().has(dtvr::KeyAction::smoothing));
     state[dtvr::key::kLeftShift] = true;  // held to run: F5 still recenters
     CHECK(down().has(dtvr::KeyAction::recenter));
     state[dtvr::key::kRightCtrl] = true;  // Ctrl+F5 has an action of its own: only that one
-    CHECK(down().has(dtvr::KeyAction::firstPerson) && !down().has(dtvr::KeyAction::recenter));
+    CHECK(down().has(dtvr::KeyAction::smoothing) && !down().has(dtvr::KeyAction::recenter));
     state = {};
     using namespace dtvr::pad;
     keys.set(dtvr::KeyAction::horizon, dtvr::PadCombo{.held = {kNone}, .button = {kDPadUp}});
@@ -210,66 +210,43 @@ TEST(actions_down_from_keys_and_buttons) {
     CHECK(down(kViewBit | kUpBit).has(dtvr::KeyAction::eyesUp) &&
           !down(kViewBit | kUpBit).has(dtvr::KeyAction::horizon));
     CHECK(down(kViewBit).bits == 0);
-    CHECK(dtvr::padButtonsUsed(keys) == (kViewBit | kUpBit | dtvr::mod_input::bit(kLeftStick)));
-    CHECK(dtvr::padButtonsUsed({}) == dtvr::mod_input::bit(kLeftStick));  // Recenter View's, by default
+    CHECK(dtvr::padButtonsUsed(keys) == (kViewBit | kUpBit));
+    CHECK(dtvr::padButtonsUsed({}) == 0);  // none by default: no gamepad is read
     CHECK(dtvr::hiddenFromGame(keys, {kDPadUp}, {kViewBit | kUpBit}) &&
           !dtvr::hiddenFromGame(keys, {kDPadUp}, {kUpBit}));
     CHECK(!dtvr::hiddenFromGame(keys, {kView}, {kViewBit | kUpBit}));  // the held one: the game sees it
 }
 
-// Recenter View's button by default is the game's own to look ahead, the left stick pushed in: it recenters where the
-// game looks ahead with it, once a push, and the game always sees it.
-TEST(the_left_stick_recenters_where_the_game_looks_ahead_with_it_once_for_each_push) {
-    constexpr std::uint32_t kStick = dtvr::mod_input::bit(dtvr::pad::kLeftStick);
-    const dtvr::ModKeys keys;
-    CHECK(keys.padOf(dtvr::KeyAction::recenter) == dtvr::kGameRecenter);
-    dtvr::StickClick click;
-    const auto recenters = [&](std::uint32_t buttons, bool looksAhead) {
-        return dtvr::actionsDown(keys, {.buttons = {buttons}, .stickClicked = click.clicked(buttons, looksAhead)})
-            .has(dtvr::KeyAction::recenter);
-    };
-    CHECK(recenters(kStick, true));
-    CHECK(!recenters(kStick, true));  // still in: no hold, which would reset the camera offset
-    CHECK(!recenters(0, true));
-    CHECK(recenters(kStick, true));  // the next push
-    CHECK(!recenters(0, false));
-    CHECK(!recenters(kStick, false));  // on foot and outside a machine: the game's
-    CHECK(!recenters(kStick, true));   // still in on getting into a cab
-    CHECK(!dtvr::hiddenFromGame(keys, {dtvr::pad::kLeftStick}, {kStick}));
-}
-
-// Any other button acts as the key does, everywhere and held; the left stick is then the game's alone.
-TEST(another_button_recenters_everywhere_as_the_key_does) {
+// Recentering has no button of its own by default: the game's own Look behind does it. A player's button does as the
+// key does, everywhere and held, the left stick too.
+TEST(recenter_has_the_players_button_only) {
     using dtvr::KeyAction;
-    constexpr std::uint32_t kStick = dtvr::mod_input::bit(dtvr::pad::kLeftStick);
-    constexpr std::uint32_t kYellow = dtvr::mod_input::bit(dtvr::pad::kButtonY);
+    constexpr dtvr::PadCombo kStick{.button = {dtvr::pad::kLeftStick}};
+    constexpr std::uint32_t kStickBit = dtvr::mod_input::bit(dtvr::pad::kLeftStick);
     dtvr::ModKeys keys;
-    keys.set(KeyAction::recenter, dtvr::PadCombo{.button = {dtvr::pad::kButtonY}});
-    CHECK(dtvr::actionsDown(keys, {.buttons = {kYellow}}).has(KeyAction::recenter));
-    CHECK(dtvr::actionsDown(keys, {.buttons = {kStick}, .stickClicked = true}).bits == 0);
-    keys.set(KeyAction::recenter, dtvr::PadCombo{});
-    CHECK(dtvr::actionsDown(keys, {.buttons = {kStick}, .stickClicked = true}).bits == 0);
-    // The stick given to another action is that one's as any button is.
-    keys.set(KeyAction::horizon, dtvr::kGameRecenter);
-    CHECK(dtvr::actionsDown(keys, {.buttons = {kStick}}).has(KeyAction::horizon));
+    CHECK(dtvr::actionsDown(keys, {.buttons = {kStickBit}}).bits == 0);
+    keys.set(KeyAction::recenter, kStick);
+    CHECK(dtvr::actionsDown(keys, {.buttons = {kStickBit}}).has(KeyAction::recenter));
 }
 
 TEST(recenters_button_survives_the_file) {
     using dtvr::KeyAction;
-    const auto readBack = [](dtvr::PadCombo combo) {
+    const auto read = [](const std::string &text) {
+        return dtvr::parseSettings(text).keys.padOf(KeyAction::recenter);
+    };
+    constexpr dtvr::PadCombo kViewUp{.held = {dtvr::pad::kView}, .button = {dtvr::pad::kDPadUp}};
+    constexpr dtvr::PadCombo kStick{.button = {dtvr::pad::kLeftStick}};
+    for (const dtvr::PadCombo &combo : {kViewUp, kStick, dtvr::PadCombo{}}) {
         dtvr::Settings chosen;
         chosen.keys.set(KeyAction::recenter, combo);
-        return dtvr::parseSettings(dtvr::formatSettings(chosen)).keys.padOf(KeyAction::recenter);
-    };
-    CHECK(readBack(dtvr::kGameRecenter) == dtvr::kGameRecenter);
-    CHECK(readBack({}) == dtvr::PadCombo{});  // taken away: not the default again
-    const dtvr::PadCombo viewUp{.held = {dtvr::pad::kView}, .button = {dtvr::pad::kDPadUp}};
-    CHECK(readBack(viewUp) == viewUp);
-    // Files from before the default said "none" without the player's choice.
-    CHECK(dtvr::parseSettings("pad_recenter = none").keys.padOf(KeyAction::recenter) == dtvr::kGameRecenter);
-    CHECK(dtvr::parseSettings("pad_recenter = off").keys.padOf(KeyAction::recenter) == dtvr::PadCombo{});
-    // The other actions have no button by default, and "none" as before.
-    CHECK(dtvr::formatSettings({}).find("pad_horizon = none\n") != std::string::npos);
+        CHECK(read(dtvr::formatSettings(chosen)) == combo);
+    }
+    // An older file's: the left stick was the default there, and any other the player's.
+    CHECK(read("pad_recenter = LeftStick\n") == dtvr::PadCombo{});
+    CHECK(read("pad_recenter = none\n") == dtvr::PadCombo{} && read("pad_recenter = off\n") == dtvr::PadCombo{});
+    CHECK(read("pad_recenter = View+DPadUp\n") == kViewUp);
+    CHECK((read("pad_recenter = View+LeftStick\n") ==
+           dtvr::PadCombo{.held = {dtvr::pad::kView}, .button = {dtvr::pad::kLeftStick}}));
 }
 
 TEST(smoothing_is_off_until_the_player_chooses_smaa) {
@@ -480,7 +457,8 @@ TEST(outline_widths_survive_their_file_and_older_ones) {
     CHECK(dtvr::parseSettings("dominant_eye = both").rightEyeDominant);     // not a value: the default
     // An unknown name keeps the key it had; a file of an older version has none and keeps the defaults.
     CHECK(dtvr::parseSettings("key_horizon = Escape").keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);
-    CHECK(dtvr::parseSettings("").keys.of(dtvr::KeyAction::firstPerson).key == dtvr::key::kF7);
+    const auto legacy = dtvr::parseSettings("key_first_person = F7\npad_first_person = A\nview_key = C\n");
+    CHECK(dtvr::formatSettings(legacy) == dtvr::formatSettings(dtvr::parseSettings("")));
     CHECK(dtvr::parseSettings("pad_horizon = B+B").keys.padOf(dtvr::KeyAction::horizon) == dtvr::PadCombo{});
 }
 
