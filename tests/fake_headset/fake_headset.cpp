@@ -37,6 +37,8 @@ constexpr XrTime kUsuallyPutOnAt = 200;
 constexpr XrTime kLostAfter = 60;  // tracking, so many frames after it is put on, for some frames
 constexpr XrTime kLostFor = 10;
 constexpr XrFovf kFov{.angleLeft = -0.9f, .angleRight = 0.8f, .angleUp = 0.85f, .angleDown = -0.85f};
+// The left eye of a Valve Index by SteamVR, from the mod's log: 57.0 and 46.5 degrees across, 54.6 upright.
+constexpr XrFovf kIndexFov{.angleLeft = -0.9948f, .angleRight = 0.8116f, .angleUp = 0.9529f, .angleDown = -0.9547f};
 
 // A number a variable of the environment gives; `usual` without it.
 int numberFrom(const char *variable, int usual) {
@@ -430,6 +432,29 @@ void waitUntil(XrTime when) {
     }
 }
 
+// By hand, with DTVR_FAKE_WOBBLE=45: a head that turns so many degrees to each side every 6 seconds, and a third of
+// that up and down every 4, so that things come into the view and leave it. Still for the first 20 seconds, for a
+// script to get into a machine by what the player looks at.
+XrQuaternionf headNow() {
+    constexpr double kStill = 20.0;  // seconds
+    constexpr double kAcross = 6.0;
+    constexpr double kUpright = 4.0;
+    constexpr double kNsPerSecond = 1e9;
+    constexpr double kTurn = 2.0 * std::numbers::pi;
+    static const double most = numberFrom("DTVR_FAKE_WOBBLE", 0) * std::numbers::pi / 180.0;
+    static const XrTime began = clockNs();
+    const double moment = static_cast<double>(clockNs() - began) / kNsPerSecond - kStill;
+    if (most == 0.0 || moment <= 0.0) {
+        return {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f};
+    }
+    const double yaw = most * std::sin(moment * kTurn / kAcross) / 2.0;  // half the angles, as a quaternion has them
+    const double pitch = most / 3.0 * std::sin(moment * kTurn / kUpright) / 2.0;
+    return {.x = static_cast<float>(std::cos(yaw) * std::sin(pitch)),  // about the way up first, then across
+            .y = static_cast<float>(std::sin(yaw) * std::cos(pitch)),
+            .z = static_cast<float>(-std::sin(yaw) * std::sin(pitch)),
+            .w = static_cast<float>(std::cos(yaw) * std::cos(pitch))};
+}
+
 XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*info*/, XrFrameState *frame) {
     {
         // Twice without xrBeginFrame between: a runtime would hold the second call until the frame is begun, which here
@@ -454,7 +479,12 @@ XrResult XRAPI_CALL waitFrame(XrSession /*session*/, const XrFrameWaitInfo * /*i
     // and a frame that took longer than a period skips refreshes, as a headset drops frames.
     constexpr XrDuration kPeriod = 11'111'111;  // nanoseconds
     static const bool paced = GetEnvironmentVariableA("DTVR_FAKE_PACED", nullptr, 0) != 0;
-    if (paced) {
+    // By hand, with DTVR_FAKE_FREE: real time without a wait, so that a frame takes what the game and the mod need.
+    static const bool free = GetEnvironmentVariableA("DTVR_FAKE_FREE", nullptr, 0) != 0;
+    if (free) {
+        frame->predictedDisplayTime = clockNs() + kPeriod;
+        runtime().time++;
+    } else if (paced) {
         const XrTime refresh = (clockNs() / kPeriod + 1) * kPeriod;
         waitUntil(refresh);
         frame->predictedDisplayTime = refresh + kPeriod;
@@ -505,15 +535,27 @@ XrResult XRAPI_CALL locateViews(XrSession /*session*/, const XrViewLocateInfo * 
     static const float turn = static_cast<float>(numberFrom("DTVR_FAKE_CANT", 0)) * std::numbers::pi_v<float> / 180.0f;
     // As a real headset's: each eye sees farther outwards than to the nose.
     static const bool mirrored = GetEnvironmentVariableA("DTVR_FAKE_MIRRORED", nullptr, 0) != 0;
+    static const bool index = GetEnvironmentVariableA("DTVR_FAKE_INDEX", nullptr, 0) != 0;  // by hand: its view
+    static const bool wobbles = numberFrom("DTVR_FAKE_WOBBLE", 0) != 0;
+    const XrQuaternionf head = headNow();
     for (std::size_t i = 0; i < 2; i++) {
         const std::span<XrView, 2> eyes(views, 2);
         const float half = (i == 0 ? turn : -turn) * 0.5f;  // positive to the left
         eyes[i].pose = {.orientation = {0.0f, std::sin(half), 0.0f, std::cos(half)},
                         .position = {i == 0 ? -kHalfEyeDistance : kHalfEyeDistance, 0.0f, 0.0f}};
-        eyes[i].fov = kFov;
-        if (mirrored && i == 1) {
-            eyes[i].fov.angleLeft = -kFov.angleRight;
-            eyes[i].fov.angleRight = -kFov.angleLeft;
+        eyes[i].fov = index ? kIndexFov : kFov;
+        if ((mirrored || index) && i == 1) {
+            eyes[i].fov = {.angleLeft = -eyes[i].fov.angleRight,
+                           .angleRight = -eyes[i].fov.angleLeft,
+                           .angleUp = eyes[i].fov.angleUp,
+                           .angleDown = eyes[i].fov.angleDown};
+        }
+        if (wobbles) {  // the eyes about the middle of the head, not canted
+            const float side = i == 0 ? -kHalfEyeDistance : kHalfEyeDistance;
+            eyes[i].pose = {.orientation = head,
+                            .position = {side * (1.0f - 2.0f * (head.y * head.y + head.z * head.z)),
+                                         side * 2.0f * (head.x * head.y + head.w * head.z),
+                                         side * 2.0f * (head.x * head.z - head.w * head.y)}};
         }
     }
     return XR_SUCCESS;
