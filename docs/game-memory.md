@@ -552,6 +552,36 @@ wheel (with `debug = on`: `stereo: the game's action wheel is open` at each open
 Not decoded: which other controls open the wheel (the tool belt's menu, `player.belt`, may be the same wheel), and
 whether the game lets the walker walk while it is open.
 
+### The sound
+
+One function updates the game's sound, `void f(audio *, const world *, const camera *, float seconds)`: `0xbb2720` in
+build 27535554. Read in the code of both builds, not measured in the running game:
+
+- **What it reads of the camera:** its place (+0, doubles), yaw (+0x20), pitch (+0x24) and roll (+0x2c), radians. The
+  angles only make the listener's right. It keeps no pointer to the camera and writes nothing into it.
+- **What it does with it** (`0xb87bf0`, `0xb8ca60`): left and right by the direction to the sound along that right, in
+  the middle within 0.5 m; the loudness, and a filter of the high tones, by the distance. Nothing for front and back,
+  and no Doppler effect found. The ambience takes the ground and the trees around the place.
+- **What it keeps of the place** (audio +0xed80; `0xb93310`): the last one. 32 points around the listener, kept relative
+  to it, are moved back by as much as it moved since; after more than 50 m they are started anew.
+- **Who calls it:** the play screen, once in each frame it draws, before the renderer and on the same thread
+  (`0x974311`), with the game's camera (world +0x35cc0); and the player of clips (`0x9dcd9c`), with one of its own (world
+  +0x35d20), which its renderer gets too (`0x9df17b`). So the camera the renderer gets does not tell the two apart. The
+  play screen's call does: it has the camera from its stack frame, `4C 8B 84 24 ?? ?? ?? ??` (`mov r8, [rsp + ..]`) 23
+  bytes before the call, where the other has it in a register.
+
+Pattern, once in the code of both builds, 0xd4 bytes into the function (`mov dword [rsp + ..], 20.0; vmovdqu [rsp + ..],
+ymm0`, twice, `; vmovss xmm0, [r13 + 0x20]`), with the register left open:
+
+```text
+C7 84 24 ?? ?? ?? ?? 00 00 A0 41 C5 FE 7F 84 24 ?? ?? ?? ?? C5 FE 7F 84 24 ?? ?? ?? ?? C4 C1 7A 10 45 20
+```
+
+After it the roll and the pitch are read through the same register (`C4 C1 7A 10 45 2C` and `.. 24`), and before it
+that register gets the third argument (`4D 89 C5`). The function begins `41 57 B8 [stack] 41 56 41 55 41 54 55 57 56 53
+E8`: it takes more than a page of the stack, which the call at the end makes sure of.
+`src/gamedata/sound_places.cpp` looks for all of these; `tests/sound_test.cpp` holds the real bytes.
+
 ### The game's SDL
 
 The game's SDL calls go to the SDL the mod ships (`SDL3_DYNAMIC_API` names the mod's DLL), so that one must be the
@@ -596,6 +626,7 @@ what they found before.
 | a mirror's camera | `0x128510` | `0x10fff0` |
 | the mirrors drawn, their parts picked | `0xca4460`, `0xc80c90` | `0xbf6c00`, `0xbcf030` |
 | the action wheel, in the play screen's frame | `0x20b0` | `0x26f0` |
+| the sound's update, where the play screen's call returns | `0xbb2720`, `0x974316` | `0xb1fef0`, `0x9245de` |
 | the camera's settings: reader, or loader | `0x4f0e0` | `0x53cc0`, no reader |
 | the machines' reader | `0x3d2480` | `0x3fc160` |
 | the renderer | `0xcb3b30` | `0xbf79e0` |

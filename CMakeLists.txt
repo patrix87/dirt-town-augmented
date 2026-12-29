@@ -205,6 +205,8 @@ add_library(dtvr_gamedata_search STATIC
     "${SRC}/gamedata/named_reader.cpp"
     "${SRC}/gamedata/player_places.h"
     "${SRC}/gamedata/player_places.cpp"
+    "${SRC}/gamedata/sound_places.h"
+    "${SRC}/gamedata/sound_places.cpp"
     "${SRC}/gamedata/view_record.h"
     "${SRC}/gamedata/view_record.cpp")
 target_link_libraries(dtvr_gamedata_search PUBLIC dtvr_common)
@@ -485,6 +487,9 @@ if(WIN32)
         "${SRC}/gamedata/aim_spot_hook.cpp"
         "${SRC}/gamedata/shadow_hook.h"
         "${SRC}/gamedata/shadow_hook.cpp"
+        "${SRC}/gamedata/head_listener.h"
+        "${SRC}/gamedata/sound_hook.h"
+        "${SRC}/gamedata/sound_hook.cpp"
         "${SRC}/gamedata/step_hook.h"
         "${SRC}/gamedata/step_hook.cpp"
         "${SRC}/stereo/shadow_atlas.h"

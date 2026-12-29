@@ -21,6 +21,7 @@ and first person on your monitor.
   SteamVR only: tell us how yours does.
 - **A steady seat in the cab,** with the horizon kept level.
 - **Tools aim where you look,** the chain too, and you walk where you look.
+- **Sound follows your head:** you hear the game from where you are, not from a camera behind you.
 - **Take the headset off** and the game goes on on your monitor, with a notice that it still runs in VR mode. Put it
   back on and you are in VR again.
 - **Switch between VR and the desktop** while you play, with F10. A headset that connects late or drops out is found
@@ -145,6 +146,7 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
+| **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room. | On | |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |
 | *First Person Damping* | | | |
