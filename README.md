@@ -21,6 +21,7 @@ and first person on your monitor.
   SteamVR only: tell us how yours does.
 - **A steady seat in the cab,** with the horizon kept level.
 - **Tools aim where you look,** the chain too, and you walk where you look.
+- **Sound follows your head:** you hear the game from where you are, not from a camera behind you.
 - **Take the headset off** and the game goes on on your monitor, with a notice that it still runs in VR mode. Put it
   back on and you are in VR again.
 - **Switch between VR and the desktop** while you play, with F10. A headset that connects late or drops out is found
@@ -40,7 +41,7 @@ and first person on your monitor.
   person.
 - **Outlines** as thin as you like, or none, by type.
 - **A settings menu in the game** (F3), and a **performance view** (F2).
-- **Keys and gamepad buttons** of your choice, on any keyboard layout.
+- **Keys and controller buttons** of your choice: gamepad, flight stick, wheel or button box, on any keyboard layout.
 - **English, French and German.**
 
 The mod starts light, for the best frame rate. Anti-aliasing, Enhanced Mirrors and Sharper Shadows are off until you
@@ -90,7 +91,8 @@ Started from Steam, the game runs without the mod.
 
 ## Controls
 
-You can change every key in the **Controls** tab, and add gamepad buttons.
+You can change the mod's keys in the **Controls** tab, and add a button of any controller: a gamepad, a flight stick, a
+wheel or a button box. Hold one button and press another for a combo: the game does not see the second.
 
 | Key | What it does |
 | --- | --- |
@@ -99,7 +101,8 @@ You can change every key in the **Controls** tab, and add gamepad buttons.
 | **F4** | Next anti-aliasing, to compare |
 | **F5** | Recenter the view. Hold: reset the camera offset. |
 | **F6** | Horizon Lock on or off |
-| **F7** | First or third person, on foot and on the dirt bike |
+| **Change view**, a control of the game | First or third person, on foot and on the dirt bike. In a machine: cab or chase view, as in the game. |
+| **Look behind**, a control of the game | Tap: recenter the view. Hold: nothing in VR; on the desktop it looks behind, as in the game. |
 | **F10** | Switch between VR and the desktop, or look for the headset again |
 | **Left Ctrl** | Hold: crouch, on foot in first person |
 | **Home**, **End** | Camera offset: forward, back |
@@ -109,11 +112,15 @@ You can change every key in the **Controls** tab, and add gamepad buttons.
 | **Shift** + arrows | Turn the rearview mirror |
 | **Alt** + arrows | Turn the right mirror |
 
+- **F7** is gone: the game's own **Change view** (**C**, unless you changed it) now switches between first and third
+  person too. You choose its key or button in the game's settings, not in the mod's.
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
-- Pushing in the left stick also recenters the view in a cab, on the dirt bike and on the snowmobile, where it levels
-  the view too. To recenter everywhere from the gamepad, choose another button.
+- The view recenters by itself when you get into or out of a vehicle. Look straight ahead as you do.
+- The game's **Look behind** recenters with the key or button it has in the game's settings, so the left stick is no
+  longer **Recenter View**'s button. You can still add one, any but that of Look behind.
 - **Ctrl**, **Shift** or **Alt** alone can be the key of any action.
+- Sticks, wheels and button boxes: buttons and hat switches work, axes do not. Two of the same model count as one.
 
 ## Settings
 
@@ -141,8 +148,8 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 
 | Setting | What it does | VR | Desktop |
 | --- | --- | --- | --- |
-| **Block Entry with Chain or Hook** | On foot, Use skips vehicle seats while the chain is equipped or you hold a winch hook. | Off | Off |
 | **Vertical Look on Foot** | The mouse and stick also look up and down. | Off | Always |
+| **Sound Follows Your Head** | You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room. | On | |
 | **Free Look in Cab** | The mouse and stick turn the view. Fixed Seat only. | Off | |
 | **Hide Driver Body** | Hides your character in the cab. Fixed Seat only. On foot, on the dirt bike and on the snowmobile it is always hidden in first person. | On | |
 | *First Person Damping* | | | |
@@ -156,7 +163,11 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 | **Turn Damping: Driving** | Softer turns behind a machine. | 300 ms | 0 ms |
 | **Bump Damping: Driving** | Softer ups and downs behind a machine. | 500 ms | 0 ms |
 
+- In first person on the dirt bike and snowmobile, you look where the vehicle goes, whatever the game's **Camera turns
+  with the machine** setting says. The mouse, right stick and arrow keys look around from there, and recentering looks
+  ahead again.
 - **Turn Damping** (0 to 1000 ms) resists like a tripod's fluid head, whether you or the machine turns the camera.
+  In first person on the dirt bike and snowmobile it softens only your own turns, so the handlebars stay in place.
   **Bump Damping** (0 to 1500 ms) softens rough ground, kerbs and stairs.
 - The value is how far the camera trails behind a steady turn or climb. Higher is heavier or softer, and 0 ms is off.
 - Your own head movements are never damped.
@@ -185,6 +196,17 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
 
 **If the game's main menu glitches on the desktop,** it is running at hundreds of frames a second. Set **Frame Rate
 Limit** to **Monitor**. If you had 1.0 before, yours is still **Off**.
+
+</details>
+
+<details>
+<summary>Quality of Life</summary>
+
+Small helps for the game itself. They may go once the game has its own.
+
+| Setting | What it does | VR | Desktop |
+| --- | --- | --- | --- |
+| **No Getting In with the Chain in Hand** | On foot with the tow chain or a winch hook in your hand, the game does not offer to get into a vehicle. You still hook up with the game's **Tool** control. | Off | Off |
 
 </details>
 
@@ -288,7 +310,6 @@ The defaults suit most PCs. Change these only to compare.
   LB and RB.
 - **Broken pictures of modded machines** come from version 1.0, which could spoil them in VR. Close the game, delete
   the `mod-pictures` folder in `%APPDATA%\Dirt Town`, inside the folder with your number, and the game makes them again.
-- **If your key for changing the view is not C,** set it as `view_key` in `DirtTownAugmented.ini`.
 
 </details>
 
@@ -302,7 +323,8 @@ The defaults suit most PCs. Change these only to compare.
 - **Remove:** uninstall it in Windows' settings, or delete the unzipped folder.
 - **Report a bug:** tick **Verbose Logging**, play until it happens, then press **Save Bug Report**. Read the file,
   and add it to an [issue](https://github.com/patrix87/dirt-town-augmented/issues). It has your log and your versions
-  of Windows, the game, the graphics card and the VR software, without your user name.
+  of Windows, the game, the graphics card and the VR software, without your user name. If the graphics card stopped
+  answering, the log says why, and with which settings.
 
 Settings and logs are in the `mod` folder beside the launcher. The installer puts it in `%LOCALAPPDATA%\Programs\Dirt
 Town Augmented`.

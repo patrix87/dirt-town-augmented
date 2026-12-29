@@ -217,13 +217,13 @@ TEST(pad_combo_chosen_when_the_buttons_are_let_go) {
     dtvr::PadCapture capture;
     constexpr std::uint32_t kView = dtvr::mod_input::bit(dtvr::pad::kView);
     constexpr std::uint32_t kUp = dtvr::mod_input::bit(dtvr::pad::kDPadUp);
-    CHECK(!capture.update(kView));        // held: maybe for a combo
-    CHECK(!capture.update(kView | kUp));  // the second
-    CHECK(!capture.update(kView));
-    CHECK((capture.update(0) == dtvr::PadCombo{.held = dtvr::pad::kView, .button = dtvr::pad::kDPadUp}));
-    CHECK(!capture.update(kUp));
-    CHECK((capture.update(0) == dtvr::PadCombo{.button = dtvr::pad::kDPadUp}));
-    CHECK(!capture.update(0));  // nothing pressed
+    CHECK(!capture.update({kView}));        // held: maybe for a combo
+    CHECK(!capture.update({kView | kUp}));  // the second
+    CHECK(!capture.update({kView}));
+    CHECK((capture.update({0}) == dtvr::PadCombo{.held = {dtvr::pad::kView}, .button = {dtvr::pad::kDPadUp}}));
+    CHECK(!capture.update({kUp}));
+    CHECK((capture.update({0}) == dtvr::PadCombo{.button = {dtvr::pad::kDPadUp}}));
+    CHECK(!capture.update({0}));  // nothing pressed
 }
 
 TEST(texts_filled_in) {
@@ -424,11 +424,11 @@ TEST(upscalers_are_greyed_only_where_they_cannot_run) {
 TEST(pad_combo_waits_for_the_button_that_started_choosing_to_be_let_go) {
     constexpr std::uint32_t kButtonA = dtvr::mod_input::bit(dtvr::pad::kButtonA);
     constexpr std::uint32_t kButtonY = dtvr::mod_input::bit(dtvr::pad::kButtonY);
-    dtvr::PadCapture capture(kButtonA);  // A pressed the button to choose, in the mod's menu
-    CHECK(!capture.update(kButtonA));
-    CHECK(!capture.update(0));  // let go: not a combo
-    CHECK(!capture.update(kButtonY));
-    CHECK((capture.update(0) == dtvr::PadCombo{.button = dtvr::pad::kButtonY}));
+    dtvr::PadCapture capture({kButtonA});  // A pressed the button to choose, in the mod's menu
+    CHECK(!capture.update({kButtonA}));
+    CHECK(!capture.update({0}));  // let go: not a combo
+    CHECK(!capture.update({kButtonY}));
+    CHECK((capture.update({0}) == dtvr::PadCombo{.button = {dtvr::pad::kButtonY}}));
 }
 
 TEST(the_launchers_window_is_no_taller_than_its_monitor) {

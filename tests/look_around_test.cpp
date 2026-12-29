@@ -67,6 +67,22 @@ TEST(view_turns_as_far_as_the_game_with_the_mouse) {
     CHECK_NEAR(cab.shownYaw(), 0.0, kTolerance);
 }
 
+// A tap of the game's Look behind while the player looks aside: the game puts its camera ahead in one frame, and the
+// view, centred with it, does not follow that jump, but the player's next look.
+TEST(the_games_own_centring_is_not_followed) {
+    Cab cab;
+    cab.frames(1, 0.0, 0.0);
+    cab.input.mouseMoved(2.0, 0.0, false);
+    cab.frames(1, kFrames * kStep, 0.0);
+    cab.look.center();
+    cab.frames(1, -kFrames * kStep, 0.1);  // the mouse still counts as looking around
+    CHECK_NEAR(cab.shownYaw(), 0.0, kTolerance);
+    CHECK_NEAR(cab.shownPitch(), 0.0, kTolerance);
+    cab.input.mouseMoved(2.0, 0.0, false);
+    cab.frames(1, kStep, 0.0);
+    CHECK_NEAR(cab.shownYaw(), kStep, kTolerance);
+}
+
 // Turn Damping in a cab: the view trails the mouse at a steady speed by its time, and gets all the way.
 TEST(looking_around_is_damped_and_gets_all_the_way) {
     constexpr double kDamped = 0.1;  // seconds
@@ -176,7 +192,7 @@ TEST(mouse_with_a_button_held_looks_on_foot_only) {
     constexpr double kCounts = 40.0;
     dtvr::stereo::LookInput input;
     input.mouseMoved(0.0, kCounts, true);
-    const dtvr::stereo::LookInput::Foot foot = input.takeFoot();
+    const dtvr::stereo::LookInput::Foot foot = input.takeFoot(kFrameTime);
     CHECK(foot.mouseDown == kCounts);
     CHECK(!input.update(0.0, 0.0, 0.0).tilts);  // not counted for the cab
 }
@@ -189,14 +205,30 @@ TEST(nothing_looks_around_while_the_action_wheel_is_open) {
     input.stickRight(1.0);
     input.stickDown(1.0);
     input.sideButton(true);
+    input.sideArrows(false, true);
     input.upDownButton(true);
     input.still();
-    const dtvr::stereo::LookInput::Foot foot = input.takeFoot();
-    CHECK(foot.mouseRight == 0.0 && foot.mouseDown == 0.0 && foot.stickDown == 0.0);
+    const dtvr::stereo::LookInput::Foot foot = input.takeFoot(kFrameTime);
+    CHECK(foot.mouseRight == 0.0 && foot.mouseDown == 0.0 && foot.stickRight == 0.0 && foot.stickDown == 0.0);
     const dtvr::stereo::LookInput::Looking looking = input.update(0.0, 0.0, 0.0);
     CHECK(!looking.turns && !looking.tilts);
     // The wheel closed: the next frame's mouse looks around again.
     input.mouseMoved(0.0, kCounts, false);
-    CHECK(input.takeFoot().mouseDown == kCounts);
+    CHECK(input.takeFoot(kFrameTime).mouseDown == kCounts);
     CHECK(input.update(0.0, 0.0, 1.0).tilts);
+}
+
+// On a bike the mod turns the view itself: by the stick of the gamepad that is used, or the arrow keys.
+TEST(the_stick_and_the_arrows_turn_the_view_on_a_bike) {
+    dtvr::stereo::LookInput input;
+    input.stickRight(1.0);
+    input.stickRight(0.0);  // a second gamepad, at rest
+    CHECK(input.takeFoot(kFrameTime).stickRight == 1.0);
+    CHECK(input.takeFoot(kFrameTime).stickRight == 1.0);  // the game has not read it again yet
+    constexpr double kGone = 1.0;                         // seconds
+    CHECK(input.takeFoot(kGone).stickRight == 0.0);       // the gamepad is gone with its stick pushed
+    input.sideArrows(true, false);
+    CHECK(input.takeFoot(kFrameTime).stickRight == -1.0);
+    input.sideArrows(true, true);
+    CHECK(input.takeFoot(kFrameTime).stickRight == 0.0);
 }

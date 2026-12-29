@@ -1,13 +1,15 @@
-// settings_tabs.h - the mod's settings in three tabs, Comfort, Graphics and Controls: what the launcher's window shows
-// between its checklist and its buttons. In the first two, each setting in a row with a column for VR and one for the
-// desktop, and at the end, closed at first, Advanced: what few players need to change. Needs a current Dear ImGui
-// context; knows nothing of what it is drawn in.
+// settings_tabs.h - the mod's settings in five tabs, Comfort, Camera, Graphics, Controls and Quality of Life: what the
+// launcher's window shows between its checklist and its buttons. In the first three, each setting in a row with a
+// column for VR and one for the desktop, and at the end of Graphics, closed at first, Advanced: what few players need
+// to change. Needs a current Dear ImGui context; knows nothing of what it is drawn in.
 #pragma once
 #include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
+#include "common/controller_button.h"
 #include "common/geometry.h"
 #include "common/keys.h"
 #include "common/pad_capture.h"
@@ -20,11 +22,14 @@
 namespace dtvr::settings_ui {
 
 enum class SettingsTab : std::uint8_t {
-    comfort,   // how the player sits, looks and walks
-    camera,    // what else the view does in first person, and its damping
-    graphics,  // what the picture is made of, and the frame timing
-    keybinds,  // the mod's keys and gamepad buttons
+    comfort,        // how the player sits, looks and walks
+    camera,         // what else the view does in first person, and its damping
+    graphics,       // what the picture is made of, and the frame timing
+    keybinds,       // the mod's keys and controllers' buttons
+    qualityOfLife,  // small helps for the game itself; the last, as they go once the game has its own
 };
+
+constexpr int kSettingsTabs = 5;
 
 // What is printed on keys of the player's keyboard, by the mod's code of the key (where it is): the letters, digits and
 // signs, which move between layouts. Keys without one are shown by their name in the settings file.
@@ -32,8 +37,7 @@ using KeyLabels = std::map<int, std::string>;
 
 // The tab so many steps after this one, round: -1 the one before, 1 the one after.
 constexpr SettingsTab tabAfter(SettingsTab tab, int steps) {
-    constexpr int kTabs = 4;
-    return static_cast<SettingsTab>(((static_cast<int>(tab) + steps) % kTabs + kTabs) % kTabs);
+    return static_cast<SettingsTab>(((static_cast<int>(tab) + steps) % kSettingsTabs + kSettingsTabs) % kSettingsTabs);
 }
 
 // In the mod's menu, where the player is now: the camera offset and the mirrors' own turns of this kind of machine, or
@@ -51,11 +55,13 @@ struct CurrentPlace {
 
 struct SettingsView {
     Settings settings;                     // the player changes them here
-    std::optional<KeyAction> choosingKey;  // the action the player is choosing a key combo or gamepad buttons for
-    bool choosingPad = false;              // gamepad buttons
+    std::optional<KeyAction> choosingKey;  // the action the player is choosing keys or buttons for
+    bool choosingPad = false;              // a controller's buttons
     PadCapture padCapture;
-    std::optional<KeyCombo> keyPressed;  // in this frame, by where the key is, with the modifiers held
-    KeyLabels keyLabels;                 // empty: the names of the settings file
+    std::vector<ControllerButton> joysticksDown;  // now, while the player chooses buttons
+    std::vector<JoystickName> joystickNames;      // of those connected
+    std::optional<KeyCombo> keyPressed;           // in this frame, by where the key is, with the modifiers held
+    KeyLabels keyLabels;                          // empty: the names of the settings file
     // Why DLAA and DLSS, and AMD FSR, cannot run on this PC; nothing until that is known, when every choice can be
     // picked.
     std::optional<UpscalerSupport> upscalers;
@@ -69,6 +75,11 @@ struct SettingsView {
     std::optional<PlayMode> playing;    // in the mod's menu: the mode played now, whose column is marked
     int monitorHz = 0;                  // in the mod's menu: the refresh rate of the window's monitor; 0: not known
     Advice advice;                      // the recommendations, under the Comfort tab's settings
+
+    // Whether every joystick is to be read, for the player to choose a button of any.
+    bool choosingButtons() const {
+        return choosingKey.has_value() && choosingPad;
+    }
 };
 
 // The size of the mod's in-game menu, in pixels of its layout: the launcher's width, and the tallest tab with the tabs'
@@ -84,8 +95,9 @@ bool drawMenuWindow(SettingsView &view, const std::string &hint);
 // keyboard where that is known, else its name in the settings file.
 std::string keyText(const SettingsView &view, KeyAction action);
 
-// The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it.
-void drawTabNames(SettingsView &view);
+// The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it. How wide the
+// names are together, in Dear ImGui's pixels: what the row has left is after them.
+float drawTabNames(SettingsView &view);
 
 // The tab shown. Whether the player changed a setting.
 bool drawTab(SettingsView &view);

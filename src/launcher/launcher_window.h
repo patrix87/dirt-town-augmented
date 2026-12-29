@@ -4,6 +4,8 @@
 #include <functional>
 #include <memory>
 #include "common/keys.h"
+#include "joysticks/joystick_reader.h"
+#include "settings_ui/settings_tabs.h"
 
 struct SDL_Window;
 struct SDL_Renderer;
@@ -24,6 +26,10 @@ class LauncherWindow {
     // that went down (not repeated) or came up before. False once the player has closed the window.
     bool frame(const std::function<void()> &draw, const std::function<void(const KeyStroke &)> &keyStroke);
 
+    // The joysticks as they are now, into the tabs: their names, and while the player chooses one of their buttons,
+    // those that are down.
+    void readJoysticks(settings_ui::SettingsView &tabs);
+
     // Out of the way while the game runs, and back in front when it has closed.
     void minimize();
     void restore();
@@ -38,6 +44,7 @@ class LauncherWindow {
 
     std::unique_ptr<SDL_Window, Closer> window_;
     std::unique_ptr<SDL_Renderer, Closer> renderer_;
+    JoystickReader joysticks_;
     bool imguiReady_ = false;
 };
 

@@ -25,7 +25,8 @@ constexpr float kButtonHeight = 38.0f;  // of the two to play
 constexpr float kDotRadius = 5.0f;
 constexpr float kDotColumn = 20.0f;         // from the left of the dot to its text
 constexpr float kLanguageWidth = 250.0f;    // the list of languages, "System Default" in it
-constexpr float kVrSoftwareWidth = 300.0f;  // the list of the VR software, "Windows Default (SteamVR)" in it
+constexpr float kVrSoftwareWidth = 300.0f;  // the list of the VR software, at most: as wide as the tabs' names leave it
+constexpr float kNamesGap = 16.0f;          // between the tabs' names and what is beside them, at least
 constexpr float kTabsGap = 6.0f;            // between the checklist and the tabs
 
 // A coloured dot, then the text beside it.
@@ -115,8 +116,8 @@ bool drawLanguage(LauncherView &view) {
 }
 
 // The VR software installed on the PC, Windows' default first; the one to use shown, also when there is no other.
-// Whether the player chose another.
-bool drawVrSoftwareList(LauncherView &view) {
+// Whether the player chose another. width: the list's, in Dear ImGui's pixels.
+bool drawVrSoftwareList(LauncherView &view, float width) {
     const Texts &texts = view.tabs.texts;
     VrSoftware &software = view.status.vr;
     const std::string byDefault =
@@ -125,7 +126,9 @@ bool drawVrSoftwareList(LauncherView &view) {
                            : texts.of(Text::vrSoftwareNone);
     const std::string &shown = software.chosen ? software.installed.at(*software.chosen).label : byDefault;
     const GreyedOut greyed(software.installed.empty());
-    ImGui::SetNextItemWidth(scaled(kVrSoftwareWidth));
+    const float arrow = ImGui::GetFrameHeight();
+    view.vrSoftwareCut = ImGui::CalcTextSize(shown.c_str()).x + ImGui::GetStyle().FramePadding.x > width - arrow;
+    ImGui::SetNextItemWidth(width);
     const bool open = ImGui::BeginCombo("##vr_software", shown.c_str());
     drawItemTooltip(texts.of(Text::vrSoftwareTip));
     if (!open) {
@@ -150,21 +153,23 @@ bool drawVrSoftwareList(LauncherView &view) {
     return changed;
 }
 
-// The tabs' names, and at the right of their row, which is free in every language, the VR software: it takes no height
-// from the tabs. Whether the player chose another.
+// The tabs' names, and in what they leave of their row, at the right, the VR software: it takes no height from the
+// tabs. Whether the player chose another.
 bool drawTabRow(LauncherView &view) {
     const std::string &label = view.tabs.texts.of(Text::vrSoftware);
     const ImGuiStyle &style = ImGui::GetStyle();
     const ImVec2 row = ImGui::GetCursorPos();
-    const float left = row.x + ImGui::GetContentRegionAvail().x - scaled(kVrSoftwareWidth) - style.ItemSpacing.x -
-                       ImGui::CalcTextSize(label.c_str()).x;
-    drawTabNames(view.tabs);
+    const float whole = ImGui::GetContentRegionAvail().x;
+    const float labelWidth = ImGui::CalcTextSize(label.c_str()).x + style.ItemSpacing.x;
+    const float left = whole - drawTabNames(view.tabs) - scaled(kNamesGap) - labelWidth;
+    const float width = std::min(scaled(kVrSoftwareWidth), left);
     const ImVec2 after = ImGui::GetCursorPos();
-    ImGui::SetCursorPos({left, row.y + scaled(kTallPadding) - style.FramePadding.y});  // on the names' line
+    ImGui::SetCursorPos({row.x + whole - width - labelWidth,
+                         row.y + scaled(kTallPadding) - style.FramePadding.y});  // on the names' line
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(label.c_str());
     ImGui::SameLine();
-    const bool changed = drawVrSoftwareList(view);
+    const bool changed = drawVrSoftwareList(view, width);
     ImGui::SetCursorPos(after);
     return changed;
 }

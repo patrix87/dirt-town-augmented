@@ -118,11 +118,18 @@ Vector3 eyePlace(const EyeCamera &eye) {
     return placeOf(eye.camera) + eye.drawnFrom;
 }
 
+GameCamera headCamera(const EyeCamera &left, const EyeCamera &right) {
+    const Vector3 middle = (eyePlace(left) + eyePlace(right)) * 0.5;
+    GameCamera head = left.camera;
+    head.position = {middle.x, middle.y, middle.z, 0.0};
+    turnTo(head, middleOf(left.worldFromEye, right.worldFromEye));
+    return head;
+}
+
 EyePair pairCamera(const EyeCamera &left, const EyeCamera &right, double aspect) {
     constexpr double kDegrees = 180.0 / std::numbers::pi;  // per radian
-    const Vector3 middle = (eyePlace(left) + eyePlace(right)) * 0.5;
-    EyePair pair{.camera = left.camera, .eyes = {left, right}};
-    turnTo(pair.camera, middleOf(left.worldFromEye, right.worldFromEye));
+    EyePair pair{.camera = headCamera(left, right), .eyes = {left, right}};
+    const Vector3 middle = placeOf(pair.camera);
     // The camera's turn as the game makes it, its pitch held short of straight up or down.
     const Rotation cameraFromWorld = inverse(turnOf(pair.camera));
     const Reach leftReach = reachOf(left, cameraFromWorld);

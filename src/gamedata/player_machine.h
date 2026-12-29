@@ -26,6 +26,11 @@ class PlayerMachine {
         return places_.has_value();
     }
 
+    // After a read that gave a name: which one that is, in the game's machine list, as ViewNow::machine.
+    std::int32_t index() const {
+        return index_;
+    }
+
     // After read: whether the game shows its cab view of the player's machine, or its chase view; nothing when that is
     // not known, on foot, or when the game's memory did not look as expected (then once in the log).
     std::optional<bool> cabView() const {
@@ -37,7 +42,7 @@ class PlayerMachine {
     std::optional<ViewNow> viewNow(const void *world) const;
 
     // After read, in a machine: asks the game for its cab view as its key does, by setting its record of the view. The
-    // same world as read's. False when that cannot be done here; then the key has to be pressed.
+    // same world as read's. False when that cannot be done here.
     bool showCab(void *world);
 
   private:

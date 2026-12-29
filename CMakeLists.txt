@@ -80,7 +80,9 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/advice_words.h"
     "${SRC}/common/aim_ray.h"
     "${SRC}/common/aim_spot.h"
+    "${SRC}/common/button_words.h"
     "${SRC}/common/chase_math.h"
+    "${SRC}/common/controller_button.h"
     "${SRC}/common/even_turn.h"
     "${SRC}/common/direction_words.h"
     "${SRC}/common/display_period.h"
@@ -93,6 +95,7 @@ add_library(dtvr_common INTERFACE
     "${SRC}/common/frame_pace.h"
     "${SRC}/common/frame_times.h"
     "${SRC}/common/geometry.h"
+    "${SRC}/common/graphics_loss.h"
     "${SRC}/common/graphics_parts.h"
     "${SRC}/common/log_line.h"
     "${SRC}/common/live_settings.h"
@@ -139,6 +142,7 @@ add_library(dtvr_stereo_math STATIC
     "${SRC}/stereo/walk_view.cpp"
     "${SRC}/stereo/chase_view.h"
     "${SRC}/stereo/chase_view.cpp"
+    "${SRC}/stereo/boarding.h"
     "${SRC}/stereo/cab_entry.h"
     "${SRC}/stereo/cab_entry.cpp"
     "${SRC}/stereo/figure_finder.h"
@@ -195,10 +199,18 @@ dtvr_defaults(dtvr_ui_layout)
 add_library(dtvr_gamedata_search STATIC
     "${SRC}/gamedata/aim_work.h"
     "${SRC}/gamedata/aim_work.cpp"
+    "${SRC}/gamedata/code_search.h"
+    "${SRC}/gamedata/code_search.cpp"
     "${SRC}/gamedata/named_reader.h"
     "${SRC}/gamedata/named_reader.cpp"
+    "${SRC}/gamedata/nearby_actions.h"
+    "${SRC}/gamedata/nearby_actions.cpp"
     "${SRC}/gamedata/player_places.h"
     "${SRC}/gamedata/player_places.cpp"
+    "${SRC}/gamedata/sound_places.h"
+    "${SRC}/gamedata/sound_places.cpp"
+    "${SRC}/gamedata/view_controls.h"
+    "${SRC}/gamedata/view_controls.cpp"
     "${SRC}/gamedata/view_record.h"
     "${SRC}/gamedata/view_record.cpp")
 target_link_libraries(dtvr_gamedata_search PUBLIC dtvr_common)
@@ -410,6 +422,15 @@ if(WIN32)
     target_link_libraries(dtvr_settings_ui PUBLIC dtvr_common imgui_core)
     dtvr_defaults(dtvr_settings_ui)
 
+    # The joysticks' buttons (src/joysticks), for the mod and the launcher: SDL's headers only, as each brings the
+    # functions of SDL to call.
+    add_library(dtvr_joysticks STATIC
+        "${SRC}/joysticks/joystick_reader.h"
+        "${SRC}/joysticks/joystick_reader.cpp")
+    target_include_directories(dtvr_joysticks SYSTEM PUBLIC "${sdl3_SOURCE_DIR}/include")
+    target_link_libraries(dtvr_joysticks PUBLIC dtvr_common)
+    dtvr_defaults(dtvr_joysticks)
+
     # The mod (src/mod): DirtTownAugmented.dll, with SDL3.dll beside it, in build/<config>/mod/.
     add_library(dtvr_mod SHARED
         "${SRC}/mod/dllmain.cpp"
@@ -417,9 +438,8 @@ if(WIN32)
         "${SRC}/mod/real_sdl.h"
         "${SRC}/mod/real_sdl.cpp"
         "${SRC}/mod/hotkey.h"
-        "${SRC}/mod/hotkey.cpp"
-        "${SRC}/mod/key_press.h"
-        "${SRC}/mod/key_press.cpp"
+        "${SRC}/mod/controllers.h"
+        "${SRC}/mod/controllers.cpp"
         "${SRC}/mod/pad_buttons.h"
         "${SRC}/mod/pad_buttons.cpp"
         "${SRC}/mod/log.h"
@@ -433,6 +453,8 @@ if(WIN32)
         "${SRC}/mod/record_hooks.cpp"
         "${SRC}/mod/game_gpu.h"
         "${SRC}/mod/game_gpu.cpp"
+        "${SRC}/mod/graphics_loss.h"
+        "${SRC}/mod/graphics_loss.cpp"
         "${SRC}/mod/hook_clock.h"
         "${SRC}/mod/hook_clock.cpp"
         "${SRC}/mod/game_clock.h"
@@ -466,12 +488,20 @@ if(WIN32)
         "${SRC}/gamedata/aim_spot_hook.cpp"
         "${SRC}/gamedata/shadow_hook.h"
         "${SRC}/gamedata/shadow_hook.cpp"
+        "${SRC}/gamedata/head_listener.h"
+        "${SRC}/gamedata/sound_hook.h"
+        "${SRC}/gamedata/sound_hook.cpp"
+        "${SRC}/gamedata/change_view_hook.h"
+        "${SRC}/gamedata/change_view_hook.cpp"
+        "${SRC}/gamedata/look_behind.h"
+        "${SRC}/gamedata/look_behind_hook.h"
+        "${SRC}/gamedata/look_behind_hook.cpp"
+        "${SRC}/gamedata/nearby_hook.h"
+        "${SRC}/gamedata/nearby_hook.cpp"
         "${SRC}/gamedata/step_hook.h"
         "${SRC}/gamedata/step_hook.cpp"
         "${SRC}/stereo/shadow_atlas.h"
         "${SRC}/stereo/shadow_atlas.cpp"
-        "${SRC}/gamedata/chain_entry.h"
-        "${SRC}/gamedata/chain_entry.cpp"
         "${SRC}/gamedata/walk_hook.h"
         "${SRC}/gamedata/walk_hook.cpp"
         "${SRC}/stereo/eye_mover.h"
@@ -597,7 +627,7 @@ if(WIN32)
     target_include_directories(dtvr_mod SYSTEM PRIVATE "${sdl3_SOURCE_DIR}/include" "${sdl3_dynapi_SOURCE_DIR}"
                                "${SMAA_DIR}")
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
-                          dtvr_settings_ui dtvr_steam openxr_loader minhook ngx ffx_api d3d12 dxgi)
+                          dtvr_settings_ui dtvr_joysticks dtvr_steam openxr_loader minhook ngx ffx_api d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} "$<TARGET_FILE_DIR:dtvr_mod>")
@@ -622,7 +652,7 @@ if(WIN32)
         OUTPUT_NAME "${DTVR_PRODUCT_NAME}"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
     target_include_directories(dtvr_launcher PRIVATE "${CMAKE_BINARY_DIR}/generated")
-    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view dtvr_steam)
+    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view dtvr_joysticks dtvr_steam)
     dtvr_defaults(dtvr_launcher)
     add_dependencies(dtvr_launcher dtvr_mod)
     add_custom_command(TARGET dtvr_launcher POST_BUILD
@@ -666,9 +696,12 @@ if(DTVR_BUILD_TESTS)
                        "${CMAKE_SOURCE_DIR}/tests/windows/update_file_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/slider_test.cpp"
                        "${CMAKE_SOURCE_DIR}/tests/windows/frame_thread_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/joystick_reader_test.cpp"
+                       "${CMAKE_SOURCE_DIR}/tests/windows/graphics_loss_thread_test.cpp"
+                       "${SRC}/mod/graphics_loss.h" "${SRC}/mod/graphics_loss.cpp" "${SRC}/mod/log.h" "${SRC}/mod/log.cpp"
                        "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp"
                        "${SRC}/xr/frame_thread.h" "${SRC}/xr/frame_thread.cpp")
-        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui OpenXR::headers)
+        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui dtvr_joysticks OpenXR::headers d3d12 dxgi)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
     endif()
     set_target_properties(dtvr_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
@@ -707,7 +740,8 @@ if(DTVR_BUILD_TESTS)
         file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/tests/fake_headset_$<CONFIG>.json" CONTENT
              "{\"file_format_version\": \"1.0.0\", \"runtime\": {\"library_path\": \"$<TARGET_FILE:dtvr_fake_headset>\"}}\n")
 
-        add_executable(dtvr_fake_game "${CMAKE_SOURCE_DIR}/tests/fake_game/fake_game.cpp")
+        add_executable(dtvr_fake_game "${CMAKE_SOURCE_DIR}/tests/fake_game/fake_game.cpp"
+                       "${SRC}/mod/game_gpu.h" "${SRC}/mod/game_gpu.cpp")
         set_target_properties(dtvr_fake_game PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_include_directories(dtvr_fake_game PRIVATE "${CMAKE_SOURCE_DIR}/tests")
         target_link_libraries(dtvr_fake_game PRIVATE dtvr_stereo_math dtvr_ui_layout imgui sdl3_dll d3d12 dxgi)
@@ -776,9 +810,11 @@ if(DTVR_BUILD_TESTS)
         set(DTVR_RUNTIME_streamertaa "${DTVR_RUNTIME_vr}")
         # With the fake headset, and pictures the game makes of its modded machines.
         set(DTVR_RUNTIME_vrpictures "${DTVR_RUNTIME_vr}")
+        # With the fake headset, and the graphics card taken away while it plays.
+        set(DTVR_RUNTIME_gpulost "${DTVR_RUNTIME_vr}")
         foreach(mode IN ITEMS flat vr smooth taa dlaa dlss flattaa fsr menu vrmenu perf vrperf vrclock vrwait
                 vradvice pair samecam onerun flatcap vrcap late lost switch canted cantedrun
-                mirrorpair mirrorrun streamer streamerrun streamersmaa streamertaa vrpictures)
+                mirrorpair mirrorrun streamer streamerrun streamersmaa streamertaa vrpictures gpulost)
             # In the folder of the launcher's pictures: there it writes fake_game_<mode>.png, what the left eye saw.
             add_test(NAME dtvr_fake_game_${mode}
                      COMMAND dtvr_fake_game ${mode} "${DTVR_FAKE_GAME_MOD}/DirtTownAugmented.log"

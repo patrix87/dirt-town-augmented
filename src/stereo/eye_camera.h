@@ -24,6 +24,10 @@ struct EyeCamera {
 // Where the eye is in the world, metres.
 Vector3 eyePlace(const EyeCamera &eye);
 
+// The player's head as a camera of the game: midway between the two eyes, and between the ways their pictures face,
+// which a headset may turn outwards. The rest is the left eye's.
+GameCamera headCamera(const EyeCamera &left, const EyeCamera &right);
+
 // The origin stands for the game's camera; the room turns and tilts with it. The third person camera circles its
 // subject when the player looks up or down: with a level room the view would only rise and sink. aspect: width over
 // height of the image the game draws.

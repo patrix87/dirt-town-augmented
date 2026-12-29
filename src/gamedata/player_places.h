@@ -74,7 +74,7 @@ struct DrawListPlaces {
 constexpr std::size_t kDrawEntryBytes = 0x120;
 constexpr std::size_t kDrawPlaceAt = 0x40;
 
-// Found in the game's F8 dump, which loads both and works out the list's size: `mov rdx, [r15 + count]; mov rax, [r15 +
+// Found in the game's F8 dump, which loads both and works out the list's size: `mov rdx, [r + count]; mov rax, [r +
 // list]; lea rdx, [rdx + rdx * 8]; shl rdx, 5`, nine times 32 bytes an entry (build 27535554: list 0x16cb0, count
 // 0x16cb8, at 0x116907b). Nothing when that code is not found once.
 std::optional<DrawListPlaces> findDrawList(const Program &program);
@@ -93,10 +93,10 @@ struct StepFunctions {
 
 // The second part is the function that begins by reading the mark of a step begun: `movzx eax, byte [rcx + begun];
 // mov r12, rcx; mov [rsp + ..], al; test al, al; jne` (build 27535554: 0x17588, at 0x11ae464). The first part is the
-// one that begins by calling it: `mov r14, rcx; and rax, -32; mov rbx, rax; call second` (build 27535554: 0x11b3e80
-// and 0x11ae400). The one between is called by the play screen right after it stores the moment: `mov rax, [rip +
-// ..]; mov rcx, r14; vmovss [rax], xmm0; call` (0xe85e30, called at 0x973f38). Nothing when the first two are not
-// each found once.
+// one that begins by calling it and sets that mark further on, the one place that does: `mov byte [r + begun], 1`
+// (build 27535554: 0x11b3e80 and 0x11ae400). The one between is called by the play screen right after it stores the
+// moment: `mov rax, [rip + ..]; mov rcx, the world; vmovss [rax], xmm0; call` (0xe85e30, called at 0x973f38). Nothing
+// when the first two are not each found once.
 std::optional<StepFunctions> findStepFunctions(const Program &program);
 
 // The game's table of the figures it draws, in the world, made again with the draw list: for each figure, the walker's
@@ -111,10 +111,10 @@ constexpr std::size_t kFigureRecordBytes = 0x20;
 constexpr std::size_t kFigureWalkerAt = 0;  // int64
 constexpr std::size_t kFigureEntryAt = 8;   // int64: the figure's entry in the draw list
 
-// The table is found where the game adds a figure to it: `mov rax, [rsi + count]; cmp rax, [rsi + room]; je; mov rdi,
-// [rsp + ..]; mov rdx, rax; shl rdx, 5; add rdx, [rsi + table]; mov [rdx], rdi`, then the record's other three stores
-// (build 27535554: table 0x17090, at 0xeab937). The player's walker where the game looks it up among the walkers,
-// `movsxd rdx, [rbx + player]; add rdx, [rbx + walkers]; cmp rdx, r8`, in many places that must agree (0x15c14).
+// The table is found where the game adds a figure to it: `mov rax, [r + count]; cmp rax, [r + room]; je; mov rdx, rax;
+// shl rdx, 5; add rdx, [r + table]; mov [rdx], the walker`, then the record's other three stores (build 27535554: table
+// 0x17090, at 0xeab937). The player's walker where the game looks it up among the walkers, `movsxd r, [b + player]; add
+// r, [b + walkers]; cmp`, in many places that must agree (0x15c14).
 // Nothing when either is not found as expected.
 std::optional<FigurePlaces> findFigures(const Program &program);
 
@@ -129,11 +129,11 @@ constexpr std::size_t kRideRecordBytes = 0x50;
 constexpr std::size_t kRideRiderAt = 0x10;    // int64: the rider's entry in the draw list, -1 without a rider
 constexpr std::size_t kRideMachineAt = 0x18;  // int64: in the machine list
 
-// Found where the game notes a rider's entry: `cmp rbp, rax; mov rdx, [rsi + draw count]; mov rax, [rsi + table]; lea
-// ecx, [r14 - 1]; sete r8b; mov [rax + r12 + 0x10], rdx; cmp rdx, [rsi + draw room]`, and where it goes through the
-// table before it draws, which has the count too: `cmp rbx, [rsi + count]; jae; mov rdx, rbx; mov rcx, rsi; mov r13,
-// [rsi + table]; call` (build 27535554: table 0x17048, at 0xeac510 and 0xe867f1; docs/game-memory.md, "The rider").
-// Nothing when either is not found once, or the two and the draw list do not agree.
+// Found where the game notes a rider's entry: `mov rdx, [r + draw count]; mov rax, [r + table]`, then `mov [rax + r +
+// 0x10], rdx; cmp rdx, [r + draw room]`, and where it goes through the table before it draws, which has the count too:
+// `cmp r, [r + count]; jae; mov rdx, r; mov rcx, the world; mov r, [r + table]; call` (build 27535554: table 0x17048,
+// at 0xeac510 and 0xe867f1; docs/game-memory.md, "The rider"). Nothing when the first is not found once, or the second
+// is not there for the same table.
 std::optional<RidePlaces> findRides(const Program &program, const DrawListPlaces &list);
 
 // The rider's entry in the draw list on that machine of the machine list, in the table's records, as int64s; nothing
@@ -148,7 +148,7 @@ bool isRideIn(std::span<const std::int64_t> records, std::int32_t machine);
 // of any length. The play screen calls it in each frame the player walks, with its camera's place and direction; it
 // keeps the ray in the world and works out at once what the ray meets, which every tool then uses. Found by its
 // beginning, which reads the direction through r8, copies the origin from rdx into the world and stores whether the
-// direction has a length, 8 bytes before it (build 27535554: at 0xd26380, the ray's flag at world + 0x249d8;
+// direction has a length, right before it (build 27535554: at 0xd26380, the ray's flag at world + 0x249d8;
 // docs/game-memory.md, "The aim on foot"). Nothing when that code is not found once.
 std::optional<std::size_t> findAimSetter(const Program &program);
 
@@ -230,8 +230,9 @@ struct MirrorDrawPlaces {
     std::size_t select = 0;
 };
 
-// Nothing when one of them is not as expected, with the places of the mirrors' list in the renderer, or is there more
-// than once: another build of the game.
+// The first by its beginning, the second by the renderer's call of it for the mirrors, with its arguments. Nothing when
+// one of them is not as expected, with the places of the mirrors' list in the renderer, or is there more than once:
+// another build of the game.
 std::optional<MirrorDrawPlaces> findMirrorDraws(const Program &program);
 
 // What the game's play screen keeps in its own stack frame, not in the world: the function runs as long as the player

@@ -214,11 +214,10 @@ constexpr int mostFrames(int frameRateLimit, int monitorHz) {
 // everything switched on and then wonder why the frame rate is lower. What is heavy for the graphics card (the
 // smoothing, the enhanced mirrors) is theirs to turn on. The ones here are VR's; kDesktopDefaults has the desktop's.
 struct ModeSettings {
-    bool firstPerson = true;       // on foot, and in a machine from the start
-    bool levelHorizon = true;      // the view does not lean with the machine or the ground
-    bool mouseLook = false;        // the mouse and the gamepad turn the view in a cab: in VR the head does
-    bool blockChainEntry = false;  // skip seats with a chain or winch hook on foot
-    bool hideDriver = true;        // in the view of the cab
+    bool firstPerson = true;   // on foot, and in a machine from the start
+    bool levelHorizon = true;  // the view does not lean with the machine or the ground
+    bool mouseLook = false;    // the mouse and the gamepad turn the view in a cab: in VR the head does
+    bool hideDriver = true;    // in the view of the cab
     // In a cab, the mod's view, fixed above the driver's seat, which VR needs; off, the game's own cab camera, on the
     // driver's head, which sways with it and looks over the shoulder when the player looks back (test session 3: "fine
     // on a monitor"; product owner, 2026-12-24: "an option for VR as well, if you want to feel the terrible default cam
@@ -311,7 +310,6 @@ constexpr Damping thirdPersonDamping(const ModeSettings &mode, bool drives) {
 
 struct Settings {
     PerMode<ModeSettings> modes{ModeSettings{}, kDesktopDefaults};
-    char viewKey = 'C';  // the game's key to change the view, to get into the cab view
     // VR only, the rest of this block: percent of the pixels the headset asks for.
     int resolution = 100;
     // The log also tells where each frame's time goes and what the searches saw, at a small cost in every frame; for
@@ -320,6 +318,12 @@ struct Settings {
     // The mouse and the stick also tilt the view up and down in first person on foot, in VR; on the desktop they
     // always do, as there is no head to do it.
     bool lookUpOnFoot = false;
+    // In VR the game's sound is heard from the player's eyes and turns with the head; off, from the game's own camera,
+    // for loudspeakers that stand in the room. On the desktop always from the game's camera.
+    bool soundFollowsHead = true;
+    // On foot with the tow chain or a winch's hook in hand, the game does not offer to get into vehicles
+    // (src/gamedata/nearby_hook.h). Off, as in the game; the same in VR and on the desktop.
+    bool noGettingInWithChain = false;
     bool launcherStaysOpen = true;  // the launcher waits while the game runs, and comes back when it closes
     // The Advanced part of the Comfort and Graphics tabs is open, in the launcher and in the game's menu
     // (src/common/advanced_settings.h). Closed at first, so that a player sees only what they may want to change.
@@ -405,7 +409,6 @@ namespace settings_text {
 constexpr std::string_view kLevelHorizon = "level_horizon";
 constexpr std::string_view kSeatTravel = "seat_travel";
 constexpr std::string_view kMouseLook = "mouse_look";
-constexpr std::string_view kBlockChainEntry = "block_seat_entry";
 constexpr std::string_view kHideDriver = "hide_driver";
 constexpr std::string_view kCabCamera = "cab_camera";  // "seat", the mod's, or "game"
 constexpr std::string_view kSeat = "seat";
@@ -455,10 +458,11 @@ constexpr std::string_view kFsrQuality = "fsr_quality";
 constexpr std::string_view kFsrBalanced = "fsr_balanced";
 constexpr std::string_view kFsrPerformance = "fsr_performance";
 constexpr std::string_view kFirstPerson = "first_person";
-constexpr std::string_view kViewKey = "view_key";
 constexpr std::string_view kResolution = "resolution";
 constexpr std::string_view kDebug = "debug";
 constexpr std::string_view kLookUpOnFoot = "look_up_on_foot";
+constexpr std::string_view kSoundFollowsHead = "sound_follows_head";
+constexpr std::string_view kNoGettingInWithChain = "no_getting_in_with_chain";
 constexpr std::string_view kLauncherStaysOpen = "launcher_stays_open";
 constexpr std::string_view kShowAdvanced = "show_advanced";
 constexpr std::string_view kDominantEye = "dominant_eye";
@@ -469,6 +473,7 @@ constexpr std::string_view kVrSoftware = "vr_software";
 constexpr std::string_view kAuto = "auto";  // the language and the VR software: Windows' own
 constexpr std::string_view kOn = "on";
 constexpr std::string_view kOff = "off";
+constexpr std::string_view kOlderPadRecenter = "pad_recenter";  // Recenter View's buttons, in an older file
 
 inline std::string_view trimmed(std::string_view text) {
     constexpr std::string_view kBlank = " \t\r";
@@ -492,12 +497,18 @@ inline void readModKey(std::string_view name, std::string_view value, ModKeys &k
                 keys.set(action, *combo);
             }
         } else if (kKeyActionInfo.at(i).padSetting == name) {
-            // No buttons is "off" for an action that has some by default. Its "none" is from before it had, when
-            // every file said so without the player's choice: the default then stays.
-            const std::optional<PadCombo> combo = value == kOff ? std::optional(PadCombo{}) : padCombo(value);
-            if (combo && (combo->isSet() || value == kOff || kKeyActionInfo.at(i).defaultButton == pad::kNone)) {
+            if (const std::optional<PadCombo> combo = padCombo(value)) {
                 keys.set(action, *combo);
             }
+        }
+    }
+    // The left stick alone was the default, written in every file without the player's choice: the game's own button to
+    // look ahead in a cab, which recenters by itself now, and does something else on foot. Any other was theirs.
+    constexpr PadCombo kOlderDefault{.held = {}, .button = {.number = pad::kLeftStick, .joystick = {}}};
+    if (name == kOlderPadRecenter) {
+        const std::optional<PadCombo> combo = padCombo(value);
+        if (combo && *combo != kOlderDefault) {
+            keys.set(KeyAction::recenter, *combo);
         }
     }
 }
@@ -506,10 +517,8 @@ inline std::string modKeysText(const ModKeys &keys) {
     std::string text;
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const auto action = static_cast<KeyAction>(i);
-        const bool cleared = !keys.padOf(action).isSet() && kKeyActionInfo.at(i).defaultButton != pad::kNone;
         text += std::string(kKeyActionInfo.at(i).setting) + " = " + comboText(keys.of(action)) + "\n" +
-                std::string(kKeyActionInfo.at(i).padSetting) + " = " +
-                (cleared ? std::string(kOff) : padText(keys.padOf(action))) + "\n";
+                std::string(kKeyActionInfo.at(i).padSetting) + " = " + padText(keys.padOf(action)) + "\n";
     }
     return text;
 }
@@ -625,15 +634,6 @@ inline void readVrSoftware(std::string_view value, std::string &setting) {
         setting.clear();
     } else if (isPath) {
         setting = value;
-    }
-}
-
-// A letter or a digit: their codes are those of their keys in Windows.
-inline void readKey(std::string_view value, char &setting) {
-    const bool isKey =
-        value.size() == 1 && ((value[0] >= 'A' && value[0] <= 'Z') || (value[0] >= '0' && value[0] <= '9'));
-    if (isKey) {
-        setting = value[0];
     }
 }
 
@@ -780,8 +780,6 @@ inline bool readModeSetting(std::string_view name, std::string_view value, ModeS
         readSwitch(value, mode.levelHorizon);
     } else if (name == kMouseLook) {
         readSwitch(value, mode.mouseLook);
-    } else if (name == kBlockChainEntry) {
-        readSwitch(value, mode.blockChainEntry);
     } else if (name == kHideDriver) {
         readSwitch(value, mode.hideDriver);
     } else if (name == kCabCamera) {
@@ -837,10 +835,9 @@ inline std::string modeText(const ModeSettings &mode, std::string_view end) {
         dampings += line(damping.name, std::to_string(mode.*damping.field));
     }
     return line(kFirstPerson, onOff(mode.firstPerson)) + line(kLevelHorizon, onOff(mode.levelHorizon)) +
-           line(kMouseLook, onOff(mode.mouseLook)) + line(kBlockChainEntry, onOff(mode.blockChainEntry)) +
-           line(kHideDriver, onOff(mode.hideDriver)) + line(kCabCamera, std::string(mode.seatCamera ? kSeat : kGame)) +
-           line(kSeatTravel, onOff(mode.seatTravel)) + dampings +
-           line(kSmoothing, std::string(smoothingText(mode.smoothing))) +
+           line(kMouseLook, onOff(mode.mouseLook)) + line(kHideDriver, onOff(mode.hideDriver)) +
+           line(kCabCamera, std::string(mode.seatCamera ? kSeat : kGame)) + line(kSeatTravel, onOff(mode.seatTravel)) +
+           dampings + line(kSmoothing, std::string(smoothingText(mode.smoothing))) +
            line(kMirrorView, std::to_string(mode.mirrorView)) + line(kSharperShadows, onOff(mode.sharperShadows)) +
            line(kOutlineInk, std::to_string(mode.outlineInk)) +
            line(kOutlineSticks, std::to_string(mode.outlineSticks)) +
@@ -883,11 +880,15 @@ inline bool readMachineValues(std::string_view name, std::string_view value, Set
            readOlder(kOlderMirrors, name, value, settings.mirrors);
 }
 
-// The on-foot switches. Whether the name was one of them. The aim and the walk on foot follow the head always
+// The switches that are VR's. Whether the name was one. The aim and the walk on foot follow the head always
 // (product owner, 2026-12-23): an older file's aim_from_eye and walk_where_you_look lines are left out.
-inline bool readOnFoot(std::string_view name, std::string_view value, Settings &settings) {
+inline bool readCameraOptions(std::string_view name, std::string_view value, Settings &settings) {
     if (name == kLookUpOnFoot) {
         readSwitch(value, settings.lookUpOnFoot);
+        return true;
+    }
+    if (name == kSoundFollowsHead) {
+        readSwitch(value, settings.soundFollowsHead);
         return true;
     }
     return false;
@@ -912,18 +913,18 @@ inline Settings parseSettings(const std::string &text) {
         const std::string_view name = settings_text::trimmed(std::string_view(line).substr(0, equals));
         const std::string_view value = settings_text::trimmed(std::string_view(line).substr(equals + 1));
         if (settings_text::readMachineValues(name, value, settings) ||
-            settings_text::readOnFoot(name, value, settings) || readBoth(name, value)) {
+            settings_text::readCameraOptions(name, value, settings) || readBoth(name, value)) {
             continue;
         }
         if (settings_text::readPicture(name, value, settings)) {
             continue;
         }
-        if (name == settings_text::kViewKey) {
-            settings_text::readKey(value, settings.viewKey);
-        } else if (name == settings_text::kResolution) {
+        if (name == settings_text::kResolution) {
             settings_text::readNumber(value, kLeastResolution, kMostResolution, settings.resolution);
         } else if (name == settings_text::kDebug) {
             settings_text::readSwitch(value, settings.debug);
+        } else if (name == settings_text::kNoGettingInWithChain) {
+            settings_text::readSwitch(value, settings.noGettingInWithChain);
         } else if (name == settings_text::kLauncherStaysOpen) {
             settings_text::readSwitch(value, settings.launcherStaysOpen);
         } else if (name == settings_text::kShowAdvanced) {
@@ -955,9 +956,10 @@ inline std::string formatSettings(const Settings &settings) {
     };
     return settings_text::modeText(settings.modes[PlayMode::vr], settings_text::kModeEnds.at(0)) +
            settings_text::modeText(settings.modes[PlayMode::desktop], settings_text::kModeEnds.at(1)) +
-           text(settings_text::kViewKey, std::string(1, settings.viewKey)) +
            text(settings_text::kResolution, std::to_string(settings.resolution)) +
            line(settings_text::kDebug, settings.debug) + line(settings_text::kLookUpOnFoot, settings.lookUpOnFoot) +
+           line(settings_text::kSoundFollowsHead, settings.soundFollowsHead) +
+           line(settings_text::kNoGettingInWithChain, settings.noGettingInWithChain) +
            line(settings_text::kLauncherStaysOpen, settings.launcherStaysOpen) +
            line(settings_text::kShowAdvanced, settings.showAdvanced) +
            line(settings_text::kLensMask, settings.lensMask) + line(settings_text::kAnisotropic, settings.anisotropic) +

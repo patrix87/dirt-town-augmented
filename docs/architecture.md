@@ -22,6 +22,22 @@ as each part is built:
   The log's last lines say when the game ends as it should: it releases its graphics device, then calls `SDL_Quit`
   (hooked for that line alone, in `src/mod/sdl_hooks.cpp`), and a quit asked of the game by Windows (its window closed,
   Alt+F4) is said once as the game reads it; a log that stops without them was cut short.
+- **A lost graphics card:** when the card hangs, is reset or goes away, the game ends moments later, often in SDL, which
+  goes on with a device that is gone. The mod does not try to survive that; it says so in the log first
+  (`src/mod/graphics_loss.cpp`): why, with Windows' number, and how the game was played at that moment, in VR with
+  which size of picture or on the desktop, with the settings that change what the card is given, as the mod runs with
+  them, not as the file had them (`src/common/graphics_loss.h`, unit tested). *How it knows:* Direct3D 12 sets every
+  fence of a lost device to its highest value. A fence of the mod's own, which nothing else signals, has an event set
+  at that value, and a thread sleeps on it; it is ready from the start and ahead of the game's threads, as it has to
+  write before they go on. And when a call of the game's to send its commands or to get its window's image fails, the
+  same is looked at right there, before the game or the mod goes on; whoever comes second waits until the lines are
+  written, and they are written once for each device. *What it shares:* `StereoView` hands it the line's text as the
+  mode played or a setting changes (`noteForLoss`), under a lock held only for that or for writing the lines. *Its end:*
+  as the game releases its device, after the headset and all of the mod's work on it and before SDL destroys it, the
+  thread is woken by a second event and waited for, then the fence and the device are let go: a normal end, and going
+  from VR to the desktop, write nothing. Nothing runs in a frame but a branch on the result of each of those calls. The
+  card's name and its driver's version are in the log from the start, as the game makes its device. A VR session's own
+  queue is on the same device, so one fence tells for both. Neither DRED nor the debug layer is on.
 - **Connecting the headset:** a headset that is not there as the game starts, or drops out later, connects while the
   game runs, in a game started for VR; and a key of the mod (F10 by default, `KeyAction::switchVr`,
   `StereoView::switchVr`) goes from VR to the desktop and back, in a game launched either way. *What is done next* is
@@ -587,31 +603,32 @@ as each part is built:
   just in front, at the mouse's place in the window; its picture never changes, so it goes to the headset's images
   once, and the runtime shows it from there. It is there when the game shows Windows' cursor; in play the game
   hides that one and may draw its own, which is part of the interface. Both also show without a scene, as while loading.
-- **Messages:** when a key of the mod changes something (recentering, first person, the level horizon, the smoothing, a
-  mirror turned, the camera offset put back), a short message shows for two seconds (`src/ui/key_message.cpp`). A
-  sentence on the headset's connection (looked for, none found, lost, VR closed...: `connectionWords` in
-  `src/xr/connection_words.h`, with the VR software's name when known) shows for nine, but for two when the player has
-  just left VR by the key, on the window, once the game draws a scene: while it loads, its window may be black. Its
-  picture is drawn on the processor with Windows' own font, white on a dark plate, a long one on two lines, only when a
-  message changes (`src/ui/message_image.cpp`), and sent to the graphics card in commands of its own; the frames only
-  show it. Its words are the launcher's language files, in the player's language (`src/mod/mod_texts.cpp`). A mirror's
-  turn, and the camera offset in the Camera tab, are told as "11° left, 2° down" (`turnWords` and `offsetWords` in
-  `src/common/direction_words.h`, unit tested): each direction a text of its own with the number in it, never a minus
-  sign, one that rounds to nothing left out. *The notice while the headset is off* (`followVrNotice` in
-  `src/stereo/stereo_connection.cpp`): with a headset connected that has not shown the game for two seconds, and no menu
-  open, the window says that VR is on, that the game runs better with the headset on, and which key goes to the desktop:
-  SteamVR then holds the game to half the headset's rate, 45 frames a second at 90 Hz. It stays until the headset is put
-  on or VR is left, at the top of the window, under the performance view (`windowNoticePlace` in
-  `src/ui/panel_layout.cpp`, unit tested), with a picture of its own beside the message's. In the headset a message is a
-  panel fixed to the head, 1 m ahead and 0.21 m below the middle of the view, in front of the interface's panel, which
-  the headset copies once; 0.3 m wide: 0.8 m was far too big in a headset. Flat, launched so or with the headset off,
-  the same picture goes on the window, over everything the game drew, its interface too (`src/ui/window_message.cpp`):
-  as the game submits the commands that draw its window (`StereoView::submitting`), one render pass of the mod's own on
-  the window's image for all that shows, the notice too, a viewport for each, the message's a fifteenth of the window's
-  height and in shape, its middle three quarters of the way down (`windowMessagePlace` in `src/ui/panel_layout.cpp`),
-  one triangle with the picture mixed by its alpha (`src/ui/window_message.hlsl`); the pipeline is made at the first
-  message, for the window's format. Cost: nothing while no message shows (a comparison as the game submits, two more for
-  the notice); while one shows, one pass over some 40 000 pixels at 1080p, a few microseconds of the graphics card.
+- **Messages:** when a key of the mod, the game's Change view or its Look behind changes something (recentering, first
+  person, the level horizon, the smoothing, a mirror turned, the camera offset put back), a short message shows for two
+  seconds (`src/ui/key_message.cpp`). A sentence on the headset's connection (looked for, none found, lost, VR
+  closed...: `connectionWords` in `src/xr/connection_words.h`, with the VR software's name when known) shows for nine,
+  but for two when the player has just left VR by the key, on the window, once the game draws a scene: while it loads,
+  its window may be black. Its picture is drawn on the processor with Windows' own font, white on a dark plate, a long
+  one on two lines, only when a message changes (`src/ui/message_image.cpp`), and sent to the graphics card in commands
+  of its own; the frames only show it. Its words are the launcher's language files, in the player's language
+  (`src/mod/mod_texts.cpp`). A mirror's turn, and the camera offset in the Camera tab, are told as "11° left, 2° down"
+  (`turnWords` and `offsetWords` in `src/common/direction_words.h`, unit tested): each direction a text of its own with
+  the number in it, never a minus sign, one that rounds to nothing left out. *The notice while the headset is off*
+  (`followVrNotice` in `src/stereo/stereo_connection.cpp`): with a headset connected that has not shown the game for two
+  seconds, and no menu open, the window says that VR is on, that the game runs better with the headset on, and which key
+  goes to the desktop: SteamVR then holds the game to half the headset's rate, 45 frames a second at 90 Hz. It stays
+  until the headset is put on or VR is left, at the top of the window, under the performance view (`windowNoticePlace`
+  in `src/ui/panel_layout.cpp`, unit tested), with a picture of its own beside the message's. In the headset a message
+  is a panel fixed to the head, 1 m ahead and 0.21 m below the middle of the view, in front of the interface's panel,
+  which the headset copies once; 0.3 m wide: 0.8 m was far too big in a headset. Flat, launched so or with the headset
+  off, the same picture goes on the window, over everything the game drew, its interface too
+  (`src/ui/window_message.cpp`): as the game submits the commands that draw its window (`StereoView::submitting`), one
+  render pass of the mod's own on the window's image for all that shows, the notice too, a viewport for each, the
+  message's a fifteenth of the window's height and in shape, its middle three quarters of the way down
+  (`windowMessagePlace` in `src/ui/panel_layout.cpp`), one triangle with the picture mixed by its alpha
+  (`src/ui/window_message.hlsl`); the pipeline is made at the first message, for the window's format. Cost: nothing
+  while no message shows (a comparison as the game submits, two more for the notice); while one shows, one pass over
+  some 40 000 pixels at 1080p, a few microseconds of the graphics card.
 - **The panels** keep their place in the list the headset gets (the interface, the cursor, a message), as it keeps
   one picture for each; a panel can be fixed to the head (OpenXR's view space).
   The mod's own pictures go to the graphics card once, when they change (`src/ui/panel_picture.cpp`).
@@ -656,14 +673,12 @@ as each part is built:
     the camera has to tilt by more than 3.7 degrees in a quarter of a second to count as the player's. By itself it
     tilted by up to 3.3, as it lags behind a machine that pitches, and about 1.7 with the bucket. What was followed
     until that is clear is taken back. The mouse does not count while a button is held, as it works a control then, nor
-    while the game shows a cursor. Recentering looks ahead again, and so does pushing in the left stick, the game's own
-    button for it and Recenter View's by default (the settings' keys, below), wherever the game looks ahead with it: in
-    the fixed view, in the game's own cab camera and on the dirt bike and the snowmobile
-    (`StereoView::stickLooksAhead`), where it recenters as the key does.
+    while the game shows a cursor. Recentering looks ahead again, and so does a tap of the game's Look behind (below).
   - *The bucket:* the game's cab camera also follows it up and down, seen in the large loader by up to 19 degrees, just
     when the stick works it. The mod changes `cab.follow_share` to 0 as the game reads it
-    (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod. The large loader's half
-    turn to the side is in the game's code and stays, but the view does not follow it.
+    (`src/gamedata/bucket_follow.cpp`), so "Cab follows the bucket" does nothing with the mod: with a hook on the
+    function that reads one setting, or, in a build of the game without one, on the function that reads them all. The
+    large loader's half turn to the side is in the game's code and stays, but the view does not follow it.
   - *The player* can move the view from there with the six keys above the arrows, and put it back by holding F5
     (`src/stereo/eye_mover.cpp`). It is kept for each kind of machine (`src/common/machine_values.h`), apart in VR and
     on the desktop, known by the name of the machine the player controls in the game's world
@@ -805,7 +820,37 @@ as each part is built:
   graphics memory without a machine's map and 160 with it, four times the texels to clear and fill, and the things
   between 60 and 120 m drawn into the sharp map too; its time on the graphics card in the game has not been measured.
   The copy is released once the setting is off.
-- **First person on foot**, as an option, with F7 in the game: the view is at the walker's eyes, 1.65 m above the feet,
+- **The game's own Change view** switches between first and third person on foot and on the dirt bike and the snowmobile,
+  in the place of a key of the mod's (F7 until 1.3.1), whatever key or button the player gave it in the game. The game
+  does an action for each press with one function, which the mod finds by its calls, and the action's number in the
+  game's table of controls (`src/gamedata/view_controls.cpp`; `docs/game-memory.md`, "Change view"). A hook on it notes
+  the press and passes everything on (`src/gamedata/change_view_hook.cpp`): in a machine the game changes between its cab
+  and its chase view itself, on foot it does nothing with it. The next frame's keys take the note
+  (`StereoView::followChangeView`): it changes the First Person View of the mode played where the game has one view, and
+  is used up in a cab, behind a machine, in the mod's menu and where the player's place is not known, so that nothing
+  happens later. All of it is on the game's render thread, so nothing is locked. Where the function is not found the log
+  says so once, and the setting in the menu switches it. Cost: one flag read a frame, and a comparison for each press.
+- **The game's own Look behind** recenters (product owner, 2026-12-28), whatever key or button the player gave it: in the
+  game a tap of it, up to a quarter of a second, puts the camera ahead, and holding it turns the view back. The play
+  screen asks one function whether the control is down, once a frame; the mod finds that place, the function, the
+  control's number and the game's limit for a tap (`findLookBehind` in `src/gamedata/view_controls.cpp`;
+  `docs/game-memory.md`, "Look behind"). A hook on the function (`src/gamedata/look_behind_hook.cpp`) answers for this
+  control by how the game is played (`TapOrHold` in `src/gamedata/look_behind.h`, unit tested):
+  - *In VR* the view must not turn around the player's head, so the game is told nothing while the control is held. Let
+    go within the limit, the game is told of it for one frame, and sees it let go in the next.
+  - *On the desktop, or with the headset off,* the game is told what the player does.
+  - The headset put on or taken off, or the mod's menu opened, while it is down: no tap comes of it, and what the game
+    was not told of in VR it is not told of on the desktop until the next press. A control let go while the game does
+    not ask, as in its own menu, was held for that long by the clock: no late tap. As the game's window loses the
+    keyboard, SDL lets its keys go, and the press ends there.
+
+  In the frame in which the game centres its camera, the mod recenters as F5 does (`StereoView::recenterWithGame`,
+  before that frame's view is made), and nothing that trails the game's camera swings after it: the player sees one
+  cut. In VR with F5's message, on the desktop without one, as the game's control is used often there. It does so
+  wherever the game does: in a cab, on a bike, behind them and on foot. Where the function is not found the log says so
+  once, and F5 remains. Cost: 8 calls of the function a frame, by its places in the game's code, a comparison more in
+  each; for this control also a reading of Windows' tick count and a few comparisons; and one flag read a frame.
+- **First person on foot**, as an option: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
   up and down and the right stick, at the game's own speed: as far for a count as the game turns its camera for a count
@@ -821,7 +866,11 @@ as each part is built:
   nothing on the graphics card. The walker is found like the driver: it is the figure that stands upright,
   to 0.01 degrees, 0.5 to 7 m ahead of the game's camera and within 1.5 m of the middle of its view, of any size (the
   game draws it 4 to 6 % larger at times), and once found, the upright figure within 0.5 m of where it was a frame
-  before, wherever the camera looks. It is not drawn for the eyes. The game's camera behind a machine is the walker's,
+  before, wherever the camera looks. As the walk begins there is no frame before, and the game's camera can stand
+  farther behind than 7 m (7.05 m in a log of 2026-12-28): the walker is then also the upright figure drawn within 0.5 m
+  of where the game's table of figures has the player (`FigureMemory::listedNow`), read once for each time the renderer
+  is asked; where that table is wrong, only the figure ahead of the camera counts. A press of Change view asks at once,
+  not up to 0.25 s later. The walker is not drawn for the eyes. The game's camera behind a machine is the walker's,
   so a driver is told apart by its lean: in the headset tests the walker leaned 0.0000 degrees, a parked loader's driver
   0.26, 9 to 13 m ahead, and the rider of the dirt bike 0.14 and more; the rider has a way of its own, below. Until it
   is found, the log says every 10 seconds what the search saw. Whether the player walks or sits in a machine is read
@@ -829,9 +878,10 @@ as each part is built:
   in a machine with a cab, not the dirt bike, and the game shows its chase view (`src/stereo/cab_entry.cpp`): at once by
   the game's memory, which has the cab view the game remembers from the first frame; else after 0.1 seconds by the
   camera; the mod then sets the game's own record of its view to the cab, as its key does
-  (`src/gamedata/player_machine.cpp`), or, where that record is not found or not as expected, presses the game's key to
-  change the view, C, once. Behind a machine the renderer is not asked for anything: seated, the walker is not looked
-  for, and the seat only in the cab view.
+  (`src/gamedata/player_machine.cpp`). Where that record is not found or not as expected the log says so once, and the
+  view stays behind the machine until the player changes it to the cab with the game's own control: no key is pressed for
+  them. Behind a machine the renderer is not asked for anything: seated, the walker is not looked for, and the seat only
+  in the cab view.
 - **Crouching** on foot in first person, while its key is held (`KeyAction::crouch`, Left Ctrl by default, `key_crouch`;
   no gamepad button by default, `pad_crouch`): the eyes go 0.85 m down on a spring of 0.2 s, and up again once it is let
   go (`WalkView::lowered`), to look under a machine or along a grade. Only the view: the walker the game moves stays as
@@ -871,13 +921,23 @@ as each part is built:
   seat but for those centimetres. The machine's heading goes by Turn, its pitch, roll and jolts by Bump; with the game's
   own cab camera the pitch goes by Turn too, as there the player's looking up and down is in it. **Cost:** at 0 a
   comparison; else a few exponentials for each angle a frame, computed, well under a microsecond.
-- **First person on the dirt bike and the snowmobile**, with the same key and setting: the view is from the rider's
+- **First person on the dirt bike and the snowmobile**, with the same control and setting: the view is from the rider's
   eyes, along the rider's own axis: in VR 1.69 m up and 0.21 m behind it, on the desktop 1.38 m up and 0.48 m behind, as
   a monitor's narrow view needs more of the handlebars (`kRiderEyes`, `WalkView::ride`; product owner, 2026-12-27). So
   it goes aside and down with the lean as the head does. With Horizon Lock its horizon is level; without, it leans,
-  climbs and dips with the bike. It looks where the player turns it, as on foot. Which machine the game's camera follows
-  is read from the game's record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table
-  of dirt bikes and snowmobiles: the record itself says so only while the player gets on or off. The rider is read from
+  climbs and dips with the bike. It looks ahead of the bike, and from there as far as the player has turned it since
+  they got on or recentered. The game's camera is not used for it: it turns with the bike by itself or not, as the
+  game's setting "Camera turns with the machine" has it. So the mod turns the view itself, by the mouse at the speed
+  learned on foot (not on the bike, where that camera's turn may be the bike's), by the right stick and the arrow keys
+  at 115 degrees a second as it tilts on foot, close to the 120 the game's stick was simulated with
+  (`src/common/even_turn.h`); the game's own stick speed follows its look settings and is not read. The d-pad is left
+  out, as by the game's default bindings it looks around in an excavator only. The bike's heading is followed in the
+  very frame, so that the handlebars stand still in the view; only the player's turning is evened out and goes by Turn
+  Damping. With both in it the view trailed a bend of 120 degrees a second by 8 degrees (computed). Getting on and off
+  is a cut, with nothing of the last turn going on. While the bike is over by more than 120 degrees, as in a flip, a
+  level view keeps its last heading, as the bike's turns right round there. Which machine the game's camera follows is
+  read from the game's record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table of
+  dirt bikes and snowmobiles: the record itself says so only while the player gets on or off. The rider is read from
   that table (`findRides`, `rideOn`; `docs/game-memory.md`, "The rider"), the very entry of the draw list the game then
   draws, which it writes with the bike's parts in the same frame: so the view does not shake against the bike. Of its
   movement only the bike's jolts, pitch and roll are damped, by Bump Damping for driving, and by a few centimetres at
@@ -889,6 +949,16 @@ as each part is built:
   game's. For the smoothing over frames, what is nearer than 1.1 m moves with the bike, as a cab's inside does with the
   seat. The camera offset on the bike is kept apart, under `dirtbike`. Cost: three reads of memory of less than a
   kilobyte in all and some sums, a few microseconds on the processor (computed), nothing on the graphics card.
+- **Recentering by itself** (product owner, 2026-12-28): as the player gets into or out of a cab, a dirt bike or a
+  snowmobile, or from one into another, the view recenters once, as F5 does (`StereoView::recenter`, which both call),
+  without a message; the log says it. In VR and flat, no setting. When is decided by `Boarding` (`src/stereo/boarding.h`,
+  unit tested) from the number of the machine the player is in, or on foot: only when that changes, so not between the
+  cab and the chase view, nor for a frame that does not tell. It happens in the first frame in which the view is at its
+  new place, before that frame's eyes are placed (`StereoView::recenterOnBoarding`, in `outsideCamera`), so the player
+  sees one cut: at the seat, at the rider's or the walker's eyes, or with third person as soon as the game says it. The
+  view is waited for half a second at most, and in the headset for a frame that has its views. After a second without a
+  known place, or in another world, the place is where a site begins, and nothing is recentered. The camera offset
+  stays. On foot ahead is the game's camera's heading, as with F5. Cost: a few comparisons a frame.
 - **Aiming on foot**, always (its setting `aim_from_eye` is gone: product owner, 2026-12-23, after the headset test;
   an older file's line is left out): in first person the game's tools aim along the
   player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
@@ -955,6 +1025,37 @@ as each part is built:
   down, in third person, in a machine or in a menu's scene: there, and where the code is not found (the log says so
   once), the walker walks as it always does. With `debug = on` the log says every two seconds how often the game
   read the two controls, on which thread, and the last push and what was given for it.
+- **The sound is heard from the player's head** in the headset, with the setting `sound_follows_head`, on by default
+  (Camera tab, VR only; off is for loudspeakers that stand in the room). The game works out how loud each sound is and
+  how far to the left or the right from the camera its sound update is given, its own one: on foot in first person that
+  is metres behind the player, and it never turns with the head. It tells left from right only, not front from back. The
+  function is found by how it begins and reads the camera (`src/gamedata/sound_places.cpp`; `docs/game-memory.md`, "The
+  sound") and hooked (`src/gamedata/sound_hook.cpp`): it gets a copy of the camera, never the game's own changed, with
+  the place midway between the eyes and the turn midway between the ways their pictures face (`headCamera` in
+  `src/stereo/eye_camera.cpp`), whatever the view is. The game updates its sound before it draws, so these are the last
+  frame's: at 10 m/s and 90 Hz the sound is heard from 11 cm behind. The game's player of clips calls the same function
+  and gives its renderer the same camera, the clip's; so the two are told apart by where the call returns to, and a
+  clip is heard as in the game. A pose holds for half a second (`src/gamedata/head_listener.h`), through a slow frame
+  or a picture the headset misses; then, as with the headset off, on the desktop or as a site loads, the game's own
+  camera counts again. The place then jumps by as much as between the game's own two views: within 50 m the game takes
+  what it keeps of the surroundings along, and beyond starts it anew. All of it runs on the game's render thread, as
+  its play screen updates the sound and runs the renderer, so nothing is locked. The hook goes on or off as the player
+  changes the setting only, since MinHook stops the other threads for it; off from the start there is none. Where the
+  function is not found, the log says so once and the sound is the game's.
+- **No getting in with the chain in hand** (`no_getting_in_with_chain`, in the Quality of Life tab, off by default; one
+  setting for VR and the desktop; product owner, 2026-12-28: players who want to hook the chain press Use and get into
+  the vehicle). In each step of its world the game lists what the player can do with the things near them; it shows one,
+  and Use does it. A hook on the function that makes the list (`src/gamedata/nearby_hook.cpp`; found by
+  `findNearbyActions`, `docs/game-memory.md`, "The actions nearby") takes getting into a vehicle, boarding one and the
+  word that it is locked out of it while the game's own function says that this player has the chain, or a winch's hook,
+  in hand. The rest stays in its order, getting out above all, and the game finds its choice again in the shorter list
+  as in any other. Hooking the chain is the game's Tool control, before and after. The list is this player's alone. What
+  is no list (no memory, more actions than room, more than 1024) is left alone. The hook goes on the first time the
+  setting is on, off with it, and is never there when the setting is off from the start; where the functions are not
+  found the log says so once and the game offers what it does. Nothing is locked; two flags are atomic, as nothing says
+  on which thread the game loads a site. **Cost:** nothing in a frame; in each step, some 60 a second, the first byte of
+  each action read, and with a vehicle near the game's question, which goes through the chains and winch lines of the
+  site at most.
 - **In third person** the view is the game's camera, and in the headset it is locked to the character
   (`src/stereo/chase_view.cpp`). The game keeps its camera behind the player as an arm: a point at the player's feet, a
   heading and an elevation the player turns, a distance, and a raise straight up that takes the camera out of the ground
@@ -1112,53 +1213,76 @@ as each part is built:
   the spectator view and the Streamer View's smoothing, the dominant eye, Vertical Look on Foot, as the desktop always
   looks up and down, the Separate Headset Queue and the frame timing), of the desktop only (the Frame Rate Limit, as the
   headset paces VR), or one for both (anisotropic filtering and the enhanced mirrors, which the game takes only as it
-  starts; the performance view, which measures the mode played; the keys, the launcher's options). The camera offsets
-  and the mirrors' turns are kept for each kind of machine and each mode, on lines of their own. The running mod uses
-  the mode played now (`StereoView::mode()`, of `playMode_`), which `notePlayMode` sets between frames, as each frame
-  begins: taking the headset off, or leaving VR by the key, switches every per-mode setting to the desktop's from that
-  frame on, and the log says it with the mode's smoothing. A smoothing over frames that the new mode has and the other
-  had not is made as it is first used, as by its key (NVIDIA's NGX two to three seconds, once); the one the game starts
-  with is made at start for the mode played first, VR, or the desktop when launched flat, and VR's then as a headset
-  first connects. The sizes the game draws at are each mode's own (`sceneSize` VR's, `flatSceneSize` the desktop's),
-  also in a frame whose start has not yet noted a new mode. DLSS's finer textures are set at start from VR's choice, as
-  before. The keys (F4, F6, F7) change the mode played. **Cost:** on a change of mode, a division for the mirrors' width
-  and a log line; otherwise reads through one more index; nothing on the graphics card but what the mode's own choices
-  cost. The settings' tabs show them in two columns (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a
-  setting of one mode shows in the other's column what it is there, greyed (`GreyedOut` in `src/settings_ui/style.cpp`,
-  faded and without the yellow, for every control the player cannot use), with why in a tooltip; a box has four states,
-  told apart by their shape too (on, off, forced on, not available: `drawCheckbox` and `drawFixedCheckbox`), and every
-  tooltip is wrapped and stays inside the window (`drawTooltip`); one for both has one box named for both; in the game's
-  menu the column of the mode played is marked "(now)" (`SettingsView::playing`). **Sliders** go in round steps
-  (`src/common/slider_steps.h`: 5 % for shares, 10 ms for Turn Damping, 25 ms for Bump Damping), with the mouse, the
-  arrows and the gamepad alike; Ctrl and a click type an exact value, in the launcher, where there is a keyboard to type
-  with. **Camera** is a tab of its own: Vertical Look on Foot, Free Look in Cab, Hide Driver Body and the dampings, with
-  a button at its end that says how many are not at their defaults and puts them back. **Advanced:** the Graphics tab
-  shows what a player may want to change for their experience, and keeps the rest, for special cases and for tinkering,
-  under a fold at its end, closed at first (product owner, 2026-12-25; `drawAdvanced`, `drawFold` in
-  `src/settings_ui/style.cpp`). Open or closed is a setting, `show_advanced`, which the launcher and the game's menu
-  both change. Closed, its heading says how many of the settings in it are not at the defaults of their mode's column,
-  and a button in it puts those back (`src/common/advanced_settings.h`, which has the Camera tab's list too, unit
-  tested). The Outline Width in sight sets three types at once, vehicles, terrain and foliage, and everything else, and
-  says "Mixed" where their own sliders under Advanced made them differ; only then do the three count as changed there
-  and are put back. The file has the mod's keys by their place on the keyboard, as SDL's scancodes name them
-  (`src/common/keys.h`), so they mean the same on every layout, each with the Ctrl, Shift or Alt held for it. Every key
-  of a US, ISO (European) or Japanese keyboard has a name, US-style by its place (`NonUSBackslash` is the ISO key beside
-  the left Shift); the launcher takes the key pressed from SDL's events by its scancode, not from Dear ImGui, which
-  knows some keys by what they type on the layout and has no names for others (`src/launcher/launcher_window.cpp`), and
-  shows a letter or sign as printed on the player's own layout, from SDL's keymap (`keyLabels` in
-  `src/launcher/main.cpp`; the file keeps the place's name). AltGr is the right Alt; the mod reads them from SDL's
-  keyboard state, which the game's window fills, with no call to Windows in a frame. Each action can also have gamepad
-  buttons: one, or one held and another pressed. Only Recenter View has one by default, the left stick pushed in
-  (`kGameRecenter`), which the game looks ahead with in its cab camera and does something else with on foot and outside
-  a machine: alone, it recenters only in the frame it goes in, and only where the game looks ahead with it, in a cab
-  with either camera and on the dirt bike and the snowmobile, and never counts as held, which would reset the camera
-  offset (`StickClick` in `src/common/mod_input.h`, unit tested); the game always sees it. Any other button of that
-  action acts as its key does. In the file, a default button taken away is `off`; `none`, which files from before that
-  default had without the player's choice, is read as the default. The mod reads the buttons on the gamepad the game
-  reads (`src/mod/pad_buttons.cpp`), only those the actions have: by default one SDL call for the gamepad and one for
-  the button in each frame, none without a gamepad or a button; and tells the game a combo's second button is up while
-  its first is held. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the most modifiers
-  or a held button wins, so a plain key still works with Shift held to run.
+  starts; the performance view, which measures the mode played; No Getting In with the Chain in Hand; the keys, the
+  launcher's options). The camera offsets and the mirrors' turns are kept for each kind of machine and each mode, on
+  lines of their own. The running mod uses the mode played now (`StereoView::mode()`, of `playMode_`), which
+  `notePlayMode` sets between frames, as each frame begins: taking the headset off, or leaving VR by the key, switches
+  every per-mode setting to the desktop's from that frame on, and the log says it with the mode's smoothing. A smoothing
+  over frames that the new mode has and the other had not is made as it is first used, as by its key (NVIDIA's NGX two
+  to three seconds, once); the one the game starts with is made at start for the mode played first, VR, or the desktop
+  when launched flat, and VR's then as a headset first connects. The sizes the game draws at are each mode's own
+  (`sceneSize` VR's, `flatSceneSize` the desktop's), also in a frame whose start has not yet noted a new mode. DLSS's
+  finer textures are set at start from VR's choice, as before. F4, F6 and the game's Change view change the mode played.
+  **Cost:** on a change of mode, a division for the mirrors' width and a log line; otherwise reads through one more
+  index; nothing on the graphics card but what the mode's own choices cost. The settings' tabs show them in two columns
+  (`src/settings_ui/settings_tabs.cpp`), VR's and the desktop's: a setting of one mode shows in the other's column what
+  it is there, greyed (`GreyedOut` in `src/settings_ui/style.cpp`, faded and without the yellow, for every control the
+  player cannot use), with why in a tooltip; a box has four states, told apart by their shape too (on, off, forced on,
+  not available: `drawCheckbox` and `drawFixedCheckbox`), and every tooltip is wrapped and stays inside the window
+  (`drawTooltip`); one for both has one box named for both; in the game's menu the column of the mode played is marked
+  "(now)" (`SettingsView::playing`). **Sliders** go in round steps (`src/common/slider_steps.h`: 5 % for shares, 10 ms
+  for Turn Damping, 25 ms for Bump Damping), with the mouse, the arrows and the gamepad alike; Ctrl and a click type an
+  exact value, in the launcher, where there is a keyboard to type with. **Camera** is a tab of its own: Vertical Look on
+  Foot, Sound Follows Your Head, Free Look in Cab, Hide Driver Body and the dampings, with a button at its end that puts
+  them back, greyed when none is changed. **Quality of Life** is the last tab: small helps for the game itself, the same
+  in VR and on the desktop, that may go once the game has its own (product owner, 2026-12-28), so that nothing else
+  moves when they do; a line at its top says so. It has No Getting In with the Chain in Hand. In the launcher the tabs'
+  names leave the rest of their row to the list of the VR software, 300 pixels at most (`drawTabRow` in
+  `src/launcher/launcher_view.cpp`). **Advanced:** the Graphics tab shows what a player may want to change for their
+  experience, and keeps the rest, for special cases and for tinkering, under a fold at its end, closed at first (product
+  owner, 2026-12-25; `drawAdvanced`, `drawFold` in `src/settings_ui/style.cpp`). Open or closed is a setting,
+  `show_advanced`, which the launcher and the game's menu both change. Closed, its heading says how many of the settings
+  in it are not at the defaults of their mode's column, and a button in it puts those back
+  (`src/common/advanced_settings.h`, which has the Camera tab's list too, unit tested). The Outline Width in sight sets
+  three types at once, vehicles, terrain and foliage, and everything else, and says "Mixed" where their own sliders
+  under Advanced made them differ; only then do the three count as changed there and are put back. The file has the
+  mod's keys by their place on the keyboard, as SDL's scancodes name them (`src/common/keys.h`), so they mean the same
+  on every layout, each with the Ctrl, Shift or Alt held for it. Every key of a US, ISO (European) or Japanese keyboard
+  has a name, US-style by its place (`NonUSBackslash` is the ISO key beside the left Shift); the launcher takes the key
+  pressed from SDL's events by its scancode, not from Dear ImGui, which knows some keys by what they type on the layout
+  and has no names for others (`src/launcher/launcher_window.cpp`), and shows a letter or sign as printed on the
+  player's own layout, from SDL's keymap (`keyLabels` in `src/launcher/main.cpp`; the file keeps the place's name).
+  AltGr is the right Alt; the mod reads them from SDL's keyboard state, which the game's window fills, with no call to
+  Windows in a frame. Each action can also have a controller's buttons: one, or one held and another pressed, on one
+  controller or on two. None has one by default. Recenter View had the left stick pushed in until the game's Look behind
+  recentered (above), and every file said so without the player's choice: its buttons are now `pad_recenter_view`, and
+  an older file's `pad_recenter` is read too, but for the left stick alone, which would recenter twice in a cab and do
+  two things at once on foot. A player who wants that very button chooses it again, and it is kept. The mod reads the
+  buttons on the gamepad the game reads (`src/mod/pad_buttons.cpp`), only those the actions have: one SDL call for the
+  gamepad and one for each button in a frame, none without a gamepad or a button. **Any other joystick** (a flight
+  stick, a wheel, a button box, a pad SDL does not know as a gamepad) gives its buttons and the four directions of its
+  hats too (`src/common/controller_button.h`): in the file by the model, USB's vendor and product, and the number from
+  1, as `231D:0200/Button5` or `231D:0200/Hat1Up`, joined by `+` as the gamepad's. Two joysticks of one model are not
+  told apart: either one's button counts. Axes are not read. A joystick that SDL also calls a gamepad is read as the
+  gamepad only, so one press is never two buttons. `JoystickReader` (`src/joysticks`) reads them for the mod and the
+  launcher, each with its own of SDL's functions. In play only the models with a bound button are open and only the
+  bound buttons are read, through SDL's own functions, below the mod's hooks; the connected joysticks are listed anew
+  only when SDL says that one came or went, when the actions' buttons change, or when the player starts or ends choosing
+  one. While the player chooses, every joystick is open and read; the launcher closes them again after, as each tremble
+  of an open one's axes would wake its window. A switch of a flight stick may stay on: what is on as its joystick is
+  opened, or as the choice starts, counts as pressed only once it has been let go, and the choice does not wait for it
+  (`PadCapture`); in play the held one of a combo counts as it is, so a switch can give the other buttons a second use.
+  **Cost** (two VKB sticks, SDL 3.4.16, 2026-12-28): without a bound joystick button no call to SDL; with one, 35 ns a
+  frame, a call for each button; 10 us a frame while the player chooses, for 256 buttons; opening a joystick takes SDL
+  50 ms, once, and nothing where the game has it open already. Nothing on the graphics card. The game is told a combo's
+  second button is up while its first is held (`Controllers` in `src/mod/controllers.cpp`), the gamepad's and the
+  joysticks' as it asks for them (`src/mod/input_hiding.cpp`: it reads 8 axes, 128 buttons and 4 hats of each joystick),
+  and it does not get the event of such a button going down, on which it acts too (`src/mod/sdl_hooks.cpp`); its release
+  always goes to it. A hat's event does too: the game takes it only where the player chooses its own bindings. So does
+  the joystick's event that SDL sends beside a gamepad's: the game looks its joystick up among those it opened, where it
+  keeps no gamepad (all read from the game's code, 2026-12-28). Without a combo that has a held button, an event costs a
+  few comparisons and no call to SDL. Which actions are down is pure code (`src/common/mod_input.h`): the combo with the
+  most modifiers or a held button wins, so a plain key still works with Shift held to run.
 - **In-game menu** (`src/menu`): the launcher's own tabs (`src/settings_ui`) drawn by the mod in the running game,
   opened and closed by its key (F3 by default, `KeyAction::menu`), on the render thread in `StereoView::handleMenu`. The
   mod links Dear ImGui's core (`imgui_core`, no SDL) and has a context of its own, apart from the game's: a copy of Dear
@@ -1171,19 +1295,20 @@ as each part is built:
   read each frame while the menu is open, through SDL's own functions (`PadButtons::down`), and its buttons fed to Dear
   ImGui as they change. Escape or B closes a list first, then the menu. While the player chooses an action's key or
   buttons, the navigation is off, so that each key or button is only that, and the button that started the choice counts
-  once let go (`PadCapture`). Its renderer is the mod's own (`MenuDrawing`, with `menu.hlsl` compiled to DXIL), through
-  SDL's functions, as Dear ImGui's SDL_GPU backend calls SDL's exports, which the mod never links: the textures Dear
-  ImGui asks for (`ImGuiBackendFlags_RendererHasTextures`: its letters' atlas, made as it draws new sizes), the vertices
-  and indices through one transfer buffer SDL cycles, grown by doubling, and one render pass with Dear ImGui's scissors.
-  Flat it is drawn straight onto the game's window image, after the game's interface and before a key's message,
-  centred, 0.9 of the window's height (`windowMenuPlace` in `src/ui/panel_layout.cpp`), its layout (900 x 800,
-  `kMenuWidth` and `kMenuHeight`) scaled to it with its letters drawn at their size. The menu is dark glass
-  (`setGlass` in `src/settings_ui/style.cpp`), so that what a setting changes is seen through it: clear, not blurred, as
-  a blur would hide just that, and cost a pass; its tooltips and lists are opaque. In the headset it is drawn into a
-  picture of its own (1125 x 1000 pixels, the layout 1.25 times as large, `R8G8B8A8_UNORM`, cleared to transparent, its
-  colours premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a third
-  panel (`xr::Headset::kMostPanels`), between the interface's cursor and the performance view: fixed in the room where
-  the player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
+  once let go (`PadCapture`); joysticks do not go through the menu, they only give buttons to choose. Its renderer is
+  the mod's own (`MenuDrawing`, with `menu.hlsl` compiled to DXIL), through SDL's functions, as Dear ImGui's SDL_GPU
+  backend calls SDL's exports, which the mod never links: the textures Dear ImGui asks for
+  (`ImGuiBackendFlags_RendererHasTextures`: its letters' atlas, made as it draws new sizes), the vertices and indices
+  through one transfer buffer SDL cycles, grown by doubling, and one render pass with Dear ImGui's scissors. Flat it is
+  drawn straight onto the game's window image, after the game's interface and before a key's message, centred, 0.9 of
+  the window's height (`windowMenuPlace` in `src/ui/panel_layout.cpp`), its layout (900 x 800, `kMenuWidth` and
+  `kMenuHeight`) scaled to it with its letters drawn at their size. The menu is dark glass (`setGlass` in
+  `src/settings_ui/style.cpp`), so that what a setting changes is seen through it: clear, not blurred, as a blur would
+  hide just that, and cost a pass; its tooltips and lists are opaque. In the headset it is drawn into a picture of its
+  own (1125 x 1000 pixels, the layout 1.25 times as large, `R8G8B8A8_UNORM`, cleared to transparent, its colours
+  premultiplied by the pipeline's blend), in the game's window commands before they go, and shown on a third panel
+  (`xr::Headset::kMostPanels`), between the interface's cursor and the performance view: fixed in the room where the
+  player looked as it first showed there, 1 m ahead turned with the heading only, 0.1 m below the eyes, 1 m wide
   (`menuPanel` in `src/ui/panel_layout.cpp`, unit tested); the game's cursor panel is not shown while it is open. The
   same picture's triangles are drawn again onto the window, over the spectator view, at the window's place for the menu,
   scaled to it (the scissors with it), without sending them twice: someone watching, or the player lifting the headset,
@@ -1195,22 +1320,21 @@ as each part is built:
   state reads every key up, its gamepad's axes at rest and its buttons up (`src/mod/sdl_hooks.cpp`), and its other
   readings tell it the player does nothing: the mouse's buttons and relative motion, the keyboard's modifiers,
   joysticks' buttons and hats, and their axes where they rest, such as a pedal let go (`src/mod/input_hiding.cpp`; the
-  log says once which of them the game reads while the menu is open, as none is known to be read). The mod's other keys
-  wait while it is open. What the player changes the mod takes at once (`applySettings`, Settings above); the file is
-  written when it closes, if anything changed. The launcher's tabs are read-only while the game it started runs, with a
-  line saying to change them in the game, and read the file again every second; its own options are written into the
-  file as the game left it. **Cost:** closed, one relaxed atomic load in each of the game's input hooks
-  (`SDL_PollEvent`, `SDL_GetKeyboardState`, `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`, and the other readings above,
-  if the game makes them), nothing on the graphics card, and nothing is made before it first opens: then its context,
-  Windows' font and its bold one read from their files, and their atlas, some tens of milliseconds once (measured with
-  the first alone); about 6 MB of graphics memory stay until the game ends. Open, a Dear ImGui frame on the render
-  thread and one copy pass and one render pass on the graphics card, and in the headset its panel's copy: in the bench
-  0.04 ms of the processor and 0.035 ms of the graphics card while it changes; once it has settled, four frames after
-  the player's last input, no new frame is made: on the window the last triangles are drawn again without a copy pass,
-  and in the headset its panel is kept as it is, not copied (`unchanged`), next to nothing (`docs/performance.md`). In
-  play the Comfort tab also shows where the player is (`CurrentPlace`): the kind of machine or on foot, its camera
-  offset and the player's own turn of each mirror, each with a button that puts them back (`StereoView::currentPlace`
-  and `resetPlace`).
+  log says once which of them the game reads while the menu is open). The mod's other keys wait while it is open. What
+  the player changes the mod takes at once (`applySettings`, Settings above); the file is written when it closes, if
+  anything changed. The launcher's tabs are read-only while the game it started runs, with a line saying to change them
+  in the game, and read the file again every second; its own options are written into the file as the game left it.
+  **Cost:** closed, one relaxed atomic load in each of the game's input hooks (`SDL_PollEvent`, `SDL_GetKeyboardState`,
+  `SDL_GetGamepadAxis`, `SDL_GetGamepadButton`, and the other readings above, if the game makes them), nothing on the
+  graphics card, and nothing is made before it first opens: then its context, Windows' font and its bold one read from
+  their files, and their atlas, some tens of milliseconds once (measured with the first alone); about 6 MB of graphics
+  memory stay until the game ends. Open, a Dear ImGui frame on the render thread and one copy pass and one render pass
+  on the graphics card, and in the headset its panel's copy: in the bench 0.04 ms of the processor and 0.035 ms of the
+  graphics card while it changes; once it has settled, four frames after the player's last input, no new frame is made:
+  on the window the last triangles are drawn again without a copy pass, and in the headset its panel is kept as it is,
+  not copied (`unchanged`), next to nothing (`docs/performance.md`). In play the Comfort tab also shows where the player
+  is (`CurrentPlace`): the kind of machine or on foot, its camera offset and the player's own turn of each mirror, each
+  with a button that puts them back (`StereoView::currentPlace` and `resetPlace`).
 - **Performance view** (`src/menu/performance_view.h`): for the product owner's tests and for players, the refresh rate
   against the frames a second, the dropped and the late frames, the processor's and the graphics card's times and a
   graph of the last four seconds. Its key (F2 by default, `KeyAction::performance`, free in the game as far as is known)
@@ -1553,16 +1677,17 @@ as each part is built:
 | `src/mod/dllmain.cpp` | the DLL entry point; starts nothing (Windows calls it under the loader lock) |
 | `src/mod/sdl_entry.cpp` | `SDL_DYNAPI_entry`: where the game loads the mod; starts the log, has the real SDL fill the table |
 | `src/mod/real_sdl.h`, `src/mod/real_sdl.cpp` | loading the real SDL and its two functions the mod needs |
-| `src/mod/hotkey.h`, `src/mod/hotkey.cpp` | a press of one of the mod's actions, and whether the game's window has the keyboard |
+| `src/mod/hotkey.h` | a press of one of the mod's actions |
+| `src/mod/controllers.h`, `src/mod/controllers.cpp` | the gamepad's and the joysticks' buttons for the mod's actions, and which of them the game must not see |
 | `src/mod/pad_buttons.h`, `src/mod/pad_buttons.cpp` | the buttons of the gamepad the game plays with, for the mod's actions |
-| `src/mod/key_press.h`, `src/mod/key_press.cpp` | pressing a key of the keyboard for the player |
-| `src/mod/input_hiding.h`, `src/mod/input_hiding.cpp` | the game's other readings of the player's input (the mouse's state and motion, the modifiers, joysticks), at rest while the menu is open |
+| `src/mod/input_hiding.h`, `src/mod/input_hiding.cpp` | the game's other readings of the player's input (the mouse's state and motion, the modifiers, joysticks), at rest while the menu is open; and a joystick's button up while it is the second of a combo |
 | `src/mod/log.h`, `src/mod/log.cpp` | the log file, `DirtTownAugmented.log`: timestamped, flushed per line, any thread |
 | `src/mod/module_paths.h`, `src/mod/module_paths.cpp` | where the mod and the game are on disk |
 | `src/mod/sdl_table.h` | the game's table of SDL functions |
 | `src/mod/sdl_hooks.h`, `src/mod/sdl_hooks.cpp` | the SDL functions the mod replaces, to follow the game's device, frames, passes and shader constants |
 | `src/mod/record_hooks.h`, `src/mod/record_hooks.cpp` | the game's calls inside its renderer only the census of a run and One Run need: the end of a pass, every call that sets its state, compute passes, copies and mipmaps; in the game's table only when needed |
 | `src/mod/game_gpu.h`, `src/mod/game_gpu.cpp` | the Direct3D 12 objects inside SDL's GPU device, textures and command buffers |
+| `src/mod/graphics_loss.h`, `src/mod/graphics_loss.cpp` | says in the log that the graphics card was lost, why, and how the game was played then: a thread that sleeps until it happens |
 | `src/mod/frame_limiter.h`, `src/mod/frame_limiter.cpp` | the Frame Rate Limit's wait at the end of each frame, on a high-resolution waitable timer and a short spin, while the headset does not pace the game |
 | `src/mod/monitor_rate.h`, `src/mod/monitor_rate.cpp` | the refresh rate of the monitor the game's window is on, read again only when SDL says it may have changed, for the Frame Rate Limit's choice "Monitor" and its name in the menu |
 | `src/mod/game_clock.h`, `src/mod/game_clock.cpp` | the Steady Game Clock: the game's three SDL clocks hooked in its table while the setting is on, moved on by the headset's display step at each frame's start, and what the log says of them |
@@ -1585,7 +1710,7 @@ as each part is built:
 | `src/ui/interface_hooks.h`, `src/ui/interface_hooks.cpp` | the SDL functions the game draws its interface with, repeated for that picture |
 | `src/ui/panel_layout.h`, `src/ui/panel_layout.cpp` | where the interface and the cursor are in the room, the menu, a message and the performance view in the headset and on the window (unit tested) |
 | `src/ui/message_image.h`, `src/ui/message_image.cpp` | a message's picture, drawn with Windows' font: white letters on a dark plate, a long message on two lines |
-| `src/stereo/foot_look.h`, `src/stereo/foot_look.cpp` | the player's own tilt of the view on foot, from the mouse and the stick at the game's speed (unit tested) |
+| `src/stereo/foot_look.h`, `src/stereo/foot_look.cpp` | the player's own turning of the view in first person: up and down on foot, every way on the dirt bike; the mouse at the game's speed (unit tested) |
 | `src/ui/key_message.h`, `src/ui/key_message.cpp` | a message for two seconds when a key of the mod changes something, longer for a sentence on the headset's connection: its picture, and its panel in the headset |
 | `src/ui/window_message.h`, `src/ui/window_message.cpp` | that message, and the notice while the headset is off, on the game's window, over the game's interface |
 | `src/ui/window_message.hlsl`, `src/ui/window_message_shaders.h`, `src/ui/window_message_shaders.cpp` | the two shaders that draw it, and their compiled code with the commands that make it |
@@ -1639,7 +1764,7 @@ as each part is built:
 | `src/stereo/mirror_rota.h`, `src/stereo/mirror_rota.cpp` | which of the mirrors in sight is drawn in this frame, in turn (unit tested) |
 | `src/stereo/mirror_keeper.h`, `src/stereo/mirror_keeper.cpp` | the mirrors' pictures kept for each viewer and put back where the game cleared them, for those not drawn in this frame |
 | `src/stereo/hidden_area.hlsl`, `src/stereo/hidden_area_shaders.h`, `src/stereo/hidden_area_shaders.cpp` | the two shaders that draw it, and their compiled code with the command that makes it |
-| `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, and the player's line of sight (unit tested) |
+| `src/stereo/eye_camera.h`, `src/stereo/eye_camera.cpp` | the camera and matrices of an eye, from the game's camera and the headset, the player's head between the two, and the line of sight (unit tested) |
 | `src/stereo/outline_tags.h`, `src/stereo/outline_tags.cpp` | which of the game's draws are machines and which the ground and nature, by their pixel shader, for no black ink on either (unit tested) |
 | `src/stereo/outline_choices.h`, `src/stereo/outline_choices.cpp` | the width of each type of the game's outlines in the eye's picture, in whole pixels and a strength below them, and the player's other choices for them as the two numbers the mod's outline shader reads |
 | `src/stereo/outline.hlsl`, `src/stereo/outline_shaders.h`, `src/stereo/outline_shaders.cpp` | the mod's copy of the game's outline shader, with the steps of its ring on whole pixels, so distant grade sticks keep their outline, each type of outline as the player chooses: its width, and the black ink around grade sticks or not, and the chain's spot on machines and logs; its compiled code, with the command that makes it; and how the game's own file is known |
@@ -1650,23 +1775,33 @@ as each part is built:
 | `src/stereo/figure_memory.h`, `src/stereo/figure_memory.cpp` | the player's own figure from the game's memory, before the game draws |
 | `src/stereo/walk_view.h`, `src/stereo/walk_view.cpp` | first person on foot, crouching there, and first person on the dirt bike and the snowmobile (unit tested) |
 | `src/stereo/chase_view.h`, `src/stereo/chase_view.cpp` | the camera behind the player, locked to the character in the headset, and damped (unit tested) |
+| `src/stereo/boarding.h` | when the view recenters by itself, as the player gets into or out of a vehicle (unit tested) |
 | `src/stereo/cab_entry.h`, `src/stereo/cab_entry.cpp` | when to ask the game for the cab view (unit tested) |
 | `src/stereo/seat_view.h`, `src/stereo/seat_view.cpp` | the view from a fixed place above the driver's seat (unit tested) |
 | `src/stereo/look_input.h`, `src/stereo/look_input.cpp` | whether the player is looking around, or the game moves its camera by itself (unit tested) |
 | `src/stereo/look_around.h`, `src/stereo/look_around.cpp` | looking around in a cab with the mouse, the gamepad or the arrow keys, damped (unit tested) |
-| `src/gamedata/reader_hook.h`, `src/gamedata/reader_hook.cpp` | a hook on the function the game reads some of its settings with |
+| `src/gamedata/reader_hook.h`, `src/gamedata/reader_hook.cpp` | a hook on the function the game reads some of its settings with, one or all of them |
 | `src/gamedata/bucket_follow.h`, `src/gamedata/bucket_follow.cpp` | a cab camera that does not follow the bucket |
 | `src/gamedata/mirror_hook.h`, `src/gamedata/mirror_hook.cpp` | the game's function that makes a mirror's camera, given the camera the mod wants, with Enhanced Mirrors only |
 | `src/gamedata/mirror_draw_hook.h`, `src/gamedata/mirror_draw_hook.cpp` | the game's functions that draw its mirrors and pick the machines' parts for each, so that only the mirrors whose turn it is are drawn, with Enhanced Mirrors only |
 | `src/gamedata/shadow_hook.h`, `src/gamedata/shadow_hook.cpp` | the game's function that makes the matrices of its shadow maps, so that the sharp one lies around the player in VR |
+| `src/gamedata/head_listener.h` | where the player's head is for the game's sound, how long that holds, and the game's camera with the head in its place (unit tested) |
+| `src/gamedata/sound_hook.h`, `src/gamedata/sound_hook.cpp` | a hook on the game's function that updates its sound: heard from the player's head in VR |
+| `src/gamedata/sound_places.h`, `src/gamedata/sound_places.cpp` | finding that function, and the play screen's call of it (unit tested) |
+| `src/gamedata/nearby_actions.h`, `src/gamedata/nearby_actions.cpp` | what the game offers to do nearby: finding the function that lists it and the one that knows the chain in hand, and the list without the vehicles (unit tested) |
+| `src/gamedata/nearby_hook.h`, `src/gamedata/nearby_hook.cpp` | a hook on that function: no vehicle offered with the chain or a winch's hook in hand |
+| `src/gamedata/change_view_hook.h`, `src/gamedata/change_view_hook.cpp` | a hook on the game's function that does an action: a press of its Change view noted for the mod |
+| `src/gamedata/look_behind_hook.h`, `src/gamedata/look_behind_hook.cpp` | a hook on the game's function that says whether a control is down: a tap of its Look behind recenters, a hold of it is kept from the game in VR |
+| `src/gamedata/look_behind.h` | a tap of that control told from a hold, and what the game is told of each (unit tested) |
+| `src/gamedata/view_controls.h`, `src/gamedata/view_controls.cpp` | finding the game's own controls for the view: those two functions, the action's and the control's number, and the longest tap (unit tested) |
 | `src/gamedata/step_hook.h`, `src/gamedata/step_hook.cpp` | the time the game's steps of its world take, with the debug setting only |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | the driver's seat still or bouncing, as chosen for the mode the game started in |
-| `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, by the settings' names (unit tested) |
+| `src/gamedata/code_search.h`, `src/gamedata/code_search.cpp` | looking for short pieces of machine code in the game's program, with the bits of a register left open: what the searches below are made of (unit tested through them) |
+| `src/gamedata/named_reader.h`, `src/gamedata/named_reader.cpp` | finding the function that reads a setting, or keeps it in an object, by the settings' names (unit tested) |
 | `src/gamedata/player_places.h`, `src/gamedata/player_places.cpp` | where the game's world keeps what the player controls, the function that sets the aim on foot, the one for the drill's spot, the one that reads the walk's controls, the play screen's action wheel, the functions that make and draw the mirrors, the shadow maps' and the world's steps, found in the game's code (unit tested) |
 | `src/gamedata/aim_hook.h`, `src/gamedata/aim_hook.cpp` | a hook on the game's function that sets the ray its tools on foot aim along: the player's line of sight in its place |
 | `src/gamedata/aim_work.h`, `src/gamedata/aim_work.cpp` | the game's function that works out what its aim on foot meets, asked for the chain as for the spray can (unit tested) |
 | `src/gamedata/aim_spot_hook.h`, `src/gamedata/aim_spot_hook.cpp` | a hook on the game's function that says where its renderer draws the drill's spot: a spot where the other tools on foot aim |
-| `src/gamedata/chain_entry.h`, `src/gamedata/chain_entry.cpp` | Filter seats before the game selects an action on foot with the chain or a held winch hook. The Camera switches are independent. Changing play mode applies its switch. |
 | `src/gamedata/walk_hook.h`, `src/gamedata/walk_hook.cpp` | a hook on the game's function that reads a control: the two walk controls turned by the head's turn, so the walker walks where the player looks |
 | `src/gamedata/player_machine.h`, `src/gamedata/player_machine.cpp` | the name of the machine the player controls, read from the game's world |
 | `src/gamedata/view_record.h`, `src/gamedata/view_record.cpp` | what the game's record of its view says: what its camera follows, and its arm behind the player (unit tested) |
@@ -1685,17 +1820,20 @@ as each part is built:
 | `src/common/eye_view.h` | where an eye is and what it sees, and where the player last recentered |
 | `src/common/direction_words.h` | how far a mirror is turned or the camera moved, each direction a word (unit tested) |
 | `src/common/eye_angles.h` | an eye's turn and field of view in degrees, and the angle between the eyes, for the log (unit tested) |
-| `src/common/pad_capture.h` | a gamepad combo from the buttons pressed and let go (unit tested) |
+| `src/common/pad_capture.h` | the combo the player chooses, from the buttons pressed and let go on any controller, beside switches that stay on (unit tested) |
+| `src/common/controller_button.h` | a gamepad's button, or a joystick's button or hat direction by its model and number, and its name in the settings file (unit tested) |
+| `src/common/button_words.h` | an action's buttons in the player's words, short and with the controllers' names (unit tested) |
 | `src/common/panel.h` | a flat picture that hangs in the room |
 | `src/common/machine_values.h` | what the player has set for each kind of machine: how far the view is moved in its cab, how far its mirrors are turned (unit tested) |
 | `src/common/play_mode.h` | VR or the desktop, and a value the player keeps for each of them (unit tested) |
-| `src/common/keys.h` | the mod's actions, their key combos and gamepad buttons, and their names in the settings file (unit tested) |
+| `src/common/keys.h` | the mod's actions, their key combos and controllers' buttons, and their names in the settings file (unit tested) |
 | `src/common/live_settings.h` | which settings the running mod takes at once and which at the next start, and what the mod and the launcher each write to the settings file (unit tested) |
 | `src/common/advanced_settings.h` | the settings of the Camera tab, and those of the Graphics tab under Advanced: how many are not at their defaults, all of them put back, and the one Outline Width for three types of outline (unit tested) |
 | `src/common/slider_steps.h` | the round values the settings' sliders stop at (unit tested) |
 | `src/common/menu_input.h` | what the game still gets of the player's input while the menu is open, and the menu's pointer (unit tested) |
-| `src/common/mod_input.h` | which actions are down from the keyboard and the gamepad, and which buttons the game must not see (unit tested) |
+| `src/common/mod_input.h` | which actions are down from the keyboard and the controllers, and which buttons the game must not see (unit tested) |
 | `src/common/frame_times.h` | where the time of a frame goes, part by part, summed up for the log and frame by frame for a table (unit tested) |
+| `src/common/graphics_loss.h` | the log's words for why the graphics card was lost, and the settings that change what it is given (unit tested) |
 | `src/common/graphics_parts.h` | the parts of the graphics card's work on a frame, the marks of time between them, each part's time from the marks, the time it stood idle, and which parts are the mod's (unit tested) |
 | `src/common/performance_stats.h` | the performance view's numbers: dropped frames from the headset's display times or the monitor's refresh, late frames, the last second's rates and times, how evenly a machine turns, how each fares, the frames kept for its graph (unit tested) |
 | `src/common/display_period.h` | how often the headset wants a frame: its software's word, checked against the display times it predicts (unit tested) |
@@ -1726,7 +1864,7 @@ as each part is built:
 | `src/launcher/report.h`, `src/launcher/report.cpp` | the text of the report for support (unit tested) |
 | `src/launcher/launcher_status.h`, `src/launcher/launcher_status.cpp` | what the launcher knows before starting, whether the game can start, on the desktop and in VR, and the checklist the player sees (unit tested) |
 | `src/launcher/launcher_view.h`, `src/launcher/launcher_view.cpp` | the launcher's window: title and version, the checklist in one line when ready, the settings' tabs, beside their names the list of the VR software, under them the language and the launcher's own options, error text and buttons, with Dear ImGui |
-| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in four tabs, Comfort, Camera, Graphics and Controls, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: the first three in a column for VR and one for the desktop, Graphics with what few players need to change in a fold at its end, Advanced; in the game, "(after restart)" after what the game takes only as it starts |
+| `src/settings_ui/settings_tabs.h`, `src/settings_ui/settings_tabs.cpp` | the settings in five tabs, Comfort, Camera, Graphics, Controls and Quality of Life, with Dear ImGui, for the launcher and the mod's in-game menu, whose window is here too: the first three in a column for VR and one for the desktop, Graphics with what few players need to change in a fold at its end, Advanced; in the game, "(after restart)" after what the game takes only as it starts |
 | `src/menu/menu.h`, `src/menu/menu.cpp` | the in-game menu: its Dear ImGui context, made when it first opens, its frames, where it is drawn |
 | `src/menu/menu_input.h`, `src/menu/menu_input.cpp` | the game's SDL events into the menu's Dear ImGui context: keys by where they are, the mouse and its pointer, the wheel, typed text |
 | `src/menu/menu_drawing.h`, `src/menu/menu_drawing.cpp` | the menu's renderer, and the performance view's: Dear ImGui's textures and triangles drawn through SDL's own functions, in a copy pass and a render pass |
@@ -1734,6 +1872,7 @@ as each part is built:
 | `src/menu/performance_window.h`, `src/menu/performance_window.cpp` | what the performance view shows: its lines in colour, its two graphs and its legend, with Dear ImGui |
 | `src/advice/play_watch.h`, `src/advice/play_watch.cpp` | follows a VR session's frames for the recommendations, and writes their file out of the frames' way |
 | `src/menu/menu.hlsl`, `src/menu/menu_shaders.h`, `src/menu/menu_shaders.cpp` | the shaders that draw the menu, and their compiled DXIL code |
+| `src/joysticks/joystick_reader.h`, `src/joysticks/joystick_reader.cpp` | which joysticks are open and which of their buttons are down, for the mod in play and for the player's choice in the launcher and the menu (unit tested) |
 | `src/settings_ui/style.h`, `src/settings_ui/style.cpp` | the look of both: the fonts, the colours, and the small widgets both draw (a switch's box, a tooltip, a link, a heading) |
 | `src/settings_ui/key_labels.h` | what is printed on the keys of the player's layout, from SDL's keymap, for the launcher and the menu |
 | `src/settings_ui/key_capture.h`, `src/settings_ui/key_capture.cpp` | the gamepad buttons the player presses to choose an action's, from Dear ImGui's, and the keys that cancel or clear |
@@ -1753,7 +1892,7 @@ as each part is built:
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
 | `tests/update_test.cpp` | those of its update: GitHub's answer, the notes, the addresses, the installed copy |
-| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll, or the VR software's name beside the tabs' names |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |
@@ -1764,6 +1903,8 @@ as each part is built:
 | `tests/windows/update_file_test.cpp` | that only the released file passes, that nobody can change it then, and that nothing is left behind |
 | `tests/windows/adapters_test.cpp` | the graphics cards as DXGI lists them, with their makers, the VR software registered on the PC, and that starting the game leaves the launcher's environment as it was |
 | `tests/windows/frame_thread_test.cpp` | the thread that hands the headset its frames: the order of its calls, and a runtime that does not answer |
+| `tests/windows/graphics_loss_thread_test.cpp` | that a lost graphics card is told once, by itself and before a failed call returns, and one let go of never, on Windows' software card |
+| `tests/windows/joystick_reader_test.cpp` | the reading of joysticks, over made-up ones: no call without a bound button, only the bound model open, joysticks that come and go, switches that stay on |
 | `tests/windows/slider_test.cpp` | the settings' sliders under the mouse and the keyboard, in the Camera tab |
 | `tests/stereo_test.cpp` | the unit tests of the stereo view's maths |
 | `tests/eye_motion_test.cpp` | the unit tests of each frame's shift and of where a pixel was in the frame before |
@@ -1793,12 +1934,16 @@ as each part is built:
 | `tests/mirror_test.cpp` | the unit tests of the machines' mirrors: their cameras, their turns, their curve, which is drawn when, and which mirror is which |
 | `tests/aim_test.cpp` | the unit tests of aiming on foot: the ray's maths, the sight of two eyes, finding the game's function |
 | `tests/aim_spot_test.cpp` | the unit tests of the spot where the tools on foot aim: the tools, its size, finding the game's function |
+| `tests/sound_test.cpp` | the unit tests of the sound heard from the player's head: finding the game's function, how long a pose holds, the head between two eyes |
+| `tests/nearby_actions_test.cpp` | the unit tests of what the game offers to do nearby: finding the two functions in code as both builds have it, and which actions are left out |
+| `tests/view_controls_test.cpp` | the unit tests of the game's own controls for the view: finding them in code and a table as both builds have them, and what the game is told of a tap and a hold of Look behind |
 | `tests/walk_way_test.cpp` | the unit tests of walking where the player looks: the head's turn, the push turned, finding the game's code |
 | `tests/ui_test.cpp` | the unit tests of the panels' places and the cursor's picture |
+| `tests/graphics_loss_test.cpp` | the unit tests of the log's words for a lost graphics card, and of the settings beside them |
 | `tests/live_settings_test.cpp` | the unit tests of which settings the running mod takes at once: every line of the settings file |
 | `tests/advanced_settings_test.cpp` | the unit tests of the settings counted and put back in the Camera tab and under Advanced |
 | `tests/menu_test.cpp` | the unit tests of the settings menu: what the game still gets while it is open, its pointer and its place |
-| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card), flat with that smoothing, in VR with AMD's FSR Native AA and the wall (skipped where FSR cannot run), flat and in VR with the mod's settings menu opened, used and closed by keys sent to its window, and flat and in VR with the performance view, its legend shown and both hidden by its key, in VR counting the frames the fake headset drops, in VR with a session's measurements kept for the recommendations, with a headset that comes while the game runs, with one that drops out, comes back and whose runtime closes, launched flat and switched to VR and back by the key, also with a runtime that never ends the session, with eyes turned outwards, each pixel checked against a ray cast from the eye, with mirrors to look into, drawn in turn, and with the Streamer View, smoothed in each way; `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
+| `tests/fake_game/fake_game.cpp` | a stand-in for the game, with a renderer and an interface like the game's; ctest runs it flat, in VR, in VR with smoothed edges, in VR with DLAA and a striped wall that stands in the world, in VR with DLSS Quality, the wall, fewer pixels drawn and the sampler's mip bias (both skipped where DLSS cannot run), in VR with the mod's own smoothing over frames and the wall, which then also moves on its own (on every graphics card), flat with that smoothing, in VR with AMD's FSR Native AA and the wall (skipped where FSR cannot run), flat and in VR with the mod's settings menu opened, used and closed by keys sent to its window, and flat and in VR with the performance view, its legend shown and both hidden by its key, in VR counting the frames the fake headset drops, in VR with a session's measurements kept for the recommendations, with a headset that comes while the game runs, with one that drops out, comes back and whose runtime closes, launched flat and switched to VR and back by the key, also with a runtime that never ends the session, with eyes turned outwards, each pixel checked against a ray cast from the eye, with mirrors to look into, drawn in turn, with the Streamer View, smoothed in each way, and with the graphics card taken away while it plays, which the log must tell; `tools/bench.py` runs it at a real headset's size, with more frames and the graphics card's clock held still |
 | `tests/fake_game/fake_scene.hlsl`, `tests/fake_game/fake_scene_shaders.h` | the shaders the fake game draws its scene with, depth tested, with a thin line and two edges for the smoothing, the wall of the DLAA and DLSS runs, drawn through the game's view, and the check that the shadow maps are read where they were drawn; and their compiled code |
 | `tests/fake_headset/fake_headset.h`, `tests/fake_headset/fake_headset.cpp` | an OpenXR runtime for tests: a headset nobody wears, of 90 Hz, whose lenses hide a corner of each picture, and which gives a test the pictures it was shown, the eyes' and the panels'; its eyes can have a real headset's size, by hand, it can skip display periods, as if frames were dropped, not be there at first, drop out or end its session as a test asks, end it as the game asks or never answer that, take as long as SteamVR to be handed a frame, or never come back from it, hold the session's queue as SteamVR does, turn its eyes outwards and be a plain runtime (another name, no hidden area, no pictures with blue first); it counts the instances and sessions created, the calls made beside each other, and the frames handed over on another thread |
 | `tools/smoke_test.py` | calls the built mod's entry point as the game does, without the game; run by CI |

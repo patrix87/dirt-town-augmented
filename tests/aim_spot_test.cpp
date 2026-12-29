@@ -1,6 +1,7 @@
 // aim_spot_test.cpp - the spot where the tools on foot aim: which tools have one, its size beside the drill's, and
 // finding the game's function for its drill's spot.
 #include "test.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -42,10 +43,31 @@ constexpr std::array<unsigned char, 0x130> kGiver{
     0x44, 0x0f, 0xb6, 0x8b, 0xa0, 0x0a, 0x00, 0x00, 0xc5, 0xfe, 0x7f, 0x07, 0x45, 0x84, 0xc9, 0x0f, 0x84, 0xa9, 0x00,
     0x00, 0x00, 0xc5, 0xf8, 0x77, 0x44, 0x89, 0xc8, 0x48, 0x81, 0xc4, 0x18, 0x01, 0x00, 0x00, 0x5b, 0x5e, 0x5f, 0x5d};
 
+// The same in build 27700264 (Steam's beta "staging5"), at 0xc015f0: the registers and the order of the sums differ.
+constexpr std::array<unsigned char, 118> kNewAsked{
+    0x48, 0x8d, 0x96, 0x80, 0x00, 0x00, 0x00, 0x4c, 0x8d, 0x84, 0x24, 0x9f, 0x02, 0x00, 0x00, 0x48, 0x89,
+    0xe9, 0xe8, 0x89, 0x5b, 0x1b, 0x00, 0x84, 0xc0, 0x0f, 0x84, 0xf2, 0xbb, 0xff, 0xff, 0xc5, 0xfd, 0x10,
+    0x8e, 0x80, 0x00, 0x00, 0x00, 0xc4, 0xc1, 0x75, 0x5c, 0x0e, 0xc5, 0xd0, 0x57, 0xed, 0xc5, 0xfa, 0x10,
+    0x25, 0xc8, 0x03, 0x00, 0x01, 0xc5, 0xfd, 0x5a, 0xc9, 0xc5, 0xf0, 0x59, 0xd1, 0xc5, 0xfa, 0x16, 0xc2,
+    0xc5, 0xe8, 0x12, 0xda, 0xc5, 0xf8, 0x58, 0xc2, 0xc5, 0xda, 0x5f, 0x95, 0x18, 0xe2, 0x00, 0x00, 0xc5,
+    0xf8, 0x58, 0xc3, 0xc5, 0xd2, 0x10, 0xc0, 0xc5, 0xfa, 0x51, 0xc0, 0xc5, 0xfa, 0x5e, 0xc2, 0xc5, 0xfa,
+    0x5f, 0xc6, 0xc5, 0xfa, 0x59, 0x85, 0x14, 0xe2, 0x00, 0x00, 0xc4, 0xe3, 0x71, 0x21, 0xc8, 0x30};
+// And of the function, at 0xdb7190, its beginning, its check of the tool and where it gives the aim's point.
+constexpr std::array<unsigned char, 11> kNewGiverBegins{0x55, 0x57, 0x56, 0x53, 0x48, 0x81,
+                                                        0xec, 0x08, 0x01, 0x00, 0x00};
+constexpr std::array<unsigned char, 9> kNewDrill{0x83, 0xbb, 0x20, 0x08, 0x00, 0x00, 0x04, 0x0f, 0x85};
+constexpr std::size_t kNewDrillAt = 0x47;
+constexpr std::array<unsigned char, 24> kNewGives{0xc6, 0x07, 0x00, 0xc5, 0xfe, 0x6f, 0x83, 0x60,
+                                                  0x08, 0x00, 0x00, 0x0f, 0xb6, 0x83, 0x40, 0x08,
+                                                  0x00, 0x00, 0xc5, 0xfe, 0x7f, 0x45, 0x00, 0x84};
+constexpr std::size_t kNewGivesAt = 0x150;
+constexpr std::size_t kNewGiverBytes = 0x180;
+
 constexpr std::size_t kBefore = 32;   // bytes of other code before the renderer's
 constexpr std::size_t kBetween = 64;  // and between it and the function
 constexpr std::size_t kCallAt = 19;   // in kAsked: the call's distance, from the 4 bytes' end
 constexpr std::size_t kGiverAt = kBefore + kAsked.size() + kBetween;
+constexpr std::size_t kAfter = 0x60;  // of the function, which is longer than the part here
 constexpr std::uint32_t kLowByte = 0xFF;
 
 void add(std::vector<std::byte> &bytes, std::span<const unsigned char> values) {
@@ -56,14 +78,14 @@ void add(std::vector<std::byte> &bytes, std::span<const unsigned char> values) {
 
 // The renderer's code, copies times, then the function, in a section between other bytes; each call goes to the
 // function.
-std::vector<std::byte> codeWith(int copies, const std::array<unsigned char, kAsked.size()> &asked,
-                                const std::array<unsigned char, kGiver.size()> &giver) {
+std::vector<std::byte> codeWith(int copies, std::span<const unsigned char> asked,
+                                std::span<const unsigned char> giver) {
     std::vector<std::byte> bytes(kBefore);
     std::vector<std::size_t> calls{bytes.size() + kCallAt};
     add(bytes, asked);
     bytes.resize(kGiverAt);
     add(bytes, giver);
-    bytes.resize(bytes.size() + kBefore);
+    bytes.resize(bytes.size() + kAfter);
     for (int copy = 1; copy < copies; ++copy) {
         calls.push_back(bytes.size() + kCallAt);
         add(bytes, asked);
@@ -115,6 +137,17 @@ TEST(the_drills_spot_is_found_after_an_update_moved_the_worlds_places) {
     asked.at(kSizeAt + 1) -= kMoved;
     giver.at(kAimedAt + 1) += kMoved;
     CHECK(!dtvr::gamedata::findAimSpot(programOf(codeWith(1, asked, giver), true)));
+}
+
+TEST(the_drills_spot_is_found_in_the_next_build_too) {
+    std::array<unsigned char, kNewGiverBytes> giver{};
+    std::ranges::copy(kNewGiverBegins, giver.begin());
+    std::ranges::copy(kNewDrill, giver.begin() + kNewDrillAt);
+    std::ranges::copy(kNewGives, giver.begin() + kNewGivesAt);
+    const auto places = dtvr::gamedata::findAimSpot(programOf(codeWith(1, kNewAsked, giver), true));
+    const dtvr::gamedata::AimSpotPlaces found = places.value_or(dtvr::gamedata::AimSpotPlaces{});
+    CHECK(places.has_value() && found.function == kGiverAt);
+    CHECK(found.tool == 0x820 && found.aimed == 0x840 && found.point == 0x860 && found.size == 0xe214);
 }
 
 TEST(the_drills_spot_is_not_found_in_another_function) {

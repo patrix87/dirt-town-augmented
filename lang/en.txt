@@ -43,11 +43,11 @@ vr_software_none = None Found
 
 # The Comfort tab
 tab_comfort = Comfort
-first_person_view = First Person View ({key})
-first_person_view_tip = See through your character's eyes, on foot and in machines. Off: the game's own camera behind you.
-block_chain_entry = Block Cabin Entry with Chain or Winch
-block_chain_entry_tip = On foot, disable vehicle entry while the chain is equipped or you hold a winch hook, to avoid accidental interaction .
+first_person_view = First Person View
+first_person_view_tip = See through your character's eyes, on foot and in machines. Off: the game's own camera behind you. On foot and on the dirt bike, the game's own Change view control switches it too.
 look_up_on_foot = Vertical Look on Foot
+sound_follows_head = Sound Follows Your Head
+sound_follows_head_tip = You hear the game from where your eyes are, and left and right turn with your head. Turn it off if you play with loudspeakers in the room: you then hear it from the game's own camera.
 horizon_lock = Horizon Lock ({key})
 horizon_lock_tip = Keeps your view level when the machine or the ground tilts. Helps against motion sickness.
 mouse_look = Free Look in Cab
@@ -186,11 +186,16 @@ detailed_log = Verbose Logging
 language = Language:
 same_as_windows = System Default
 
+# The Quality of Life tab
+tab_quality_of_life = Quality of Life
+quality_of_life_note = Small helps for the game itself, in VR and on the desktop. They may go once the game has its own.
+no_getting_in_with_chain = No Getting In with the Chain in Hand
+no_getting_in_with_chain_tip = On foot, with the tow chain or a winch hook in your hand, the game does not offer to get into a vehicle, so you do not climb in by mistake. Hooking is on the game's Tool control, as always. To get in, put away what you hold first.
+
 # The Controls tab
 tab_keybinds = Controls
 key_recenter = Recenter View (hold: reset camera offset)
 key_horizon = Toggle Horizon Lock
-key_first_person = Toggle First Person
 key_crouch = Crouch on Foot (hold)
 key_smoothing = Cycle Anti-Aliasing
 key_menu = Toggle Settings Menu
@@ -223,10 +228,15 @@ mirror_way_right = Right
 mirror_way_up = Up
 mirror_way_down = Down
 keyboard = Keyboard
-gamepad = Gamepad
+gamepad = Controller
 press_a_key = Press a key…
 press_buttons = Press a button…
-pad_hint = Press a button, or hold one and press another for a combo (the game won't see the second). Backspace: clear. Esc: cancel.
+pad_hint = Press a button on any controller, or hold one and press another for a combo (the game won't see the second). Backspace: clear. Esc: cancel.
+joystick_button = Button {number}
+joystick_button_short = Btn {number}
+joystick_hat = Hat {way}
+joystick_hat_numbered = Hat {number} {way}
+button_of = {controller}: {button}
 key_game_uses = {key} is also used by the game or Steam
 key_used_twice = {key} is already bound to {action}
 reset_keybinds = Reset to Defaults

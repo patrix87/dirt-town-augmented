@@ -144,6 +144,13 @@ void Menu::showPlace(const std::optional<settings_ui::CurrentPlace> &place) {
     }
 }
 
+void Menu::showJoysticks(const std::vector<JoystickName> &names) {
+    if (view_.joystickNames != names) {
+        view_.joystickNames = names;
+        wake();
+    }
+}
+
 void Menu::showAdvice(const Advice &advice) {
     if (view_.advice != advice) {
         view_.advice = advice;
@@ -230,9 +237,9 @@ void Menu::fitTo(double width, double height) {
     height_ = height;
 }
 
-// The keyboard and the gamepad go through the settings, but while the player chooses a key or buttons for an action:
-// then each is that key or button, and does nothing else.
-void Menu::navigate(std::uint32_t padDown) {
+// The keyboard and the gamepad go through the settings, a joystick only gives the buttons to choose from, but while the
+// player chooses a key or buttons for an action: then each is that key or button, and does nothing else.
+void Menu::navigate(const ControllersDown &down) {
     ImGuiIO &input = ImGui::GetIO();
     // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
     constexpr ImGuiConfigFlags kNavigation = ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
@@ -243,7 +250,11 @@ void Menu::navigate(std::uint32_t padDown) {
         // NOLINTNEXTLINE(bugprone-signed-bitwise): the same
         input.ConfigFlags |= kNavigation;
     }
-    if (input_.feedPad(padDown)) {
+    if (input_.feedPad(down.gamepad)) {
+        wake();
+    }
+    if (choosing() && !std::ranges::equal(view_.joysticksDown, down.joysticks)) {
+        view_.joysticksDown.assign(down.joysticks.begin(), down.joysticks.end());
         wake();
     }
     if (const int steps = input_.takeTabSteps(); steps != 0 && !choosing()) {
@@ -251,7 +262,7 @@ void Menu::navigate(std::uint32_t padDown) {
     }
 }
 
-Menu::Frame Menu::frame(double now, bool inHeadset, std::uint32_t padDown) {
+Menu::Frame Menu::frame(double now, bool inHeadset, const ControllersDown &down) {
     pictureDrawn_ = false;
     fresh_ = false;
     if (!isOpen() || !context_ || (!inHeadset && (windowWidth_ == 0 || windowHeight_ == 0))) {
@@ -276,7 +287,7 @@ Menu::Frame Menu::frame(double now, bool inHeadset, std::uint32_t padDown) {
         const ui::WindowRect place = ui::windowMenuPlace(windowWidth_, windowHeight_, kAspect);
         fitTo(std::max(place.width, 1.0), std::max(place.height, 1.0));
     }
-    navigate(padDown);
+    navigate(down);
     if (idleFrames_ >= kSettleFrames) {
         return {};  // nothing new: the last frame's picture stands
     }

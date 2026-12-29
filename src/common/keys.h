@@ -1,8 +1,7 @@
-// keys.h - the mod's keys and gamepad buttons: what each action does, the key combo and the buttons the player gave it,
-// and their names in the settings file.
-// A key is its USB HID usage, which SDL's scancodes are (SDL_scancode.h): the same on every keyboard layout, as the mod
-// reads where a key is, not what it types. A button is SDL's number for it (SDL_GamepadButton), by its place on the
-// pad. Pure code, for the mod, the launcher and the tests.
+// keys.h - the mod's keys and controllers' buttons: what each action does, the key combo and the buttons the player
+// gave it, and their names in the settings file. A key is its USB HID usage, which SDL's scancodes are
+// (SDL_scancode.h): the same on every keyboard layout, as the mod reads where a key is, not what it types. A button is
+// a gamepad's or any joystick's (src/common/controller_button.h). Pure code, for the mod, the launcher and the tests.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -11,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include "common/controller_button.h"
 #include "common/texts.h"
 
 namespace dtvr {
@@ -30,7 +30,6 @@ constexpr int kKeypad0 = 98;
 constexpr int kF4 = 61;
 constexpr int kF5 = 62;
 constexpr int kF6 = 63;
-constexpr int kF7 = 64;
 constexpr int kF10 = 67;
 constexpr int kInsert = 73;
 constexpr int kHome = 74;
@@ -65,33 +64,13 @@ struct KeyCombo {
     constexpr bool operator==(const KeyCombo &) const = default;
 };
 
-// SDL's numbers of the gamepad buttons the mod knows, by their place: the names are those of an Xbox pad.
-namespace pad {
-constexpr int kNone = -1;
-constexpr int kButtonA = 0;  // SDL_GAMEPAD_BUTTON_SOUTH
-constexpr int kButtonB = 1;
-constexpr int kButtonX = 2;
-constexpr int kButtonY = 3;
-constexpr int kView = 4;  // SDL_GAMEPAD_BUTTON_BACK; 5 is the Guide button, Steam's or Windows'
-constexpr int kMenu = 6;
-constexpr int kLeftStick = 7;
-constexpr int kRightStick = 8;
-constexpr int kLB = 9;
-constexpr int kRB = 10;
-constexpr int kDPadUp = 11;
-constexpr int kDPadDown = 12;
-constexpr int kDPadLeft = 13;
-constexpr int kDPadRight = 14;
-constexpr int kButtons = 15;  // SDL's buttons 0 to 14, from A to the D-pad's right
-}  // namespace pad
-
-// One button, or one held and then another pressed. Nothing by default.
+// One button, or one held and then another pressed, also on two controllers. Nothing by default.
 struct PadCombo {
-    int held = pad::kNone;
-    int button = pad::kNone;
+    ControllerButton held{};
+    ControllerButton button{};
 
     constexpr bool isSet() const {
-        return button != pad::kNone;
+        return button.isSet();
     }
 
     constexpr bool operator==(const PadCombo &) const = default;
@@ -101,7 +80,6 @@ struct PadCombo {
 enum class KeyAction : std::uint8_t {
     recenter,     // pressed: the view ahead again; held for a second in a cab: the eyes back at their place
     horizon,      // the level horizon on or off
-    firstPerson,  // first person on foot on or off
     crouch,       // held: the eyes lower, on foot in first person
     smoothing,    // the mod's smoothing of edges on or off, to see what it does
     menu,         // the mod's settings menu in the game, open or closed
@@ -128,8 +106,8 @@ enum class KeyAction : std::uint8_t {
     rightMirrorUp,
     rightMirrorDown,
 };
-constexpr std::size_t kKeyActions = 26;
-constexpr std::size_t kFirstMirrorAction = 14;  // the mirrors' twelve, the last ones, by mirror then way
+constexpr std::size_t kKeyActions = 25;
+constexpr std::size_t kFirstMirrorAction = 13;  // the mirrors' twelve, the last ones, by mirror then way
 constexpr std::size_t kMirrorWays = 4;          // left, right, up, down
 
 struct KeyActionInfo {
@@ -138,36 +116,23 @@ struct KeyActionInfo {
     Text title;                   // for the player
     int defaultKey = 0;
     std::uint8_t defaultModifiers = 0;
-    int defaultButton = pad::kNone;  // one button alone; most actions have none
 };
 
-// The game's own gamepad button to look ahead again in a cab and on the dirt bike, pushing in the left stick: Recenter
-// View's by default, so that one press does both. On foot and outside a machine the game uses it for something else, so
-// there it does not recenter (StickClick in common/mod_input.h).
-constexpr PadCombo kGameRecenter{.button = pad::kLeftStick};
-
 constexpr std::array<KeyActionInfo, kKeyActions> kKeyActionInfo{{
-    {.setting = "key_recenter",
-     .padSetting = "pad_recenter",
-     .title = Text::keyRecenter,
-     .defaultKey = key::kF5,
-     .defaultButton = kGameRecenter.button},
+    // Its buttons were pad_recenter's until the game's own Look behind recentered (kOlderPadRecenter in settings.h).
+    {.setting = "key_recenter", .padSetting = "pad_recenter_view", .title = Text::keyRecenter, .defaultKey = key::kF5},
     {.setting = "key_horizon", .padSetting = "pad_horizon", .title = Text::keyHorizon, .defaultKey = key::kF6},
-    {.setting = "key_first_person",
-     .padSetting = "pad_first_person",
-     .title = Text::keyFirstPerson,
-     .defaultKey = key::kF7},
     // Left Ctrl: not one of the game's own keys (its table of them, read from the game, 2026-12-27).
     {.setting = "key_crouch", .padSetting = "pad_crouch", .title = Text::keyCrouch, .defaultKey = key::kLeftCtrl},
     {.setting = "key_smoothing", .padSetting = "pad_smoothing", .title = Text::keySmoothing, .defaultKey = key::kF4},
-    // F3: free in the game as far as is known (gameUses), beside the mod's F4 to F7; to be checked in the game.
+    // F3: free in the game as far as is known (gameUses), beside the mod's F4 to F6; to be checked in the game.
     {.setting = "key_menu", .padSetting = "pad_menu", .title = Text::keyMenu, .defaultKey = key::kF3},
     // F2: beside the menu's F3, free in the game as far as is known (gameUses), and not in the mod's docs.
     {.setting = "key_performance",
      .padSetting = "pad_performance",
      .title = Text::keyPerformance,
      .defaultKey = key::kF2},
-    // F10: the first one free after the mod's F7, as the game has F8 and F9 (gameUses).
+    // F10: free above F9, as the game has F8 and F9 (gameUses).
     {.setting = "key_switch_vr", .padSetting = "pad_switch_vr", .title = Text::keySwitchVr, .defaultKey = key::kF10},
     {.setting = "key_eyes_ahead",
      .padSetting = "pad_eyes_ahead",
@@ -249,7 +214,7 @@ constexpr const KeyActionInfo &infoOf(KeyAction action) {
     return kKeyActionInfo.at(static_cast<std::size_t>(action));
 }
 
-// The key combo and the buttons of each action.
+// The key combo and the buttons of each action. No action has a button by default.
 struct ModKeys {
     std::array<KeyCombo, kKeyActions> keys{};
     std::array<PadCombo, kKeyActions> pads{};
@@ -257,7 +222,6 @@ struct ModKeys {
     constexpr ModKeys() {
         for (std::size_t i = 0; i < kKeyActions; i++) {
             keys.at(i) = {.key = kKeyActionInfo.at(i).defaultKey, .modifiers = kKeyActionInfo.at(i).defaultModifiers};
-            pads.at(i).button = kKeyActionInfo.at(i).defaultButton;
         }
     }
 
@@ -499,52 +463,31 @@ class KeyChooser {
     int alone_ = 0;  // the modifier that went down last, with nothing after it; 0: none
 };
 
-namespace pad_names {
+constexpr std::string_view kNoButtons = "none";  // in the settings file
 
-constexpr std::array<std::string_view, pad::kButtons> kButtonNames{
-    "A",        "B",         "X",          "Y",  "View", "" /* the Guide button: Steam's or Windows' */,
-    "Menu",     "LeftStick", "RightStick", "LB", "RB",   "DPadUp",
-    "DPadDown", "DPadLeft",  "DPadRight",
-};
-
-constexpr std::string_view kNone = "none";
-
-}  // namespace pad_names
-
-// The name of a button the mod knows; empty for any other.
-constexpr std::string_view padButtonName(int button) {
-    return button >= 0 && button < pad::kButtons ? pad_names::kButtonNames.at(static_cast<std::size_t>(button))
-                                                 : std::string_view();
-}
-
-// Such as "View+DPadUp", or "none".
+// Such as "View+DPadUp" or "231D:0200/Button5", or "none".
 inline std::string padText(const PadCombo &combo) {
     if (!combo.isSet()) {
-        return std::string(pad_names::kNone);
+        return std::string(kNoButtons);
     }
-    const std::string button(padButtonName(combo.button));
-    return combo.held == pad::kNone ? button : std::string(padButtonName(combo.held)) + key_names::kJoin + button;
+    const std::string button = buttonText(combo.button);
+    return combo.held.isSet() ? buttonText(combo.held) + key_names::kJoin + button : button;
 }
 
 // The combo with this name, "none" too; nothing for a name the mod does not know, or a button with itself.
 constexpr std::optional<PadCombo> padCombo(std::string_view text) {
-    if (text == pad_names::kNone) {
+    if (text == kNoButtons) {
         return PadCombo{};
     }
-    const auto button = [](std::string_view name) {
-        const auto found = std::find(pad_names::kButtonNames.begin(), pad_names::kButtonNames.end(), name);
-        return name.empty() || found == pad_names::kButtonNames.end()
-                   ? pad::kNone
-                   : static_cast<int>(found - pad_names::kButtonNames.begin());
-    };
     const std::size_t join = text.find(key_names::kJoin);
-    const PadCombo combo{.held = join == std::string_view::npos ? pad::kNone : button(text.substr(0, join)),
-                         .button = button(join == std::string_view::npos ? text : text.substr(join + 1))};
-    const bool heldKnown = join == std::string_view::npos || combo.held != pad::kNone;
-    if (combo.button == pad::kNone || !heldKnown || combo.held == combo.button) {
+    const bool two = join != std::string_view::npos;
+    const std::optional<ControllerButton> held =
+        two ? controllerButton(text.substr(0, join)) : std::optional(ControllerButton{});
+    const std::optional<ControllerButton> button = controllerButton(two ? text.substr(join + 1) : text);
+    if (!held || !button || *held == *button) {
         return std::nullopt;
     }
-    return combo;
+    return PadCombo{.held = *held, .button = *button};
 }
 
 // Keys the game or Steam use themselves (2026-12-16), with any modifier: F1, F8 (the game's debug dump), F9

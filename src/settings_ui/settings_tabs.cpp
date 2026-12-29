@@ -1,5 +1,5 @@
-// settings_tabs.cpp - the Comfort, Graphics and Controls tabs, drawn with Dear ImGui; the first two in a column for VR
-// and one for the desktop, with what few players need to change under Advanced.
+// settings_tabs.cpp - the settings' tabs, drawn with Dear ImGui: Comfort, Camera and Graphics in a column for VR and
+// one for the desktop, with what few players need to change under Advanced in Graphics; Controls; and Quality of Life.
 #include "settings_ui/settings_tabs.h"
 #include <algorithm>
 #include <array>
@@ -12,6 +12,7 @@
 #include <imgui.h>
 #include "common/advanced_settings.h"
 #include "common/advice_words.h"
+#include "common/button_words.h"
 #include "common/direction_words.h"
 #include "common/keys.h"
 #include "common/slider_steps.h"
@@ -22,7 +23,7 @@ namespace dtvr::settings_ui {
 namespace {
 
 // Pixels at 100 %.
-constexpr float kChoiceWidth = 130.0f;  // a key combo's or gamepad buttons' button
+constexpr float kChoiceWidth = 130.0f;  // a key combo's or controller buttons' button
 // The rows of the Comfort and Graphics tabs: a setting's name, then its control in VR's column and in the desktop's,
 // in the launcher's 852 pixels between its margins (the menu has as many). The longest name fits in every language,
 // and the longest choice in a column.
@@ -283,8 +284,8 @@ bool drawViewOptions(SettingsView &view) {
     const Settings &settings = view.settings;
     const Texts &texts = view.texts;
     const KeyLabels &labels = view.keyLabels;
-    bool changed = drawModeSwitch(view, withKey(texts, Text::firstPersonView, settings, labels, KeyAction::firstPerson),
-                                  &ModeSettings::firstPerson, false, texts.of(Text::firstPersonViewTip));
+    bool changed = drawModeSwitch(view, texts.of(Text::firstPersonView), &ModeSettings::firstPerson, false,
+                                  texts.of(Text::firstPersonViewTip));
     changed = drawModeSwitch(view, withKey(texts, Text::horizonLock, settings, labels, KeyAction::horizon),
                              &ModeSettings::levelHorizon, false, texts.of(Text::horizonLockTip)) ||
               changed;
@@ -312,22 +313,27 @@ std::string keyClash(const Settings &settings, const KeyLabels &labels, const Te
     return {};
 }
 
-// The same for its gamepad buttons, which only the mod's own actions can share.
+// The same for its controller's buttons, which only the mod's own actions can share.
 std::string padClash(const Settings &settings, const Texts &texts, KeyAction action) {
     const PadCombo &combo = settings.keys.padOf(action);
     for (std::size_t i = 0; i < kKeyActions; i++) {
         const auto other = static_cast<KeyAction>(i);
         if (combo.isSet() && other != action && settings.keys.padOf(other) == combo) {
-            return texts.of(Text::keyUsedTwice, {{.name = "key", .value = padText(combo)},
+            return texts.of(Text::keyUsedTwice, {{.name = "key", .value = comboWords(texts, combo)},
                                                  {.name = "action", .value = texts.of(infoOf(other).title)}});
         }
     }
     return {};
 }
 
-constexpr std::string_view kNoButton = "-";  // an action without gamepad buttons
+constexpr std::string_view kNoButton = "-";  // an action without a controller's buttons
 
-// A button that shows a key combo or gamepad buttons, yellow while the player chooses them, red when they clash.
+// The controllers' buttons that are down now, as the player chooses one.
+ControllersDown buttonsDown(const SettingsView &view) {
+    return {.gamepad = padButtonsDown(), .joysticks = view.joysticksDown};
+}
+
+// A button that shows a key combo or a controller's buttons, yellow while the player chooses them, red when they clash.
 bool drawChoice(const std::string &shown, const std::string &name, bool choosing, bool clashes) {
     ImGui::PushStyleColor(ImGuiCol_Button, choosing ? kYellow : kButton);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, choosing ? kYellowHovered : kButtonHovered);
@@ -351,7 +357,7 @@ bool choose(SettingsView &view, KeyAction action) {
         }
         return combo.has_value();
     }
-    std::optional<PadCombo> combo = view.padCapture.update(padButtonsDown());
+    std::optional<PadCombo> combo = view.padCapture.update(buttonsDown(view));
     if (clearPressed()) {
         combo = PadCombo{};
     }
@@ -362,7 +368,7 @@ bool choose(SettingsView &view, KeyAction action) {
     return combo.has_value();
 }
 
-// One row: what the action does, its key combo, its gamepad buttons. Pressing one, the player chooses it anew.
+// One row: what the action does, its key combo, its controller's buttons. Pressing one, the player chooses it anew.
 bool drawKeyRow(SettingsView &view, KeyAction action) {
     const bool chosen = view.choosingKey == action;
     const Texts &texts = view.texts;
@@ -381,12 +387,16 @@ bool drawKeyRow(SettingsView &view, KeyAction action) {
     ImGui::TableNextColumn();
     const bool choosingPad = chosen && view.choosingPad;
     const PadCombo &pad = view.settings.keys.padOf(action);
-    if (drawChoice(choosingPad ? texts.of(Text::pressButtons) : (pad.isSet() ? padText(pad) : std::string(kNoButton)),
+    if (drawChoice(choosingPad ? texts.of(Text::pressButtons)
+                               : (pad.isSet() ? comboWords(texts, pad) : std::string(kNoButton)),
                    std::string(infoOf(action).padSetting), choosingPad,
                    !padClash(view.settings, texts, action).empty())) {
         view.choosingKey = choosingPad ? std::nullopt : std::optional(action);
         view.choosingPad = true;
-        view.padCapture = PadCapture(padButtonsDown());
+        view.padCapture = PadCapture(buttonsDown(view));
+    }
+    if (const std::string tip = comboTip(texts, pad, view.joystickNames); !tip.empty() && !choosingPad) {
+        drawItemTooltip(tip);
     }
     return chosen && choose(view, action);
 }
@@ -413,7 +423,7 @@ void drawKeyNote(const SettingsView &view) {
 }
 
 // The mirrors' twelve keys: a row for each mirror, a column for each way it turns. Their keyboard combos only, to fit
-// the window: gamepad buttons for them can be set in DirtTownAugmented.ini. Whether the player changed one.
+// the window: controllers' buttons for them can be set in DirtTownAugmented.ini. Whether the player changed one.
 bool drawMirrorKeys(SettingsView &view) {
     constexpr std::array<Text, 3> kMirrors{Text::leftMirror, Text::middleMirror, Text::rightMirror};
     constexpr std::array<Text, kMirrorWays> kWays{Text::mirrorWayLeft, Text::mirrorWayRight, Text::mirrorWayUp,
@@ -960,8 +970,8 @@ bool drawCamera(SettingsView &view) {
     drawColumnHeads(view);
     bool changed = drawVrSwitch(view, texts.of(Text::lookUpOnFoot), {}, view.settings.lookUpOnFoot, true,
                                 texts.of(Text::desktopLooksUpTip));
-    changed = drawModeSwitch(view, texts.of(Text::blockChainEntry), &ModeSettings::blockChainEntry, false,
-                             texts.of(Text::blockChainEntryTip)) ||
+    changed = drawVrSwitch(view, texts.of(Text::soundFollowsHead), texts.of(Text::soundFollowsHeadTip),
+                           view.settings.soundFollowsHead, false, texts.of(Text::vrOnlyTip)) ||
               changed;
     changed = drawModeSwitch(view, texts.of(Text::mouseLook), &ModeSettings::mouseLook, true) || changed;
     changed = drawModeSwitch(view, texts.of(Text::hideDriver), &ModeSettings::hideDriver, true,
@@ -986,17 +996,32 @@ bool drawComfort(SettingsView &view) {
     return changed;
 }
 
-constexpr std::array<std::pair<SettingsTab, Text>, 4> kTabs{{{SettingsTab::comfort, Text::tabComfort},
-                                                             {SettingsTab::camera, Text::tabCamera},
-                                                             {SettingsTab::graphics, Text::tabGraphics},
-                                                             {SettingsTab::keybinds, Text::tabKeybinds}}};
-constexpr float kTabPadding = 22.0f;  // pixels at 100 %, to the sides of a tab's name
-constexpr float kTabLine = 2.0f;      // under the tabs, yellow under the one shown
+// The Quality of Life tab: what it is for, then small helps for the game itself, not for VR or the desktop alone
+// (product owner, 2026-12-28: they "will probably go away at some point when the game fixes it"). Whether the player
+// changed one.
+bool drawQualityOfLife(SettingsView &view) {
+    const Texts &texts = view.texts;
+    ImGui::PushStyleColor(ImGuiCol_Text, kFaintText);
+    ImGui::TextWrapped("%s", texts.of(Text::qualityOfLifeNote).c_str());
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+    return drawSharedSwitch(view, texts.of(Text::noGettingInWithChain), view.settings.noGettingInWithChain, false,
+                            Text::noGettingInWithChainTip);
+}
 
-// The tabs' names in a row, the one shown in the machines' yellow, over a line. Pressing another shows it.
+constexpr std::array<std::pair<SettingsTab, Text>, kSettingsTabs> kTabs{
+    {{SettingsTab::comfort, Text::tabComfort},
+     {SettingsTab::camera, Text::tabCamera},
+     {SettingsTab::graphics, Text::tabGraphics},
+     {SettingsTab::keybinds, Text::tabKeybinds},
+     {SettingsTab::qualityOfLife, Text::tabQualityOfLife}}};
+// Pixels at 100 %, to the sides of a tab's name: the launcher has the list of the VR software in the same row.
+constexpr float kTabPadding = 16.0f;
+constexpr float kTabLine = 2.0f;  // under the tabs, yellow under the one shown
+
 }  // namespace
 
-void drawTabNames(SettingsView &view) {
+float drawTabNames(SettingsView &view) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {scaled(kTabPadding), scaled(kTallPadding)});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
     const ImVec2 corner = ImGui::GetCursorScreenPos();
@@ -1022,6 +1047,7 @@ void drawTabNames(SettingsView &view) {
     ImGui::NewLine();
     ImGui::PopStyleVar(2);
     ImGui::Dummy({0.0f, scaled(kPadding * 0.5f)});
+    return after - corner.x;
 }
 
 // The tab shown. Whether the player changed an option.
@@ -1033,6 +1059,8 @@ bool drawTab(SettingsView &view) {
             return drawGraphics(view);
         case SettingsTab::keybinds:
             return drawKeys(view);
+        case SettingsTab::qualityOfLife:
+            return drawQualityOfLife(view);
         case SettingsTab::comfort:
             break;
     }

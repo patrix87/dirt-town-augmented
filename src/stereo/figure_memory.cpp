@@ -137,6 +137,10 @@ std::optional<Ride> rideOn(const void *world, const gamedata::DrawListPlaces &li
     return Ride{.rider = listed ? figureAt(entries->from + offset + gamedata::kDrawPlaceAt) : std::nullopt};
 }
 
+std::optional<Pose> FigureMemory::listedNow() const {
+    return listed_ && !listedGivenUp_ ? figureAt(*listed_) : std::nullopt;
+}
+
 std::optional<Pose> FigureMemory::read(const Pose &gameCamera, const std::optional<Pose> &last) {
     const bool checked = std::exchange(checked_, false);
     counted_ = false;

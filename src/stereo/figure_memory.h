@@ -56,6 +56,9 @@ class FigureMemory {
         return !listedGivenUp_;
     }
 
+    // The figure where that table has it in this frame, right or not: where to look for it in what the game draws.
+    std::optional<Pose> listedNow() const;
+
     // The figure in the same frame, when the renderer had to be asked. Looks for it in the list the game draws from,
     // when that is known, else in a part of all the memory in each frame.
     void learn(const Pose &figure, const std::optional<MemoryRange> &drawList);
