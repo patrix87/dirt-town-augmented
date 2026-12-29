@@ -169,7 +169,6 @@ Sliders stop at round values. In the launcher, **Ctrl** + click a slider to type
   with the machine** setting says. The mouse, right stick and arrow keys look around from there, and recentering looks
   ahead again.
 - **Turn Damping** (0 to 1000 ms) resists like a tripod's fluid head, whether you or the machine turns the camera.
-  In first person on the dirt bike and snowmobile it softens only your own turns, so the handlebars stay in place.
   **Bump Damping** (0 to 1500 ms) softens rough ground, kerbs and stairs.
 - The value is how far the camera trails behind a steady turn or climb. Higher is heavier or softer, and 0 ms is off.
 - Your own head movements are never damped.

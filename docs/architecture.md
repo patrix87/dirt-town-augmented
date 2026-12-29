@@ -944,20 +944,22 @@ as each part is built:
   learned on foot (not on the bike, where that camera's turn may be the bike's), by the right stick and the arrow keys
   at 115 degrees a second as it tilts on foot, close to the 120 the game's stick was simulated with
   (`src/common/even_turn.h`); the game's own stick speed follows its look settings and is not read. The d-pad is left
-  out, as by the game's default bindings it looks around in an excavator only. The bike's heading is followed in the
-  very frame, so that the handlebars stand still in the view; only the player's turning is evened out and goes by Turn
-  Damping. With both in it the view trailed a bend of 120 degrees a second by 8 degrees (computed). Getting on and off
-  is a cut, with nothing of the last turn going on. While the bike is over by more than 120 degrees, as in a flip, a
-  level view keeps its last heading, as the bike's turns right round there. Which machine the game's camera follows is
-  read from the game's record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table of
-  dirt bikes and snowmobiles: the record itself says so only while the player gets on or off. The rider is read from
-  that table (`findRides`, `rideOn`; `docs/game-memory.md`, "The rider"), the very entry of the draw list the game then
-  draws, which it writes with the bike's parts in the same frame: so the view does not shake against the bike. Of its
-  movement only the bike's jolts, pitch and roll are damped, by Bump Damping for driving, and by a few centimetres at
-  most (above), as trailing shows against the handlebars. That table is trusted once a figure was drawn exactly there,
-  looked for in the ordinary pictures: so in each game the first ride begins with a frame or two from behind; if none is
-  drawn there in 5 s the log says so and the view stays behind the bike. The rider is left out of the eyes' pictures by
-  that same place. A bike that lies on its side (more than 62 degrees and slower than 1.5 m/s for 0.3 s,
+  out, as by the game's default bindings it looks around in an excavator only. The bike's turning and the player's go
+  through the evening out and Turn Damping together, as the machine's does in a cab (product owner, 2026-12-29: "we
+  don't want to remove the damping"): in a bend of 120 degrees a second the view trails the handlebars by 8.4 degrees
+  with the default 50 ms, 2.4 of them the evening out's (computed, and unit tested). Getting on and off is a cut, with
+  nothing of the last turn going on. While the bike is over by more than 120 degrees, as in a flip, a level view keeps
+  its last heading, as the bike's turns right round there; a view that turns over with the bike does not go softly after
+  that turning round either (`WalkView::followBike`). Which machine the game's camera follows is read from the game's
+  record of its view (`src/gamedata/view_record.h`), and that it is a ride from the game's table of dirt bikes and
+  snowmobiles: the record itself says so only while the player gets on or off. The rider is read from that table
+  (`findRides`, `rideOn`; `docs/game-memory.md`, "The rider"), the very entry of the draw list the game then draws,
+  which it writes with the bike's parts in the same frame: so the view does not shake against the bike. Of its movement
+  only the bike's jolts, pitch and roll are damped, by Bump Damping for driving, and by a few centimetres at most
+  (above), as trailing shows against the handlebars. That table is trusted once a figure was drawn exactly there, looked
+  for in the ordinary pictures: so in each game the first ride begins with a frame or two from behind; if none is drawn
+  there in 5 s the log says so and the view stays behind the bike. The rider is left out of the eyes' pictures by that
+  same place. A bike that lies on its side (more than 62 degrees and slower than 1.5 m/s for 0.3 s,
   `src/common/ride_fall.h`) is seen from behind until it is up again (50 degrees). The aim and the steering stay the
   game's. For the smoothing over frames, what is nearer than 1.1 m moves with the bike, as a cab's inside does with the
   seat. The camera offset on the bike is kept apart, under `dirtbike`. Cost: three reads of memory of less than a

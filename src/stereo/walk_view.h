@@ -49,8 +49,8 @@ class WalkView {
 
     // The same from the eyes of a rider: in place with the bike and turned with it in the very frame, as its parts are
     // right before the eyes: only its jolts up and down and, when the view leans with it, its lean are softened. The
-    // player's own turning, to the side from the bike's heading too, is evened out as on foot. Getting on, the view
-    // looks ahead at once. Of game's angles nothing is used.
+    // bike's turning to the side and the player's own from there are evened out and damped together, as the game
+    // camera's on foot. Getting on, the view looks ahead at once. Of game's angles nothing is used.
     GameCamera ride(const GameCamera &game, const RiderNow &now, double playerTilt = 0.0,
                     const std::optional<TurnFrame> &evenly = std::nullopt, double seconds = 0.0);
 
@@ -103,6 +103,12 @@ class WalkView {
     }
 
   private:
+    struct RideStart {
+        bool gotOn = false;  // the first frame of this ride
+        bool level = true;   // as RiderNow's
+    };
+
+    void followBike(double yaw, bool over, const RideStart &start);
     double lowered(double seconds);
     GameCamera look(const GameCamera &game, double playerTilt, const std::optional<TurnFrame> &evenly, double seconds);
 
@@ -112,6 +118,8 @@ class WalkView {
     bool looksUp_ = false;
     double aside_ = 0.0;     // the player's turn of the view from the bike's heading, radians, positive right
     double bikeYaw_ = 0.0;   // the bike's heading, as a camera's yaw: radians, positive right, 0 along -z
+    double followed_ = 0.0;  // and as the view goes after it
+    bool over_ = false;      // the bike was mostly upside down in the last frame
     double pitch_ = 0.0;     // the player's tilt of the view, radians, up positive
     EvenView even_;          // the turn in even steps, then softly
     double movement_ = 0.0;  // seconds

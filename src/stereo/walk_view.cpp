@@ -78,18 +78,13 @@ GameCamera WalkView::ride(const GameCamera &game, const RiderNow &now, double pl
     crouched_ = 0.0;
     crouch_ = {};
     const Rotation ahead = headingOnly(now.rider.turn);
-    // As the bike goes over in a flip, its heading turns right round within a few degrees: a level view keeps the last
-    // one there, of this ride. A view that turns over with the bike needs the very heading its lean is taken from.
-    if (gotOn || !now.level || std::hypot(now.rider.turn.w, now.rider.turn.y) > kMostlyOver) {
-        bikeYaw_ = -2.0 * std::atan2(ahead.y, ahead.w);
-    }
-    // Only the player's turning is evened out and damped: with the bike's in it, the handlebars would swing aside in
-    // each bend, by 8 degrees at 120 degrees a second with the default damping.
+    followBike(-2.0 * std::atan2(ahead.y, ahead.w), std::hypot(now.rider.turn.w, now.rider.turn.y) < kMostlyOver,
+               {.gotOn = gotOn, .level = now.level});
     aside_ = std::remainder(aside_ + now.turn, kCircle);
     GameCamera turned = game;
-    turned.yaw = static_cast<float>(aside_);
+    turned.yaw = static_cast<float>(std::remainder(followed_ + aside_, kCircle));
     GameCamera eyes = look(turned, playerTilt, evenly, seconds);
-    eyes.yaw = static_cast<float>(std::remainder(bikeYaw_ + eyes.yaw, kCircle));
+    eyes.yaw = static_cast<float>(std::remainder(bikeYaw_ + aside_ - behind_.heading, kCircle));
     RideMotion bike = tiltOf(inverse(ahead) * now.rider.turn);
     bike.height = now.rider.place.y;
     const RideMotion shown =
@@ -101,6 +96,24 @@ GameCamera WalkView::ride(const GameCamera &game, const RiderNow &now, double pl
                           Vector3{0.0, shown.height - bike.height, 0.0};
     eyes.position = {place.x, place.y, place.z, game.position[3]};
     return eyes;
+}
+
+// The bike's heading in a frame, for the view. As the bike goes over in a flip, its heading turns right round within a
+// few degrees. A level view keeps the last one there, of this ride. A view that turns over with the bike needs the very
+// heading its lean is taken from; that turning round is no turn to go softly after, so it is left out of followed_.
+void WalkView::followBike(double yaw, bool over, const RideStart &start) {
+    constexpr double kCircle = 2.0 * std::numbers::pi;
+    const bool wasOver = std::exchange(over_, over);
+    if (start.gotOn) {
+        bikeYaw_ = yaw;
+        followed_ = yaw;
+    } else if (start.level) {
+        bikeYaw_ = over ? bikeYaw_ : yaw;
+        followed_ = bikeYaw_;
+    } else {
+        const double turned = std::remainder(yaw - std::exchange(bikeYaw_, yaw), kCircle);
+        followed_ = std::remainder(followed_ + (over || wasOver ? 0.0 : turned), kCircle);
+    }
 }
 
 // How much lower the eyes are in a frame as the player crouches, metres.
