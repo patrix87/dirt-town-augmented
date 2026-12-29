@@ -193,6 +193,8 @@ no_getting_in_with_chain_tip = À pied, avec la chaîne de remorquage ou un croc
 # The Controls tab
 tab_keybinds = Touches
 key_recenter = Recentrer (maintenir pour annuler le décalage de la tête)
+recenter_headset_with_game = Recentrer aussi le casque avec le jeu
+recenter_headset_with_game_tip = Pour recentrer dans le jeu, on appuie brièvement sur sa commande « regarder derrière ». Activé : la position actuelle de votre tête devient aussi le centre, comme avec Recentrer. Désactivé : la vue revient seulement vers l'avant. VR seulement.
 key_horizon = Horizon fixe (activer ou désactiver)
 key_crouch = S'accroupir à pied (maintenir)
 key_smoothing = Changer le lissage des contours

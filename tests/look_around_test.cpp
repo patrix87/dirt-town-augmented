@@ -83,6 +83,25 @@ TEST(the_games_own_centring_is_not_followed) {
     CHECK_NEAR(cab.shownYaw(), kStep, kTolerance);
 }
 
+// Look behind held while the player looks around: the game turns its camera back and ahead again, each in one frame.
+// The view only follows the player, and is where they left it afterwards.
+TEST(looking_behind_does_not_turn_the_view_in_a_cab) {
+    constexpr double kTilt = 0.3;  // radians, that the game's camera may tilt by with it
+    Cab cab;
+    cab.frames(1, 0.0, 0.0);
+    const auto look = [&cab](double jump, double tilt) {
+        cab.input.mouseMoved(2.0, 1.0, false);
+        cab.frames(1, kStep + jump, kStep + tilt);
+    };
+    look(0.0, 0.0);
+    look(std::numbers::pi, kTilt);
+    look(0.0, 0.0);
+    look(-std::numbers::pi, -kTilt);
+    look(0.0, 0.0);
+    CHECK_NEAR(cab.shownYaw(), 3.0 * kStep, kTolerance);  // but for the two frames of the jumps
+    CHECK_NEAR(cab.shownPitch(), 3.0 * kStep, kTolerance);
+}
+
 // Turn Damping in a cab: the view trails the mouse at a steady speed by its time, and gets all the way.
 TEST(looking_around_is_damped_and_gets_all_the_way) {
     constexpr double kDamped = 0.1;  // seconds

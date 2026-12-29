@@ -195,6 +195,8 @@ no_getting_in_with_chain_tip = On foot, with the tow chain or a winch hook in yo
 # The Controls tab
 tab_keybinds = Controls
 key_recenter = Recenter View (hold: reset camera offset)
+recenter_headset_with_game = Recenter Headset with the Game's Recenter
+recenter_headset_with_game_tip = The game's own recenter is a tap of its Look Behind control. On, it also takes where your head is now as the middle, like Recenter View. Off, it only turns the view ahead. VR only.
 key_horizon = Toggle Horizon Lock
 key_crouch = Crouch on Foot (hold)
 key_smoothing = Cycle Anti-Aliasing

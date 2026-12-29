@@ -139,6 +139,10 @@ TEST(foot_look_turns_at_the_games_own_mouse_speed) {
     look.pause();
     look.learn(kCounts, 0.0, yaw + kBikes);
     CHECK_NEAR(look.perCount(), kGamePerCount, kLearned);
+    // Nor is the jump of the game's camera as it looks behind, however fast the mouse goes.
+    constexpr double kFast = 100.0;  // counts
+    look.learn(kFast, 0.0, yaw + kBikes + std::numbers::pi);
+    CHECK_NEAR(look.perCount(), kGamePerCount, kLearned);
     // The stick, all the way for a frame; a stick at rest does nothing, and a stall does not swing the view.
     CHECK(look.turn(0.0, 1.0, kFrame) > 0.0);
     constexpr double kAtRest = 0.1;  // of the stick's way

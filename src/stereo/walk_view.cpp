@@ -70,7 +70,8 @@ GameCamera WalkView::ride(const GameCamera &game, const RiderNow &now, double pl
     constexpr double kCircle = 2.0 * std::numbers::pi;
     constexpr double kMostlyOver = 0.5;  // the cosine of half of 120 degrees from upright
     walker_ = now.rider;
-    if (!std::exchange(rides_, true)) {
+    const bool gotOn = !std::exchange(rides_, true);
+    if (gotOn) {
         level();  // on the bike the view looks ahead: a cut, no swing from where the walker looked
     }
     feet_.reset();
@@ -78,8 +79,8 @@ GameCamera WalkView::ride(const GameCamera &game, const RiderNow &now, double pl
     crouch_ = {};
     const Rotation ahead = headingOnly(now.rider.turn);
     // As the bike goes over in a flip, its heading turns right round within a few degrees: a level view keeps the last
-    // one there. A view that turns over with the bike needs the very heading its lean is taken from.
-    if (!now.level || std::hypot(now.rider.turn.w, now.rider.turn.y) > kMostlyOver) {
+    // one there, of this ride. A view that turns over with the bike needs the very heading its lean is taken from.
+    if (gotOn || !now.level || std::hypot(now.rider.turn.w, now.rider.turn.y) > kMostlyOver) {
         bikeYaw_ = -2.0 * std::atan2(ahead.y, ahead.w);
     }
     // Only the player's turning is evened out and damped: with the bike's in it, the handlebars would swing aside in

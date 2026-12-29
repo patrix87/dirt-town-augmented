@@ -357,6 +357,8 @@ TEST(mod_keys_and_new_options_survive_their_file) {
                      dtvr::PadCombo{.held = {dtvr::pad::kLB}, .button = {dtvr::pad::kButtonA}});
     CHECK(changed.soundFollowsHead);  // by default
     changed.soundFollowsHead = false;
+    CHECK(changed.recenterHeadsetWithGame);  // by default
+    changed.recenterHeadsetWithGame = false;
     CHECK(!changed.noGettingInWithChain);
     changed.noGettingInWithChain = true;
     changed.lookUpOnFoot = true;
@@ -375,6 +377,7 @@ TEST(mod_keys_and_new_options_survive_their_file) {
     CHECK(read.keys.of(dtvr::KeyAction::horizon).key == dtvr::key::kF6);  // unchanged
     CHECK(!read.keys.padOf(dtvr::KeyAction::eyesUp).isSet());             // none by default
     CHECK(!read.soundFollowsHead);
+    CHECK(!read.recenterHeadsetWithGame);
     CHECK(read.noGettingInWithChain);
     CHECK(read.lookUpOnFoot && read.launcherStaysOpen && !read.rightEyeDominant && read.language == "pt-BR");
     CHECK(read.vrSoftware == changed.vrSoftware);

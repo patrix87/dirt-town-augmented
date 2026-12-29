@@ -192,6 +192,8 @@ no_getting_in_with_chain_tip = Zu Fuß, mit der Abschleppkette oder einem Winden
 # The Controls tab
 tab_keybinds = Tastenbelegung
 key_recenter = Neu zentrieren (halten, um den Kopfversatz zurückzusetzen)
+recenter_headset_with_game = Headset mit dem Spiel neu zentrieren
+recenter_headset_with_game_tip = Das Spiel zentriert die Ansicht, wenn Sie seine Steuerung „nach hinten schauen“ kurz antippen. Ein: Auch die jetzige Lage Ihres Kopfes wird zur Mitte, wie bei „Neu zentrieren“. Aus: Die Ansicht dreht sich nur nach vorn. Nur in VR.
 key_horizon = Horizont fixieren an/aus
 key_crouch = Ducken zu Fuß (halten)
 key_smoothing = Kantenglättung wechseln

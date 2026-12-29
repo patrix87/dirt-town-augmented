@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include "common/soft_turn.h"
 
 namespace dtvr::stereo {
 
@@ -12,7 +13,8 @@ void FootLook::learn(double mouseRight, double mouseDown, double gameYaw) {
     constexpr double kLeast = 1e-5;       // radians a count: below or above these, not a turn of the mouse's
     constexpr double kMost = 0.05;
     constexpr double kLearning = 0.2;  // of the difference, each frame it learns
-    const double turned = yaw_ ? std::remainder(gameYaw - *yaw_, 2.0 * std::numbers::pi) : 0.0;
+    const double moved = yaw_ ? std::remainder(gameYaw - *yaw_, 2.0 * std::numbers::pi) : 0.0;
+    const double turned = std::fabs(moved) <= SoftTurn::kJump ? moved : 0.0;
     yaw_ = gameYaw;
     if (std::fabs(mouseRight) >= kLearnCounts && std::fabs(mouseDown) <= std::fabs(mouseRight) * kSideways) {
         const double sample = std::fabs(turned) / std::fabs(mouseRight);

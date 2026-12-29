@@ -13,8 +13,10 @@ void LookAround::update(const GameCamera &game, const GameCamera &seat, LookInpu
     const Vector3 ahead = rotate(inverse(turnOf(seat)) * turnOf(game), kForward);
     const double headYaw = std::atan2(ahead.x, -ahead.z);
     const double headPitch = std::asin(std::clamp(ahead.y, -1.0, 1.0));
-    const double turned = headYaw_ ? std::remainder(headYaw - *headYaw_, kTurn) : 0.0;
-    const double tilted = headYaw_ ? headPitch - headPitch_ : 0.0;
+    const double moved = headYaw_ ? std::remainder(headYaw - *headYaw_, kTurn) : 0.0;
+    const bool follows = headYaw_ && std::fabs(moved) <= SoftTurn::kJump;
+    const double turned = follows ? moved : 0.0;
+    const double tilted = follows ? headPitch - headPitch_ : 0.0;
     headYaw_ = headYaw;
     headPitch_ = headPitch;
     const LookInput::Looking looking = input.update(headPitch, tilted, now);

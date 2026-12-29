@@ -110,26 +110,26 @@
 // eyes of the frame before, turned as they are between them, flat and in the smooth run, whose setting is off, from the
 // game's own camera; and a clip's sound always from the clip's. In every run the player once presses the control to
 // change the view, which the game has a function and a row in its table of controls for, as the game's own: the mod
-// must find both, and pass the press on. In the flat and the vr run the player then taps the control to look behind,
-// and holds it: flat the game must see both as they are; in the headset one frame's press for the tap, and nothing of
-// the hold; and the mod must recenter once in both. In every run the game lists what the player can do nearby before
-// each frame, by functions that begin as the game's own, with the chain in hand in every other frame: then the vehicles
-// must be left out and the rest be as it was, and nothing in the smooth run, whose setting is off and which must not
-// hook the function. In every other run the performance view is not shown, and nothing of it is made. In every run with
-// the fake headset, the mod's calls of each of its frames must come in their order, which it checks as a runtime does.
-// With the fake headset, the left eye's last picture is written to fake_game_<mode>.png in the current folder, to look
-// at. Exit code 77: no Direct3D 12 here, nothing tested; or, in the dlaa and dlss runs, no DLSS here, in the fsr run no
-// FSR. For a look at the mod's cost at a real headset's size, by hand: with DTVR_FAKE_EYE=2848x3168 in the environment
-// the fake headset's eyes have that size (the checks of the pictures then fail, as they are made for 100 x 110), and
-// with DTVR_FAKE_DEBUG=1 the mod runs with its debug setting, which writes the graphics card's time of each frame to
-// DirtTownAugmented-frames.csv beside its log. With DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS
-// in the place of Quality (its checks of the log then fail, as they are made for Quality). For measuring, as
-// tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the game's window that size, and with it the interface and its
-// panel (nothing is checked then either); DTVR_FAKE_FRAMES=1500 has the game draw so many frames, and say how long each
-// of those after the usual 400 took; DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the end;
-// DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80" adds lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds
-// the graphics card's clock still, as Direct3D 12 does on a PC in Windows' developer mode, so that its times are the
-// same from run to run.
+// must find both, and pass the press on. In the flat, vr and smooth runs the player then taps the control to look
+// behind, and holds it: the game must see both as they are, the mod's view must go ahead with the tap once, and the
+// headset be recentered with it in the vr run, but not in the smooth run, whose setting for that is off. In every run
+// the game lists what the player can do nearby before each frame, by functions that begin as the game's own, with the
+// chain in hand in every other frame: then the vehicles must be left out and the rest be as it was, and nothing in the
+// smooth run, whose setting is off and which must not hook the function. In every other run the performance view is not
+// shown, and nothing of it is made. In every run with the fake headset, the mod's calls of each of its frames must come
+// in their order, which it checks as a runtime does. With the fake headset, the left eye's last picture is written to
+// fake_game_<mode>.png in the current folder, to look at. Exit code 77: no Direct3D 12 here, nothing tested; or, in the
+// dlaa and dlss runs, no DLSS here, in the fsr run no FSR. For a look at the mod's cost at a real headset's size, by
+// hand: with DTVR_FAKE_EYE=2848x3168 in the environment the fake headset's eyes have that size (the checks of the
+// pictures then fail, as they are made for 100 x 110), and with DTVR_FAKE_DEBUG=1 the mod runs with its debug setting,
+// which writes the graphics card's time of each frame to DirtTownAugmented-frames.csv beside its log. With
+// DTVR_FAKE_DLSS=balanced or performance the dlss run has that DLSS in the place of Quality (its checks of the log then
+// fail, as they are made for Quality). For measuring, as tools/bench.py does: DTVR_FAKE_WINDOW=3840x2160 gives the
+// game's window that size, and with it the interface and its panel (nothing is checked then either);
+// DTVR_FAKE_FRAMES=1500 has the game draw so many frames, and say how long each of those after the usual 400 took;
+// DTVR_FAKE_MENU_OPEN=1 keeps the menu runs' menu open to the end; DTVR_FAKE_SETTINGS="lens_mask = off;resolution = 80"
+// adds lines to the mod's settings; and DTVR_FAKE_STABLE=1 holds the graphics card's clock still, as Direct3D 12 does
+// on a PC in Windows' developer mode, so that its times are the same from run to run.
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -1225,13 +1225,18 @@ BehindSeen &behindSeen() {
 constexpr int kTapFrames = 2;
 constexpr int kHoldFrames = 4;  // each of them slow, so that together they are longer than a tap
 
-// In the flat and the vr run, before the frame is drawn: the player taps the control and then holds it, and the game
+// Whether the player uses the control to look behind in this run.
+constexpr bool asksLookBehind(Mode mode) {
+    return mode == Mode::flat || mode == Mode::vr || mode == Mode::smooth;
+}
+
+// In those runs, before the frame is drawn: the player taps the control and then holds it, and the game
 // asks for it and tells the two apart as Dirt Town does.
 void askLookBehind(const Game &game) {
     constexpr int kTapAt = 220;  // frames, the headset on since long
     constexpr int kHoldAt = 240;
     constexpr Uint32 kSlowMs = 100;
-    if (game.mode != Mode::flat && game.mode != Mode::vr) {
+    if (!asksLookBehind(game.mode)) {
         return;
     }
     const bool holds = game.frame >= kHoldAt && game.frame < kHoldAt + kHoldFrames;
@@ -3357,15 +3362,16 @@ bool bucketIsLeftAlone() {
 
 // What every run is played with but for what it tests, whatever the mod's defaults are: each eye in a run of its own,
 // the improved mirrors as wide as the game's own, the view fixed to the seat in both modes, each type of outline
-// thinner than the game's, no Frame Rate Limit, the headset on a queue of its own, the sound heard from the head, and
-// no getting into vehicles with the chain in hand.
+// thinner than the game's, no Frame Rate Limit, the headset on a queue of its own, the sound heard from the head, the
+// headset recentered with the game's view, and no getting into vehicles with the chain in hand.
 constexpr std::string_view kEveryRun = "eye_drawing = two_runs\nimproved_mirrors = on\nmirror_view = 100\n"
                                        "wait_at_frame_end = off\n"
                                        "cab_camera = seat\nmouse_look = on\nlevel_horizon = off\n"
                                        "outline_width = 80\noutline_sticks_width = 80\noutline_machines_width = 80\n"
                                        "outline_nature_width = 80\noutline_white_width = 80\n"
                                        "outline_colour_width = 80\nframe_rate_limit = off\nown_headset_queue = on\n"
-                                       "sound_follows_head = on\nno_getting_in_with_chain = on\n";
+                                       "sound_follows_head = on\nrecenter_headset_with_game = on\n"
+                                       "no_getting_in_with_chain = on\n";
 
 // The streamer runs' settings.
 std::string streamerSettings(Mode mode) {
@@ -3381,10 +3387,11 @@ std::string testedSettings(Mode mode) {
         settings = streamerSettings(mode);
     } else if (mode == Mode::smooth || mode == Mode::dlaa) {
         // The smooth run also has the game's own mirrors, all of the eye on the monitor (monitorIsRight), the sound
-        // from the game's own camera, and vehicles offered with the chain in hand.
+        // from the game's own camera, the headset not recentered with the game's view, and vehicles offered with the
+        // chain in hand.
         settings = mode == Mode::smooth
                        ? "smoothing = smaa\nimproved_mirrors = off\nmonitor_view = full\nsound_follows_head = off\n"
-                         "no_getting_in_with_chain = off\n"
+                         "recenter_headset_with_game = off\nno_getting_in_with_chain = off\n"
                        : "smoothing = dlaa\n";
     } else if (mode == Mode::taa || mode == Mode::flatTaa) {
         settings = "smoothing = taa\n";
@@ -3682,19 +3689,21 @@ bool hiddenAreaLogIsRight(const std::string &log, Mode mode) {
     return mode == Mode::late ? areas == 0 && leftOut == 0 : areas == sessions + 1 && leftOut == 1;
 }
 
-// Whether the game saw the control to look behind as it should have, and the mod recentered with it.
+// Whether the game saw the control to look behind as it should have, and the mod's view went ahead with it, the
+// headset recentered only where the setting is on.
 bool lookBehindIsRight(const std::string &log, Mode mode) {
     const bool found = log.find("a tap of the game's Look behind recenters") != std::string::npos;
-    const bool pressed = mode == Mode::flat || mode == Mode::vr;
-    const bool vr = mode == Mode::vr;
+    const bool pressed = asksLookBehind(mode);
+    const bool recentered = mode == Mode::vr;
     const BehindSeen &seen = behindSeen();
-    const int down = !pressed ? 0 : vr ? 1 : kTapFrames + kHoldFrames;
-    if (found && seen.down == down && seen.centred == (pressed ? 1 : 0) && seen.lookedBehind == (pressed && !vr) &&
-        timesIn(log, "stereo: recentered, as the game centred its view") == seen.centred) {
+    const int down = pressed ? kTapFrames + kHoldFrames : 0;
+    if (found && seen.down == down && seen.centred == (pressed ? 1 : 0) && seen.lookedBehind == pressed &&
+        timesIn(log, "stereo: recentered, as the game centred its view") == (recentered ? 1 : 0) &&
+        timesIn(log, "stereo: the view looks ahead, as the game centred its own") == (pressed && !recentered ? 1 : 0)) {
         return true;
     }
     std::printf("fake_game: FAILED: Look behind was down in %d frames for the game, centred its view %d times and "
-                "turned it back %d times, or the mod did not find it or recenter with it\n",
+                "turned it back %d times, or the mod did not find it, or not do with it as its setting is\n",
                 seen.down, seen.centred, seen.lookedBehind ? 1 : 0);
     return false;
 }

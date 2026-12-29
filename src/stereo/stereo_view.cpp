@@ -310,9 +310,10 @@ void StereoView::startClockFrame() {
     game_clock::frameStarts(headset_.connected() && settings_.steadyClock, headset_.shownAt());
 }
 
-// The view starts anew from where the player's head is and looks: ahead and level in a cab and on a bike, level on
-// foot, where ahead is the game's camera's. The camera offset stays. views: this frame's, before the eyes are placed by
-// them; nullptr flat, where there is no head. A few sums, once.
+// The view ahead again: of the seat in a cab, of the bike on a bike, and level on foot, where ahead is the game's
+// camera's; from there the head counts as before. views: this frame's, before the eyes are placed by them, to begin
+// anew from where the player's head is and looks; nullptr leaves the middle of the room where it is, and flat, where
+// there is no head. The camera offset stays. A few sums, once.
 void StereoView::recenter(const xr::EyeViews *views) {
     if (views != nullptr) {
         origin_ = originAt(views->at(0), views->at(1));
@@ -321,58 +322,25 @@ void StereoView::recenter(const xr::EyeViews *views) {
     walkView_.level();
 }
 
-// Where the player is, for boarding_: the number of the vehicle they are in or on, or on foot. Nothing in the menus,
-// and while the game's memory does not say one thing: while the player rides, their name can be the walker's.
-std::optional<std::int32_t> StereoView::playerPlace() const {
-    if (isRiding()) {
-        return gameView_ ? std::optional(gameView_->machine) : std::nullopt;
-    }
-    if (seated_) {
-        return playerMachine_.index();
-    }
-    const bool walks = onFoot_ && (!gameView_ || gameView_->followed == gamedata::Followed::walker);
-    return walks ? std::optional(Boarding::kOnFoot) : std::nullopt;
-}
-
-// Whether the view is where it stays, now that the player is where they are: with first person at the figure's eyes,
-// and in a cab at the seat, or the game's own camera there when that is chosen. atEyes: at the walker's or the rider's
-// in this frame.
-bool StereoView::viewArrived(bool inMachine, bool atEyes) const {
-    if (inMachine) {
-        return viewIsFixed_ || !mode().seatCamera;
-    }
-    const bool hasEyes = !seated_ || hasCab_ || isRiding();  // else no view from them is known, and it stays behind
-    return atEyes || !mode().firstPerson || !hasEyes;
-}
-
-// Each frame of the scene, before its view is made: the recentering by itself as the player gets into or out of a
-// vehicle (product owner, 2026-12-28). In the headset only in a frame that has its views. A few comparisons.
-void StereoView::recenterOnBoarding(const void *world, bool arrived, double now) {
-    const bool ready = views_ != nullptr || !worn();
-    if (!boarding_.update({.site = world, .place = playerPlace(), .arrived = arrived, .ready = ready, .now = now})) {
-        return;
-    }
-    recenter(views_);
-    log::write(onFoot_ && !isRiding() ? "stereo: recentered, as the player got out of a vehicle"
-                                      : "stereo: recentered, as the player got into a vehicle");
-}
-
 // Each frame of the scene, before its view is made: a tap of the game's Look behind, with which the game has just put
-// its camera ahead, recenters the mod's view too, everywhere the game does it. In the same frame, and with nothing that
-// trails the game's camera: the player sees one cut. In the headset only in a frame that has its views, which it waits
-// for. On the desktop without a message: it is the game's own control. One flag read.
+// its camera ahead, puts the mod's view ahead too, everywhere the game does it, and in the headset recenters that as
+// well, as the player's option has it (product owner, 2026-12-29). In the same frame, and with nothing that trails the
+// game's camera: the player sees one cut. The headset only in a frame that has its views, which it waits for. A message
+// only when it was recentered: the rest is the game's own control. One flag read.
 void StereoView::recenterWithGame(double now) {
-    if ((views_ == nullptr && worn()) || !gamedata::takeLookBehindTap()) {
+    const bool headset = settings_.recenterHeadsetWithGame && worn();
+    if ((headset && views_ == nullptr) || !gamedata::takeLookBehindTap()) {
         return;
     }
-    recenter(views_);
+    recenter(headset ? views_ : nullptr);
     softCab_.reset();
     chase_.reset();
     footLook_.pause();  // the game's jump is no turn of the mouse's
-    if (views_ != nullptr) {
+    if (headset) {
         message_.show(texts_.of(Text::messageRecentered), now);
     }
-    log::write("stereo: recentered, as the game centred its view");
+    log::write(headset ? "stereo: recentered, as the game centred its view"
+                       : "stereo: the view looks ahead, as the game centred its own");
 }
 
 // Each frame: the game's own control to change the view switches first person of the mode played, on foot and on a
@@ -400,7 +368,6 @@ void StereoView::handleKeys(const xr::EyeViews *views) {
                                          .buttons = controllers_.read(menu_.joystickUse())});
     const double now = static_cast<double>(sdl_.SDL_GetTicksNS()) / SDL_NS_PER_SECOND;
     handleMenu(views, now);
-    gamedata::lookBehindPlayed(playMode_ == PlayMode::vr, menu_.isOpen());
     followVrNotice(now);
     if (performanceKey_.pressed(held_.has(KeyAction::performance))) {
         nextPerformance();
@@ -2178,7 +2145,6 @@ GameCamera StereoView::outsideCamera(RenderFunction original, const RenderCall &
     walkView_.setSmoothing(damping.bump, damping.turn);
     const std::optional<Pose> walker =
         !rider && byWalker && (walked || inPlay()) ? figureNow(original, call, Role::walker, now) : std::nullopt;
-    recenterOnBoarding(call.world, viewArrived(inMachine, rider || walker), now);
     const GameCamera eyes =
         rider ? walkView_.ride(*call.camera,
                                {.rider = *rider, .mode = playMode_, .level = mode().levelHorizon, .turn = turn.heading},

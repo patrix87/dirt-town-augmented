@@ -839,26 +839,30 @@ as each part is built:
   is used up in a cab, behind a machine, in the mod's menu and where the player's place is not known, so that nothing
   happens later. All of it is on the game's render thread, so nothing is locked. Where the function is not found the log
   says so once, and the setting in the menu switches it. Cost: one flag read a frame, and a comparison for each press.
-- **The game's own Look behind** recenters (product owner, 2026-12-28), whatever key or button the player gave it: in the
-  game a tap of it, up to a quarter of a second, puts the camera ahead, and holding it turns the view back. The play
+- **The game's own Look behind** recenters (product owner, 2026-12-28), whatever key or button the player gave it: in
+  the game a tap of it, up to a quarter of a second, puts the camera ahead, and holding it turns the view back. The play
   screen asks one function whether the control is down, once a frame; the mod finds that place, the function, the
   control's number and the game's limit for a tap (`findLookBehind` in `src/gamedata/view_controls.cpp`;
-  `docs/game-memory.md`, "Look behind"). A hook on the function (`src/gamedata/look_behind_hook.cpp`) answers for this
-  control by how the game is played (`TapOrHold` in `src/gamedata/look_behind.h`, unit tested):
-  - *In VR* the view must not turn around the player's head, so the game is told nothing while the control is held. Let
-    go within the limit, the game is told of it for one frame, and sees it let go in the next.
-  - *On the desktop, or with the headset off,* the game is told what the player does.
-  - The headset put on or taken off, or the mod's menu opened, while it is down: no tap comes of it, and what the game
-    was not told of in VR it is not told of on the desktop until the next press. A control let go while the game does
-    not ask, as in its own menu, was held for that long by the clock: no late tap. As the game's window loses the
-    keyboard, SDL lets its keys go, and the press ends there.
+  `docs/game-memory.md`, "Look behind"). A hook on the function (`src/gamedata/look_behind_hook.cpp`) passes every
+  answer on and notes the taps (`TapWatch` in `src/gamedata/look_behind.h`, unit tested), by the clock: a control let go
+  while the game does not ask, as in its own menu, is no late tap.
 
-  In the frame in which the game centres its camera, the mod recenters as F5 does (`StereoView::recenterWithGame`,
-  before that frame's view is made), and nothing that trails the game's camera swings after it: the player sees one
-  cut. In VR with F5's message, on the desktop without one, as the game's control is used often there. It does so
-  wherever the game does: in a cab, on a bike, behind them and on foot. Where the function is not found the log says so
-  once, and F5 remains. Cost: 8 calls of the function a frame, by its places in the game's code, a comparison more in
-  each; for this control also a reading of Windows' tick count and a few comparisons; and one flag read a frame.
+  In the frame in which the game centres its camera, the mod's view goes ahead too (`StereoView::recenterWithGame`,
+  before that frame's view is made): ahead of the seat in a cab, of the bike on a bike, whatever the game's camera does
+  there, and as the game centres its camera on foot and behind a machine. Nothing that trails the game's camera swings
+  after it: the player sees one cut. In the headset the middle of the room is taken anew too, as F5 does and with its
+  message, unless `recenter_headset_with_game` is off (on by default; under Recenter View in the Controls tab, one
+  switch, for VR; product owner, 2026-12-29): then the player's head counts from there as before, without a message. F5
+  always does both, and does not trigger the game's own recentering. Nothing recenters by itself as the player gets into
+  or out of a vehicle: that was tried and found very annoying.
+
+  *Held*, in VR too, it is the game's alone (product owner, 2026-12-29): the view looks behind where it follows the
+  game's camera, on foot, behind a machine and with the game's own cab camera, each way in one cut. It stays as it is
+  where it does not: fixed to the seat in a cab, and on a bike. The camera's jumps are no looking around of the
+  player's: neither `LookAround` in the cab nor `FootLook`, which learns the mouse's speed, takes more than 40 degrees
+  in a frame, so the view is as before once the control is let go. Where the function is not found the log says so once,
+  and F5 remains. Cost: 8 calls of the function a frame, by its places in the game's code, a comparison more in each;
+  for this control also a reading of Windows' tick count and a few comparisons; and one flag read a frame.
 - **First person on foot**, as an option: the view is at the walker's eyes, 1.65 m above the feet,
   and looks to the side where the game's camera does (`src/stereo/walk_view.cpp`). Up and down is for the player's own
   head, and as an option also for the mouse and the stick: then the mod tilts the view itself, from the mouse's counts
@@ -958,16 +962,6 @@ as each part is built:
   game's. For the smoothing over frames, what is nearer than 1.1 m moves with the bike, as a cab's inside does with the
   seat. The camera offset on the bike is kept apart, under `dirtbike`. Cost: three reads of memory of less than a
   kilobyte in all and some sums, a few microseconds on the processor (computed), nothing on the graphics card.
-- **Recentering by itself** (product owner, 2026-12-28): as the player gets into or out of a cab, a dirt bike or a
-  snowmobile, or from one into another, the view recenters once, as F5 does (`StereoView::recenter`, which both call),
-  without a message; the log says it. In VR and flat, no setting. When is decided by `Boarding` (`src/stereo/boarding.h`,
-  unit tested) from the number of the machine the player is in, or on foot: only when that changes, so not between the
-  cab and the chase view, nor for a frame that does not tell. It happens in the first frame in which the view is at its
-  new place, before that frame's eyes are placed (`StereoView::recenterOnBoarding`, in `outsideCamera`), so the player
-  sees one cut: at the seat, at the rider's or the walker's eyes, or with third person as soon as the game says it. The
-  view is waited for half a second at most, and in the headset for a frame that has its views. After a second without a
-  known place, or in another world, the place is where a site begins, and nothing is recentered. The camera offset
-  stays. On foot ahead is the game's camera's heading, as with F5. Cost: a few comparisons a frame.
 - **Aiming on foot**, always (its setting `aim_from_eye` is gone: product owner, 2026-12-23, after the headset test;
   an older file's line is left out): in first person the game's tools aim along the
   player's line of sight. The game aims every tool on foot along one ray, which its play screen sets in each frame the
@@ -1785,7 +1779,6 @@ as each part is built:
 | `src/stereo/figure_memory.h`, `src/stereo/figure_memory.cpp` | the player's own figure from the game's memory, before the game draws |
 | `src/stereo/walk_view.h`, `src/stereo/walk_view.cpp` | first person on foot, crouching there, and first person on the dirt bike and the snowmobile (unit tested) |
 | `src/stereo/chase_view.h`, `src/stereo/chase_view.cpp` | the camera behind the player, locked to the character in the headset, and damped (unit tested) |
-| `src/stereo/boarding.h` | when the view recenters by itself, as the player gets into or out of a vehicle (unit tested) |
 | `src/stereo/cab_entry.h`, `src/stereo/cab_entry.cpp` | when to ask the game for the cab view (unit tested) |
 | `src/stereo/seat_view.h`, `src/stereo/seat_view.cpp` | the view from a fixed place above the driver's seat (unit tested) |
 | `src/stereo/look_input.h`, `src/stereo/look_input.cpp` | whether the player is looking around, or the game moves its camera by itself (unit tested) |
@@ -1801,8 +1794,8 @@ as each part is built:
 | `src/gamedata/nearby_actions.h`, `src/gamedata/nearby_actions.cpp` | what the game offers to do nearby: finding the function that lists it and the one that knows the chain in hand, and the list without the vehicles (unit tested) |
 | `src/gamedata/nearby_hook.h`, `src/gamedata/nearby_hook.cpp` | a hook on that function: no vehicle offered with the chain or a winch's hook in hand |
 | `src/gamedata/change_view_hook.h`, `src/gamedata/change_view_hook.cpp` | a hook on the game's function that does an action: a press of its Change view noted for the mod |
-| `src/gamedata/look_behind_hook.h`, `src/gamedata/look_behind_hook.cpp` | a hook on the game's function that says whether a control is down: a tap of its Look behind recenters, a hold of it is kept from the game in VR |
-| `src/gamedata/look_behind.h` | a tap of that control told from a hold, and what the game is told of each (unit tested) |
+| `src/gamedata/look_behind_hook.h`, `src/gamedata/look_behind_hook.cpp` | a hook on the game's function that says whether a control is down: a tap of its Look behind noted for the mod |
+| `src/gamedata/look_behind.h` | a tap of that control told from a hold (unit tested) |
 | `src/gamedata/view_controls.h`, `src/gamedata/view_controls.cpp` | finding the game's own controls for the view: those two functions, the action's and the control's number, and the longest tap (unit tested) |
 | `src/gamedata/step_hook.h`, `src/gamedata/step_hook.cpp` | the time the game's steps of its world take, with the debug setting only |
 | `src/gamedata/driver_seat.h`, `src/gamedata/driver_seat.cpp` | the driver's seat still or bouncing, as chosen for the mode the game started in |

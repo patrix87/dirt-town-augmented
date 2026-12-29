@@ -37,7 +37,6 @@
 #include "mod/hook_clock.h"
 #include "mod/hotkey.h"
 #include "mod/sdl_table.h"
-#include "stereo/boarding.h"
 #include "stereo/figure_finder.h"
 #include "stereo/cab_entry.h"
 #include "stereo/chase_view.h"
@@ -340,9 +339,6 @@ class StereoView {
     void followChangeView(double now);
     void recenterWithGame(double now);
     void recenter(const xr::EyeViews *views);
-    std::optional<std::int32_t> playerPlace() const;
-    bool viewArrived(bool inMachine, bool atEyes) const;
-    void recenterOnBoarding(const void *world, bool arrived, double now);
     void writeOutlines(std::span<float> copy, double scale);
 
     // How a block of constants is made an eye's.
@@ -610,7 +606,6 @@ class StereoView {
     FigureMemory walkerMemory_{Role::walker};
     WalkView walkView_;
     CabEntry cabEntry_;
-    Boarding boarding_;
     std::optional<gamedata::ViewNow> gameView_;  // what the game's camera follows in this frame, outside a cab
     std::optional<Ride> ride_;                   // what the player rides in this frame
     std::optional<Pose> rider_;                  // in this frame, in first person on the dirt bike or the snowmobile

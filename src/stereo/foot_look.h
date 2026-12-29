@@ -14,8 +14,9 @@ class FootLook {
     static constexpr double kDefaultPerCount = 0.0015;
 
     // Each frame in which only the player turns the game's camera: how far it turns for a count of the mouse sideways,
-    // the player's speed in the game, learned while the mouse moves sideways only. mouseRight, mouseDown: the counts
-    // since the last frame, right and down positive. gameYaw: that camera's heading, radians.
+    // the player's speed in the game, learned while the mouse moves sideways only, and not from its jumps, as it looks
+    // behind. mouseRight, mouseDown: the counts since the last frame, right and down positive. gameYaw: that camera's
+    // heading, radians.
     void learn(double mouseRight, double mouseDown, double gameYaw);
 
     // The game's camera may turn by itself now, as behind a bike: nothing is learned from this frame, nor from the turn

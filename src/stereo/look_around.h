@@ -16,7 +16,8 @@ class LookAround {
   public:
     // For each frame in a cab: the game's camera, and the view fixed to the seat. now: seconds. evenly: the frame's
     // times to even out the player's looking around by, against the seat, whose own turn stays as it is; none: as the
-    // game has it. Then its damping, setDamping.
+    // game has it. Then its damping, setDamping. A jump of the game's camera, as it looks behind while the player holds
+    // its control for that and ahead again, is no looking around.
     void update(const GameCamera &game, const GameCamera &seat, LookInput &input, double now,
                 const std::optional<TurnFrame> &evenly = std::nullopt);
 

@@ -35,6 +35,7 @@ dtvr::Settings everyOther() {
     dtvr::Settings other{.resolution = kResolution,
                          .debug = !dtvr::kDebugBuild,
                          .lookUpOnFoot = true,
+                         .recenterHeadsetWithGame = false,
                          .noGettingInWithChain = true,
                          .launcherStaysOpen = false,
                          .showAdvanced = true,

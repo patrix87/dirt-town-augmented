@@ -141,18 +141,18 @@ as those without it: the scene looks its shadow maps up as the game's shaders do
 sound as Dirt Town does, by a function that begins as the game's: in the headset the sound must be heard from midway
 between the eyes, flat and in the `smooth` run, with the setting off, from the game's own camera, and a clip's always
 from the clip's. In every run the game's control to change the view is pressed once, by a function and a table of
-controls like the game's, which the mod must find and pass on. In `flat` and `vr` the control to look behind is then
-tapped and held, asked for by code like the game's: flat the game must see both, in the headset one frame's press for
-the tap and nothing of the hold, and the mod must recenter with it once. In every run the game lists what the player can
-do nearby, by functions that begin as the game's, with the chain in hand in every other frame: only then must the
-vehicles be left out, and never in the `smooth` run, with the setting off. In `flat` and `onerun` the interface also
-draws with a texture that does not exist, which must not be seen nor crash SDL, and which the log must tell once. In
-every run the game's window must never wait for the monitor. In every run with the fake headset, each frame's calls must
-come in their order, and none that creates or ends something beside another, which it checks as a runtime does. The
-session is on a queue of the mod's own and the frames are handed over on a thread of their own, but in `samecam` and
-`late`, with the setting off, where both must be the game's. The `smooth` run also has all of the eye on the monitor
-(Spectator View's Full View), copied into an image of another shape, which must hold the whole eye and black beside it
-(`fake_game_smooth_monitor.png`). The runs with the fake headset write what the left eye saw to
+controls like the game's, which the mod must find and pass on. In `flat`, `vr` and `smooth` the control to look behind
+is then tapped and held, asked for by code like the game's: the game must see both, and the mod's view must go ahead
+with the tap once, the headset recentered with it in `vr` but not in `smooth`, with that setting off. In every run the
+game lists what the player can do nearby, by functions that begin as the game's, with the chain in hand in every other
+frame: only then must the vehicles be left out, and never in the `smooth` run, with the setting off. In `flat` and
+`onerun` the interface also draws with a texture that does not exist, which must not be seen nor crash SDL, and which
+the log must tell once. In every run the game's window must never wait for the monitor. In every run with the fake
+headset, each frame's calls must come in their order, and none that creates or ends something beside another, which it
+checks as a runtime does. The session is on a queue of the mod's own and the frames are handed over on a thread of their
+own, but in `samecam` and `late`, with the setting off, where both must be the game's. The `smooth` run also has all of
+the eye on the monitor (Spectator View's Full View), copied into an image of another shape, which must hold the whole
+eye and black beside it (`fake_game_smooth_monitor.png`). The runs with the fake headset write what the left eye saw to
 `build/tests/Release/fake_game_vr.png`, `fake_game_smooth.png`, `fake_game_taa.png`, `fake_game_dlaa.png`,
 `fake_game_dlss.png`, `fake_game_fsr.png`, `fake_game_vrmenu.png`, `fake_game_vrperf.png`, `fake_game_vrclock.png`,
 `fake_game_vrwait.png`, `fake_game_vradvice.png`, `fake_game_pair.png`, `fake_game_samecam.png`, `fake_game_onerun.png`,

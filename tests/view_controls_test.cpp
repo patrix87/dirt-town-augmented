@@ -16,7 +16,7 @@
 using dtvr::gamedata::findChangeView;
 using dtvr::gamedata::findLookBehind;
 using dtvr::gamedata::Program;
-using dtvr::gamedata::TapOrHold;
+using dtvr::gamedata::TapWatch;
 
 namespace {
 
@@ -237,19 +237,16 @@ namespace {
 
 // The game asking for the control in each frame, at 100 frames a second.
 struct Asking {
-    TapOrHold press{kLimit};
+    TapWatch watch{kLimit};
     double seconds = 1000.0;
-    bool inHeadset = true;
-    bool menuOpen = false;
-    int told = 0;  // frames in which the game was told that it is down
     int taps = 0;
 
     void frames(int number, bool down) {
         constexpr double kFrame = 0.01;
         for (int i = 0; i < number; i++) {
             seconds += kFrame;
-            told += press.read(down, {.seconds = seconds, .inHeadset = inHeadset, .menuOpen = menuOpen}) ? 1 : 0;
-            taps += press.takeTap() ? 1 : 0;
+            watch.read(down, seconds);
+            taps += watch.takeTap() ? 1 : 0;
         }
     }
 };
@@ -259,65 +256,27 @@ constexpr int kLongPress = 40;
 
 }  // namespace
 
-TEST(a_tap_in_the_headset_is_one_frames_press_for_the_game_and_a_hold_nothing) {
+TEST(a_tap_counts_as_it_is_let_go_and_a_hold_never) {
     Asking game;
     game.frames(kShort, true);
-    CHECK(game.told == 0 && game.taps == 0);  // not yet known what it is
+    CHECK(game.taps == 0);  // not yet known what it is
     game.frames(1, false);
-    CHECK(game.told == 1 && game.taps == 0);
-    game.frames(1, false);  // the game sees it let go and centres its camera: the mod's view with it
-    CHECK(game.told == 1 && game.taps == 1);
+    CHECK(game.taps == 1);
     game.frames(kShort, false);
     game.frames(kLongPress, true);
     game.frames(kShort, false);
-    CHECK(game.told == 1 && game.taps == 1);
-    // Two taps with a single frame between: down again as the game is to see the first let go.
-    game.frames(1, true);
+    CHECK(game.taps == 1);
+    game.frames(1, true);  // two with a single frame between
     game.frames(1, false);
     game.frames(1, true);
-    CHECK(game.told == 2 && game.taps == 2);
-    game.frames(1, true);
-    game.frames(2, false);
-    CHECK(game.told == 3 && game.taps == 3);
+    game.frames(1, false);
+    CHECK(game.taps == 3);
 }
 
-TEST(on_the_desktop_the_control_is_the_games_and_a_tap_counts_as_it_is_let_go) {
-    Asking game{.inHeadset = false};
-    game.frames(kShort, true);
-    CHECK(game.told == kShort && game.taps == 0);
-    game.frames(1, false);
-    CHECK(game.told == kShort && game.taps == 1);
-    game.frames(kLongPress, true);
+TEST(a_control_let_go_while_the_game_did_not_ask_is_no_late_tap) {
+    Asking game;  // as in its own menu
+    game.frames(1, true);
+    game.seconds += 1.0;
     game.frames(kShort, false);
-    CHECK(game.told == kShort + kLongPress && game.taps == 1);
-}
-
-TEST(no_late_tap_when_the_headset_or_the_menu_comes_between) {
-    for (const bool inHeadset : {false, true}) {
-        Asking changes{.inHeadset = inHeadset};  // the headset is put on, or taken off
-        changes.frames(1, true);
-        changes.inHeadset = !inHeadset;
-        changes.frames(1, true);
-        CHECK(changes.told == (inHeadset ? 0 : 1));  // what it was not told of before, it is not told of now
-        changes.frames(kShort, false);
-        CHECK(changes.told == (inHeadset ? 0 : 1) && changes.taps == 0);
-        changes.frames(1, true);  // the next press is one again
-        changes.frames(2, false);
-        CHECK(changes.taps == 1);
-
-        Asking menu{.inHeadset = inHeadset};
-        menu.frames(1, true);
-        menu.menuOpen = true;
-        menu.frames(1, true);
-        menu.menuOpen = false;
-        menu.frames(1, true);
-        menu.frames(kShort, false);
-        CHECK(menu.taps == 0);
-
-        Asking missed{.inHeadset = inHeadset};  // let go while the game did not ask, as in its own menu
-        missed.frames(1, true);
-        missed.seconds += 1.0;
-        missed.frames(kShort, false);
-        CHECK(missed.taps == 0);
-    }
+    CHECK(game.taps == 0);
 }

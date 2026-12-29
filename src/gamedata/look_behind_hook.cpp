@@ -21,8 +21,7 @@ using ControlDown = bool (*)(const void *bindings, std::uint32_t control, std::u
 struct State {
     ControlDown original = nullptr;  // set once, before the hook is on
     std::uint8_t control = 0;
-    LookBehindNow player;  // but the time, which is read as the game asks for this control
-    TapOrHold press;
+    TapWatch taps;
 };
 
 State &state() {
@@ -45,8 +44,8 @@ bool controlDown(const void *bindings, std::uint32_t control, std::uint32_t set,
     if (static_cast<std::uint8_t>(control) != now.control) {
         return down;
     }
-    now.player.seconds = secondsNow();
-    return now.press.read(down, now.player);
+    now.taps.read(down, secondsNow());
+    return down;
 }
 
 }  // namespace
@@ -67,7 +66,7 @@ void hookLookBehind() {
     MH_STATUS status = MH_CreateHook(function, reinterpret_cast<void *>(&controlDown), &original);
     if (status == MH_OK) {
         now.control = behind->control;  // before the hook is on: the game may call it at once
-        now.press = TapOrHold(behind->limit);
+        now.taps = TapWatch(behind->limit);
         now.original = reinterpret_cast<ControlDown>(original);
         status = MH_EnableHook(function);
     }
@@ -77,17 +76,13 @@ void hookLookBehind() {
                   MH_StatusToString(status));
         return;
     }
-    log::info("a tap of the game's Look behind recenters, and in VR holding it does nothing (control {}, read by the "
-              "function at {:#x}, a tap up to {:.2f} s)",
+    log::info("a tap of the game's Look behind recenters (control {}, read by the function at {:#x}, a tap up to "
+              "{:.2f} s)",
               static_cast<int>(behind->control), behind->reader, behind->limit);
 }
 
-void lookBehindPlayed(bool inHeadset, bool menuOpen) {
-    state().player = {.inHeadset = inHeadset, .menuOpen = menuOpen};
-}
-
 bool takeLookBehindTap() {
-    return state().press.takeTap();
+    return state().taps.takeTap();
 }
 
 }  // namespace dtvr::gamedata

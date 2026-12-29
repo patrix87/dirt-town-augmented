@@ -102,7 +102,7 @@ wheel or a button box. Hold one button and press another for a combo: the game d
 | **F5** | Recenter the view. Hold: reset the camera offset. |
 | **F6** | Horizon Lock on or off |
 | **Change view**, a control of the game | First or third person, on foot and on the dirt bike. In a machine: cab or chase view, as in the game. |
-| **Look behind**, a control of the game | Tap: recenter the view. Hold: nothing in VR; on the desktop it looks behind, as in the game. |
+| **Look behind**, a control of the game | Tap: recenter the view. Hold: look behind, as in the game; not in first person on the bike, nor with the Fixed Seat camera. |
 | **F10** | Switch between VR and the desktop, or look for the headset again |
 | **Left Ctrl** | Hold: crouch, on foot in first person |
 | **Home**, **End** | Camera offset: forward, back |
@@ -116,9 +116,11 @@ wheel or a button box. Hold one button and press another for a combo: the game d
   person too. You choose its key or button in the game's settings, not in the mod's.
 - Each kind of machine keeps its own camera offset and mirrors. In a cab, the offset needs the Fixed Seat camera.
 - The mirror keys need **Enhanced Mirrors**.
-- The view recenters by itself when you get into or out of a vehicle. Look straight ahead as you do.
 - The game's **Look behind** recenters with the key or button it has in the game's settings, so the left stick is no
   longer **Recenter View**'s button. You can still add one, any but that of Look behind.
+- **Recenter Headset with the Game's Recenter**, under **Recenter View** in the **Controls** tab, is on. Turn it off if
+  a tap of **Look behind** should only turn the view ahead, and not take where your head is now as the middle.
+  **Recenter View** always does both.
 - **Ctrl**, **Shift** or **Alt** alone can be the key of any action.
 - Sticks, wheels and button boxes: buttons and hat switches work, axes do not. Two of the same model count as one.
 
