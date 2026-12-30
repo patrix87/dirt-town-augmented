@@ -2,9 +2,9 @@ name: Release
 
 # Continuous delivery: every pull request merged into main is an increment, and its merge is released, with the
 # installer (dirt-town-augmented-setup-vX.Y.Z.exe) and the zip (dirt-town-augmented-vX.Y.Z.zip), both built and tested
-# by the build workflow. The version is the last release tag plus a minor bump, or as the pull request's label says (release:major,
-# release:patch, release:skip). The release notes are the pull request's title and description. See "Branches and
-# releases" in AGENTS.md.
+# by the build workflow. Nexus Mods gets a zip of its own, without the updater (the last job). The version is the last
+# release tag plus a minor bump, or as the pull request's label says (release:major, release:patch, release:skip). The
+# release notes are the pull request's title and description. See "Branches and releases" in AGENTS.md.
 #
 # Releases are switched on by the repository variable DTVR_RELEASES = on (Settings > Secrets and variables > Actions >
 # Variables). It is on since the first beta, 2026-12-18; without it merges are not released.
@@ -50,11 +50,11 @@ jobs:
       release: ${{ steps.plan.outputs.release || steps.by_hand.outputs.release }}
       version: ${{ steps.plan.outputs.version || steps.by_hand.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # every release tag, for the next version
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -81,7 +81,7 @@ jobs:
           python tools/release_plan.py --message message.txt --bump "$BUMP" --notes notes.md >> "$GITHUB_OUTPUT"
 
       - if: steps.plan.outputs.release == 'true' || steps.by_hand.outputs.release == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
           path: notes.md
@@ -102,17 +102,17 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dirt-town-augmented-${{ needs.plan.outputs.version }}-${{ github.sha }}
           path: dist
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dirt-town-augmented-setup-${{ needs.plan.outputs.version }}-${{ github.sha }}
           path: setup
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-notes
 
@@ -129,3 +129,35 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "Dirt Town Augmented v$VERSION${PRERELEASE:+ $PRERELEASE}" --notes-file notes.md \
             ${PRERELEASE:+--prerelease}
+
+  # Nexus Mods gets the version whose launcher cannot go online, once the release is out. A job of its own: it can fail
+  # and be run again without the release. Switched on by the repository variable DTVR_NEXUS = on; not for a pre-release.
+  # The API key is a secret of the environment nexus, which only main can use: a workflow on another branch cannot read
+  # it.
+  nexus:
+    needs: [plan, release]
+    if: vars.DTVR_NEXUS == 'on' && !inputs.prerelease
+    runs-on: ubuntu-latest
+    environment: nexus
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dirt-town-augmented-nexus-${{ needs.plan.outputs.version }}-${{ github.sha }}
+          path: dist
+
+      - name: Package
+        run: cd dist && zip -r "../dirt-town-augmented-nexus-v$VERSION.zip" dirt-town-augmented
+
+      - name: Upload to Nexus Mods
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ vars.NEXUS_FILE_ID }}
+          filename: dirt-town-augmented-nexus-v${{ needs.plan.outputs.version }}.zip
+          display_name: Dirt Town Augmented
+          version: ${{ needs.plan.outputs.version }}
+          archive_existing_version: true
+          update_mod_version: true
+          allow_mod_manager_download: false

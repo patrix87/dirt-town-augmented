@@ -1656,6 +1656,13 @@ as each part is built:
   The installer runs with `/SILENT` (its progress window, no questions), `/NOCANCEL`, as the installed version is
   removed first, and `/STARTLAUNCHER`, which starts the new launcher at the end; the launcher closes for its files to be
   replaced. The folder is removed at a later start. **Cost:** none in the game, and no request more at start.
+- **The Nexus Mods version** cannot go online, as Nexus Mods forbids updaters. CMake's `DTVR_UPDATER=OFF` builds
+  the launcher with `src/launcher/no_web.cpp` in the place of `src/launcher/windows_web.cpp` and without WinHTTP:
+  every request fails, so no update is told of or downloaded. The mod is the same. The build workflow builds this
+  second layout after the normal one; once the GitHub release is out, the release workflow zips it as
+  `dirt-town-augmented-nexus-vX.Y.Z.zip` and uploads it to Nexus Mods, when the repository variable `DTVR_NEXUS` is
+  `on` and it is not a pre-release (secret `NEXUSMODS_API_KEY` of the environment `nexus`,
+  which only `main` can use, and variable `NEXUS_FILE_ID`).
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
   (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
   name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files have the name without
@@ -1901,6 +1908,7 @@ as each part is built:
 | `src/launcher/web_address.h`, `src/launcher/web_address.cpp` | the web addresses the launcher may ask: HTTPS on GitHub's hosts (unit tested) |
 | `src/launcher/install_place.h` | whether this copy was installed by the installer or unzipped by the player (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | HTTPS requests to GitHub with Windows's own web client, for the update notice and the download |
+| `src/launcher/no_web.cpp` | no web requests at all, in place of `windows_web.cpp`, for the Nexus Mods version |
 | `src/launcher/update_file.h`, `src/launcher/update_file.cpp` | Windows: the downloaded installer on the disk: written to a folder of its own, checked, run, removed |
 | `src/launcher/update_download.h`, `src/launcher/update_download.cpp` | Windows: the download of an update on a thread, with its progress and how it ended |
 | `src/launcher/update_panel.h`, `src/launcher/update_panel.cpp` | the panel about a newer version, with Dear ImGui: its notes and the choice to install it |
@@ -1910,7 +1918,7 @@ as each part is built:
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
 | `tests/update_test.cpp` | those of its update: GitHub's answer, the notes, the addresses, the installed copy |
-| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll, or the VR software's name beside the tabs' names |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, and the clean pictures for the README, to look at it and as a test: it fails when a tab does not fit in the window and would scroll, or the VR software's name beside the tabs' names |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |
@@ -1975,7 +1983,7 @@ as each part is built:
 | `tools/outline_check.py` | draws the mod's outline shader beside the game's and compares every pixel, where the game is installed; checks that it would catch a fault, and what each of the player's choices does to each type of outline; `--time` measures the pass with each choice; `--write` compiles `outline.hlsl` into `src/stereo/outline_shaders.cpp` |
 | `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
 | `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
-| `tools/readme_images.py` | copies the launcher's and the menu's pictures the tests draw into the README's, `docs/images/`, at half their size, with plain Python |
+| `tools/readme_images.py` | lays the clean pictures of the launcher and the menu's tabs, which the tests draw, out with a title and short lines over a game picture into the README's, `docs/images/ui_*.png`, with Microsoft Edge headless and plain Python |
 | `installer/setup.iss` | the Windows installer's script, for Inno Setup 6: the release layout, where it is installed, its shortcuts, what uninstalling keeps |
 | `tools/build_installer.py` | builds the Windows installer with Inno Setup 6 from a fresh release layout, with the product's name and version from the build |
 | `tools/installer_test.py` | updates an older version it builds, uninstalls and installs the installer again, silently in a scratch folder, and checks what is where each time; run by CI |

@@ -49,7 +49,8 @@ for each tab (`launcher_ready.png`, `launcher_camera.png`, `launcher_graphics.pn
 `launcher_quality.png`; `launcher_graphics_advanced.png` is the Graphics tab with Advanced open, `launcher_desktop.png`
 is the first without VR software installed, `launcher_short.png` the Graphics tab scrolling on a monitor too low for the
 window, `launcher_update.png` and `launcher_update_zip.png` the panel about a newer version, for an installed copy and
-an unzipped one), and in each translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
+an unzipped one; `page_launcher.png`, `page_comfort.png`... are the clean ones for the README), and in each
+translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
 `launcher_choosing_fr.png`...), to see that its words fit, and so is the mod's in-game menu, each tab in each language
 (`menu_comfort.png`, `menu_camera.png`, `menu_graphics.png`, `menu_keys.png`, `menu_quality.png`,
 `menu_comfort_fr.png`...), and the performance view without and with its legend (`performance.png`,
@@ -61,6 +62,7 @@ menu, the VR software's name beside the tabs' names, or the legend in the view. 
 dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs, updates and uninstalls it silently
 in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see is set once,
 `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow.
+`-DDTVR_UPDATER=OFF` gives the Nexus Mods version, whose launcher cannot go online: it looks for no update.
 The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
@@ -232,15 +234,16 @@ for the rest). Drift is fixed when it is found, even outside the task, and said 
 
 The README is the project's page on GitHub, for players in VR and on the desktop: the pitch, the badges and the download
 link, the features in short, the screenshots, how to install and play, then the reference in collapsible `<details>`
-blocks, and at the very end the licences and the credits. Its pictures live in `docs/images/`, as PNG files a few
-hundred kilobytes at most, and each is shown in the table under "Screenshots" with a line of caption:
+blocks, and at the very end the licences and the credits. Its pictures live in `docs/images/`, a few hundred
+kilobytes each at most:
 
-- **The launcher and the menu** (`launcher_ready.png`, `menu_comfort.png`, `menu_graphics.png`, `menu_keys.png`) are
-  the tests' own pictures. When their look or words change, build, run `ctest`, then `python tools/readme_images.py`,
-  which copies them from `build/tests/Release` at half their size, and commit the new ones.
-- **Game screenshots** (from the game, in VR or on the desktop) are added by hand: a PNG or JPEG in `docs/images/`, at
-  most some 1920 pixels wide, and a cell for it in that table. `tools/check_repo.py` fails when the README shows a
-  picture that is not there.
+- **The interface** (`ui_launcher.png`, `ui_comfort.png`, `ui_camera.png`, `ui_graphics.png`, `ui_controls.png`,
+  `ui_quality.png`): a settings tab beside a title and short lines, over a game picture. When the look or the words
+  change, build, run `ctest`, then `python tools/readme_images.py`, which draws them from the tests' `page_*.png` with
+  Microsoft Edge, and commit the new ones.
+- **Game pictures** (`header.jpg`, `vr.jpg`, `first_person.jpg`, `anti_aliasing.jpg`, `mirrors.jpg`) are added by
+  hand: a JPEG or PNG in `docs/images/`, at most some 1920 pixels wide and a few hundred kilobytes.
+  `tools/check_repo.py` fails when the README shows a picture that is not there.
 
 ## Dead code
 
@@ -295,9 +298,17 @@ Continuous integration and delivery:
 - **Merging is releasing**, while releases are switched on (the repository variable `DTVR_RELEASES` set to `on`).
   `.github/workflows/release.yml` runs every check again, builds with the new version, tags the merge commit `vX.Y.Z`
   and publishes a GitHub release with the installer (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip
-  (`dirt-town-augmented-vX.Y.Z.zip`).
+  (`dirt-town-augmented-vX.Y.Z.zip`). Releases are immutable: a published one's files cannot be changed, so a bad
+  release is fixed by a new version.
+  While the repository variable `DTVR_NEXUS` is `on`, it then uploads the version without the updater
+  (`dirt-town-augmented-nexus-vX.Y.Z.zip`) to Nexus Mods, but for a pre-release.
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
   `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
+- **Secrets stay out of reach of a pull request.** No workflow uses `pull_request_target`; a secret is kept in an
+  environment that only `main` can use, never in the repository's own secrets; every action is pinned to a commit, with
+  its version in a comment, which Dependabot proposes to update (`.github/dependabot.yml`). Read what a pull request
+  changes in `.github`, `CMakeLists.txt` and `tools` before its branch is pushed to this repository: from there it runs
+  as ours.
 - A merge pushed without a pull request is released by hand: Actions > Release > Run workflow on `main`, with the bump,
   whether it is a pre-release (a beta), and the commit whose message is the notes.
 - **The pull request's title and description are the release notes**, so they are written for players: what changed
