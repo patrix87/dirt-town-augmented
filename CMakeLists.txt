@@ -80,6 +80,14 @@ function(dtvr_defaults target)
     endif()
 endfunction()
 
+# Windows' details of a file of ours, in its Properties: what it is and who makes it, from the names set above and the
+# copyright line of LICENSE. type: VFT_APP or VFT_DLL.
+file(STRINGS "${CMAKE_SOURCE_DIR}/LICENSE" DTVR_COPYRIGHT REGEX "^Copyright ")
+function(dtvr_version_details target DETAILS_TYPE DETAILS_FILE DETAILS_DESCRIPTION)
+    configure_file("${SRC}/version.rc.in" "${CMAKE_BINARY_DIR}/generated/${target}_version.rc" @ONLY)
+    target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated/${target}_version.rc")
+endfunction()
+
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
 add_library(dtvr_common INTERFACE
     "${SRC}/common/advanced_settings.h"
@@ -630,6 +638,7 @@ if(WIN32)
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
                           dtvr_settings_ui dtvr_joysticks dtvr_steam openxr_loader minhook ngx ffx_api d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
+    dtvr_version_details(dtvr_mod VFT_DLL "DirtTownAugmented.dll" "${DTVR_PRODUCT_NAME} mod for Dirt Town")
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} "$<TARGET_FILE_DIR:dtvr_mod>")
 
@@ -681,6 +690,7 @@ if(WIN32)
     target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view dtvr_joysticks dtvr_steam
                           $<IF:$<BOOL:${DTVR_UPDATER}>,dtvr_updater,dtvr_installer_link>)
     dtvr_defaults(dtvr_launcher)
+    dtvr_version_details(dtvr_launcher VFT_APP "${DTVR_PRODUCT_NAME}.exe" "${DTVR_PRODUCT_NAME} launcher")
     add_dependencies(dtvr_launcher dtvr_mod)
     add_custom_command(TARGET dtvr_launcher POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher>")

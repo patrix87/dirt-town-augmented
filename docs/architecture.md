@@ -1667,6 +1667,8 @@ as each part is built:
   GitHub release is out, uploads it to Nexus Mods, when the repository variable `DTVR_NEXUS` is `on` and it is not a
   pre-release (secret `NEXUSMODS_API_KEY` of the environment `nexus`, which only `main` can use, and variable
   `NEXUS_FILE_ID`). **Cost:** none in the game.
+- **Version details:** the launcher's exe and the mod's DLL say in their Properties what they are, their version, who
+  makes them and the licence (`src/version.rc.in`, filled in by `dtvr_version_details` in `CMakeLists.txt`).
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
   (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
   name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files have the name without
@@ -1921,6 +1923,7 @@ as each part is built:
 | `src/launcher/installer_panel.h`, `src/launcher/installer_panel.cpp` | the Nexus Mods version's panel, with Dear ImGui: where the installer of the version with updates is |
 | `src/launcher/panel_window.h`, `src/launcher/panel_window.cpp` | the frame of a panel over the launcher's window, for the two above |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3, no taller than its monitor's room |
+| `src/version.rc.in` | the details Windows shows of the launcher and the mod in their Properties, filled in by CMake |
 | `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |
 | `tests/common_test.cpp` | the unit tests of `src/common` |
