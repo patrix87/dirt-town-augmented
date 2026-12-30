@@ -1656,6 +1656,13 @@ as each part is built:
   The installer runs with `/SILENT` (its progress window, no questions), `/NOCANCEL`, as the installed version is
   removed first, and `/STARTLAUNCHER`, which starts the new launcher at the end; the launcher closes for its files to be
   replaced. The folder is removed at a later start. **Cost:** none in the game, and no request more at start.
+- **The Nexus Mods version** cannot go online, as Nexus Mods forbids updaters. CMake's `DTVR_UPDATER=OFF` builds
+  the launcher with `src/launcher/no_web.cpp` in the place of `src/launcher/windows_web.cpp` and without WinHTTP:
+  every request fails, so no update is told of or downloaded. The mod is the same. The build workflow builds this
+  second layout after the normal one; once the GitHub release is out, the release workflow zips it as
+  `dirt-town-augmented-nexus-vX.Y.Z.zip` and uploads it to Nexus Mods, when the repository variable `DTVR_NEXUS` is
+  `on` and it is not a pre-release (secret `NEXUSMODS_API_KEY` of the environment `nexus`,
+  which only `main` can use, and variable `NEXUS_FILE_ID`).
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
   (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
   name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files have the name without
@@ -1901,6 +1908,7 @@ as each part is built:
 | `src/launcher/web_address.h`, `src/launcher/web_address.cpp` | the web addresses the launcher may ask: HTTPS on GitHub's hosts (unit tested) |
 | `src/launcher/install_place.h` | whether this copy was installed by the installer or unzipped by the player (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | HTTPS requests to GitHub with Windows's own web client, for the update notice and the download |
+| `src/launcher/no_web.cpp` | no web requests at all, in place of `windows_web.cpp`, for the Nexus Mods version |
 | `src/launcher/update_file.h`, `src/launcher/update_file.cpp` | Windows: the downloaded installer on the disk: written to a folder of its own, checked, run, removed |
 | `src/launcher/update_download.h`, `src/launcher/update_download.cpp` | Windows: the download of an update on a thread, with its progress and how it ended |
 | `src/launcher/update_panel.h`, `src/launcher/update_panel.cpp` | the panel about a newer version, with Dear ImGui: its notes and the choice to install it |

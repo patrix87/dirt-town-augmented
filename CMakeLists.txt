@@ -57,6 +57,8 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_english.h"
 
 option(DTVR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(DTVR_BUILD_TESTS "Build the unit tests" ON)
+# OFF for the Nexus Mods version, whose launcher must not go online: it then looks for no update and downloads none.
+option(DTVR_UPDATER "The launcher looks for a newer version on GitHub and can install it" ON)
 
 set(SRC "${CMAKE_SOURCE_DIR}/src")
 
@@ -259,16 +261,27 @@ if(WIN32)
         "${SRC}/launcher/windows_system.h"
         "${SRC}/launcher/windows_system.cpp"
         "${SRC}/launcher/windows_web.h"
-        "${SRC}/launcher/windows_web.cpp"
         "${SRC}/launcher/update_file.h"
         "${SRC}/launcher/update_file.cpp"
         "${SRC}/launcher/update_download.h"
         "${SRC}/launcher/update_download.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 winhttp bcrypt dxgi)
+    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 bcrypt dxgi)
+    if(DTVR_UPDATER)
+        target_sources(dtvr_launcher_core PRIVATE "${SRC}/launcher/windows_web.cpp")
+        target_link_libraries(dtvr_launcher_core PRIVATE winhttp)
+    else()
+        target_sources(dtvr_launcher_core PRIVATE "${SRC}/launcher/no_web.cpp")
+    endif()
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 target_include_directories(dtvr_launcher_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
 dtvr_defaults(dtvr_launcher_core)
+if(WIN32 AND DTVR_UPDATER)
+    # Linked into nothing: so that every build compiles it, with warnings as errors, and clang-tidy finds it.
+    add_library(dtvr_no_web OBJECT "${SRC}/launcher/no_web.cpp")
+    target_link_libraries(dtvr_no_web PRIVATE dtvr_common)
+    dtvr_defaults(dtvr_no_web)
+endif()
 
 if(WIN32)
     # SDL's official Windows build, checked by its hash. The mod hands the game's SDL calls to it, and the launcher's

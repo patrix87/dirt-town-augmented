@@ -85,6 +85,21 @@ jobs:
           path: build/setup/*.exe
           if-no-files-found: error
 
+      # The Nexus Mods version, whose launcher cannot go online: Nexus Mods forbids updaters. After everything above,
+      # which builds and tests the normal version; only the launcher differs.
+      - name: Nexus Mods layout
+        run: |
+          cmake -S . -B build -DDTVR_UPDATER=OFF
+          cmake --build build --config Release --parallel --target dtvr_launcher
+          cmake --install build --config Release --prefix dist-nexus/dirt-town-augmented
+
+      - name: Upload the Nexus Mods layout
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dirt-town-augmented-nexus-${{ env.VERSION }}-${{ github.sha }}
+          path: dist-nexus/
+          if-no-files-found: error
+
   # The mod is Windows only; this keeps the pure code (everything the unit tests cover) building with GCC on Linux.
   linux-tests:
     runs-on: ubuntu-latest

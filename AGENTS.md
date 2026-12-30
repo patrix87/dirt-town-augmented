@@ -61,6 +61,7 @@ menu, the VR software's name beside the tabs' names, or the legend in the view. 
 dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs, updates and uninstalls it silently
 in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see is set once,
 `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow.
+`-DDTVR_UPDATER=OFF` gives the Nexus Mods version, whose launcher cannot go online: it looks for no update.
 The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
@@ -297,6 +298,8 @@ Continuous integration and delivery:
   and publishes a GitHub release with the installer (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip
   (`dirt-town-augmented-vX.Y.Z.zip`). Releases are immutable: a published one's files cannot be changed, so a bad
   release is fixed by a new version.
+  While the repository variable `DTVR_NEXUS` is `on`, it then uploads the version without the updater
+  (`dirt-town-augmented-nexus-vX.Y.Z.zip`) to Nexus Mods, but for a pre-release.
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
   `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
 - **Secrets stay out of reach of a pull request.** No workflow uses `pull_request_target`; a secret is kept in an
