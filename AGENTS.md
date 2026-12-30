@@ -246,6 +246,8 @@ kilobytes each at most:
 - **Game pictures** (`header.jpg`, `vr.jpg`, `first_person.jpg`, `anti_aliasing.jpg`, `mirrors.jpg`) are added by
   hand: a JPEG or PNG in `docs/images/`, at most some 1920 pixels wide and a few hundred kilobytes.
   `tools/check_repo.py` fails when the README shows a picture that is not there.
+- **The Windows warning** (`windows_warning.png`), a screenshot of SmartScreen's message after a click on More info, is
+  added by hand too.
 
 ## Dead code
 

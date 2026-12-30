@@ -13,6 +13,8 @@ camera. Works with or without a headset.
 
 [![Download the latest release](https://img.shields.io/badge/Download-latest%20release-f2b321?style=for-the-badge)](https://github.com/patrix87/dirt-town-augmented/releases/latest)
 
+Windows will probably warn you about the download: [here is why](#windows-and-antivirus-warnings).
+
 ## Features
 
 ### In VR
@@ -63,7 +65,39 @@ Download the [latest release](https://github.com/patrix87/dirt-town-augmented/re
 - **Installer** (`dirt-town-augmented-setup-vX.Y.Z.exe`): the easy way, without administrator rights.
 - **Zip** (`dirt-town-augmented-vX.Y.Z.zip`): unzip all of it anywhere, but not in the game's folder.
 
-If Windows shows a warning, click **More info**, then **Run anyway**: the mod is not signed.
+**Expect a warning from Windows: see [Windows and antivirus warnings](#windows-and-antivirus-warnings).**
+
+## Windows and antivirus warnings
+
+**Windows protected your PC:** expect this window from Windows SmartScreen the first time. The mod is not signed, and
+Windows does not know the file yet. It does not mean that Windows found a virus. If you downloaded the file from this
+project's [releases page](https://github.com/patrix87/dirt-town-augmented/releases) or from our Nexus Mods page, click
+**More info**: only then does the button **Run anyway** show, as in this picture. Click it.
+
+![The window "Windows protected your PC" after a click on More info: the app dirt-town-augmented-setup-v1.4.1.exe, from
+an "Unknown publisher", and the buttons "Run anyway" and "Don't run"](docs/images/windows_warning.png)
+
+**Your antivirus may flag the launcher or the mod.** We believe these are false positives. Harmful programs use some of
+the same methods as this mod, and an antivirus cannot always tell the difference:
+
+- The launcher starts the game with an extra DLL: the mod.
+- The mod changes the game's functions in memory while the game runs, as a VR mod must. No game files are changed.
+- The launcher from GitHub can download and start its own updates, but only when you press **Update**.
+- The files are new, rare and not signed.
+
+**Check for yourself:**
+
+- Look for **Virus scan** in the [release notes](https://github.com/patrix87/dirt-town-augmented/releases). It says what
+  VirusTotal's scanners found in the installer, the zips, the launcher and the mod, with a link to each report. Older
+  releases do not have it.
+- The source code is public, and GitHub builds the releases from it, not somebody's PC.
+
+**If your antivirus names a threat or removes a file:**
+
+1. Compare it with the results in the release notes.
+2. Open an [issue](https://github.com/patrix87/dirt-town-augmented/issues) with the name of your antivirus, the name of
+   the threat and the version of the mod.
+3. Do not turn your antivirus off. If you decide to trust the file, allow that file only.
 
 ## Play
 
