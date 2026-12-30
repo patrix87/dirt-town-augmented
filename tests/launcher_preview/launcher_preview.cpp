@@ -8,7 +8,10 @@
 // launcher_update_fr.png..., and launcher_update_zip.png for a copy the player unzipped); and the mod's in-game menu,
 // each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png, menu_camera.png,
 // menu_quality.png, menu_graphics_advanced.png, and menu_comfort_fr.png...), and the performance view without and with
-// its legend (performance.png, performance_legend.png, performance_fr.png...).
+// its legend (performance.png, performance_legend.png, performance_fr.png...). And in English the clean pictures that
+// tools/readme_images.py lays out for the README: the launcher (page_launcher.png) and each tab of the menu with its
+// advanced settings open, as high as it needs (page_comfort.png, page_camera.png, page_graphics.png,
+// page_controls.png, page_quality.png).
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -22,6 +25,7 @@
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_sdlrenderer3.h>
 #include <imgui.h>
+#include "dtvr_version.h"  // DTVR_LAST_RELEASE, written by CMake
 #include "launcher/language_files.h"
 #include "launcher/launcher_view.h"
 #include "launcher/release_notes.h"
@@ -38,6 +42,7 @@ using dtvr::settings_ui::SettingsTab;
 constexpr int kScale = 2;                   // drawn as on a 200 % display, to judge the details
 constexpr int kFrames = 3;                  // Dear ImGui settles its layout in the first frames
 constexpr float kFrameTime = 1.0f / 60.0f;  // seconds
+constexpr int kMonitorHz = 144;             // of the monitor the menu says it is on
 
 struct SurfaceCloser {
     void operator()(SDL_Surface *surface) const {
@@ -66,9 +71,10 @@ void drawBehind(SDL_Renderer *renderer, SDL_Surface *surface, SDL_Surface *pictu
 
 // Draws a picture of so many pixels at 100 % into the file, with draw in each frame; without a file, only draws it.
 // Whether it could. draw: whether the tab shown fits. overGame: as the in-game menu's glass, over the picture of the
-// game the environment names in DTVR_PREVIEW_BEHIND (a PNG file), or over a plain colour.
+// game the environment names in DTVR_PREVIEW_BEHIND (a PNG file), or over a plain colour; showGame: false for a
+// picture that must be the same whatever the environment says.
 template <class Draw>
-bool saveDrawing(int layoutWidth, int layoutHeight, const char *file, bool overGame, Draw draw) {
+bool saveDrawing(int layoutWidth, int layoutHeight, const char *file, bool overGame, Draw draw, bool showGame = true) {
     const int width = layoutWidth * kScale;
     const int height = layoutHeight * kScale;
     const std::unique_ptr<SDL_Surface, SurfaceCloser> surface(SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32));
@@ -87,7 +93,7 @@ bool saveDrawing(int layoutWidth, int layoutHeight, const char *file, bool overG
     if (overGame) {
         dtvr::settings_ui::setGlass();
     }
-    const char *const behindFile = overGame ? SDL_getenv("DTVR_PREVIEW_BEHIND") : nullptr;
+    const char *const behindFile = overGame && showGame ? SDL_getenv("DTVR_PREVIEW_BEHIND") : nullptr;
     const std::unique_ptr<SDL_Surface, SurfaceCloser> behind(behindFile != nullptr ? SDL_LoadPNG(behindFile) : nullptr);
     bool fits = true;
     for (int i = 0; i < kFrames; i++) {
@@ -242,6 +248,11 @@ dtvr::Settings withAdvanced(dtvr::Settings settings) {
     return settings;
 }
 
+// The line at the foot of the in-game menu, with the key it has unless the player changes it.
+std::string menuHint(const dtvr::settings_ui::SettingsView &tabs) {
+    return tabs.texts.of(dtvr::Text::menuHint, {{.name = "key", .value = "F3"}});
+}
+
 // The mod's in-game menu on these tabs, in a game started with the same settings, each tab into a file named after it
 // and the language's code (none for English), Graphics with Advanced open too. Not when a tab does not fit
 // in the menu; Graphics with Advanced open may scroll, as it does with a line in it about a smoothing that cannot run.
@@ -261,7 +272,6 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
          {.tab = SettingsTab::camera, .name = "camera", .advanced = true, .mayScroll = false},
          {.tab = SettingsTab::graphics, .name = "graphics_advanced", .advanced = true, .mayScroll = true}}};
     const dtvr::Settings closed = tabs.settings;
-    constexpr int kMonitorHz = 144;
     tabs.monitorHz = kMonitorHz;
     tabs.started = tabs.settings;
     tabs.choosingKey.reset();
@@ -276,7 +286,7 @@ bool saveMenus(dtvr::settings_ui::SettingsView tabs, const std::string &code) {
                                                  .mode = dtvr::PlayMode::vr,
                                                  .resetOffset = false,
                                                  .resetMirrors = false};
-    const std::string hint = tabs.texts.of(dtvr::Text::menuHint, {{.name = "key", .value = "F3"}});
+    const std::string hint = menuHint(tabs);
     for (const Picture &picture : kPictures) {
         tabs.tab = picture.tab;
         tabs.settings = picture.advanced ? withAdvanced(closed) : closed;
@@ -442,6 +452,67 @@ void showKeys(LauncherView &keys) {
     keys.update->open = false;
 }
 
+// What the README's pictures show as chosen: the defaults, and what the mod is most played for, so that the pictures
+// show it. No recommendations yet: the numbers of a session would be made up.
+dtvr::Settings pageSettings() {
+    dtvr::Settings settings;
+    settings.improvedMirrors = true;
+    settings.modes[dtvr::PlayMode::vr].smoothing = dtvr::Smoothing::dlssQuality;
+    settings.modes[dtvr::PlayMode::desktop].smoothing = dtvr::Smoothing::dlaa;
+    settings.modes[dtvr::PlayMode::vr].sharperShadows = true;
+    settings.modes[dtvr::PlayMode::desktop].sharperShadows = true;
+    return settings;
+}
+
+// The menu's tab into the file, as high as it needs, so that the picture has no empty space and cuts nothing off.
+bool savePageMenu(dtvr::settings_ui::SettingsView &tabs, const char *file) {
+    // Pixels at 100 %: from less than the shortest tab to more than the longest, in steps too small to be seen as
+    // space.
+    constexpr int kLeastHeight = 200;
+    constexpr int kMostHeight = 1600;
+    constexpr int kHeightStep = 10;
+    const std::string hint = menuHint(tabs);
+    const auto draw = [&tabs, &hint] {
+        dtvr::settings_ui::drawMenuWindow(tabs, hint);
+        return !tabs.tabScrolls;
+    };
+    int height = kLeastHeight;
+    while (height < kMostHeight && !saveDrawing(dtvr::settings_ui::kMenuWidth, height, nullptr, true, draw, false)) {
+        height += kHeightStep;
+    }
+    return saveDrawing(dtvr::settings_ui::kMenuWidth, height, file, true, draw, false);
+}
+
+// The clean pictures for the README, from the view ready to play: the launcher, and each tab of the menu in a game in
+// VR with its advanced settings open.
+bool savePages(LauncherView view) {
+    view.version = DTVR_LAST_RELEASE;  // not a local build's words: the README is of the released mod
+    dtvr::settings_ui::SettingsView &tabs = view.tabs;
+    tabs.advice = {};
+    tabs.upscalers = {};
+    tabs.settings = pageSettings();
+    if (!savePreview(view, "page_launcher.png")) {
+        return false;
+    }
+    tabs.settings.showAdvanced = true;
+    tabs.monitorHz = kMonitorHz;
+    tabs.started = tabs.settings;
+    tabs.playing = dtvr::PlayMode::vr;
+    constexpr std::array<std::pair<SettingsTab, const char *>, 5> kPages{
+        {{SettingsTab::comfort, "page_comfort.png"},
+         {SettingsTab::camera, "page_camera.png"},
+         {SettingsTab::graphics, "page_graphics.png"},
+         {SettingsTab::keybinds, "page_controls.png"},
+         {SettingsTab::qualityOfLife, "page_quality.png"}}};
+    for (const auto &[tab, file] : kPages) {
+        tabs.tab = tab;
+        if (!savePageMenu(tabs, file)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // languageFolder: the language files to draw too, or empty for English only.
 bool savePreviews(const std::filesystem::path &languageFolder) {
     const LauncherView ready{
@@ -490,6 +561,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
         !savePreview(keys, "launcher_keys.png") || !savePreview(camera, "launcher_camera.png") ||
         !savePreview(quality, "launcher_quality.png") || !savePreview(graphicsOpen, "launcher_graphics_advanced.png") ||
         !saveShort(graphicsOpen, "launcher_short.png") || !saveUpdate(ready, "launcher_update.png") ||
+        !savePages(ready) ||
         !savePanel(ready, usualUpdate(false), dtvr::launcher::kViewHeight, "launcher_update_zip.png") ||
         !saveMenus(graphics.tabs, "") || !savePerformance(graphics.tabs.texts, "") ||
         !tallestFit(notReady, graphics, keys, graphics.tabs.texts)) {

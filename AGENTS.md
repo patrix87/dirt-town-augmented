@@ -49,7 +49,8 @@ for each tab (`launcher_ready.png`, `launcher_camera.png`, `launcher_graphics.pn
 `launcher_quality.png`; `launcher_graphics_advanced.png` is the Graphics tab with Advanced open, `launcher_desktop.png`
 is the first without VR software installed, `launcher_short.png` the Graphics tab scrolling on a monitor too low for the
 window, `launcher_update.png` and `launcher_update_zip.png` the panel about a newer version, for an installed copy and
-an unzipped one), and in each translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
+an unzipped one; `page_launcher.png`, `page_comfort.png`... are the clean ones for the README), and in each
+translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
 `launcher_choosing_fr.png`...), to see that its words fit, and so is the mod's in-game menu, each tab in each language
 (`menu_comfort.png`, `menu_camera.png`, `menu_graphics.png`, `menu_keys.png`, `menu_quality.png`,
 `menu_comfort_fr.png`...), and the performance view without and with its legend (`performance.png`,
@@ -233,15 +234,16 @@ for the rest). Drift is fixed when it is found, even outside the task, and said 
 
 The README is the project's page on GitHub, for players in VR and on the desktop: the pitch, the badges and the download
 link, the features in short, the screenshots, how to install and play, then the reference in collapsible `<details>`
-blocks, and at the very end the licences and the credits. Its pictures live in `docs/images/`, as PNG files a few
-hundred kilobytes at most, and each is shown in the table under "Screenshots" with a line of caption:
+blocks, and at the very end the licences and the credits. Its pictures live in `docs/images/`, a few hundred
+kilobytes each at most:
 
-- **The launcher and the menu** (`launcher_ready.png`, `menu_comfort.png`, `menu_graphics.png`, `menu_keys.png`) are
-  the tests' own pictures. When their look or words change, build, run `ctest`, then `python tools/readme_images.py`,
-  which copies them from `build/tests/Release` at half their size, and commit the new ones.
-- **Game screenshots** (from the game, in VR or on the desktop) are added by hand: a PNG or JPEG in `docs/images/`, at
-  most some 1920 pixels wide, and a cell for it in that table. `tools/check_repo.py` fails when the README shows a
-  picture that is not there.
+- **The interface** (`ui_launcher.png`, `ui_comfort.png`, `ui_camera.png`, `ui_graphics.png`, `ui_controls.png`,
+  `ui_quality.png`): a settings tab beside a title and short lines, over a game picture. When the look or the words
+  change, build, run `ctest`, then `python tools/readme_images.py`, which draws them from the tests' `page_*.png` with
+  Microsoft Edge, and commit the new ones.
+- **Game pictures** (`header.jpg`, `vr.jpg`, `first_person.jpg`, `anti_aliasing.jpg`, `mirrors.jpg`) are added by
+  hand: a JPEG or PNG in `docs/images/`, at most some 1920 pixels wide and a few hundred kilobytes.
+  `tools/check_repo.py` fails when the README shows a picture that is not there.
 
 ## Dead code
 

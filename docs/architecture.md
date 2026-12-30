@@ -1918,7 +1918,7 @@ as each part is built:
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
 | `tests/update_test.cpp` | those of its update: GitHub's answer, the notes, the addresses, the installed copy |
-| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, to look at it and as a test: it fails when a tab does not fit in the window and would scroll, or the VR software's name beside the tabs' names |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, and the clean pictures for the README, to look at it and as a test: it fails when a tab does not fit in the window and would scroll, or the VR software's name beside the tabs' names |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |
@@ -1983,7 +1983,7 @@ as each part is built:
 | `tools/outline_check.py` | draws the mod's outline shader beside the game's and compares every pixel, where the game is installed; checks that it would catch a fault, and what each of the player's choices does to each type of outline; `--time` measures the pass with each choice; `--write` compiles `outline.hlsl` into `src/stereo/outline_shaders.cpp` |
 | `tools/seat_layout.py` | a spoken session that checks the seat's frame each machine's own function gives, and the walker's place, against the driver the mod reads |
 | `tools/make_icon.py` | draws the launcher's icon, `src/launcher/launcher.ico`, with plain Python |
-| `tools/readme_images.py` | copies the launcher's and the menu's pictures the tests draw into the README's, `docs/images/`, at half their size, with plain Python |
+| `tools/readme_images.py` | lays the clean pictures of the launcher and the menu's tabs, which the tests draw, out with a title and short lines over a game picture into the README's, `docs/images/ui_*.png`, with Microsoft Edge headless and plain Python |
 | `installer/setup.iss` | the Windows installer's script, for Inno Setup 6: the release layout, where it is installed, its shortcuts, what uninstalling keeps |
 | `tools/build_installer.py` | builds the Windows installer with Inno Setup 6 from a fresh release layout, with the product's name and version from the build |
 | `tools/installer_test.py` | updates an older version it builds, uninstalls and installs the installer again, silently in a scratch folder, and checks what is where each time; run by CI |

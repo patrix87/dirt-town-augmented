@@ -16,6 +16,8 @@ set(DTVR_PRODUCT_NAME "Dirt Town Augmented")
 # What the launcher and the log say the version is. A local build is 0.0.0, so it says where it comes from: the last
 # release and the commits since, as "0.2.0+25, local build". Read when CMake configures.
 set(DTVR_VERSION_SHOWN "${PROJECT_VERSION}")
+# The released version alone, for the README's pictures of the launcher; without Git, a local build's own 0.0.0.
+set(DTVR_LAST_RELEASE "${PROJECT_VERSION}")
 if(DTVR_VERSION STREQUAL "0.0.0")
     find_package(Git QUIET)
     if(GIT_FOUND)
@@ -24,6 +26,7 @@ if(DTVR_VERSION STREQUAL "0.0.0")
                         OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
         if(DTVR_DESCRIBED MATCHES "^v([0-9]+\\.[0-9]+\\.[0-9]+)-([0-9]+)-g")
             set(DTVR_VERSION_SHOWN "${CMAKE_MATCH_1}+${CMAKE_MATCH_2}, local build")
+            set(DTVR_LAST_RELEASE "${CMAKE_MATCH_1}")
         endif()
     endif()
 endif()
@@ -37,7 +40,7 @@ set(DTVR_INSTALLER_ID "${CMAKE_MATCH_1}")
 # In a header, not a compiler definition: the assembler is given the definitions too, and its command line cannot take
 # spaces in one.
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_version.h"
-     CONTENT "// dtvr_version.h - the product's name, the version the launcher and the log show, and the installer's AppId, written by CMake.\n#pragma once\n#define DTVR_PRODUCT_NAME \"${DTVR_PRODUCT_NAME}\"\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n#define DTVR_INSTALLER_ID \"${DTVR_INSTALLER_ID}\"\n")
+     CONTENT "// dtvr_version.h - the product's name, the version the launcher and the log show, and the installer's AppId, written by CMake.\n#pragma once\n#define DTVR_PRODUCT_NAME \"${DTVR_PRODUCT_NAME}\"\n#define DTVR_VERSION_TEXT \"${DTVR_VERSION_SHOWN}\"\n#define DTVR_INSTALLER_ID \"${DTVR_INSTALLER_ID}\"\n#define DTVR_LAST_RELEASE \"${DTVR_LAST_RELEASE}\"\n")
 
 # The same for the Windows installer (installer/setup.iss, built by tools/build_installer.py), with the version, who
 # publishes it and where it lives.
@@ -731,6 +734,7 @@ if(DTVR_BUILD_TESTS)
         set_target_properties(dtvr_launcher_preview PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_link_libraries(dtvr_launcher_preview PRIVATE dtvr_launcher_view)
+        target_include_directories(dtvr_launcher_preview PRIVATE "${CMAKE_BINARY_DIR}/generated")
         dtvr_defaults(dtvr_launcher_preview)
         add_custom_command(TARGET dtvr_launcher_preview POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher_preview>")
