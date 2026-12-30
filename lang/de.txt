@@ -22,6 +22,12 @@ update_no_download = Das Herunterladen hat nicht geklappt. Prüfen Sie Ihre Inte
 update_not_saved = Der Download konnte nicht gespeichert werden. Vielleicht ist Ihr Datenträger voll. Es wurde nichts installiert.
 update_wrong_file = Die heruntergeladene Datei ist nicht die veröffentlichte. Sie wurde gelöscht, und es wurde nichts installiert.
 update_not_started = Das Installationsprogramm ist nicht gestartet. Es wurde nichts installiert. Sie können es von der Release-Seite herunterladen.
+# In the version from Nexus Mods, which does not look for updates: the link beside the title, and the panel it opens. The page's address is under easy_updates_how, the folder to copy to under easy_updates_settings
+easy_updates = Einfache Updates
+easy_updates_why = Diese Version von Nexus Mods sucht nicht nach Updates. Die Version mit Installationsprogramm auf GitHub schon: Sie sagt Ihnen, wenn eine neue Version da ist, und installiert sie, wenn Sie auf „Aktualisieren“ klicken.
+easy_updates_how = Laden Sie das Installationsprogramm (die .exe-Datei) von dieser Seite herunter und starten Sie es:
+easy_updates_settings = Es installiert eine eigene Kopie mit den Standardeinstellungen. Um Ihre zu behalten, schließen Sie beide Launcher und kopieren Sie {file} aus dem Ordner mod dieser Kopie in diesen Ordner:
+easy_updates_page = Download-Seite öffnen
 
 # The checklist
 ready_to_play = Bereit für VR mit {runtime} oder ohne Headset. Für VR zuerst das Headset verbinden.

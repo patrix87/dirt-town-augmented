@@ -60,7 +60,8 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/generated/dtvr_english.h"
 
 option(DTVR_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(DTVR_BUILD_TESTS "Build the unit tests" ON)
-# OFF for the Nexus Mods version, whose launcher must not go online: it then looks for no update and downloads none.
+# OFF for the Nexus Mods version, whose launcher must not go online: it is then built without the updater, and says
+# where the version that has it is.
 option(DTVR_UPDATER "The launcher looks for a newer version on GitHub and can install it" ON)
 
 set(SRC "${CMAKE_SOURCE_DIR}/src")
@@ -77,6 +78,14 @@ function(dtvr_defaults target)
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
                                $<$<BOOL:${DTVR_WARNINGS_AS_ERRORS}>:-Werror>)
     endif()
+endfunction()
+
+# Windows' details of a file of ours, in its Properties: what it is and who makes it, from the names set above and the
+# copyright line of LICENSE. type: VFT_APP or VFT_DLL.
+file(STRINGS "${CMAKE_SOURCE_DIR}/LICENSE" DTVR_COPYRIGHT REGEX "^Copyright ")
+function(dtvr_version_details target DETAILS_TYPE DETAILS_FILE DETAILS_DESCRIPTION)
+    configure_file("${SRC}/version.rc.in" "${CMAKE_BINARY_DIR}/generated/${target}_version.rc" @ONLY)
+    target_sources(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated/${target}_version.rc")
 endfunction()
 
 # Pure code shared by the mod and the tests (src/common): headers only, no platform calls.
@@ -262,29 +271,12 @@ if(WIN32)
         "${SRC}/launcher/windows_steam.h"
         "${SRC}/launcher/windows_steam.cpp"
         "${SRC}/launcher/windows_system.h"
-        "${SRC}/launcher/windows_system.cpp"
-        "${SRC}/launcher/windows_web.h"
-        "${SRC}/launcher/update_file.h"
-        "${SRC}/launcher/update_file.cpp"
-        "${SRC}/launcher/update_download.h"
-        "${SRC}/launcher/update_download.cpp")
-    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 bcrypt dxgi)
-    if(DTVR_UPDATER)
-        target_sources(dtvr_launcher_core PRIVATE "${SRC}/launcher/windows_web.cpp")
-        target_link_libraries(dtvr_launcher_core PRIVATE winhttp)
-    else()
-        target_sources(dtvr_launcher_core PRIVATE "${SRC}/launcher/no_web.cpp")
-    endif()
+        "${SRC}/launcher/windows_system.cpp")
+    target_link_libraries(dtvr_launcher_core PRIVATE dtvr_steam advapi32 dxgi)
 endif()
 target_link_libraries(dtvr_launcher_core PUBLIC dtvr_common)
 target_include_directories(dtvr_launcher_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
 dtvr_defaults(dtvr_launcher_core)
-if(WIN32 AND DTVR_UPDATER)
-    # Linked into nothing: so that every build compiles it, with warnings as errors, and clang-tidy finds it.
-    add_library(dtvr_no_web OBJECT "${SRC}/launcher/no_web.cpp")
-    target_link_libraries(dtvr_no_web PRIVATE dtvr_common)
-    dtvr_defaults(dtvr_no_web)
-endif()
 
 if(WIN32)
     # SDL's official Windows build, checked by its hash. The mod hands the game's SDL calls to it, and the launcher's
@@ -646,6 +638,7 @@ if(WIN32)
     target_link_libraries(dtvr_mod PRIVATE dtvr_common dtvr_stereo_math dtvr_ui_layout dtvr_gamedata_search
                           dtvr_settings_ui dtvr_joysticks dtvr_steam openxr_loader minhook ngx ffx_api d3d12 dxgi)
     dtvr_defaults(dtvr_mod)
+    dtvr_version_details(dtvr_mod VFT_DLL "DirtTownAugmented.dll" "${DTVR_PRODUCT_NAME} mod for Dirt Town")
     add_custom_command(TARGET dtvr_mod POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "${DLSS_DLL}" ${FSR_DLLS} "$<TARGET_FILE_DIR:dtvr_mod>")
 
@@ -653,11 +646,36 @@ if(WIN32)
     add_library(dtvr_launcher_view STATIC
         "${SRC}/launcher/launcher_view.h"
         "${SRC}/launcher/launcher_view.cpp"
+        "${SRC}/launcher/panel_window.h"
+        "${SRC}/launcher/panel_window.cpp"
         "${SRC}/launcher/update_panel.h"
-        "${SRC}/launcher/update_panel.cpp")
+        "${SRC}/launcher/update_panel.cpp"
+        "${SRC}/launcher/installer_panel.h"
+        "${SRC}/launcher/installer_panel.cpp")
     target_link_libraries(dtvr_launcher_view PUBLIC dtvr_launcher_core dtvr_settings_ui imgui)
     target_include_directories(dtvr_launcher_view PRIVATE "${CMAKE_BINARY_DIR}/generated")
     dtvr_defaults(dtvr_launcher_view)
+
+    # The two makers of the updater (src/launcher/updater.h): one that looks for a newer version on GitHub and installs
+    # it, and the Nexus Mods version's, which never goes online. The launcher is linked with one of them; both are
+    # built, so that every build checks both, and the tests use the first.
+    add_library(dtvr_updater STATIC
+        "${SRC}/launcher/updater.h"
+        "${SRC}/launcher/github_updater.cpp"
+        "${SRC}/launcher/update_download.h"
+        "${SRC}/launcher/update_download.cpp"
+        "${SRC}/launcher/update_file.h"
+        "${SRC}/launcher/update_file.cpp"
+        "${SRC}/launcher/windows_web.h"
+        "${SRC}/launcher/windows_web.cpp")
+    target_link_libraries(dtvr_updater PUBLIC dtvr_launcher_view PRIVATE bcrypt winhttp)
+    target_include_directories(dtvr_updater PRIVATE "${CMAKE_BINARY_DIR}/generated")
+    dtvr_defaults(dtvr_updater)
+    add_library(dtvr_installer_link STATIC
+        "${SRC}/launcher/updater.h"
+        "${SRC}/launcher/installer_link.cpp")
+    target_link_libraries(dtvr_installer_link PUBLIC dtvr_launcher_view)
+    dtvr_defaults(dtvr_installer_link)
 
     # The launcher: "<product name>.exe", with its own SDL3.dll beside it and the mod in mod/, in build/<config>/.
     add_executable(dtvr_launcher WIN32
@@ -669,8 +687,10 @@ if(WIN32)
         OUTPUT_NAME "${DTVR_PRODUCT_NAME}"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
     target_include_directories(dtvr_launcher PRIVATE "${CMAKE_BINARY_DIR}/generated")
-    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view dtvr_joysticks dtvr_steam)
+    target_link_libraries(dtvr_launcher PRIVATE dtvr_launcher_view dtvr_joysticks dtvr_steam
+                          $<IF:$<BOOL:${DTVR_UPDATER}>,dtvr_updater,dtvr_installer_link>)
     dtvr_defaults(dtvr_launcher)
+    dtvr_version_details(dtvr_launcher VFT_APP "${DTVR_PRODUCT_NAME}.exe" "${DTVR_PRODUCT_NAME} launcher")
     add_dependencies(dtvr_launcher dtvr_mod)
     add_custom_command(TARGET dtvr_launcher POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDL3_DLL}" "$<TARGET_FILE_DIR:dtvr_launcher>")
@@ -720,7 +740,7 @@ if(DTVR_BUILD_TESTS)
                        "${SRC}/gamedata/caller_frame.h" "${SRC}/gamedata/caller_frame.cpp"
                        "${SRC}/stereo/game_code.h" "${SRC}/stereo/game_code.cpp"
                        "${SRC}/xr/frame_thread.h" "${SRC}/xr/frame_thread.cpp")
-        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_settings_ui dtvr_joysticks OpenXR::headers d3d12 dxgi)
+        target_link_libraries(dtvr_tests PRIVATE minhook dtvr_updater dtvr_settings_ui dtvr_joysticks OpenXR::headers d3d12 dxgi)
         target_include_directories(dtvr_tests PRIVATE "${CMAKE_SOURCE_DIR}/tests")
     endif()
     set_target_properties(dtvr_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")

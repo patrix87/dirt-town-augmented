@@ -2,15 +2,18 @@
 
 ![Dirt Town Augmented: the cab of a truck in first person, with its three mirrors](docs/images/header.jpg)
 
-**Play all of Dirt Town in VR, or in first person on your monitor, with a much cleaner picture.** Free and open source,
-for Windows.
+**Dirt Town in VR and first person, with sharper graphics.** DLSS and FSR, mirrors you can turn, and a smoother
+camera. Works with or without a headset.
 
 [![Build](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml/badge.svg)](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/patrix87/dirt-town-augmented?include_prereleases&label=release)](https://github.com/patrix87/dirt-town-augmented/releases)
 [![Downloads](https://img.shields.io/github/downloads/patrix87/dirt-town-augmented/total)](https://github.com/patrix87/dirt-town-augmented/releases)
+[![VirusTotal](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fpatrix87%2Fdirt-town-augmented%2Freleases%2Flatest%2Fdownload%2Fvirus-scan.json&query=%24.badge&label=VirusTotal)](https://github.com/patrix87/dirt-town-augmented/releases/latest)
 [![Licence](https://img.shields.io/github/license/patrix87/dirt-town-augmented)](LICENSE)
 
 [![Download the latest release](https://img.shields.io/badge/Download-latest%20release-f2b321?style=for-the-badge)](https://github.com/patrix87/dirt-town-augmented/releases/latest)
+
+Windows will probably warn you about the download: [here is why](#windows-and-antivirus-warnings).
 
 ## Features
 
@@ -62,7 +65,39 @@ Download the [latest release](https://github.com/patrix87/dirt-town-augmented/re
 - **Installer** (`dirt-town-augmented-setup-vX.Y.Z.exe`): the easy way, without administrator rights.
 - **Zip** (`dirt-town-augmented-vX.Y.Z.zip`): unzip all of it anywhere, but not in the game's folder.
 
-If Windows shows a warning, click **More info**, then **Run anyway**: the mod is not signed.
+**Expect a warning from Windows: see [Windows and antivirus warnings](#windows-and-antivirus-warnings).**
+
+## Windows and antivirus warnings
+
+**Windows protected your PC:** expect this window from Windows SmartScreen the first time. The mod is not signed, and
+Windows does not know the file yet. It does not mean that Windows found a virus. If you downloaded the file from this
+project's [releases page](https://github.com/patrix87/dirt-town-augmented/releases) or from our Nexus Mods page, click
+**More info**: only then does the button **Run anyway** show, as in this picture. Click it.
+
+![The window "Windows protected your PC" after a click on More info: the app dirt-town-augmented-setup-v1.4.1.exe, from
+an "Unknown publisher", and the buttons "Run anyway" and "Don't run"](docs/images/windows_warning.png)
+
+**Your antivirus may flag the launcher or the mod.** We believe these are false positives. Harmful programs use some of
+the same methods as this mod, and an antivirus cannot always tell the difference:
+
+- The launcher starts the game with an extra DLL: the mod.
+- The mod changes the game's functions in memory while the game runs, as a VR mod must. No game files are changed.
+- The launcher from GitHub can download and start its own updates, but only when you press **Update**.
+- The files are new, rare and not signed.
+
+**Check for yourself:**
+
+- Look for **Virus scan** in the [release notes](https://github.com/patrix87/dirt-town-augmented/releases). It says what
+  VirusTotal's scanners found in the installer, the zips, the launcher and the mod, with a link to each report. Older
+  releases do not have it.
+- The source code is public, and GitHub builds the releases from it, not somebody's PC.
+
+**If your antivirus names a threat or removes a file:**
+
+1. Compare it with the results in the release notes.
+2. Open an [issue](https://github.com/patrix87/dirt-town-augmented/issues) with the name of your antivirus, the name of
+   the threat and the version of the mod.
+3. Do not turn your antivirus off. If you decide to trust the file, allow that file only.
 
 ## Play
 
@@ -293,8 +328,9 @@ in it.
 ## Update and remove
 
 - **Update:** close the game, then press **Update available** in the launcher. With the zip, close the launcher and
-  unzip the new version over the old folder. Your settings are kept. The Nexus Mods version does not look for updates:
-  get new ones on Nexus Mods.
+  unzip the new version over the old folder. Your settings are kept.
+- **Update the Nexus Mods version:** it does not look for updates. Get new versions on Nexus Mods, or press **Get Easy
+  Updates** in its launcher: it says where to find the version that does, and how to keep your settings.
 - **Remove:** uninstall it in Windows' settings, or delete the unzipped folder.
 
 Settings and logs are in the `mod` folder beside the launcher. The installer puts it in `%LOCALAPPDATA%\Programs\Dirt
@@ -330,9 +366,3 @@ of everything it ships:
   Devices, Inc. AMD and FSR are trademarks of Advanced Micro Devices, Inc.
 
 This mod is not sponsored or endorsed by NVIDIA or AMD.
-
-<sub>Thanks to the two earlier VR mods for Dirt Town this one learnt from, their ideas reimplemented here, not copied:
-[DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer and
-[dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by Erik Abrahamsson (ecke101). And to
-[rubezagel](https://github.com/rubezagel), who began the sound that follows your head, the game's Change view as the
-mod's, the bike's view that keeps to the bike, and No Getting In with the Chain in Hand.</sub>

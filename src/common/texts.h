@@ -33,6 +33,11 @@ enum class Text : std::uint16_t {
     updateNotSaved,
     updateWrongFile,
     updateNotStarted,
+    easyUpdates,  // the link and the panel of the version without updates: what it says, then its button
+    easyUpdatesWhy,
+    easyUpdatesHow,
+    easyUpdatesSettings,
+    easyUpdatesPage,
     readyToPlay,
     readyVrMissing,
     gameInstalled,
@@ -325,7 +330,7 @@ enum class Text : std::uint16_t {
     perfMeansTurn,
     perfMeansColours,
 };
-constexpr std::size_t kTexts = 309;
+constexpr std::size_t kTexts = 314;
 
 // Their names in the language files.
 constexpr std::array<std::string_view, kTexts> kTextNames{
@@ -347,6 +352,11 @@ constexpr std::array<std::string_view, kTexts> kTextNames{
     "update_not_saved",
     "update_wrong_file",
     "update_not_started",
+    "easy_updates",
+    "easy_updates_why",
+    "easy_updates_how",
+    "easy_updates_settings",
+    "easy_updates_page",
     "ready_to_play",
     "ready_vr_missing",
     "game_installed",

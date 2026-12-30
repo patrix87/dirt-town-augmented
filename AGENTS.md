@@ -49,9 +49,10 @@ for each tab (`launcher_ready.png`, `launcher_camera.png`, `launcher_graphics.pn
 `launcher_quality.png`; `launcher_graphics_advanced.png` is the Graphics tab with Advanced open, `launcher_desktop.png`
 is the first without VR software installed, `launcher_short.png` the Graphics tab scrolling on a monitor too low for the
 window, `launcher_update.png` and `launcher_update_zip.png` the panel about a newer version, for an installed copy and
-an unzipped one; `page_launcher.png`, `page_comfort.png`... are the clean ones for the README), and in each
-translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
-`launcher_choosing_fr.png`...), to see that its words fit, and so is the mod's in-game menu, each tab in each language
+an unzipped one, `launcher_get_installer.png` the Nexus Mods version's panel about the installer; `page_launcher.png`,
+`page_comfort.png`... are the clean ones for the README), and in each translation (`launcher_ready_fr.png`,
+`launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`, `launcher_get_installer_fr.png`...), to
+see that its words fit, and so is the mod's in-game menu, each tab in each language
 (`menu_comfort.png`, `menu_camera.png`, `menu_graphics.png`, `menu_keys.png`, `menu_quality.png`,
 `menu_comfort_fr.png`...), and the performance view without and with its legend (`performance.png`,
 `performance_legend.png`, `performance_legend_fr.png`...); the test fails when a tab does not fit in the window or the
@@ -62,7 +63,8 @@ menu, the VR software's name beside the tabs' names, or the legend in the view. 
 dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs, updates and uninstalls it silently
 in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see is set once,
 `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow.
-`-DDTVR_UPDATER=OFF` gives the Nexus Mods version, whose launcher cannot go online: it looks for no update.
+`-DDTVR_UPDATER=OFF` gives the Nexus Mods version, whose launcher cannot go online: it is built without the updater's
+code, and its **Get Easy Updates** says where the installer of the version with updates is.
 The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate
@@ -234,7 +236,7 @@ for the rest). Drift is fixed when it is found, even outside the task, and said 
 
 The README is the project's page on GitHub, for players in VR and on the desktop: the pitch, the badges and the download
 link, the features in short, the screenshots, how to install and play, then the reference in collapsible `<details>`
-blocks, and at the very end the licences and the credits. Its pictures live in `docs/images/`, a few hundred
+blocks, and at the very end the licences. Its pictures live in `docs/images/`, a few hundred
 kilobytes each at most:
 
 - **The interface** (`ui_launcher.png`, `ui_comfort.png`, `ui_camera.png`, `ui_graphics.png`, `ui_controls.png`,
@@ -244,6 +246,8 @@ kilobytes each at most:
 - **Game pictures** (`header.jpg`, `vr.jpg`, `first_person.jpg`, `anti_aliasing.jpg`, `mirrors.jpg`) are added by
   hand: a JPEG or PNG in `docs/images/`, at most some 1920 pixels wide and a few hundred kilobytes.
   `tools/check_repo.py` fails when the README shows a picture that is not there.
+- **The Windows warning** (`windows_warning.png`), a screenshot of SmartScreen's message after a click on More info, is
+  added by hand too.
 
 ## Dead code
 
@@ -300,6 +304,10 @@ Continuous integration and delivery:
   and publishes a GitHub release with the installer (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip
   (`dirt-town-augmented-vX.Y.Z.zip`). Releases are immutable: a published one's files cannot be changed, so a bad
   release is fixed by a new version.
+  Before publishing, `tools/virus_scan.py` has VirusTotal scan the files: the results go into the release notes, and
+  into the release's `virus-scan.json`, which the README's badge reads. A scan that fails or flags a file never stops
+  the release. Its key is the secret `VT_API_KEY` of the environment `virustotal`; without it the files are marked "not
+  scanned".
   While the repository variable `DTVR_NEXUS` is `on`, it then uploads the version without the updater
   (`dirt-town-augmented-nexus-vX.Y.Z.zip`) to Nexus Mods, but for a pre-release.
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:

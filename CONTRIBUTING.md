@@ -136,7 +136,7 @@ python tools/installer_test.py dist/dirt-town-augmented-setup-v0.0.0.exe --layou
 
 CI builds and tests the installer on every push (the `dirt-town-augmented-setup-...` artifact of a run), and a release
 attaches it beside the zip. Neither is signed: Windows SmartScreen warns about both until a player clicks **Run anyway**
-([README.md](README.md)).
+([README.md](README.md), "Windows and antivirus warnings").
 
 ### Try it in the game
 

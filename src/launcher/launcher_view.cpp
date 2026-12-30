@@ -53,7 +53,8 @@ void drawStatus(const LauncherStatus &status, const Texts &texts) {
 }
 
 // The title, and beside it on its baseline the version, and a newer one when it is out: in one line, as the Graphics
-// tab needs the room. Whether the player asked to see the newer one.
+// tab needs the room; or, in the version that does not look for one, the link to the panel about the one that does.
+// Whether the player pressed either.
 bool drawTitle(const LauncherView &view) {
     constexpr float kAscent = 0.8f;  // of a font's size, from its top to its baseline: about Segoe UI's
     const float top = ImGui::GetCursorPosY();
@@ -67,13 +68,15 @@ bool drawTitle(const LauncherView &view) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(kFaintText, "%s",
                        view.tabs.texts.of(Text::version, {{.name = "version", .value = view.version}}).c_str());
-    if (!view.update) {
+    if (!view.update && !view.installer) {
         return false;
     }
     ImGui::SameLine();
     ImGui::SetCursorPosY(lower);
     const std::string label =
-        view.tabs.texts.of(Text::updateAvailable, {{.name = "version", .value = view.update->release.version}});
+        view.update
+            ? view.tabs.texts.of(Text::updateAvailable, {{.name = "version", .value = view.update->release.version}})
+            : view.tabs.texts.of(Text::easyUpdates);
     return drawLink(label.c_str(), kYellow);
 }
 
@@ -220,8 +223,11 @@ LauncherAction drawPlayButtons(const LauncherView &view) {
     return action;
 }
 
-// The panel about a newer version, while it is open. What the player chose in it.
+// The panel about a newer version, or about the installer, while it is open. What the player chose in it.
 LauncherAction drawUpdate(LauncherView &view) {
+    if (view.installer && drawInstallerPanel(*view.installer, view.tabs.texts)) {
+        return LauncherAction::OpenReleasePage;
+    }
     switch (view.update ? drawUpdatePanel(*view.update, view.tabs.texts) : UpdateChoice::none) {
         case UpdateChoice::install:
             return LauncherAction::Update;
