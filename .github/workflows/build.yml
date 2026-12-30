@@ -22,7 +22,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version || '0.0.0' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configure
         run: cmake -S . -B build -A x64 -DDTVR_WARNINGS_AS_ERRORS=ON "-DDTVR_VERSION=$env:VERSION"
@@ -49,7 +49,7 @@ jobs:
         run: cmake --install build --config Release --prefix dist/dirt-town-augmented
 
       - name: Upload
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dirt-town-augmented-${{ env.VERSION }}-${{ github.sha }}
           path: dist/
@@ -79,7 +79,7 @@ jobs:
         run: python tools/installer_test.py "build/setup/dirt-town-augmented-setup-v$env:VERSION.exe" --layout dist/dirt-town-augmented --build build --iscc "$env:ISCC"
 
       - name: Upload the installer
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dirt-town-augmented-setup-${{ env.VERSION }}-${{ github.sha }}
           path: build/setup/*.exe
@@ -89,7 +89,7 @@ jobs:
   linux-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDTVR_WARNINGS_AS_ERRORS=ON
@@ -103,9 +103,9 @@ jobs:
   lint:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip

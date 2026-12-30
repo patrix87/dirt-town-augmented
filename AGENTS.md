@@ -295,9 +295,15 @@ Continuous integration and delivery:
 - **Merging is releasing**, while releases are switched on (the repository variable `DTVR_RELEASES` set to `on`).
   `.github/workflows/release.yml` runs every check again, builds with the new version, tags the merge commit `vX.Y.Z`
   and publishes a GitHub release with the installer (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip
-  (`dirt-town-augmented-vX.Y.Z.zip`).
+  (`dirt-town-augmented-vX.Y.Z.zip`). Releases are immutable: a published one's files cannot be changed, so a bad
+  release is fixed by a new version.
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:
   `release:patch`, `release:major`, or `release:skip` for a merge that should not be released.
+- **Secrets stay out of reach of a pull request.** No workflow uses `pull_request_target`; a secret is kept in an
+  environment that only `main` can use, never in the repository's own secrets; every action is pinned to a commit, with
+  its version in a comment, which Dependabot proposes to update (`.github/dependabot.yml`). Read what a pull request
+  changes in `.github`, `CMakeLists.txt` and `tools` before its branch is pushed to this repository: from there it runs
+  as ours.
 - A merge pushed without a pull request is released by hand: Actions > Release > Run workflow on `main`, with the bump,
   whether it is a pre-release (a beta), and the commit whose message is the notes.
 - **The pull request's title and description are the release notes**, so they are written for players: what changed

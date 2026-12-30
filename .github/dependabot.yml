@@ -1,0 +1,16 @@
+# Dependabot: a pull request when an action of the workflows has a new version. They are pinned to commits, which never
+# move by themselves. Read from main only.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # A hacked version is usually found out within days: wait before one is proposed.
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ["*"]
+    # Merging is releasing, and players get nothing new from these.
+    labels: ["release:skip"]
