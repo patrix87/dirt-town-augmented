@@ -2,8 +2,8 @@
 
 ![Dirt Town Augmented: the cab of a truck in first person, with its three mirrors](docs/images/header.jpg)
 
-**Play all of Dirt Town in VR, or in first person on your monitor, with a much cleaner picture.** Free and open source,
-for Windows.
+**Dirt Town in VR and first person, with sharper graphics.** DLSS and FSR, mirrors you can turn, and a smoother
+camera. Works with or without a headset.
 
 [![Build](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml/badge.svg)](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/patrix87/dirt-town-augmented?include_prereleases&label=release)](https://github.com/patrix87/dirt-town-augmented/releases)
