@@ -8,6 +8,7 @@ camera. Works with or without a headset.
 [![Build](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml/badge.svg)](https://github.com/patrix87/dirt-town-augmented/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/patrix87/dirt-town-augmented?include_prereleases&label=release)](https://github.com/patrix87/dirt-town-augmented/releases)
 [![Downloads](https://img.shields.io/github/downloads/patrix87/dirt-town-augmented/total)](https://github.com/patrix87/dirt-town-augmented/releases)
+[![VirusTotal](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fgithub.com%2Fpatrix87%2Fdirt-town-augmented%2Freleases%2Flatest%2Fdownload%2Fvirus-scan.json&query=%24.badge&label=VirusTotal)](https://github.com/patrix87/dirt-town-augmented/releases/latest)
 [![Licence](https://img.shields.io/github/license/patrix87/dirt-town-augmented)](LICENSE)
 
 [![Download the latest release](https://img.shields.io/badge/Download-latest%20release-f2b321?style=for-the-badge)](https://github.com/patrix87/dirt-town-augmented/releases/latest)

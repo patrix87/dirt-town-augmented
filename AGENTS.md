@@ -302,6 +302,10 @@ Continuous integration and delivery:
   and publishes a GitHub release with the installer (`dirt-town-augmented-setup-vX.Y.Z.exe`) and the zip
   (`dirt-town-augmented-vX.Y.Z.zip`). Releases are immutable: a published one's files cannot be changed, so a bad
   release is fixed by a new version.
+  Before publishing, `tools/virus_scan.py` has VirusTotal scan the files: the results go into the release notes, and
+  into the release's `virus-scan.json`, which the README's badge reads. A scan that fails or flags a file never stops
+  the release. Its key is the secret `VT_API_KEY` of the environment `virustotal`; without it the files are marked "not
+  scanned".
   While the repository variable `DTVR_NEXUS` is `on`, it then uploads the version without the updater
   (`dirt-town-augmented-nexus-vX.Y.Z.zip`) to Nexus Mods, but for a pre-release.
   `tools/release_plan.py` picks the version: the last release plus a minor bump, or as the pull request's label says:

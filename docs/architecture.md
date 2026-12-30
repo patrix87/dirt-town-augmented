@@ -1667,6 +1667,13 @@ as each part is built:
   GitHub release is out, uploads it to Nexus Mods, when the repository variable `DTVR_NEXUS` is `on` and it is not a
   pre-release (secret `NEXUSMODS_API_KEY` of the environment `nexus`, which only `main` can use, and variable
   `NEXUS_FILE_ID`). **Cost:** none in the game.
+- **The virus scan** of a release: before it is published, the job `scan` of the release workflow has VirusTotal scan
+  the installer, the two zips, the launcher of each version and the mod (`tools/virus_scan.py`, unit tested). What the
+  scanners say of each file, with a link to its report, goes at the end of the release notes, and `virus-scan.json`
+  beside the release's files, where the README's badge reads the worst file's count. The scan never stops a release: a
+  file that could not be scanned is written down as "not scanned", and a flagged one is a warning of the workflow. The
+  key is the secret `VT_API_KEY` of the environment `virustotal`, which only `main` can use, in a job that cannot write
+  to the repository. VirusTotal keeps the files and shares them with the makers of the scanners.
 - **Version details:** the launcher's exe and the mod's DLL say in their Properties what they are, their version, who
   makes them and the licence (`src/version.rc.in`, filled in by `dtvr_version_details` in `CMakeLists.txt`).
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
@@ -1999,6 +2006,7 @@ as each part is built:
 | `tools/build_installer.py` | builds the Windows installer with Inno Setup 6 from a fresh release layout, with the product's name and version from the build |
 | `tools/installer_test.py` | updates an older version it builds, uninstalls and installs the installer again, silently in a scratch folder, and checks what is where each time; run by CI |
 | `tools/release_plan.py` | whether a merge into `main` is released, its version and notes (`tools/test_release_plan.py`) |
+| `tools/virus_scan.py` | has VirusTotal scan a release's files, and writes what its scanners say for the release notes and the README's badge (`tools/test_virus_scan.py`) |
 | `tools/hooks/` | the git pre-commit hook: the lint without clang-tidy |
 | `.github/workflows/build.yml` | CI: Windows build and tests, the installer built and tested, Linux tests, lint; also run by the release |
-| `.github/workflows/release.yml` | continuous delivery: every merged pull request is tagged and released, with the installer and the zip |
+| `.github/workflows/release.yml` | continuous delivery: every merged pull request is tagged and released, with the installer, the zip and their virus scan, and uploaded to Nexus Mods |
