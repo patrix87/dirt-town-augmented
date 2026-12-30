@@ -5,12 +5,13 @@
 // Graphics tab with Advanced open too (launcher_graphics_advanced.png), and given the folder of the language files,
 // each tab in each translation (launcher_ready_fr.png, launcher_graphics_fr.png, launcher_keys_fr.png,
 // launcher_choosing_fr.png...), to see that it fits; and over it the panel about a newer version (launcher_update.png,
-// launcher_update_fr.png..., and launcher_update_zip.png for a copy the player unzipped); and the mod's in-game menu,
-// each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png, menu_camera.png,
-// menu_quality.png, menu_graphics_advanced.png, and menu_comfort_fr.png...), and the performance view without and with
-// its legend (performance.png, performance_legend.png, performance_fr.png...). And in English the clean pictures that
-// tools/readme_images.py lays out for the README: the launcher (page_launcher.png) and each tab of the menu with its
-// advanced settings open, as high as it needs (page_comfort.png, page_camera.png, page_graphics.png,
+// launcher_update_fr.png..., and launcher_update_zip.png for a copy the player unzipped), or, in
+// the version without updates, about the installer (launcher_get_installer.png, launcher_get_installer_fr.png...); and
+// the mod's in-game menu, each of its tabs at its layout's size (menu_comfort.png, menu_graphics.png, menu_keys.png,
+// menu_camera.png, menu_quality.png, menu_graphics_advanced.png, and menu_comfort_fr.png...), and the performance view
+// without and with its legend (performance.png, performance_legend.png, performance_fr.png...). And in English the
+// clean pictures that tools/readme_images.py lays out for the README: the launcher (page_launcher.png) and each tab of
+// the menu with its advanced settings open, as high as it needs (page_comfort.png, page_camera.png, page_graphics.png,
 // page_controls.png, page_quality.png).
 #include <array>
 #include <cmath>
@@ -207,6 +208,18 @@ bool saveUpdate(const LauncherView &view, const std::string &file) {
            savePanel(view, inGame, kHeight, nullptr);
 }
 
+// The Nexus Mods version's link and panel about the installer into the file, and in the least tall window. Not when it
+// does not fit in it.
+bool saveInstallerPanel(LauncherView view, const std::string &file) {
+    view.installer = dtvr::launcher::InstallerPanel{.open = true, .fits = true};
+    const auto draw = [&view] {
+        dtvr::launcher::drawLauncher(view);
+        return view.installer->fits;
+    };
+    return saveDrawing(dtvr::launcher::kViewWidth, dtvr::launcher::kViewHeight, file.c_str(), false, draw) &&
+           saveDrawing(dtvr::launcher::kViewWidth, kShortHeight, nullptr, false, draw);
+}
+
 // The recommendations after a session at 144 Hz that only 90 Hz fits.
 dtvr::Advice usualAdvice() {
     const dtvr::Advice usual{
@@ -393,7 +406,8 @@ bool saveTranslation(LauncherView ready, const LauncherView &keys, const Launche
     LauncherView choosing = clash;
     choosing.tabs.choosingKey = dtvr::KeyAction::eyesDown;
     choosing.tabs.choosingPad = true;
-    return saveUpdate(ready, "launcher_update_" + code + ".png") && saveMenus(graphics.tabs, code) &&
+    return saveUpdate(ready, "launcher_update_" + code + ".png") &&
+           saveInstallerPanel(ready, "launcher_get_installer_" + code + ".png") && saveMenus(graphics.tabs, code) &&
            savePerformance(ready.tabs.texts, code) && savePreview(ready, ("launcher_ready_" + code + ".png").c_str()) &&
            savePreview(desktop, ("launcher_desktop_" + code + ".png").c_str()) &&
            savePreview(graphics, ("launcher_graphics_" + code + ".png").c_str()) &&
@@ -530,6 +544,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
         .problem = {},
         .gameRunning = false,
         .update = {},
+        .installer = {},
         .languages = {{.code = "en", .name = "English"}},
         .vrSoftwareCut = false};
     const LauncherView notReady{.status = {.game = {}, .steamRunning = false, .modPresent = false, .vr = {}},
@@ -538,6 +553,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
                                 .problem = "Dirt Town did not start: could not start dirttown.exe (Windows error 5)",
                                 .gameRunning = false,
                                 .update = {},
+                                .installer = {},
                                 .languages = {},
                                 .vrSoftwareCut = false};
     LauncherView keys = ready;
@@ -561,7 +577,7 @@ bool savePreviews(const std::filesystem::path &languageFolder) {
         !savePreview(keys, "launcher_keys.png") || !savePreview(camera, "launcher_camera.png") ||
         !savePreview(quality, "launcher_quality.png") || !savePreview(graphicsOpen, "launcher_graphics_advanced.png") ||
         !saveShort(graphicsOpen, "launcher_short.png") || !saveUpdate(ready, "launcher_update.png") ||
-        !savePages(ready) ||
+        !saveInstallerPanel(ready, "launcher_get_installer.png") || !savePages(ready) ||
         !savePanel(ready, usualUpdate(false), dtvr::launcher::kViewHeight, "launcher_update_zip.png") ||
         !saveMenus(graphics.tabs, "") || !savePerformance(graphics.tabs.texts, "") ||
         !tallestFit(notReady, graphics, keys, graphics.tabs.texts)) {

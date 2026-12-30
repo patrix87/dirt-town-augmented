@@ -24,6 +24,12 @@ update_no_download = The download did not work. Check your internet connection, 
 update_not_saved = The download could not be saved. Your disk may be full. Nothing was installed.
 update_wrong_file = The downloaded file is not the released one. It was deleted, and nothing was installed.
 update_not_started = The installer did not start. Nothing was installed. You can download it from the release page.
+# In the version from Nexus Mods, which does not look for updates: the link beside the title, and the panel it opens. The page's address is under easy_updates_how, the folder to copy to under easy_updates_settings
+easy_updates = Get Easy Updates
+easy_updates_why = This version from Nexus Mods does not look for updates. The version with the installer, on GitHub, does: it tells you when a new one is out, and installs it when you press Update.
+easy_updates_how = Download the installer (the .exe file) from this page and run it:
+easy_updates_settings = It installs a separate copy, with the default settings. To keep yours, close both launchers and copy {file} from the mod folder of this copy to this folder:
+easy_updates_page = Open the Download Page
 
 # The checklist
 ready_to_play = Ready to play in VR with {runtime}, or on the desktop. For VR, connect your headset first.

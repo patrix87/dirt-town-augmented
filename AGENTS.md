@@ -49,9 +49,10 @@ for each tab (`launcher_ready.png`, `launcher_camera.png`, `launcher_graphics.pn
 `launcher_quality.png`; `launcher_graphics_advanced.png` is the Graphics tab with Advanced open, `launcher_desktop.png`
 is the first without VR software installed, `launcher_short.png` the Graphics tab scrolling on a monitor too low for the
 window, `launcher_update.png` and `launcher_update_zip.png` the panel about a newer version, for an installed copy and
-an unzipped one; `page_launcher.png`, `page_comfort.png`... are the clean ones for the README), and in each
-translation (`launcher_ready_fr.png`, `launcher_graphics_fr.png`, `launcher_keys_fr.png`,
-`launcher_choosing_fr.png`...), to see that its words fit, and so is the mod's in-game menu, each tab in each language
+an unzipped one, `launcher_get_installer.png` the Nexus Mods version's panel about the installer; `page_launcher.png`,
+`page_comfort.png`... are the clean ones for the README), and in each translation (`launcher_ready_fr.png`,
+`launcher_graphics_fr.png`, `launcher_keys_fr.png`, `launcher_choosing_fr.png`, `launcher_get_installer_fr.png`...), to
+see that its words fit, and so is the mod's in-game menu, each tab in each language
 (`menu_comfort.png`, `menu_camera.png`, `menu_graphics.png`, `menu_keys.png`, `menu_quality.png`,
 `menu_comfort_fr.png`...), and the performance view without and with its legend (`performance.png`,
 `performance_legend.png`, `performance_legend_fr.png`...); the test fails when a tab does not fit in the window or the
@@ -62,7 +63,8 @@ menu, the VR software's name beside the tabs' names, or the legend in the view. 
 dist/dirt-town-augmented-setup-v0.0.0.exe --layout build/installer/layout` installs, updates and uninstalls it silently
 in a scratch folder (`CONTRIBUTING.md` says how to install Inno Setup). The name players see is set once,
 `DTVR_PRODUCT_NAME` in `CMakeLists.txt`. Local builds are version 0.0.0; releases get theirs from the release workflow.
-`-DDTVR_UPDATER=OFF` gives the Nexus Mods version, whose launcher cannot go online: it looks for no update.
+`-DDTVR_UPDATER=OFF` gives the Nexus Mods version, whose launcher cannot go online: it is built without the updater's
+code, and its **Get Easy Updates** says where the installer of the version with updates is.
 The code builds at `/W4` (GCC: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion`) with warnings as errors.
 
 ## Lint and validate

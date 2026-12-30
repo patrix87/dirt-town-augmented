@@ -23,6 +23,12 @@ update_no_download = Le téléchargement n'a pas fonctionné. Vérifiez votre co
 update_not_saved = Le téléchargement n'a pas pu être enregistré. Votre disque est peut-être plein. Rien n'a été installé.
 update_wrong_file = Le fichier téléchargé n'est pas celui qui a été publié. Il a été supprimé, et rien n'a été installé.
 update_not_started = L'installateur n'a pas démarré. Rien n'a été installé. Vous pouvez le télécharger depuis la page de la version.
+# In the version from Nexus Mods, which does not look for updates: the link beside the title, and the panel it opens. The page's address is under easy_updates_how, the folder to copy to under easy_updates_settings
+easy_updates = Mises à jour faciles
+easy_updates_why = Cette version de Nexus Mods ne cherche pas les mises à jour. La version avec l'installateur, sur GitHub, le fait : elle vous dit quand une nouvelle version est sortie, et l'installe quand vous appuyez sur « Mettre à jour ».
+easy_updates_how = Téléchargez l'installateur (le fichier .exe) depuis cette page et lancez-le :
+easy_updates_settings = Il installe une copie à part, avec les réglages par défaut. Pour garder les vôtres, fermez les deux lanceurs et copiez {file} du dossier mod de cette copie vers ce dossier :
+easy_updates_page = Ouvrir la page de téléchargement
 
 # The checklist
 ready_to_play = Prêt à jouer en VR avec {runtime}, ou sans casque. Pour la VR, branchez d'abord votre casque.

@@ -2,6 +2,7 @@
 #include "launcher/update_panel.h"
 #include <algorithm>
 #include <imgui.h>
+#include "launcher/panel_window.h"
 #include "settings_ui/style.h"
 #include "dtvr_version.h"  // DTVR_PRODUCT_NAME, written by CMake
 
@@ -13,7 +14,6 @@ using namespace settings_ui;
 // Sizes in pixels at a display scale of 100 %.
 constexpr float kWidth = 680.0f;
 constexpr float kHeight = 640.0f;
-constexpr float kMargin = 24.0f;  // from the window's edges, when it is too small for that
 constexpr float kTitleSize = 26.0f;
 constexpr float kNotesPadding = 14.0f;
 constexpr float kNotesRounding = 6.0f;
@@ -21,8 +21,6 @@ constexpr float kBulletIndent = 18.0f;
 constexpr float kLineGap = 4.0f;      // between the notes' lines
 constexpr float kNotesGap = 6.0f;     // for an empty line of theirs
 constexpr float kButtonsGap = 12.0f;  // over the buttons, and under the notes
-
-constexpr const char *kName = "##update";
 
 // The notes' text comes from the web: only ever drawn as it is, never a format nor a widget's name.
 void drawNote(const NoteLine &line) {
@@ -173,29 +171,8 @@ UpdateChoice drawContent(UpdatePanel &panel, const Texts &texts) {
 }  // namespace
 
 UpdateChoice drawUpdatePanel(UpdatePanel &panel, const Texts &texts) {
-    if (!panel.open) {
-        return UpdateChoice::none;
-    }
-    if (!ImGui::IsPopupOpen(kName)) {
-        ImGui::OpenPopup(kName);
-    }
-    const ImGuiViewport *const window = ImGui::GetMainViewport();
-    const ImVec2 room{window->Size.x - scaled(kMargin) * 2.0f, window->Size.y - scaled(kMargin) * 2.0f};
-    ImGui::SetNextWindowPos(window->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
-    ImGui::SetNextWindowSize({std::min(scaled(kWidth), room.x), std::min(scaled(kHeight), room.y)});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, scaled(1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Border, kGreyed);
     UpdateChoice choice = UpdateChoice::none;
-    // NOLINTNEXTLINE(bugprone-signed-bitwise): Dear ImGui defines its flags as int
-    if (ImGui::BeginPopupModal(kName, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove)) {
-        choice = drawContent(panel, texts);
-        if (!panel.open) {
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
+    drawPanelWindow("##update", {kWidth, kHeight}, panel.open, [&] { choice = drawContent(panel, texts); });
     return choice;
 }
 

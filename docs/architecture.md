@@ -1656,13 +1656,17 @@ as each part is built:
   The installer runs with `/SILENT` (its progress window, no questions), `/NOCANCEL`, as the installed version is
   removed first, and `/STARTLAUNCHER`, which starts the new launcher at the end; the launcher closes for its files to be
   replaced. The folder is removed at a later start. **Cost:** none in the game, and no request more at start.
-- **The Nexus Mods version** cannot go online, as Nexus Mods forbids updaters. CMake's `DTVR_UPDATER=OFF` builds
-  the launcher with `src/launcher/no_web.cpp` in the place of `src/launcher/windows_web.cpp` and without WinHTTP:
-  every request fails, so no update is told of or downloaded. The mod is the same. The build workflow builds this
-  second layout after the normal one; once the GitHub release is out, the release workflow zips it as
-  `dirt-town-augmented-nexus-vX.Y.Z.zip` and uploads it to Nexus Mods, when the repository variable `DTVR_NEXUS` is
-  `on` and it is not a pre-release (secret `NEXUSMODS_API_KEY` of the environment `nexus`,
-  which only `main` can use, and variable `NEXUS_FILE_ID`).
+- **The Nexus Mods version** cannot go online, as Nexus Mods forbids updaters. What the launcher does about updates is
+  behind one interface, `src/launcher/updater.h`, with two makers in a library each: `src/launcher/github_updater.cpp`,
+  with the web requests and the download, and `src/launcher/installer_link.cpp`. CMake's `DTVR_UPDATER=OFF` links the
+  second: the launcher then holds none of the updater's code, nor WinHTTP. Beside the version it shows "Get Easy
+  Updates", which opens a panel (`src/launcher/installer_panel.cpp`): that this version does not look for updates, the
+  address of the installer's page on GitHub, and which file to copy to keep the settings. Its button opens that page in
+  the player's browser. The mod is the same. Every build compiles both makers. The build workflow builds this second
+  layout after the normal one; the release workflow zips it as `dirt-town-augmented-nexus-vX.Y.Z.zip` and, once the
+  GitHub release is out, uploads it to Nexus Mods, when the repository variable `DTVR_NEXUS` is `on` and it is not a
+  pre-release (secret `NEXUSMODS_API_KEY` of the environment `nexus`, which only `main` can use, and variable
+  `NEXUS_FILE_ID`). **Cost:** none in the game.
 - **The product's name**, as players see it, is set once, `DTVR_PRODUCT_NAME` in `CMakeLists.txt`: the launcher's exe
   (`Dirt Town Augmented.exe`), its window and heading, the report's first line, the log's first line and the application
   name the VR software is given take it from the generated `dtvr_version.h`. The mod's own files have the name without
@@ -1908,17 +1912,21 @@ as each part is built:
 | `src/launcher/web_address.h`, `src/launcher/web_address.cpp` | the web addresses the launcher may ask: HTTPS on GitHub's hosts (unit tested) |
 | `src/launcher/install_place.h` | whether this copy was installed by the installer or unzipped by the player (unit tested) |
 | `src/launcher/windows_web.h`, `src/launcher/windows_web.cpp` | HTTPS requests to GitHub with Windows's own web client, for the update notice and the download |
-| `src/launcher/no_web.cpp` | no web requests at all, in place of `windows_web.cpp`, for the Nexus Mods version |
+| `src/launcher/updater.h` | what the launcher does about newer versions, behind one interface with two makers, one of them linked |
+| `src/launcher/github_updater.cpp` | the updater of the usual version: asks GitHub at start, downloads and runs the installer when the player says so |
+| `src/launcher/installer_link.cpp` | in its place in the Nexus Mods version, which never goes online: the panel about the installer, and its page in the browser |
 | `src/launcher/update_file.h`, `src/launcher/update_file.cpp` | Windows: the downloaded installer on the disk: written to a folder of its own, checked, run, removed |
 | `src/launcher/update_download.h`, `src/launcher/update_download.cpp` | Windows: the download of an update on a thread, with its progress and how it ended |
 | `src/launcher/update_panel.h`, `src/launcher/update_panel.cpp` | the panel about a newer version, with Dear ImGui: its notes and the choice to install it |
+| `src/launcher/installer_panel.h`, `src/launcher/installer_panel.cpp` | the Nexus Mods version's panel, with Dear ImGui: where the installer of the version with updates is |
+| `src/launcher/panel_window.h`, `src/launcher/panel_window.cpp` | the frame of a panel over the launcher's window, for the two above |
 | `src/launcher/launcher_window.h`, `src/launcher/launcher_window.cpp` | opening, drawing and closing the launcher's window, with SDL 3, no taller than its monitor's room |
 | `src/launcher/launcher.rc`, `src/launcher/launcher.ico` | the launcher's icon, drawn by `tools/make_icon.py`: in its exe, and in its window and taskbar button |
 | `src/launcher/main.cpp` | the launcher's entry point: keeps the checklist current, starts the game with the mod, saves the report |
 | `tests/common_test.cpp` | the unit tests of `src/common` |
 | `tests/launcher_test.cpp` | the unit tests of the launcher's portable code |
 | `tests/update_test.cpp` | those of its update: GitHub's answer, the notes, the addresses, the installed copy |
-| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panel about a newer version, and the performance view with its legend, and the clean pictures for the README, to look at it and as a test: it fails when a tab does not fit in the window and would scroll, or the VR software's name beside the tabs' names |
+| `tests/launcher_preview/launcher_preview.cpp` | draws the launcher's view into PNG files without a window, each tab in each language, the panels about a newer version and about the installer, and the performance view with its legend, and the clean pictures for the README, to look at it and as a test: it fails when a tab does not fit in the window and would scroll, or the VR software's name beside the tabs' names |
 | `tests/test.h` | the unit test harness: `TEST(name)`, `CHECK`, `CHECK_NEAR` |
 | `tests/test_main.cpp` | runs every test and reports each one |
 | `tools/lint.py` | the lint: repository checks, formatting, Markdown, Python (with its unit tests), workflows, clang-tidy |

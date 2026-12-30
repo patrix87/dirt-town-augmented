@@ -293,8 +293,9 @@ in it.
 ## Update and remove
 
 - **Update:** close the game, then press **Update available** in the launcher. With the zip, close the launcher and
-  unzip the new version over the old folder. Your settings are kept. The Nexus Mods version does not look for updates:
-  get new ones on Nexus Mods.
+  unzip the new version over the old folder. Your settings are kept.
+- **Update the Nexus Mods version:** it does not look for updates. Get new versions on Nexus Mods, or press **Get Easy
+  Updates** in its launcher: it says where to find the version that does, and how to keep your settings.
 - **Remove:** uninstall it in Windows' settings, or delete the unzipped folder.
 
 Settings and logs are in the `mod` folder beside the launcher. The installer puts it in `%LOCALAPPDATA%\Programs\Dirt
