@@ -366,9 +366,3 @@ of everything it ships:
   Devices, Inc. AMD and FSR are trademarks of Advanced Micro Devices, Inc.
 
 This mod is not sponsored or endorsed by NVIDIA or AMD.
-
-<sub>Thanks to the two earlier VR mods for Dirt Town this one learnt from, their ideas reimplemented here, not copied:
-[DirtTownVR](https://github.com/Laffer/DirtTownVR) by Laffer and
-[dirttown-vr-mod](https://github.com/ecke101/dirttown-vr-mod) by Erik Abrahamsson (ecke101). And to
-[rubezagel](https://github.com/rubezagel), who began the sound that follows your head, the game's Change view as the
-mod's, the bike's view that keeps to the bike, and No Getting In with the Chain in Hand.</sub>

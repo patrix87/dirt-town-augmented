@@ -236,7 +236,7 @@ for the rest). Drift is fixed when it is found, even outside the task, and said 
 
 The README is the project's page on GitHub, for players in VR and on the desktop: the pitch, the badges and the download
 link, the features in short, the screenshots, how to install and play, then the reference in collapsible `<details>`
-blocks, and at the very end the licences and the credits. Its pictures live in `docs/images/`, a few hundred
+blocks, and at the very end the licences. Its pictures live in `docs/images/`, a few hundred
 kilobytes each at most:
 
 - **The interface** (`ui_launcher.png`, `ui_comfort.png`, `ui_camera.png`, `ui_graphics.png`, `ui_controls.png`,
