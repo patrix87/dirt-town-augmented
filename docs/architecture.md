@@ -1107,10 +1107,11 @@ as each part is built:
   that is not found, the camera's near distance tells it, and the seat at the camera.
 - **The pace of the frames** (product owner, 2026-12-24: on the desktop the game ran at 355 frames a second in its main
   menu and its picture glitched, with or without the mod; in VR with the headset off, 112 to 119 while the headset asked
-  for 72). **The window never waits for the monitor,** in VR and on the desktop: SDL shows its images as they come,
-  mailbox where the graphics card has it, else immediate. Otherwise the graphics card waits for the monitor on the same
-  queue the headset's pictures go through: in the fake game, on a monitor of 240 Hz, 4.2 ms of each frame instead of
-  0.2. The hooks on `SDL_ClaimWindowForGPUDevice` and `SDL_SetGPUSwapchainParameters` (`presentMode` in
+  for 72). **The window should not wait for the monitor,** in VR and on the desktop: SDL shows its images as they come,
+  immediate where the graphics card has it (the monitor's picture may tear), else mailbox. Mailbox too can make the
+  graphics card wait for the monitor on the queue the headset's pictures go through: on a 60 Hz monitor, a Quest 3
+  at 72 Hz ran at 60 FPS with mailbox and about 72 FPS with immediate, in both VirtualDesktopXR and SteamVR.
+  The hooks on `SDL_ClaimWindowForGPUDevice` and `SDL_SetGPUSwapchainParameters` (`presentMode` in
   `src/mod/sdl_hooks.cpp`) give the game that mode in the place of the one it asks for, once, as it claims its window or
   asks; the log says which, with the refresh rate of the window's monitor. V-Sync was a setting in release 1.0.0
   (`vsync`), taken out after it: a line of it in an older file is passed over, and gone at the next save. While the

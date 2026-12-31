@@ -344,16 +344,16 @@ void SDLCALL destroyDevice(SDL_GPUDevice *device) {
     hooks.sdl.SDL_DestroyGPUDevice(device);
 }
 
-// How the window shows its pictures: on the mod's device without ever waiting for the monitor, mailbox where the
-// graphics card has it, else immediate, which may tear. The graphics card would wait on the queue the headset's
-// pictures go through too: 4.2 ms of each frame in the place of 0.2, on a monitor of 240 Hz in the fake game. On
-// another device, or a card with neither, as the game asks. On any thread that claims the window.
+// How the window shows its pictures: prefer immediate, which may tear, then mailbox if immediate is not supported.
+// Mailbox can still make the graphics card wait on the queue the headset's pictures go through, limiting VR to the
+// monitor's refresh rate. On another device, or a card with neither, as the game asks. On any thread that claims
+// the window.
 SDL_GPUPresentMode presentMode(SDL_GPUDevice *device, SDL_Window *window, SDL_GPUPresentMode asked) {
     const HookState &hooks = state();
     if (hooks.device == nullptr || device != hooks.device) {
         return asked;
     }
-    for (const SDL_GPUPresentMode mode : {SDL_GPU_PRESENTMODE_MAILBOX, SDL_GPU_PRESENTMODE_IMMEDIATE}) {
+    for (const SDL_GPUPresentMode mode : {SDL_GPU_PRESENTMODE_IMMEDIATE, SDL_GPU_PRESENTMODE_MAILBOX}) {
         if (hooks.realSdl.SDL_WindowSupportsGPUPresentMode(device, window, mode)) {
             return mode;
         }

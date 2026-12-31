@@ -417,6 +417,7 @@ struct PicturesSeen {
 struct Game {
     SDL_GPUDevice *device = nullptr;
     SDL_Window *window = nullptr;
+    bool immediatePresentSupported = false;
     SDL_GPUTexture *picture = nullptr;
     SDL_GPUTexture *oldPicture = nullptr;  // the one before the swap, still drawn into
     SDL_GPUTexture *depth = nullptr;       // of the picture's size
@@ -2923,6 +2924,8 @@ bool open(Game &game) {
     if (game.window == nullptr || !SDL_ClaimWindowForGPUDevice(game.device, game.window)) {
         return false;
     }
+    game.immediatePresentSupported =
+        SDL_WindowSupportsGPUPresentMode(game.device, game.window, SDL_GPU_PRESENTMODE_IMMEDIATE);
     resize(&game, size.width, size.height, 1.0f);
     game.scene = scenePipeline(game.device, false);
     game.wall = overFrames(game.mode) || isPairRun(game.mode) ? scenePipeline(game.device, true) : nullptr;
@@ -3918,6 +3921,10 @@ bool capWasRight(const Game &game, const std::string &log) {
     };
     if (!said("window: present mode ") || said("window: present mode 0") || said("it gets 0")) {
         std::puts("fake_game: FAILED: the game's window waits for the monitor");
+        return false;
+    }
+    if (game.immediatePresentSupported && !said("window: present mode 1,")) {
+        std::puts("fake_game: FAILED: the window does not prefer immediate presentation when supported");
         return false;
     }
     if (game.mode != Mode::flatCap && game.mode != Mode::vrCap) {
